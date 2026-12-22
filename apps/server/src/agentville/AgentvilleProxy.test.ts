@@ -1,0 +1,666 @@
+// oxlint-disable effecttsgo/node-builtin-import -- a real fake engine (node:http) and a source scan of this folder.
+import { expect, it } from "@effect/vitest";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodeWS from "@effect/platform-node/NodeWS";
+import {
+  AuthOrchestrationReadScope,
+  AuthProvidersManageScope,
+  AuthSettingsWriteScope,
+  AuthTerminalOperateScope,
+  AuthTerminalReadScope,
+  type AuthEnvironmentScope,
+} from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
+import * as NodeFS from "node:fs";
+import * as NodeHttp from "node:http";
+import * as NodeNet from "node:net";
+import * as NodePath from "node:path";
+
+import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as SessionStore from "../auth/SessionStore.ts";
+import * as ServerConfig from "../config.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as AgentvilleEngine from "./AgentvilleEngine.ts";
+import * as AgentvilleProxy from "./AgentvilleProxy.ts";
+import { parseEngineBaseUrl } from "./config.ts";
+
+interface SeenRequest {
+  readonly method: string;
+  readonly url: string;
+  readonly headers: NodeHttp.IncomingHttpHeaders;
+  readonly body: string;
+}
+
+const RUNNING_ENGINE = {
+  engine: "agentville",
+  state: "running",
+  version: "0.0.0-test",
+  apiVersion: 1,
+  owner: "agentville",
+  pid: 1,
+  port: 5275,
+  startedAt: 1,
+  features: ["engine-info"],
+};
+
+interface FakeEngineOptions {
+  /** What `/api/engine` answers: a JSON body, or raw text for "some other program". */
+  readonly engineInfo?: unknown;
+  readonly engineText?: string;
+  readonly engineStatus?: number;
+}
+
+const startFakeEngine = (options: FakeEngineOptions = {}) =>
+  Effect.acquireRelease(
+    Effect.promise(
+      () =>
+        new Promise<{
+          readonly origin: string;
+          readonly seen: Array<SeenRequest>;
+          readonly upgrades: Array<SeenRequest>;
+          readonly server: NodeHttp.Server;
+          readonly wss: NodeWS.WebSocketServer;
+        }>((resolve) => {
+          const seen: Array<SeenRequest> = [];
+          const upgrades: Array<SeenRequest> = [];
+          const wss = new NodeWS.WebSocketServer({ noServer: true });
+          const server = NodeHttp.createServer((req, res) => {
+            const chunks: Array<Buffer> = [];
+            req.on("data", (chunk: Buffer) => chunks.push(chunk));
+            req.on("end", () => {
+              const body = Buffer.concat(chunks).toString("utf8");
+              seen.push({ method: req.method!, url: req.url!, headers: req.headers, body });
+              if (req.url === "/api/engine") {
+                if (options.engineText !== undefined) {
+                  res.writeHead(options.engineStatus ?? 200, { "content-type": "text/html" });
+                  res.end(options.engineText);
+                  return;
+                }
+                res.writeHead(options.engineStatus ?? 200, { "content-type": "application/json" });
+                res.end(JSON.stringify(options.engineInfo ?? RUNNING_ENGINE));
+                return;
+              }
+              if (req.url?.startsWith("/artifact-view/")) {
+                res.writeHead(200, {
+                  "content-type": "text/html",
+                  "content-security-policy": "sandbox allow-scripts allow-popups allow-forms",
+                });
+                res.end("<p>artifact</p>");
+                return;
+              }
+              res.writeHead(200, {
+                "content-type": "application/json",
+                "set-cookie": "engine=1",
+                "clear-site-data": '"*"',
+                "access-control-allow-origin": "*",
+              });
+              res.end(JSON.stringify({ ok: true, path: req.url }));
+            });
+          });
+          server.on("upgrade", (req, socket, head) => {
+            upgrades.push({ method: req.method!, url: req.url!, headers: req.headers, body: "" });
+            wss.handleUpgrade(req, socket, head, (ws) => {
+              ws.send("hello");
+              ws.on("message", (data, binary) => ws.send(data, { binary }));
+            });
+          });
+          server.listen(0, "127.0.0.1", () => {
+            const address = server.address() as NodeNet.AddressInfo;
+            resolve({ origin: `http://127.0.0.1:${address.port}`, seen, upgrades, server, wss });
+          });
+        }),
+    ),
+    ({ server, wss }) =>
+      Effect.promise(
+        () =>
+          new Promise<void>((resolve) => {
+            for (const client of wss.clients) client.terminate();
+            wss.close();
+            server.closeAllConnections();
+            server.close(() => resolve());
+          }),
+      ),
+  );
+
+/** A loopback port with nothing listening on it. */
+const closedPort = () =>
+  new Promise<number>((resolve) => {
+    const probe = NodeNet.createServer();
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address() as NodeNet.AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
+
+const isListening = (port: number) =>
+  new Promise<boolean>((resolve) => {
+    const socket = NodeNet.connect(port, "127.0.0.1");
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
+
+const layerAuth = EnvironmentAuth.layer.pipe(
+  Layer.provide(ManagedPolicy.layerTest()),
+  Layer.provide(SqlitePersistence.layerMemory),
+  Layer.provide(ServerSecretStore.layer),
+  Layer.provide(ServerEnvironment.layerIdentity),
+  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "agentville-proxy-" })),
+  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+);
+
+/** Test-only routes so the scope matrix covers every operate domain. */
+const TEST_ROUTES: ReadonlyArray<AgentvilleProxy.EngineRoute> = [
+  ...AgentvilleProxy.ENGINE_ROUTES,
+  { method: "POST", path: "/account/switch", scope: AuthProvidersManageScope },
+];
+
+const makeFixture = Effect.fn("makeFixture")(function* (
+  options: FakeEngineOptions & { readonly engineUrl?: string } = {},
+) {
+  const engine = yield* startFakeEngine(options);
+  const engineUrl = options.engineUrl ?? engine.origin;
+  const services = yield* Layer.build(
+    HttpRouter.serve(AgentvilleProxy.makeRoutesLayer(TEST_ROUTES), {
+      disableListenLog: true,
+      disableLogger: true,
+    }).pipe(
+      // Not NodeHttpServer.layerTest: its client prefixes every URL with the T3 server's.
+      Layer.provideMerge(
+        NodeHttpServer.layer(NodeHttp.createServer, { port: 0, host: "127.0.0.1" }),
+      ),
+      Layer.provideMerge(
+        AgentvilleEngine.layerWithBaseUrl(engineUrl).pipe(Layer.provide(FetchHttpClient.layer)),
+      ),
+      Layer.provideMerge(layerAuth),
+      // Handlers take HttpClient from the serving context; production provides fetch there too.
+      Layer.provideMerge(FetchHttpClient.layer),
+    ),
+  );
+  const auth = Context.get(services, EnvironmentAuth.EnvironmentAuth);
+  const sessions = Context.get(services, SessionStore.SessionStore);
+  const address = HttpServer.formatAddress(Context.get(services, HttpServer.HttpServer).address);
+  const port = Number(new URL(address).port);
+
+  const issue = (scopes: ReadonlyArray<AuthEnvironmentScope>, subject = "desktop-bootstrap") =>
+    auth.issueSession({ scopes, subject });
+
+  const send = (
+    path: string,
+    init: {
+      readonly method?: string;
+      readonly token?: string;
+      readonly headers?: Record<string, string>;
+      readonly body?: string;
+    } = {},
+  ) =>
+    Effect.promise(
+      () =>
+        new Promise<{
+          readonly status: number;
+          readonly headers: NodeHttp.IncomingHttpHeaders;
+          readonly body: string;
+        }>((resolve, reject) => {
+          const req = NodeHttp.request(
+            {
+              host: "127.0.0.1",
+              port,
+              path,
+              method: init.method ?? "GET",
+              headers: {
+                ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
+                ...init.headers,
+              },
+            },
+            (res) => {
+              const chunks: Array<Buffer> = [];
+              res.on("data", (chunk: Buffer) => chunks.push(chunk));
+              res.on("end", () =>
+                resolve({
+                  status: res.statusCode!,
+                  headers: res.headers,
+                  body: Buffer.concat(chunks).toString("utf8"),
+                }),
+              );
+            },
+          );
+          req.on("error", reject);
+          req.end(init.body);
+        }),
+    );
+
+  return { engine, auth, sessions, issue, send, port };
+});
+
+const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
+  AuthOrchestrationReadScope,
+  AuthTerminalReadScope,
+  AuthTerminalOperateScope,
+  AuthSettingsWriteScope,
+  AuthProvidersManageScope,
+];
+
+it.live("strips client credentials and x-agentville-* headers and sets the engine's origin", () =>
+  Effect.gen(function* () {
+    const { engine, auth, issue, send } = yield* makeFixture();
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    const { ticket } = yield* auth.issueWebSocketTicket(session, { use: "media" });
+    const wsTicket = encodeURIComponent(Redacted.value(ticket));
+    const response = yield* send(`/api/agentville/agents?x=1&wsTicket=${wsTicket}&dpop=proof`, {
+      token: session.token,
+      headers: {
+        cookie: "t3_session=abc; other=1",
+        dpop: "proof",
+        "x-agentville-ui": "1",
+        "x-agentville-bridge-token": "stolen",
+        "x-forwarded-proto": "https",
+        "sec-fetch-site": "same-origin",
+        origin: "http://localhost:3773",
+        accept: "application/json",
+      },
+    });
+    expect(response.status).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({ ok: true, path: "/api/agents?x=1" });
+
+    const seen = engine.seen.at(-1)!;
+    expect(seen.url).toBe("/api/agents?x=1");
+    expect(seen.headers.host).toBe(new URL(engine.origin).host);
+    expect(seen.headers.origin).toBe(engine.origin);
+    expect(seen.headers.accept).toBe("application/json");
+    for (const name of [
+      "cookie",
+      "authorization",
+      "dpop",
+      "x-agentville-ui",
+      "x-agentville-bridge-token",
+      "x-forwarded-proto",
+      "sec-fetch-site",
+    ]) {
+      expect(seen.headers[name], name).toBeUndefined();
+    }
+
+    // Engine cookies and CORS grants never reach T3's origin.
+    expect(response.headers["set-cookie"]).toBeUndefined();
+    expect(response.headers["clear-site-data"]).toBeUndefined();
+    expect(response.headers["access-control-allow-origin"]).toBeUndefined();
+    expect(response.headers["content-security-policy"]).toBe("default-src 'none'; sandbox");
+    expect(response.headers["x-content-type-options"]).toBe("nosniff");
+  }),
+);
+
+it.live("adds X-Agentville-UI only on operate routes and forwards the body", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    const session = yield* issue([AuthTerminalOperateScope]);
+    const response = yield* send("/api/agentville/term/agent-1", {
+      method: "POST",
+      token: session.token,
+      headers: { "content-type": "application/json", "x-agentville-ui": "0" },
+      body: JSON.stringify({ cols: 80, rows: 24 }),
+    });
+    expect(response.status).toBe(200);
+    const seen = engine.seen.at(-1)!;
+    expect(seen.method).toBe("POST");
+    expect(seen.url).toBe("/api/term/agent-1");
+    expect(seen.headers["x-agentville-ui"]).toBe("1");
+    expect(seen.headers.origin).toBe(engine.origin);
+    expect(seen.headers["content-type"]).toBe("application/json");
+    expect(JSON.parse(seen.body)).toEqual({ cols: 80, rows: 24 });
+  }),
+);
+
+const MATRIX: ReadonlyArray<{
+  readonly method: string;
+  readonly path: string;
+  readonly scope: AuthEnvironmentScope;
+  readonly ui: boolean;
+}> = [
+  { method: "GET", path: "/engine", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: true },
+  { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
+  { method: "POST", path: "/term/a1", scope: AuthTerminalOperateScope, ui: true },
+  { method: "DELETE", path: "/term/a1", scope: AuthTerminalOperateScope, ui: true },
+  { method: "POST", path: "/account/switch", scope: AuthProvidersManageScope, ui: true },
+];
+
+it.live("each route needs exactly its own scope; operate scopes alone get the UI header", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    for (const entry of MATRIX) {
+      const others = yield* issue(ALL_SCOPES.filter((scope) => scope !== entry.scope));
+      const before = engine.seen.length;
+      const denied = yield* send(`/api/agentville${entry.path}`, {
+        method: entry.method,
+        token: others.token,
+      });
+      expect(denied.status, `${entry.method} ${entry.path} without ${entry.scope}`).toBe(403);
+      expect(engine.seen.length, "a refused request never reaches the engine").toBe(before);
+
+      const only = yield* issue([entry.scope]);
+      const allowed = yield* send(`/api/agentville${entry.path}`, {
+        method: entry.method,
+        token: only.token,
+      });
+      expect(allowed.status, `${entry.method} ${entry.path} with ${entry.scope}`).toBe(200);
+      const seen = engine.seen.at(-1)!;
+      expect(seen.headers["x-agentville-ui"], `${entry.method} ${entry.path}`).toBe(
+        entry.ui ? "1" : undefined,
+      );
+    }
+  }),
+);
+
+it.live("refuses unlisted routes, wrong methods and missing credentials before the engine", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    const session = yield* issue(ALL_SCOPES);
+    const before = engine.seen.length;
+    for (const path of [
+      "/api/agentville/engine/release",
+      "/api/agentville/accounts",
+      "/api/agentville/term/a1/popout",
+      "/api/agentville/../agents",
+      "/api/agentville/%2e%2e/engine",
+      "/api/agentville/agents/",
+    ]) {
+      const response = yield* send(path, { method: "POST", token: session.token });
+      expect([400, 404], path).toContain(response.status);
+    }
+    expect(
+      (yield* send("/api/agentville/agents", { method: "POST", token: session.token })).status,
+    ).toBe(405);
+    expect(
+      (yield* send("/api/agentville/engine", { method: "DELETE", token: session.token })).status,
+    ).toBe(405);
+    expect((yield* send("/api/agentville/agents")).status).toBe(401);
+    expect(engine.seen.length).toBe(before);
+  }),
+);
+
+it("rejects a table entry that changes state with a read scope", () => {
+  expect(() =>
+    AgentvilleProxy.compileRoutes([
+      { method: "POST", path: "/accounts/switch", scope: AuthOrchestrationReadScope },
+    ]),
+  ).toThrow(/operate scope/);
+  expect(() =>
+    AgentvilleProxy.compileRoutes([
+      { method: "WS", path: "/term/ws", scope: AuthTerminalReadScope },
+    ]),
+  ).toThrow(/operate scope/);
+});
+
+it.live("refuses remote clients even when they arrive over loopback", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    const session = yield* issue(ALL_SCOPES);
+    const before = engine.seen.length;
+    const remote: ReadonlyArray<Record<string, string>> = [
+      // Tailscale Serve appends the tailnet client.
+      { "x-forwarded-for": "100.101.102.103" },
+      { "x-forwarded-for": "127.0.0.1, 192.168.1.20" },
+      // Cloudflare tunnels look like loopback with no forwarded address.
+      { "cf-ray": "abc123-LAX" },
+      { forwarded: "for=192.0.2.60" },
+      // A dev server proxying a LAN client keeps the Host that client dialed.
+      { host: "192.168.1.5:5733" },
+      { host: "my-mac.tailnet.ts.net" },
+      { host: "localhost:5733", "x-forwarded-host": "my-mac.tailnet.ts.net" },
+    ];
+    for (const headers of remote) {
+      for (const path of [
+        "/api/agentville/agents",
+        "/api/agentville/_status",
+        "/artifact-view/a/index.html",
+      ]) {
+        const response = yield* send(path, { token: session.token, headers });
+        expect(response.status, `${path} ${JSON.stringify(headers)}`).toBe(403);
+      }
+    }
+    expect(engine.seen.length).toBe(before);
+  }),
+);
+
+it.live("refuses sessions that were not bootstrapped on this machine", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    const before = engine.seen.length;
+    for (const subject of [
+      "one-time-token",
+      "cloud-connect",
+      "cli-issued-session",
+      "peer-link:read",
+    ]) {
+      const session = yield* issue(ALL_SCOPES, subject);
+      const response = yield* send("/api/agentville/agents", { token: session.token });
+      expect(response.status, subject).toBe(403);
+    }
+    expect(engine.seen.length).toBe(before);
+    for (const subject of ["desktop-bootstrap", "administrative-bootstrap"]) {
+      const session = yield* issue([AuthOrchestrationReadScope], subject);
+      expect(
+        (yield* send("/api/agentville/agents", { token: session.token })).status,
+        subject,
+      ).toBe(200);
+    }
+  }),
+);
+
+it.live("accepts loopback Host spellings", () =>
+  Effect.gen(function* () {
+    const { issue, send, port } = yield* makeFixture();
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    for (const host of [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]) {
+      const response = yield* send("/api/agentville/agents", {
+        token: session.token,
+        headers: { host },
+      });
+      expect(response.status, host).toBe(200);
+    }
+  }),
+);
+
+const openSocket = (url: string) =>
+  Effect.acquireRelease(
+    Effect.promise(
+      () =>
+        new Promise<
+          { readonly socket: WebSocket; readonly first: Promise<string> } | { readonly error: true }
+        >((resolve) => {
+          const socket = new WebSocket(url);
+          const first = new Promise<string>((onMessage) =>
+            socket.addEventListener("message", ({ data }) => onMessage(String(data)), {
+              once: true,
+            }),
+          );
+          socket.addEventListener("open", () => resolve({ socket, first }), { once: true });
+          socket.addEventListener("error", () => resolve({ error: true }), { once: true });
+        }),
+    ),
+    (opened) => Effect.sync(() => ("socket" in opened ? opened.socket.close() : undefined)),
+  );
+
+it.live("passes terminal sockets through with the engine's origin and the UI header", () =>
+  Effect.gen(function* () {
+    const { engine, auth, sessions, issue, port } = yield* makeFixture();
+    const session = yield* issue([AuthTerminalOperateScope]);
+    const { ticket } = yield* auth.issueWebSocketTicket(session, { use: "media" });
+    const opened = yield* openSocket(
+      `ws://127.0.0.1:${port}/api/agentville/term/ws?ticket=engine-ticket&wsTicket=${encodeURIComponent(Redacted.value(ticket))}`,
+    );
+    if (!("socket" in opened)) throw new Error("The proxy refused the socket");
+    expect(yield* Effect.promise(() => opened.first)).toBe("hello");
+    const echoed = new Promise<string>((resolve) =>
+      opened.socket.addEventListener("message", ({ data }) => resolve(String(data)), {
+        once: true,
+      }),
+    );
+    opened.socket.send("ls\r");
+    expect(yield* Effect.promise(() => echoed)).toBe("ls\r");
+
+    const upgrade = engine.upgrades.at(-1)!;
+    expect(upgrade.url).toBe("/api/term/ws?ticket=engine-ticket");
+    expect(upgrade.headers.origin).toBe(engine.origin);
+    expect(upgrade.headers["x-agentville-ui"]).toBe("1");
+    expect(upgrade.headers.cookie).toBeUndefined();
+    expect(upgrade.headers.authorization).toBeUndefined();
+
+    // Revoking the session closes the terminal.
+    const closed = new Promise<void>((resolve) =>
+      opened.socket.addEventListener("close", () => resolve(), { once: true }),
+    );
+    yield* sessions.revoke(session.sessionId);
+    yield* Effect.promise(() => closed);
+  }),
+);
+
+it.live("refuses terminal sockets without terminal:operate or from a remote session", () =>
+  Effect.gen(function* () {
+    const { engine, auth, issue, port } = yield* makeFixture();
+    for (const session of [
+      yield* issue([AuthOrchestrationReadScope, AuthTerminalReadScope]),
+      yield* issue([AuthTerminalOperateScope], "cloud-connect"),
+    ]) {
+      const { ticket } = yield* auth.issueWebSocketTicket(session, { use: "media" });
+      const opened = yield* openSocket(
+        `ws://127.0.0.1:${port}/api/agentville/term/ws?ticket=t&wsTicket=${encodeURIComponent(Redacted.value(ticket))}`,
+      );
+      expect("error" in opened).toBe(true);
+    }
+    expect(engine.upgrades).toHaveLength(0);
+  }),
+);
+
+it.live("reports a running engine as ok with its EngineInfo", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    const response = yield* send("/api/agentville/_status", { token: session.token });
+    expect(response.status).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({ engine: RUNNING_ENGINE, health: "ok" });
+    expect(engine.seen.at(-1)!.headers.origin).toBe(engine.origin);
+  }),
+);
+
+it.live(
+  "reports refused for a refused engine, a newer API and a program that is not the engine",
+  () =>
+    Effect.gen(function* () {
+      const cases: ReadonlyArray<{
+        readonly options: FakeEngineOptions;
+        readonly engine: boolean;
+      }> = [
+        {
+          options: {
+            engineInfo: {
+              ...RUNNING_ENGINE,
+              state: "refused",
+              refusal: { code: "locked", message: "x" },
+            },
+          },
+          engine: true,
+        },
+        { options: { engineInfo: { ...RUNNING_ENGINE, apiVersion: 2 } }, engine: true },
+        { options: { engineInfo: { ...RUNNING_ENGINE, engine: "something-else" } }, engine: true },
+        { options: { engineText: "<html>not agentville</html>" }, engine: false },
+        { options: { engineText: "{}", engineStatus: 403 }, engine: false },
+      ];
+      for (const { options, engine } of cases) {
+        const fixture = yield* makeFixture(options);
+        const session = yield* fixture.issue([AuthOrchestrationReadScope]);
+        const body = JSON.parse(
+          (yield* fixture.send("/api/agentville/_status", { token: session.token })).body,
+        );
+        expect(body.health, JSON.stringify(options)).toBe("refused");
+        expect(body.engine === null, JSON.stringify(options)).toBe(!engine);
+      }
+    }),
+);
+
+it.live("reports down and answers 503 when nothing listens, and never starts an engine", () =>
+  Effect.gen(function* () {
+    const port = yield* Effect.promise(closedPort);
+    const { issue, send } = yield* makeFixture({ engineUrl: `http://127.0.0.1:${port}` });
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const status = yield* send("/api/agentville/_status", { token: session.token });
+      expect(JSON.parse(status.body)).toEqual({ engine: null, health: "down" });
+    }
+    const proxied = yield* send("/api/agentville/agents", { token: session.token });
+    expect(proxied.status).toBe(503);
+    expect(JSON.parse(proxied.body).health).toBe("down");
+    expect(yield* Effect.promise(() => isListening(port))).toBe(false);
+  }),
+);
+
+it("contains no code that could start or signal an engine process", () => {
+  const dir = NodePath.dirname(new URL(import.meta.url).pathname);
+  const sources = NodeFS.readdirSync(dir).filter(
+    (name) => name.endsWith(".ts") && !name.endsWith(".test.ts"),
+  );
+  expect(sources.length).toBeGreaterThan(0);
+  for (const name of sources) {
+    const text = NodeFS.readFileSync(NodePath.join(dir, name), "utf8");
+    expect(text, name).not.toMatch(
+      /child_process|ChildProcess|processRunner|\bspawn\(|\bexecFile|launchctl|process\.kill|kickstart/,
+    );
+  }
+});
+
+it.live("serves artifacts with sandbox allow-scripts in place of the engine's policy", () =>
+  Effect.gen(function* () {
+    const { engine, auth, issue, send } = yield* makeFixture();
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    const { ticket } = yield* auth.issueWebSocketTicket(session, { use: "media" });
+    const wsTicket = encodeURIComponent(Redacted.value(ticket));
+    const response = yield* send(`/artifact-view/abc/index.html?v=2&wsTicket=${wsTicket}`, {
+      token: session.token,
+      headers: { "x-agentville-ui": "1" },
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toBe("<p>artifact</p>");
+    expect(response.headers["content-security-policy"]).toBe("sandbox allow-scripts");
+    const seen = engine.seen.at(-1)!;
+    expect(seen.url).toBe("/artifact-view/abc/index.html?v=2");
+    expect(seen.headers["x-agentville-ui"]).toBeUndefined();
+    expect(seen.headers.origin).toBe(engine.origin);
+
+    expect(
+      (yield* send("/artifact-view/abc/index.html", { method: "POST", token: session.token }))
+        .status,
+    ).toBe(405);
+    expect((yield* send("/artifact-view/abc/index.html")).status).toBe(401);
+  }),
+);
+
+it("accepts only plain loopback http origins for AGENTVILLE_ENGINE_URL", () => {
+  expect(parseEngineBaseUrl("http://127.0.0.1:5275")).toBe("http://127.0.0.1:5275");
+  expect(parseEngineBaseUrl("http://localhost:6000/")).toBe("http://localhost:6000");
+  expect(parseEngineBaseUrl("http://[::1]:5275")).toBe("http://[::1]:5275");
+  for (const bad of [
+    "https://127.0.0.1:5275",
+    "http://192.168.1.5:5275",
+    "http://example.com:5275",
+    "http://127.0.0.2:5275",
+    "http://user:pw@127.0.0.1:5275",
+    "http://127.0.0.1:5275/api",
+    "ws://127.0.0.1:5275",
+    "not a url",
+  ]) {
+    expect(parseEngineBaseUrl(bad), bad).toBeUndefined();
+  }
+});
