@@ -12,6 +12,7 @@ import * as NodePath from "node:path";
 export const LIVE_PORT = 5275;
 
 // Everything else is dropped, so no inherited AGENTVILLE_*, CLAUDE_*, CODEX_* or XDG_* leaks in.
+// AGENTVILLE_SAMPLE_MS must stay out: in test mode it re-enables the samplers and DNS auto-heal.
 const KEPT = [
   "AGENTVILLE_PORT",
   "AGENTVILLE_ENGINE_BRIDGE",

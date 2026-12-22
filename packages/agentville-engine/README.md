@@ -21,8 +21,9 @@ Run from this directory.
 By default the launched engine can't see or act on your Claude, Codex or Gemini setup. `HOME` and
 every tool home are subfolders of the data dir (`claude/`, `codex/`, `home/`), `PATH` holds system
 folders only, other inherited settings are dropped and upstream's test mode is on: no keychain, no
-account switching, no starting or messaging agents, no built-in terminals. It installs no skills.
-It still lists the machine's processes. A data dir inside the real setup is refused.
+account switching, no starting or messaging agents, no built-in terminals, no DNS flush or `sudo`, no
+VPN control. It installs no skills. It still lists the machine's processes, and the page's folder
+picker would still open a system dialog. A data dir inside the real setup is refused.
 
 `AGENTVILLE_ENGINE_REAL_HOME=1` turns all of that off and uses the real setup. It is for the cutover
 launch under launchd only, and refuses port 5275 while something answers there.
