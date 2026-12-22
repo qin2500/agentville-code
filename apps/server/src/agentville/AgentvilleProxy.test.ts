@@ -351,6 +351,7 @@ const MATRIX: ReadonlyArray<{
 }> = [
   { method: "GET", path: "/engine", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/models", scope: AuthOrchestrationReadScope, ui: false },
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
