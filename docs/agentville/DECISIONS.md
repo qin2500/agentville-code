@@ -31,3 +31,13 @@ These amend PLAN.md. Where they disagree, this file wins.
    through T3's own limit-recovery path.
 8. E1 runs on the live install for about a week behind a flag before Phase 1 depends on it. BRIDGE is resized, and
    DESK no longer owns the launchd migration (CUT does).
+
+## Security model (engine proxy, v1)
+
+- `X-Agentville-UI: 1` only stops cross-site browser requests to the engine: a page on another
+  origin cannot set it. Any local process can send it, so it does not tell agents from humans.
+- The proxy adds it only for routes that opt in with `ui: true` and a comment saying which engine
+  check needs it. It checks Origin itself on writes and sockets, because it replaces Origin with
+  the engine's own.
+- In v1, what stops agents from acting on sessions that are not theirs is the engine's ownership
+  registry (Keystone change 2), not this header and not the proxy.

@@ -7,6 +7,10 @@ import * as Config from "effect/Config";
 export const AGENTVILLE_ENGINE_URL_ENV = "AGENTVILLE_ENGINE_URL";
 export const DEFAULT_AGENTVILLE_ENGINE_URL = "http://127.0.0.1:5275";
 
+/** Marks every request this server sends the engine, so the engine can audit them later. */
+export const AGENTVILLE_VIA_HEADER = "x-agentville-via";
+export const AGENTVILLE_VIA = "agentville-code";
+
 /** The engine's own local-request guard accepts exactly these host names. */
 const ENGINE_LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 

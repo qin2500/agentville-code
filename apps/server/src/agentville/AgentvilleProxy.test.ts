@@ -26,6 +26,7 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
+import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
@@ -87,6 +88,11 @@ const startFakeEngine = (options: FakeEngineOptions = {}) =>
                 }
                 res.writeHead(options.engineStatus ?? 200, { "content-type": "application/json" });
                 res.end(JSON.stringify(options.engineInfo ?? RUNNING_ENGINE));
+                return;
+              }
+              if (req.url?.includes("redirect=1")) {
+                res.writeHead(302, { location: "http://example.invalid/elsewhere" });
+                res.end();
                 return;
               }
               if (req.url?.startsWith("/artifact-view/")) {
@@ -163,7 +169,8 @@ const layerAuth = EnvironmentAuth.layer.pipe(
 /** Test-only routes so the scope matrix covers every operate domain. */
 const TEST_ROUTES: ReadonlyArray<AgentvilleProxy.EngineRoute> = [
   ...AgentvilleProxy.ENGINE_ROUTES,
-  { method: "POST", path: "/account/switch", scope: AuthProvidersManageScope },
+  // Test-only: proves an opted-in route gets X-Agentville-UI.
+  { method: "POST", path: "/account/switch", scope: AuthProvidersManageScope, ui: true },
 ];
 
 const makeFixture = Effect.fn("makeFixture")(function* (
@@ -240,7 +247,21 @@ const makeFixture = Effect.fn("makeFixture")(function* (
         }),
     );
 
-  return { engine, auth, sessions, issue, send, port };
+  /** A session as the browser exchange records it: cookie method, client address at issue. */
+  const issueBrowser = (
+    scopes: ReadonlyArray<AuthEnvironmentScope>,
+    subject = "desktop-bootstrap",
+    ipAddress?: string,
+  ) =>
+    sessions.issue({
+      method: "browser-session-cookie",
+      subject,
+      scopes,
+      client: { deviceType: "desktop", ...(ipAddress ? { ipAddress } : {}) },
+    });
+  const cookie = (token: string) => `${sessions.cookieName}=${token}`;
+
+  return { engine, auth, sessions, issue, issueBrowser, cookie, send, port };
 });
 
 const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
@@ -278,6 +299,7 @@ it.live("strips client credentials and x-agentville-* headers and sets the engin
     expect(seen.headers.host).toBe(new URL(engine.origin).host);
     expect(seen.headers.origin).toBe(engine.origin);
     expect(seen.headers.accept).toBe("application/json");
+    expect(seen.headers["x-agentville-via"]).toBe("agentville-code");
     for (const name of [
       "cookie",
       "authorization",
@@ -299,7 +321,7 @@ it.live("strips client credentials and x-agentville-* headers and sets the engin
   }),
 );
 
-it.live("adds X-Agentville-UI only on operate routes and forwards the body", () =>
+it.live("forwards the body of an operate route without X-Agentville-UI", () =>
   Effect.gen(function* () {
     const { engine, issue, send } = yield* makeFixture();
     const session = yield* issue([AuthTerminalOperateScope]);
@@ -313,7 +335,8 @@ it.live("adds X-Agentville-UI only on operate routes and forwards the body", () 
     const seen = engine.seen.at(-1)!;
     expect(seen.method).toBe("POST");
     expect(seen.url).toBe("/api/term/agent-1");
-    expect(seen.headers["x-agentville-ui"]).toBe("1");
+    // Terminal routes do not opt in: the engine's terminal handlers never read the header.
+    expect(seen.headers["x-agentville-ui"]).toBeUndefined();
     expect(seen.headers.origin).toBe(engine.origin);
     expect(seen.headers["content-type"]).toBe("application/json");
     expect(JSON.parse(seen.body)).toEqual({ cols: 80, rows: 24 });
@@ -330,14 +353,14 @@ const MATRIX: ReadonlyArray<{
   { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
-  { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: true },
+  { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
-  { method: "POST", path: "/term/a1", scope: AuthTerminalOperateScope, ui: true },
-  { method: "DELETE", path: "/term/a1", scope: AuthTerminalOperateScope, ui: true },
+  { method: "POST", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
+  { method: "DELETE", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
   { method: "POST", path: "/account/switch", scope: AuthProvidersManageScope, ui: true },
 ];
 
-it.live("each route needs exactly its own scope; operate scopes alone get the UI header", () =>
+it.live("each route needs exactly its own scope; only opted-in routes get the UI header", () =>
   Effect.gen(function* () {
     const { engine, issue, send } = yield* makeFixture();
     for (const entry of MATRIX) {
@@ -391,6 +414,39 @@ it.live("refuses unlisted routes, wrong methods and missing credentials before t
   }),
 );
 
+/** `ui: true` entries in a route table source with no `//` reason on the line or the line above. */
+const uiEntriesWithoutReason = (source: string) => {
+  const lines = source.split("\n");
+  return lines.filter(
+    (line, index) =>
+      /ui:\s*true/.test(line) && !line.includes("//") && !lines[index - 1]?.trim().startsWith("//"),
+  );
+};
+
+it("sends X-Agentville-UI only from table entries that explain why", () => {
+  const source = NodeFS.readFileSync(
+    NodePath.join(NodePath.dirname(new URL(import.meta.url).pathname), "AgentvilleProxy.ts"),
+    "utf8",
+  );
+  const table = source.slice(
+    source.indexOf("export const ENGINE_ROUTES"),
+    source.indexOf("];", source.indexOf("export const ENGINE_ROUTES")),
+  );
+  expect(table).toContain("route(");
+  expect(uiEntriesWithoutReason(table)).toEqual([]);
+  // The check itself: an unexplained opt-in fails, an explained one passes.
+  expect(
+    uiEntriesWithoutReason('  route("POST", "/observer", AuthTerminalOperateScope, { ui: true }),'),
+  ).toHaveLength(1);
+  expect(
+    uiEntriesWithoutReason(
+      '  // The engine opens observers only for its page.\n  route("POST", "/observer", AuthTerminalOperateScope, { ui: true }),',
+    ),
+  ).toEqual([]);
+  // No production route opts in today: none of the engine handlers behind them reads the header.
+  expect(AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui)).toEqual([]);
+});
+
 it("rejects a table entry that changes state with a read scope", () => {
   expect(() =>
     AgentvilleProxy.compileRoutes([
@@ -400,6 +456,11 @@ it("rejects a table entry that changes state with a read scope", () => {
   expect(() =>
     AgentvilleProxy.compileRoutes([
       { method: "WS", path: "/term/ws", scope: AuthTerminalReadScope },
+    ]),
+  ).toThrow(/operate scope/);
+  expect(() =>
+    AgentvilleProxy.compileRoutes([
+      { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, ui: true },
     ]),
   ).toThrow(/operate scope/);
 });
@@ -437,7 +498,7 @@ it.live("refuses remote clients even when they arrive over loopback", () =>
 
 it.live("refuses sessions that were not bootstrapped on this machine", () =>
   Effect.gen(function* () {
-    const { engine, issue, send } = yield* makeFixture();
+    const { engine, issue, issueBrowser, cookie, send } = yield* makeFixture();
     const before = engine.seen.length;
     for (const subject of [
       "one-time-token",
@@ -449,16 +510,153 @@ it.live("refuses sessions that were not bootstrapped on this machine", () =>
       const response = yield* send("/api/agentville/agents", { token: session.token });
       expect(response.status, subject).toBe(403);
     }
+    // MCP client tokens are refused by T3's own auth (401) before the proxy looks at them.
+    const mcp = yield* issue(ALL_SCOPES, "mcp-client");
+    expect((yield* send("/api/agentville/agents", { token: mcp.token })).status).toBe(401);
     expect(engine.seen.length).toBe(before);
-    for (const subject of ["desktop-bootstrap", "administrative-bootstrap"]) {
-      const session = yield* issue([AuthOrchestrationReadScope], subject);
-      expect(
-        (yield* send("/api/agentville/agents", { token: session.token })).status,
-        subject,
-      ).toBe(200);
+    const desktop = yield* issue([AuthOrchestrationReadScope], "desktop-bootstrap");
+    expect((yield* send("/api/agentville/agents", { token: desktop.token })).status).toBe(200);
+    // A startup link counts only when it was opened on this machine.
+    for (const [ipAddress, status] of [
+      ["127.0.0.1", 200],
+      ["::1", 200],
+      ["192.168.1.9", 403],
+      [undefined, 403],
+    ] as const) {
+      const session = yield* issueBrowser(
+        [AuthOrchestrationReadScope],
+        "administrative-bootstrap",
+        ipAddress,
+      );
+      const response = yield* send("/api/agentville/agents", {
+        headers: { cookie: cookie(session.token) },
+      });
+      expect(response.status, String(ipAddress)).toBe(status);
     }
   }),
 );
+
+it.live("checks Origin on writes and sockets, since the engine only sees the proxy's", () =>
+  Effect.gen(function* () {
+    const { engine, issue, issueBrowser, cookie, send, port } = yield* makeFixture();
+    const browser = yield* issueBrowser([AuthTerminalOperateScope]);
+    const bearer = yield* issue([AuthTerminalOperateScope]);
+    const before = engine.seen.length;
+    const post = (headers: Record<string, string>, token?: string) =>
+      send("/api/agentville/term/a1", { method: "POST", ...(token ? { token } : {}), headers });
+
+    // Another local page (same site, other port) and opaque origins are refused.
+    expect(
+      (yield* post({ cookie: cookie(browser.token), origin: "http://localhost:3000" })).status,
+    ).toBe(403);
+    expect((yield* post({ cookie: cookie(browser.token), origin: "null" })).status).toBe(403);
+    expect((yield* post({ origin: "http://localhost:3000" }, bearer.token)).status).toBe(403);
+    // A browser session must say where it comes from; a bearer client may not.
+    expect((yield* post({ cookie: cookie(browser.token) })).status).toBe(403);
+    expect(engine.seen.length).toBe(before);
+
+    expect((yield* post({}, bearer.token)).status).toBe(200);
+    const own = `http://127.0.0.1:${port}`;
+    expect((yield* post({ cookie: cookie(browser.token), origin: own })).status).toBe(200);
+    for (const origin of DESKTOP_RENDERER_ORIGINS) {
+      expect((yield* post({ cookie: cookie(browser.token), origin })).status, origin).toBe(200);
+    }
+    // Reads are not origin-checked here; T3's cookie auth already refuses foreign origins.
+    expect(engine.seen.at(-1)!.headers.origin).toBe(engine.origin);
+  }),
+);
+
+const openNodeSocket = (url: string, headers: Record<string, string>) =>
+  Effect.promise(
+    () =>
+      new Promise<{ readonly opened: boolean; readonly status?: number | undefined }>((resolve) => {
+        const socket = new NodeWS.WebSocket(url, { headers });
+        // The engine's greeting: the proxy accepted the socket and reached the engine.
+        socket.once("message", () => {
+          socket.close();
+          resolve({ opened: true });
+        });
+        socket.once("unexpected-response", (_req, res) => {
+          resolve({ opened: false, status: res.statusCode });
+          socket.terminate();
+        });
+        socket.once("error", () => resolve({ opened: false }));
+      }),
+  );
+
+it.live("refuses a cookie terminal socket from a foreign Origin", () =>
+  Effect.gen(function* () {
+    const { engine, issueBrowser, cookie, port } = yield* makeFixture();
+    const browser = yield* issueBrowser([AuthTerminalOperateScope]);
+    const url = `ws://127.0.0.1:${port}/api/agentville/term/ws?ticket=t`;
+    for (const origin of ["http://localhost:3000", "null"]) {
+      const refused = yield* openNodeSocket(url, { cookie: cookie(browser.token), origin });
+      expect(refused.opened, origin).toBe(false);
+    }
+    expect(engine.upgrades).toHaveLength(0);
+    const own = yield* openNodeSocket(url, {
+      cookie: cookie(browser.token),
+      origin: `http://127.0.0.1:${port}`,
+    });
+    expect(own).toEqual({ opened: true });
+    expect(engine.upgrades).toHaveLength(1);
+  }),
+);
+
+it.live("does not follow engine redirects or pass their Location on", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    const before = engine.seen.length;
+    const response = yield* send("/api/agentville/agents?redirect=1", { token: session.token });
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toBeUndefined();
+    expect(engine.seen.length).toBe(before + 1);
+  }),
+);
+
+it.live("forwards an encoded slash as part of one path segment", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    const session = yield* issue([AuthTerminalOperateScope]);
+    const response = yield* send("/api/agentville/term/a%2F..%2Fx", {
+      method: "POST",
+      token: session.token,
+    });
+    expect(response.status).toBe(200);
+    expect(engine.seen.at(-1)!.url).toBe("/api/term/a%2F..%2Fx");
+  }),
+);
+
+it.live("refuses a request that asks to upgrade without being a WebSocket GET", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    const session = yield* issue([AuthTerminalOperateScope]);
+    const before = engine.seen.length;
+    for (const [method, upgrade] of [
+      ["POST", "websocket"],
+      ["GET", "h2c"],
+    ] as const) {
+      const response = yield* send("/api/agentville/term/ws", {
+        method,
+        token: session.token,
+        headers: { connection: "upgrade", upgrade },
+      });
+      expect(response.status, `${method} ${upgrade}`).toBe(400);
+    }
+    expect(engine.seen.length).toBe(before);
+    expect(engine.upgrades).toHaveLength(0);
+  }),
+);
+
+it("treats a session as local only when its subject and recorded address allow it", () => {
+  expect(AgentvilleProxy.isLocalSession("desktop-bootstrap", undefined)).toBe(true);
+  expect(AgentvilleProxy.isLocalSession("reusable-dev-token", undefined)).toBe(true);
+  expect(AgentvilleProxy.isLocalSession("administrative-bootstrap", "127.0.0.1")).toBe(true);
+  expect(AgentvilleProxy.isLocalSession("administrative-bootstrap", "100.64.0.2")).toBe(false);
+  expect(AgentvilleProxy.isLocalSession("administrative-bootstrap", undefined)).toBe(false);
+  expect(AgentvilleProxy.isLocalSession("mcp-client", "127.0.0.1")).toBe(false);
+});
 
 it.live("accepts loopback Host spellings", () =>
   Effect.gen(function* () {
@@ -494,7 +692,7 @@ const openSocket = (url: string) =>
     (opened) => Effect.sync(() => ("socket" in opened ? opened.socket.close() : undefined)),
   );
 
-it.live("passes terminal sockets through with the engine's origin and the UI header", () =>
+it.live("passes terminal sockets through with the engine's origin", () =>
   Effect.gen(function* () {
     const { engine, auth, sessions, issue, port } = yield* makeFixture();
     const session = yield* issue([AuthTerminalOperateScope]);
@@ -515,7 +713,8 @@ it.live("passes terminal sockets through with the engine's origin and the UI hea
     const upgrade = engine.upgrades.at(-1)!;
     expect(upgrade.url).toBe("/api/term/ws?ticket=engine-ticket");
     expect(upgrade.headers.origin).toBe(engine.origin);
-    expect(upgrade.headers["x-agentville-ui"]).toBe("1");
+    expect(upgrade.headers["x-agentville-ui"]).toBeUndefined();
+    expect(upgrade.headers["x-agentville-via"]).toBe("agentville-code");
     expect(upgrade.headers.cookie).toBeUndefined();
     expect(upgrade.headers.authorization).toBeUndefined();
 
@@ -575,7 +774,7 @@ it.live(
           engine: true,
         },
         { options: { engineInfo: { ...RUNNING_ENGINE, apiVersion: 2 } }, engine: true },
-        { options: { engineInfo: { ...RUNNING_ENGINE, engine: "something-else" } }, engine: true },
+        { options: { engineInfo: { ...RUNNING_ENGINE, engine: "something-else" } }, engine: false },
         { options: { engineText: "<html>not agentville</html>" }, engine: false },
         { options: { engineText: "{}", engineStatus: 403 }, engine: false },
       ];

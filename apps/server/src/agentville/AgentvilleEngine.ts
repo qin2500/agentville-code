@@ -8,46 +8,24 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import { ENGINE_API_VERSION, EngineInfo, type EngineStatus } from "@t3tools/agentville-contracts";
 
 import {
+  AGENTVILLE_VIA,
+  AGENTVILLE_VIA_HEADER,
   DEFAULT_AGENTVILLE_ENGINE_URL,
   AGENTVILLE_ENGINE_URL_ENV,
   engineUrlSetting,
   parseEngineBaseUrl,
 } from "./config.ts";
 
-/* oxlint-disable t3code/no-low-value-comments -- seam marker; the orchestrator removes it at merge. */
-// TODO(seam): use ENGINE_API_VERSION and EngineInfo from @t3tools/agentville-contracts once C0 merges.
-/* oxlint-enable t3code/no-low-value-comments */
-export const ENGINE_API_VERSION = 1;
-export const EngineInfo = Schema.Struct({
-  engine: Schema.String,
-  state: Schema.String,
-  apiVersion: Schema.Number,
-  version: Schema.optionalKey(Schema.String),
-  owner: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  pid: Schema.optionalKey(Schema.Number),
-  port: Schema.optionalKey(Schema.NullOr(Schema.Number)),
-  startedAt: Schema.optionalKey(Schema.Number),
-  features: Schema.optionalKey(Schema.Array(Schema.String)),
-  bridge: Schema.optionalKey(Schema.Unknown),
-  owners: Schema.optionalKey(Schema.Unknown),
-  refusal: Schema.optionalKey(Schema.Unknown),
-});
-export type EngineInfo = typeof EngineInfo.Type;
-
 /**
  * `ok`: an Agentville engine with this API version is running. `refused`: something answers on
  * the port but cannot be attached to (a refused engine, another program, a newer API). `down`:
  * nothing answers.
  */
-export type EngineHealth = "ok" | "refused" | "down";
-
-export interface EngineStatus {
-  readonly engine: EngineInfo | null;
-  readonly health: EngineHealth;
-}
+export type EngineHealth = EngineStatus["health"];
 
 export class AgentvilleEngine extends Context.Service<
   AgentvilleEngine,
@@ -74,7 +52,11 @@ export const make = Effect.fn("AgentvilleEngine.make")(function* (baseUrl: strin
     const response = yield* client.execute(
       HttpClientRequest.get(`${baseUrl}/api/engine`).pipe(
         // The engine's local guard compares Origin with its own origin.
-        HttpClientRequest.setHeaders({ accept: "application/json", origin: baseUrl }),
+        HttpClientRequest.setHeaders({
+          accept: "application/json",
+          origin: baseUrl,
+          [AGENTVILLE_VIA_HEADER]: AGENTVILLE_VIA,
+        }),
       ),
     );
     const body = yield* response.json.pipe(Effect.option);
@@ -85,6 +67,8 @@ export const make = Effect.fn("AgentvilleEngine.make")(function* (baseUrl: strin
     return { engine: engine.value, health };
   }).pipe(
     Effect.scoped,
+    // Whatever answers on the port must not send the probe elsewhere.
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
     Effect.timeout(PROBE_TIMEOUT),
     Effect.orElseSucceed((): EngineStatus => ({ engine: null, health: "down" })),
   );
