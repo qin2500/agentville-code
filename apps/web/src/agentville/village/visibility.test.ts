@@ -13,6 +13,17 @@ it("stops offscreen, covered and hidden villages and releases after one hidden m
   const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
   let intersect!: (entries: { intersectionRatio: number }[]) => void;
   const disconnect = vi.fn();
+  let coverChanged!: () => void;
+  vi.stubGlobal(
+    "MutationObserver",
+    class {
+      constructor(callback: () => void) {
+        coverChanged = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", globalThis);
   vi.stubGlobal(
@@ -31,6 +42,12 @@ it("stops offscreen, covered and hidden villages and releases after one hidden m
     const stop = watchVisibility({} as HTMLElement, () => uncovered, village);
     expect(village.setActive).toHaveBeenLastCalledWith(false);
     intersect([{ intersectionRatio: 1 }]);
+    expect(village.setActive).toHaveBeenLastCalledWith(true);
+    uncovered = false;
+    coverChanged();
+    expect(village.setActive).toHaveBeenLastCalledWith(false);
+    uncovered = true;
+    coverChanged();
     expect(village.setActive).toHaveBeenLastCalledWith(true);
     intersect([{ intersectionRatio: 0 }]);
     expect(village.setActive).toHaveBeenLastCalledWith(false);

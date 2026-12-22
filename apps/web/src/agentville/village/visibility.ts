@@ -24,9 +24,12 @@ export function watchVisibility(
     sync();
   });
   observer.observe(root);
+  const cover = new MutationObserver(sync);
+  cover.observe(root, { childList: true });
   document.addEventListener("visibilitychange", sync);
   sync();
   return () => {
+    cover.disconnect();
     observer.disconnect();
     document.removeEventListener("visibilitychange", sync);
     window.clearTimeout(timer);
