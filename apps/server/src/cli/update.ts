@@ -1,12 +1,14 @@
 import {
   AGENTVILLE_CODE_CLI_NAME,
   AGENTVILLE_CODE_CLI_WINDOWS_NAME,
+  AGENTVILLE_CODE_NO_RELEASES_MESSAGE,
 } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   CLI_RELEASE_BASE_URL_ENV,
   CLI_RELEASE_CHANNELS,
   cliReleaseIndexPageUrl,
+  cliReleasesAvailable,
   cliReleaseChannelOf,
   newestCliReleaseVersion,
   releaseAssetUrl,
@@ -111,6 +113,9 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
   explicitGithubToken?: string | undefined,
   retryCommand?: string | undefined,
 ) {
+  if (!cliReleasesAvailable()) {
+    return yield* new CliUpdateError({ reason: AGENTVILLE_CODE_NO_RELEASES_MESSAGE });
+  }
   const httpClient = yield* HttpClient.HttpClient;
   const environment = yield* HostProcess.Environment;
   const githubToken = resolveGithubToken(explicitGithubToken, environment);
@@ -166,7 +171,7 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
       reason:
         githubToken === undefined
           ? `No published preview release was found. If it's behind auth, run \`${command}\`.`
-          : "No preview release was found. Make sure your GitHub token has access to pingdotgg/t3code.",
+          : "No preview release was found. Make sure your GitHub token has access to the release repository.",
     });
   }
   return yield* new CliUpdateError({ reason: `No published ${channel} release was found.` });
@@ -462,6 +467,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   readonly assumeYes: boolean;
   readonly githubToken?: string | undefined;
 }) {
+  if (!cliReleasesAvailable()) return yield* Console.log(AGENTVILLE_CODE_NO_RELEASES_MESSAGE);
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const runner = yield* ProcessRunner.ProcessRunner;
@@ -553,8 +559,8 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   if (executableCurrent && serviceCurrent) {
     yield* Console.log(
       serviceVersion !== undefined
-        ? `t3 and its background service are already on ${targetVersion} (${targetChannel}).`
-        : `t3 is already on ${targetVersion} (${targetChannel}).`,
+        ? `avcode and its background service are already on ${targetVersion} (${targetChannel}).`
+        : `avcode is already on ${targetVersion} (${targetChannel}).`,
     );
     return;
   }
@@ -677,7 +683,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
       }
       return Effect.fail(
         new CliUpdateError({
-          reason: `No release archive was found for t3@${targetVersion}. Make sure the release exists and your GitHub token has access to pingdotgg/t3code.`,
+          reason: `No release archive was found for t3@${targetVersion}. Make sure the release exists and your GitHub token has access to the release repository.`,
         }),
       );
     }),
@@ -734,7 +740,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
 
   progress.success(`Installed T3 Code ${targetVersion}`);
   if (Option.isSome(repointed)) {
-    yield* Console.log("  Run t3 to get started.\n");
+    yield* Console.log("  Run avcode to get started.\n");
   } else {
     // Command Prompt and PowerShell share no quoted form, so Windows keeps the bare path.
     const entry =

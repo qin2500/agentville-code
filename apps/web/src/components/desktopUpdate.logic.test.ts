@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, afterAll, beforeAll } from "vite-plus/test";
+import { setAgentvilleCodeReleaseRepoForTesting } from "@t3tools/shared/agentvilleCodeIdentity";
 import type { DesktopUpdateState } from "@t3tools/contracts";
 
 import {
@@ -7,6 +8,10 @@ import {
   installDesktopUpdate,
   resolveDesktopUpdateButtonAction,
 } from "./desktopUpdate.logic";
+
+// This fork publishes no releases, so upstream's download tests run against a stand-in repository.
+beforeAll(() => setAgentvilleCodeReleaseRepoForTesting("example/agentville-code"));
+afterAll(() => setAgentvilleCodeReleaseRepoForTesting(null));
 
 const baseState: DesktopUpdateState = {
   enabled: true,

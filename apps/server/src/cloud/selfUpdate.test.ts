@@ -1,6 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import { setAgentvilleCodeReleaseRepoForTesting } from "@t3tools/shared/agentvilleCodeIdentity";
+import { afterAll, beforeAll } from "vite-plus/test";
 import {
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
   type ManagedPolicyDocument,
@@ -29,6 +31,10 @@ import { UptimeHistory } from "./alwaysOn.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
 import * as ServerSelfUpdate from "./selfUpdate.ts";
+
+// This fork publishes no releases, so upstream's download tests run against a stand-in repository.
+beforeAll(() => setAgentvilleCodeReleaseRepoForTesting("example/agentville-code"));
+afterAll(() => setAgentvilleCodeReleaseRepoForTesting(null));
 
 interface HarnessOptions {
   readonly mode?: "web" | "desktop";

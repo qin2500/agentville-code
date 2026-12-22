@@ -7,6 +7,8 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { assert, describe, it } from "@effect/vitest";
+import { setAgentvilleCodeReleaseRepoForTesting } from "@t3tools/shared/agentvilleCodeIdentity";
+import { afterAll, beforeAll } from "vite-plus/test";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { DATABASE_MIGRATION_PROGRESS_MESSAGE } from "@t3tools/shared/databaseMigrationLog";
@@ -35,6 +37,10 @@ import * as SshAuth from "./auth.ts";
 import { remoteStateKey } from "./command.ts";
 import { SshCommandError, SshPasswordPromptError, SshReadinessError } from "./errors.ts";
 import * as SshTunnel from "./tunnel.ts";
+
+// This fork publishes no releases, so upstream's download tests run against a stand-in repository.
+beforeAll(() => setAgentvilleCodeReleaseRepoForTesting("example/agentville-code"));
+afterAll(() => setAgentvilleCodeReleaseRepoForTesting(null));
 
 const isSshCommandError = Schema.is(SshCommandError);
 

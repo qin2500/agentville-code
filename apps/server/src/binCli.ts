@@ -18,6 +18,7 @@ import * as CliError from "effect/cli/CliError";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import packageJson from "../package.json" with { type: "json" };
+import { agentvilleHelpLayer } from "./cli/agentvilleHelp.ts";
 import type { acpMcpBridgeCommand, acpMcpCallCommand } from "./cli/acpMcpBridge.ts";
 import type { appCommand } from "./cli/app.ts";
 import type { authCommand } from "./cli/auth.ts";
@@ -59,6 +60,7 @@ const layerCliRuntime = Layer.mergeAll(
   NodeCrypto.layer,
   NetService.layer,
   FetchHttpClient.layer,
+  agentvilleHelpLayer(),
 );
 
 const connectPublicConfigMissingMessage =
@@ -194,7 +196,7 @@ function makeSubcommandEntries(
       name: "serve",
       shortDescription: "Run T3 Code in this terminal, with no browser.",
       description:
-        "Run T3 Code in this terminal without opening a browser, and print pairing details. The background service runs this too, without printing them: pair with `t3 pair`. To set up access from your other devices, run `t3 up`.",
+        "Run T3 Code in this terminal without opening a browser, and print pairing details. The background service runs this too, without printing them: pair with `avcode pair`. To set up access from your other devices, run `avcode up`.",
       load: () => import("./cli/serverCommand.ts").then((m) => m.serveCommand),
     },
     {
@@ -340,7 +342,7 @@ function makeSubcommandEntries(
       ? {
           name: "connect",
           description:
-            "Set up T3 Connect for this machine. Same as `t3 up --connect`. With --for, ask a signed-in device to add it instead of signing in here.",
+            "Set up T3 Connect for this machine. Same as `avcode up --connect`. With --for, ask a signed-in device to add it instead of signing in here.",
           load: () => import("./cli/up.ts").then((m) => m.connectCommand),
         }
       : connectUnavailableCommand,
@@ -415,6 +417,7 @@ export const runCliWith = (
     Effect.flatMap((command) =>
       Command.runWith(command, { version: options?.version ?? packageJson.version })(args),
     ),
+    Effect.provide(agentvilleHelpLayer()),
   );
 
 export function runCli() {

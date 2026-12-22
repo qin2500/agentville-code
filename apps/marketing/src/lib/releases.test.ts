@@ -1,6 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi, afterAll, beforeAll } from "vite-plus/test";
+import { setAgentvilleCodeReleaseRepoForTesting } from "@t3tools/shared/agentvilleCodeIdentity";
 
 import { createLatestReleaseLoader, fetchLatestRelease, withChannel } from "./releases";
+
+// This fork publishes no releases, so upstream's download tests run against a stand-in repository.
+beforeAll(() => setAgentvilleCodeReleaseRepoForTesting("example/agentville-code"));
+afterAll(() => setAgentvilleCodeReleaseRepoForTesting(null));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -32,7 +37,7 @@ describe("createLatestReleaseLoader", () => {
   it("ignores an older load's failure once a newer load for the same channel resolved", async () => {
     const release = {
       tag_name: "v0.1.13",
-      html_url: "https://github.com/pingdotgg/t3code/releases/tag/v0.1.13",
+      html_url: "https://github.com/example/agentville-code/releases/tag/v0.1.13",
       published_at: "2026-12-01T00:00:00Z",
       assets: [
         { name: "T3-Code-0.1.13-x64.exe", browser_download_url: "https://example.com/x64.exe" },

@@ -1,10 +1,35 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import {
+  AGENTVILLE_CODE_NO_RELEASES_MESSAGE,
+  AGENTVILLE_CODE_RELEASE_REPO,
+  AGENTVILLE_CODE_UPSTREAM_REPO,
+} from "./agentvilleCodeIdentity.ts";
 import { compareSemverVersions } from "./semver.ts";
 
-const CLI_RELEASE_REPOSITORY = "pingdotgg/t3code";
-export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
+/** Whether a release, from `baseUrl` when a mirror is configured, may be downloaded at all. */
+export function cliReleasesAvailable(baseUrl?: string | undefined): boolean {
+  const isUpstream = (value: string) => value.toLowerCase().includes(AGENTVILLE_CODE_UPSTREAM_REPO);
+  return (
+    AGENTVILLE_CODE_RELEASE_REPO !== null &&
+    !isUpstream(AGENTVILLE_CODE_RELEASE_REPO) &&
+    !isUpstream(baseUrl ?? "")
+  );
+}
+
+/** Every release URL is built from this, so it throws rather than name a repository to fall back to. */
+function releaseRepository(baseUrl?: string | undefined): string {
+  if (AGENTVILLE_CODE_RELEASE_REPO === null || !cliReleasesAvailable(baseUrl)) {
+    throw new Error(AGENTVILLE_CODE_NO_RELEASES_MESSAGE);
+  }
+  return AGENTVILLE_CODE_RELEASE_REPO;
+}
+
+export function cliReleasesPageUrl(): string {
+  return `https://github.com/${releaseRepository()}/releases`;
+}
+
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
 
@@ -42,13 +67,12 @@ export function cliArchiveFileName(version: string, platformKey: CliArchivePlatf
   return `t3-${version}-${platformKey}.${platformKey.startsWith("win32") ? "zip" : "tar.gz"}`;
 }
 
-const CLI_RELEASE_DEFAULT_BASE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases/download`;
+const defaultDownloadBaseUrl = (baseUrl: string | undefined) =>
+  `https://github.com/${releaseRepository(baseUrl)}/releases/download`;
 
-export function cliReleaseDownloadBaseUrl(
-  version: string,
-  baseUrl: string | undefined = CLI_RELEASE_DEFAULT_BASE_URL,
-): string {
-  return `${(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL).replace(/\/+$/, "")}/v${version}`;
+export function cliReleaseDownloadBaseUrl(version: string, baseUrl?: string | undefined): string {
+  const fallback = defaultDownloadBaseUrl(baseUrl);
+  return `${(baseUrl?.trim() || fallback).replace(/\/+$/, "")}/v${version}`;
 }
 
 /** `segments` added to `baseUrl`'s path, keeping its query, such as a signed mirror URL's token. */
@@ -62,9 +86,10 @@ export function releaseAssetUrl(baseUrl: string, ...segments: ReadonlyArray<stri
 export function cliReleaseAssetUrl(
   version: string,
   fileName: string,
-  baseUrl: string | undefined = CLI_RELEASE_DEFAULT_BASE_URL,
+  baseUrl?: string | undefined,
 ): string {
-  return releaseAssetUrl(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL, `v${version}`, fileName);
+  const fallback = defaultDownloadBaseUrl(baseUrl);
+  return releaseAssetUrl(baseUrl?.trim() || fallback, `v${version}`, fileName);
 }
 
 export function parseChecksums(text: string): ReadonlyMap<string, string> {
@@ -139,7 +164,7 @@ export function acceptsTrackSwitchRelease(
 
 /** Page until the channel matches; nightlies can push preview/stable releases past the first page. */
 export function cliReleaseIndexPageUrl(page: number, pageSize = 100): string {
-  return `https://api.github.com/repos/${CLI_RELEASE_REPOSITORY}/releases?per_page=${pageSize}&page=${page}`;
+  return `https://api.github.com/repos/${releaseRepository()}/releases?per_page=${pageSize}&page=${page}`;
 }
 
 /** Draft assets are not publicly downloadable; include them only when authenticated. */
