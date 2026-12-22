@@ -5,6 +5,7 @@
  */
 import {
   AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
@@ -82,6 +83,22 @@ const route = (
 export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/engine", AuthOrchestrationReadScope),
   route("GET", "/agents", AuthOrchestrationReadScope),
+  route("GET", "/gateway/status", AuthOrchestrationReadScope),
+  route("GET", "/gateway/routes", AuthOrchestrationReadScope),
+  // The engine checks the UI header to list the owner’s complete outbox.
+  route("GET", "/gateway/outbox", AuthOrchestrationOperateScope, { ui: true }),
+  // The engine checks the UI header to open the gateway terminal.
+  route("POST", "/gateway/terminal", AuthTerminalOperateScope, { ui: true }),
+  // The engine checks the UI header to edit routing hints.
+  route("POST", "/gateway/routes", AuthSettingsWriteScope, { ui: true }),
+  // The engine checks the UI header to change automatic deadlines.
+  route("POST", "/gateway/route/settings", AuthSettingsWriteScope, { ui: true }),
+  // The engine checks the UI header to override the judge.
+  route("POST", "/gateway/route/decide", AuthOrchestrationOperateScope, { ui: true }),
+  // The engine checks the UI header to hold a pending message.
+  route("POST", "/gateway/outbox/hold", AuthOrchestrationOperateScope, { ui: true }),
+  // The engine checks the UI header to approve or reject a message.
+  route("POST", "/gateway/outbox/decide", AuthOrchestrationOperateScope, { ui: true }),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
   route("GET", "/term/:id/job", AuthTerminalReadScope),

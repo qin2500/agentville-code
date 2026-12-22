@@ -6,6 +6,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
   AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
@@ -266,6 +267,7 @@ const makeFixture = Effect.fn("makeFixture")(function* (
 
 const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
   AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
   AuthSettingsWriteScope,
@@ -352,6 +354,20 @@ const MATRIX: ReadonlyArray<{
   { method: "GET", path: "/engine", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/gateway/status", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/gateway/routes", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/gateway/outbox", scope: AuthOrchestrationOperateScope, ui: true },
+  { method: "POST", path: "/gateway/terminal", scope: AuthTerminalOperateScope, ui: true },
+  { method: "POST", path: "/gateway/routes", scope: AuthSettingsWriteScope, ui: true },
+  { method: "POST", path: "/gateway/route/settings", scope: AuthSettingsWriteScope, ui: true },
+  { method: "POST", path: "/gateway/route/decide", scope: AuthOrchestrationOperateScope, ui: true },
+  { method: "POST", path: "/gateway/outbox/hold", scope: AuthOrchestrationOperateScope, ui: true },
+  {
+    method: "POST",
+    path: "/gateway/outbox/decide",
+    scope: AuthOrchestrationOperateScope,
+    ui: true,
+  },
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
@@ -443,8 +459,13 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
       '  // The engine opens observers only for its page.\n  route("POST", "/observer", AuthTerminalOperateScope, { ui: true }),',
     ),
   ).toEqual([]);
-  // No production route opts in today: none of the engine handlers behind them reads the header.
-  expect(AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui)).toEqual([]);
+  expect(
+    AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui).map((entry) => entry.path),
+  ).toEqual(
+    MATRIX.filter((entry) => entry.ui && entry.path !== "/account/switch").map(
+      (entry) => entry.path,
+    ),
+  );
 });
 
 it("rejects a table entry that changes state with a read scope", () => {
