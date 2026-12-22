@@ -41,12 +41,12 @@ const PROBE_TIMEOUT = "2 seconds";
 
 const decodeEngineInfo = Schema.decodeUnknownOption(EngineInfo);
 
-export const classifyEngineInfo = (info: EngineInfo): EngineHealth =>
+const classifyEngineInfo = (info: EngineInfo): EngineHealth =>
   info.engine === "agentville" && info.state === "running" && info.apiVersion === ENGINE_API_VERSION
     ? "ok"
     : "refused";
 
-export const make = Effect.fn("AgentvilleEngine.make")(function* (baseUrl: string) {
+const make = Effect.fn("AgentvilleEngine.make")(function* (baseUrl: string) {
   const client = yield* HttpClient.HttpClient;
   const status: Effect.Effect<EngineStatus> = Effect.gen(function* () {
     const response = yield* client.execute(

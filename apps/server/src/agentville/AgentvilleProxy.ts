@@ -37,9 +37,9 @@ import { requestUrl } from "../requestUrl.ts";
 import * as AgentvilleEngine from "./AgentvilleEngine.ts";
 import { AGENTVILLE_VIA, AGENTVILLE_VIA_HEADER } from "./config.ts";
 
-export const AGENTVILLE_ROUTE_PREFIX = "/api/agentville";
-export const AGENTVILLE_STATUS_PATH = `${AGENTVILLE_ROUTE_PREFIX}/_status`;
-export const ARTIFACT_VIEW_PREFIX = "/artifact-view";
+const AGENTVILLE_ROUTE_PREFIX = "/api/agentville";
+const AGENTVILLE_STATUS_PATH = `${AGENTVILLE_ROUTE_PREFIX}/_status`;
+const ARTIFACT_VIEW_PREFIX = "/artifact-view";
 
 export type EngineRouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "WS";
 
@@ -113,7 +113,7 @@ export type RouteMatch =
   | { readonly _tag: "NotFound" }
   | { readonly _tag: "MethodNotAllowed" };
 
-export const matchRoute = (
+const matchRoute = (
   routes: ReadonlyArray<CompiledRoute>,
   method: string,
   enginePath: string,
@@ -163,7 +163,7 @@ const isLoopbackHostHeader = (value: string | undefined) => {
  * resolves it (the entry a loopback proxy appended), refuses Cloudflare and RFC 7239 forwarding,
  * and requires a loopback Host so a dev server that proxies LAN clients does not pass either.
  */
-export const isLocalClientRequest = (request: HttpServerRequest.HttpServerRequest): boolean => {
+const isLocalClientRequest = (request: HttpServerRequest.HttpServerRequest): boolean => {
   if (request.headers["cf-ray"] !== undefined) return false;
   if (request.headers["forwarded"] !== undefined) return false;
   const forwardedHost = request.headers["x-forwarded-host"];
@@ -202,7 +202,7 @@ const ownOrigin = (request: HttpServerRequest.HttpServerRequest) =>
  * requests and sockets are checked here: Origin must be T3's own page (this origin or the desktop
  * renderer). `Origin: null` and other local pages fail.
  */
-export const isAllowedOrigin = (request: HttpServerRequest.HttpServerRequest) => {
+const isAllowedOrigin = (request: HttpServerRequest.HttpServerRequest) => {
   const origin = request.headers.origin;
   if (origin === undefined) return true;
   if ((DESKTOP_RENDERER_ORIGINS as ReadonlyArray<string>).includes(origin)) return true;
@@ -210,8 +210,7 @@ export const isAllowedOrigin = (request: HttpServerRequest.HttpServerRequest) =>
 };
 
 /** Browsers send Origin on every cross-origin write; only bearer and DPoP clients omit it. */
-export const mayOmitOrigin = (method: ServerAuthSessionMethod) =>
-  method !== "browser-session-cookie";
+const mayOmitOrigin = (method: ServerAuthSessionMethod) => method !== "browser-session-cookie";
 
 /**
  * The only client headers the engine sees. Cookies, Authorization, DPoP, `x-agentville-*`,
@@ -229,7 +228,7 @@ const FORWARDED_REQUEST_HEADERS = [
 /** T3's own credentials ride in the query for sockets and media; the engine never sees them. */
 const T3_QUERY_PARAMS = ["wsTicket", "dpop"] as const;
 
-export const engineRequestHeaders = (
+const engineRequestHeaders = (
   request: HttpServerRequest.HttpServerRequest,
   baseUrl: string,
   ui: boolean,
@@ -358,9 +357,9 @@ const hasUpgradeHeader = (request: HttpServerRequest.HttpServerRequest) =>
 /** API responses are data; opened as a page they get an opaque origin and no script. */
 const API_CSP = "default-src 'none'; sandbox";
 /** Artifacts are agent-written pages: scripts run, but in an opaque origin with no T3 access. */
-export const ARTIFACT_CSP = "sandbox allow-scripts";
+const ARTIFACT_CSP = "sandbox allow-scripts";
 
-export const makeProxyHandler = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) => {
+const makeProxyHandler = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) => {
   const compiled = compileRoutes(routes);
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
@@ -441,11 +440,21 @@ const artifactHandler = Effect.gen(function* () {
   );
 });
 
+/**
+ * Handlers take their services from the serving context, so the engine is captured when the layer
+ * is built and provided to each handler; the server root never has to provide it.
+ */
 export const makeRoutesLayer = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) =>
-  Layer.mergeAll(
-    HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, statusHandler),
-    HttpRouter.add("*", `${AGENTVILLE_ROUTE_PREFIX}/*`, makeProxyHandler(routes)),
-    HttpRouter.add("*", `${ARTIFACT_VIEW_PREFIX}/*`, artifactHandler),
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const engine = yield* AgentvilleEngine.AgentvilleEngine;
+      const withEngine = Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine);
+      return Layer.mergeAll(
+        HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler)),
+        HttpRouter.add("*", `${AGENTVILLE_ROUTE_PREFIX}/*`, withEngine(makeProxyHandler(routes))),
+        HttpRouter.add("*", `${ARTIFACT_VIEW_PREFIX}/*`, withEngine(artifactHandler)),
+      );
+    }),
   );
 
 export const routesLayer = makeRoutesLayer();
