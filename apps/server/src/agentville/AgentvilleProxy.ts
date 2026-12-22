@@ -4,6 +4,8 @@
  * only content headers, and adds the UI header only on routes that opt in.
  */
 import {
+  AuthOrchestrationOperateScope,
+  AuthProvidersManageScope,
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
@@ -82,6 +84,18 @@ const route = (
 export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/engine", AuthOrchestrationReadScope),
   route("GET", "/agents", AuthOrchestrationReadScope),
+  route("GET", "/providers", AuthOrchestrationReadScope),
+  // The engine requires the page header to enable agent starts.
+  route("PUT", "/providers/settings", AuthSettingsWriteScope, { ui: true }),
+  route("GET", "/accounts", AuthProvidersManageScope),
+  route("POST", "/accounts/add/start", AuthProvidersManageScope),
+  route("POST", "/accounts/add/finish", AuthProvidersManageScope),
+  route("POST", "/accounts/add/cancel", AuthProvidersManageScope),
+  route("GET", "/handoffs", AuthOrchestrationReadScope),
+  route("POST", "/handoffs/:id/approve", AuthOrchestrationOperateScope),
+  route("POST", "/handoffs/:id/retry", AuthOrchestrationOperateScope),
+  route("POST", "/handoffs/:id/dismiss", AuthOrchestrationOperateScope),
+  route("POST", "/handoffs/:id/undo", AuthOrchestrationOperateScope),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
   route("GET", "/term/:id/job", AuthTerminalReadScope),
