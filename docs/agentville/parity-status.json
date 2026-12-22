@@ -20,9 +20,12 @@
     "evidence": []
   },
   "A5": {
-    "status": "todo",
+    "status": "done",
     "wp": "MENU",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/classify.test.mjs",
+      "packages/agentville-engine/upstream/test/launches.test.mjs"
+    ]
   },
   "A6": {
     "status": "todo",
@@ -30,9 +33,9 @@
     "evidence": []
   },
   "A7": {
-    "status": "todo",
+    "status": "done",
     "wp": "MENU",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/copies.test.mjs"]
   },
   "A8": {
     "status": "todo",
