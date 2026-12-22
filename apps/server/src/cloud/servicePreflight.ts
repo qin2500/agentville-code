@@ -1,3 +1,4 @@
+import { AGENTVILLE_CODE_CLI_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -84,13 +85,13 @@ export function runServicePreflight(input: {
     return {
       status: "blocked",
       version,
-      // A stale `t3` earlier on PATH (an old npm/nvm global) makes `t3 service install`
+      // A stale `avcode` earlier on PATH makes `avcode service install`
       // reinstall itself and report success, so name the exact install and the path check.
       reason: [
-        `The installed service launcher speaks protocol ${launcherProtocol}, but t3@${version} requires protocol ${SERVICE_LAUNCHER_PROTOCOL}.`,
-        `On the server machine, install this exact CLI: \`curl -fsSL https://t3.codes/install.sh | T3CODE_VERSION=${version} sh\`.`,
-        `Check that \`t3 --version\` prints ${version} and that \`which -a t3\` lists no older t3 (such as an npm or nvm install) first, then run \`~/.local/bin/t3 service install\` (the installer's default path).`,
-        "Updating the desktop app does not update this CLI, and `t3 service update` only repairs the service with whichever CLI runs it.",
+        `The installed service launcher speaks protocol ${launcherProtocol}, but version ${version} requires protocol ${SERVICE_LAUNCHER_PROTOCOL}.`,
+        `On the server machine, install CLI version ${version}. This fork has no install script; see docs/agentville/DEV.md to run it from a checkout.`,
+        `Check that \`${AGENTVILLE_CODE_CLI_NAME} --version\` prints ${version} and that \`which -a ${AGENTVILLE_CODE_CLI_NAME}\` lists no older one first, then run \`${AGENTVILLE_CODE_CLI_NAME} service install\`.`,
+        `Updating the desktop app does not update this CLI, and \`${AGENTVILLE_CODE_CLI_NAME} service update\` only repairs the service with whichever CLI runs it.`,
       ].join(" "),
     };
   }
