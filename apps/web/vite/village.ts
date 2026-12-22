@@ -38,19 +38,11 @@ export function villagePlugin(): Plugin {
       optimizeDeps: { exclude: ["@matthxie/switchboard-city"] },
       resolve: { alias: { "#agentville/mod": "@matthxie/switchboard-city/mod" } },
     }),
-    resolveId(id, importer) {
+    resolveId(id) {
       if (id === "virtual:village-mods") return "\0village-mods";
-      // Git installs can skip the renderer's prepare script.
-      if (
-        importer &&
-        id.endsWith("/worlds/index.js") &&
-        NodePath.resolve(NodePath.dirname(importer), id) === NodePath.join(city, "worlds/index.js")
-      )
-        return "\0village-worlds";
     },
     load(id) {
       if (id === "\0village-mods") return modsIndex(NodePath.join(upstream, "mods"));
-      if (id === "\0village-worlds") return modsIndex(NodePath.join(city, "worlds"));
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {

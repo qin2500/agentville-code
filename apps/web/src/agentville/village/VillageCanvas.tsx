@@ -79,7 +79,8 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
     motion.addEventListener("change", changeMotion);
     const unsubscribe = villageStore.subscribe(update);
     update();
-    if (import.meta.env.MODE === "test") Object.assign(canvas, { describe: village.describe });
+    // `describe()` is read-only; browser tests and acceptance runs use it.
+    if (import.meta.env.DEV) Object.assign(canvas, { describe: village.describe });
     return () => {
       unsubscribe();
       stop();

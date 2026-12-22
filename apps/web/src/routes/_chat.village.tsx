@@ -1,7 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { villageAvailable } from "../agentville/prefs";
-import { AgentvilleLayout } from "../agentville/shell/AgentvilleLayout";
-import { VillageCanvas } from "../agentville/village/VillageCanvas";
+import { VillagePage } from "../agentville/shell/VillagePage";
 
 export const Route = createFileRoute("/_chat/village")({
   beforeLoad: () => {
@@ -9,11 +8,3 @@ export const Route = createFileRoute("/_chat/village")({
   },
   component: VillagePage,
 });
-
-export function VillagePage() {
-  return (
-    <AgentvilleLayout>
-      <VillageCanvas />
-    </AgentvilleLayout>
-  );
-}

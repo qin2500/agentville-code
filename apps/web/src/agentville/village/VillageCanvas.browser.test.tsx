@@ -9,7 +9,7 @@ import { replaySnapshot } from "./replay.fixture";
 import type { createVillage } from "@matthxie/switchboard-city";
 import { expect, it, vi } from "vite-plus/test";
 import { fakeTimers, render } from "../../../test/render";
-import { VillagePage } from "../../routes/_chat.village";
+import { VillagePage } from "../shell/VillagePage";
 import "../../index.css";
 
 it("renders visible Replay agents on /village, pauses when hidden and opens the owning thread", async () => {
