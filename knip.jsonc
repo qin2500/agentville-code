@@ -188,6 +188,18 @@
       // The HTML render generator bundles these entries by path.
       "entry": ["src/htmlRender/{bootstrap,escape,filePreviewScroll,nativeOpenImage}.js!"],
     },
+    "packages/agentville-engine": {
+      // The vendored engine is another repository's code; only it imports these dependencies.
+      "entry": ["bin/engine.mjs", "scripts/{test-engine,vendor-check}.mjs"],
+      "project": ["{bin,scripts}/**/*.mjs"],
+      "ignoreDependencies": [
+        "@matthxie/switchboard-city",
+        "@xterm/addon-serialize",
+        "@xterm/headless",
+        "node-pty",
+        "ws",
+      ],
+    },
     "packages/effect-acp": {
       "includeEntryExports": true,
       "entry": ["test/fixtures/*.ts"],

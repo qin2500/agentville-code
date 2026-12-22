@@ -1,0 +1,16 @@
+{
+  "name": "@t3tools/agentville-engine",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:engine": "node scripts/test-engine.mjs",
+    "vendor-check": "node scripts/vendor-check.mjs"
+  },
+  "dependencies": {
+    "@matthxie/switchboard-city": "git+https://github.com/matthxie/switchboard-city.git#v0.1.12",
+    "@xterm/addon-serialize": "^0.14.0",
+    "@xterm/headless": "^6.0.0",
+    "node-pty": "^1.2.0-beta.15",
+    "ws": "catalog:"
+  }
+}

@@ -13,6 +13,8 @@ const TEST_EXCLUDE = [
   "**/dist/**",
   "**/dist-electron/**",
   "**/.{idea,git,cache,output,temp}/**",
+  // The vendored engine tests run from its own package (`test:engine`).
+  "**/packages/agentville-engine/upstream/**",
 ];
 
 // Directories whose tests belong to a package's own test config. desktop also
@@ -278,6 +280,8 @@ export const lintIgnorePatterns = [
   ".repos",
   ".repos/**",
   "infra/task-cache/vendor/**",
+  // The vendored engine: another repository's plain JS, kept byte for byte.
+  "packages/agentville-engine/upstream/**",
   "dist",
   "dist-electron",
   "node_modules",
@@ -394,6 +398,7 @@ export default defineConfig({
     ignorePatterns: [
       ".repos/**",
       "infra/task-cache/vendor/**",
+      "packages/agentville-engine/upstream/**",
       // Macroscope requires one glob per line; Markdown formatting corrupts it.
       ".macroscope/ignore.md",
       ".alchemy",
