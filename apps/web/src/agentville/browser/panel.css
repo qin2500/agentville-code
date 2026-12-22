@@ -1,0 +1,5 @@
+/* Let the village's intersection observer suspend the covered canvas. */
+[data-slot="sidebar-inset"]:has([data-browser-expanded="true"], dialog[data-artifacts][open])
+  div:has(> [data-village-labels]) {
+  display: none;
+}

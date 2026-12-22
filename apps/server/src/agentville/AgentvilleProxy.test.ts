@@ -5,6 +5,7 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
+  AuthPreviewOperateScope,
   AuthOrchestrationReadScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
@@ -267,6 +268,7 @@ const makeFixture = Effect.fn("makeFixture")(function* (
 const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
   AuthOrchestrationReadScope,
   AuthTerminalReadScope,
+  AuthPreviewOperateScope,
   AuthTerminalOperateScope,
   AuthSettingsWriteScope,
   AuthProvidersManageScope,
@@ -351,6 +353,8 @@ const MATRIX: ReadonlyArray<{
 }> = [
   { method: "GET", path: "/engine", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/artifacts", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/browser/open/ack", scope: AuthPreviewOperateScope, ui: true },
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
@@ -443,8 +447,12 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
       '  // The engine opens observers only for its page.\n  route("POST", "/observer", AuthTerminalOperateScope, { ui: true }),',
     ),
   ).toEqual([]);
-  // No production route opts in today: none of the engine handlers behind them reads the header.
-  expect(AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui)).toEqual([]);
+  expect(AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui)).toContainEqual({
+    method: "POST",
+    path: "/browser/open/ack",
+    scope: AuthPreviewOperateScope,
+    ui: true,
+  });
 });
 
 it("rejects a table entry that changes state with a read scope", () => {
@@ -583,6 +591,21 @@ const openNodeSocket = (url: string, headers: Record<string, string>) =>
         socket.once("error", () => resolve({ opened: false }));
       }),
   );
+
+it.live("[parity:E7] requires preview control for the browser relay", () =>
+  Effect.gen(function* () {
+    const { issueBrowser, cookie, port } = yield* makeFixture();
+    const url = `ws://127.0.0.1:${port}/api/agentville/browsers/live?browser=a&target=b`;
+    for (const scope of [AuthOrchestrationReadScope, AuthPreviewOperateScope]) {
+      const session = yield* issueBrowser([scope]);
+      const result = yield* openNodeSocket(url, {
+        cookie: cookie(session.token),
+        origin: `http://127.0.0.1:${port}`,
+      });
+      expect(result.opened).toBe(scope === AuthPreviewOperateScope);
+    }
+  }),
+);
 
 it.live("refuses a cookie terminal socket from a foreign Origin", () =>
   Effect.gen(function* () {

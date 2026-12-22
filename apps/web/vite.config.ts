@@ -518,7 +518,7 @@ export default defineConfig(({ command, mode }) => {
         ? {
             // Share prefixes with the backend catch-all so the proxy and 404 lists cannot drift.
             proxy: Object.fromEntries(
-              DEV_PROXIED_PATH_PREFIXES.map((prefix) => [
+              [...DEV_PROXIED_PATH_PREFIXES, "/artifact-view"].map((prefix) => [
                 prefix,
                 {
                   target: devProxyTarget,

@@ -1,0 +1,154 @@
+import { T, useGT } from "gt-react";
+import { useRef, useState } from "react";
+import { isElectron } from "../../env";
+import { client, localFetch } from "../browser/transport";
+import { ArtifactFrame } from "./ArtifactFrame";
+import { ArtifactList, filterArtifacts, snapshotPath, type Artifact } from "./model";
+
+function published(item: Artifact) {
+  return /^https:\/\/claude\.ai\/(code\/)?artifact\//.test(item.url);
+}
+
+export function Artifacts({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+  const gt = useGT();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [items, setItems] = useState<readonly Artifact[] | null>(null);
+  const [query, search] = useState("");
+  const [error, setError] = useState(false);
+  const [viewer, view] = useState<{
+    item: Artifact;
+    source: { src: string } | { srcDoc: string };
+  } | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  const rows = filterArtifacts(items ?? [], query);
+  async function load(item?: Artifact) {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const { signal } = controller;
+    setError(false);
+    try {
+      if (!item) {
+        dialog.current?.showModal();
+        onOpenChange(true);
+        const result = await client.get("artifacts", ArtifactList, { signal });
+        if (!signal.aborted) setItems(result.artifacts);
+        return;
+      }
+      const path = snapshotPath(item);
+      if (!path) return;
+      if (!isElectron) return view({ item, source: { src: path } });
+      // Never expose a bearer token or media ticket to scripts in the snapshot.
+      const response = await localFetch(path, { signal });
+      if (!response.ok) throw new Error("Snapshot unavailable");
+      const srcDoc = await response.text();
+      if (!signal.aborted) view({ item, source: { srcDoc } });
+    } catch {
+      if (!signal.aborted) setError(true);
+    }
+  }
+
+  return (
+    <>
+      <button onClick={() => void load()}>
+        <T>Artifacts</T>
+      </button>
+      <dialog
+        data-artifacts=""
+        ref={dialog}
+        aria-label={gt`Artifacts`}
+        className="m-auto rounded-xl border bg-background text-foreground shadow-xl backdrop:bg-black/40"
+        onClose={() => {
+          onOpenChange(false);
+          pending.current?.abort();
+          view(null);
+        }}
+      >
+        <div
+          className={
+            viewer
+              ? "flex h-[85vh] w-[90vw] flex-col"
+              : "flex max-h-[75vh] w-[min(28rem,90vw)] flex-col"
+          }
+        >
+          <div className="flex items-center gap-3 border-b p-3">
+            {viewer && (
+              <button onClick={() => view(null)}>
+                ← <T>Artifacts</T>
+              </button>
+            )}
+            <strong className="min-w-0 flex-1 truncate">
+              {viewer ? viewer.item.title : <T>Artifacts</T>}
+            </strong>
+            {viewer && published(viewer.item) && (
+              <a data-external href={viewer.item.url} target="_blank" rel="noopener noreferrer">
+                <T>Open on claude.ai</T>
+              </a>
+            )}
+            <button aria-label={gt`Close`} onClick={() => dialog.current?.close()}>
+              ×
+            </button>
+          </div>
+          {viewer ? (
+            <ArtifactFrame title={viewer.item.title || gt`Artifact`} source={viewer.source} />
+          ) : (
+            <div className="overflow-auto p-3">
+              <input
+                type="search"
+                className="mb-2 w-full rounded border p-2"
+                aria-label={gt`Search artifacts`}
+                placeholder={gt`Search title or project`}
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              {error && (
+                <p role="alert">
+                  <T>Could not load artifacts.</T>
+                </p>
+              )}
+              {!error &&
+                !rows.length &&
+                (!items ? (
+                  <T>Reading your artifacts…</T>
+                ) : items.length ? (
+                  <T>No artifacts match.</T>
+                ) : (
+                  <T>No artifacts yet.</T>
+                ))}
+              {rows.map((item) => {
+                const path = snapshotPath(item);
+                const label = (
+                  <>
+                    <strong>{item.title || gt`Untitled`}</strong>
+                    <span className="block text-xs text-muted-foreground" aria-label={item.project}>
+                      {item.project.split(/[\\/]/).filter(Boolean).at(-1)} ·{" "}
+                      {new Date(item.updatedAt).toLocaleDateString()} · v{item.versions}
+                    </span>
+                  </>
+                );
+                const style = "block w-full rounded p-2 text-left hover:bg-muted";
+                return path ? (
+                  <button key={item.id} className={style} onClick={() => void load(item)}>
+                    {label}
+                  </button>
+                ) : (
+                  <a
+                    data-external
+                    key={item.id}
+                    className={style}
+                    href={published(item) ? item.url : undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {label}
+                    {item.reason === "missing" ? <T>File gone</T> : <T>claude.ai only</T>}
+                  </a>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </dialog>
+    </>
+  );
+}
