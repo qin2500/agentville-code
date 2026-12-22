@@ -180,9 +180,9 @@
     "evidence": []
   },
   "C2": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/village/plan.test.ts"]
   },
   "C3": {
     "status": "todo",
@@ -215,9 +215,9 @@
     "evidence": []
   },
   "C9": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/village/snapshot.test.ts"]
   },
   "C10": {
     "status": "todo",
@@ -240,14 +240,14 @@
     "evidence": []
   },
   "C14": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"]
   },
   "C15": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"]
   },
   "C16": {
     "status": "todo",
