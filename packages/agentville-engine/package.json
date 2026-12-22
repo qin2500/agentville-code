@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:engine": "node scripts/test-engine.mjs",
+    "test:engine": "vp test run --config ../../vite.config.ts --dir test && node scripts/test-engine.mjs",
     "vendor-check": "node scripts/vendor-check.mjs"
   },
   "dependencies": {
@@ -12,5 +12,8 @@
     "@xterm/headless": "^6.0.0",
     "node-pty": "^1.2.0-beta.15",
     "ws": "catalog:"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
   }
 }

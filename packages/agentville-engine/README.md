@@ -14,8 +14,18 @@ Run from this directory.
 - `vp run test:engine`: the upstream test suite, in a throwaway home and git copy. Pass test paths relative to
   `upstream/` to run only those.
 - `vp run vendor-check`: `upstream/` matches the commit in `UPSTREAM-PIN`.
-- `AGENTVILLE_PORT=<port> AGENTVILLE_DATA_DIR=<dir> node bin/engine.mjs`: a headless engine. It
-  still reads the real Claude home and keychain, and installs its skills into `~/.claude/skills`.
+- `AGENTVILLE_PORT=<port> AGENTVILLE_DATA_DIR=<dir> node bin/engine.mjs`: a headless engine.
+
+## Launcher isolation
+
+By default the launched engine can't see or act on your Claude, Codex or Gemini setup. `HOME` and
+every tool home are subfolders of the data dir (`claude/`, `codex/`, `home/`), `PATH` holds system
+folders only, other inherited settings are dropped and upstream's test mode is on: no keychain, no
+account switching, no starting or messaging agents, no built-in terminals. It installs no skills.
+It still lists the machine's processes. A data dir inside the real setup is refused.
+
+`AGENTVILLE_ENGINE_REAL_HOME=1` turns all of that off and uses the real setup. It is for the cutover
+launch under launchd only, and refuses port 5275 while something answers there.
 
 ## Updating the engine
 

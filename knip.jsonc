@@ -190,8 +190,8 @@
     },
     "packages/agentville-engine": {
       // The vendored engine is another repository's code; only it imports these dependencies.
-      "entry": ["bin/engine.mjs", "scripts/{test-engine,vendor-check}.mjs"],
-      "project": ["{bin,scripts}/**/*.mjs"],
+      "entry": ["bin/engine.mjs", "scripts/{test-engine,vendor-check}.mjs", "test/*.mjs"],
+      "project": ["{bin,scripts,test}/**/*.mjs"],
       "ignoreDependencies": [
         "@matthxie/switchboard-city",
         "@xterm/addon-serialize",
