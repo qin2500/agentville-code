@@ -16,6 +16,7 @@ import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } fr
 import {
   AGENTVILLE_CODE_CLI_NAME,
   AGENTVILLE_CODE_CLI_WINDOWS_NAME,
+  AGENTVILLE_CODE_NO_RELEASES_MESSAGE,
 } from "@t3tools/shared/agentvilleCodeIdentity";
 import {
   CLI_RELEASE_CHECKSUMS_FILE,
@@ -25,6 +26,7 @@ import {
   cliReleaseAssetUrl,
   cliReleaseChannelOf,
   cliReleaseIndexPageUrl,
+  cliReleasesAvailable,
   type CliArchivePlatformKey,
   parseChecksums,
 } from "@t3tools/shared/cliRelease";
@@ -516,6 +518,12 @@ const publishedArchive = Effect.fn("cloud.pinned_runtime.published_archive")(fun
   input: PinnedRuntimeInstallInput,
   platformKey: CliArchivePlatformKey,
 ) {
+  if (!cliReleasesAvailable(input.releaseBaseUrl)) {
+    return yield* new PinnedRuntimePreflightBlockedError({
+      version: input.version,
+      reason: AGENTVILLE_CODE_NO_RELEASES_MESSAGE,
+    });
+  }
   const fileName = cliArchiveFileName(input.version, platformKey);
   const canUseGithubApi = input.releaseBaseUrl === undefined && input.githubToken !== undefined;
   let releaseAssets: ReadonlyMap<string, string> | undefined;

@@ -1,6 +1,7 @@
-const REPO = "pingdotgg/t3code";
+import { AGENTVILLE_CODE_RELEASE_REPO as REPO } from "@t3tools/shared/agentvilleCodeIdentity";
 
-export const RELEASES_URL = `https://github.com/${REPO}/releases`;
+// Without fork releases there is nothing to offer, and never upstream's.
+export const RELEASES_URL = REPO ? `https://github.com/${REPO}/releases` : "/";
 export const NIGHTLY_RELEASES_URL = `${RELEASES_URL}?q=nightly&expanded=true`;
 
 const LATEST_API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
@@ -33,6 +34,7 @@ function cacheKey(channel: ReleaseChannel) {
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
+  if (!REPO) throw new Error("No releases are published");
   const response = await fetch(url);
   if (!response.ok) throw new Error(`GitHub API responded ${response.status}`);
   return response.json();

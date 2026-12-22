@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, afterAll, beforeAll } from "vite-plus/test";
+import { setAgentvilleCodeReleaseRepoForTesting } from "./agentvilleCodeIdentity.ts";
 
 import { cliArchiveTarCommand, newestCliReleaseVersion, parseChecksums } from "./cliRelease.ts";
+
+// This fork publishes no releases, so upstream's download tests run against a stand-in repository.
+beforeAll(() => setAgentvilleCodeReleaseRepoForTesting("example/agentville-code"));
+afterAll(() => setAgentvilleCodeReleaseRepoForTesting(null));
 
 describe("cliRelease", () => {
   it("parses sha256sum output including binary-mode markers", () => {

@@ -2,6 +2,8 @@ import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import { setAgentvilleCodeReleaseRepoForTesting } from "@t3tools/shared/agentvilleCodeIdentity";
+import { afterAll, beforeAll } from "vite-plus/test";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -31,6 +33,10 @@ import {
   SERVICE_RESTART_PENDING_FILE,
   serviceStateHasPendingUpdate,
 } from "./serviceProtocol.ts";
+
+// This fork publishes no releases, so upstream's download tests run against a stand-in repository.
+beforeAll(() => setAgentvilleCodeReleaseRepoForTesting("example/agentville-code"));
+afterAll(() => setAgentvilleCodeReleaseRepoForTesting(null));
 
 const SCHTASKS = "D:\\WinNT\\System32\\schtasks.exe";
 const TASKKILL = "D:\\WinNT\\System32\\taskkill.exe";

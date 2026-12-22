@@ -1,3 +1,4 @@
+import { AGENTVILLE_CODE_CLI_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -302,7 +303,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
       cause: "routes",
       userMessage: `No terminal. Choose access with ${
         before.connect === null ? "--lan" : "--connect or --lan"
-      }, or use --yes for the default. See \`t3 up --help\`.`,
+      }, or use --yes for the default. See \`avcode up --help\`.`,
     });
   }
   if (routes.connect && !current.connect) yield* requireConnectAllowed;
@@ -466,7 +467,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
         }
         if (outcome === "skipped") {
           yield* Console.log(
-            "The installed service was not restarted. Run `t3 service status` to see why.",
+            "The installed service was not restarted. Run `avcode service status` to see why.",
           );
         }
         started = outcome === "restarted";
@@ -513,12 +514,24 @@ export const upCommand = Command.make("up", {
     "Set up remote access and the T3 Code background service. Access flags skip the question, and routes not named keep their settings. Without a terminal, a needed restart runs without asking and stops running agent turns.",
   ),
   Command.withExamples([
-    { command: "t3 up", description: "Choose remote access." },
-    { command: "t3 up --connect", description: "Turn on T3 Connect. Keep other settings." },
-    { command: "t3 up --lan", description: "Allow LAN access with pairing codes." },
-    { command: "t3 up --no-lan", description: "Stop LAN access." },
-    { command: "t3 up --yes", description: "Take the defaults with no questions." },
-    { command: "t3 status --json", description: "Read the settings from a script." },
+    { command: `${AGENTVILLE_CODE_CLI_NAME} up`, description: "Choose remote access." },
+    {
+      command: `${AGENTVILLE_CODE_CLI_NAME} up --connect`,
+      description: "Turn on T3 Connect. Keep other settings.",
+    },
+    {
+      command: `${AGENTVILLE_CODE_CLI_NAME} up --lan`,
+      description: "Allow LAN access with pairing codes.",
+    },
+    { command: `${AGENTVILLE_CODE_CLI_NAME} up --no-lan`, description: "Stop LAN access." },
+    {
+      command: `${AGENTVILLE_CODE_CLI_NAME} up --yes`,
+      description: "Take the defaults with no questions.",
+    },
+    {
+      command: `${AGENTVILLE_CODE_CLI_NAME} status --json`,
+      description: "Read the settings from a script.",
+    },
   ]),
   Command.withHandler((flags) => runCloudCommand(flags, setUp(flags), { quietLogs: true })),
 );
@@ -529,15 +542,21 @@ export const connectCommand = Command.make("connect", {
   ...hostRequestFlags,
 }).pipe(
   Command.withDescription(
-    "Set up T3 Connect for this machine. Same as `t3 up --connect`. With --for, ask a signed-in device to add it instead of signing in here.",
+    "Set up T3 Connect for this machine. Same as `avcode up --connect`. With --for, ask a signed-in device to add it instead of signing in here.",
   ),
   Command.withExamples([
-    { command: "t3 connect", description: "Sign in here and turn on T3 Connect." },
     {
-      command: "t3 connect --for you@example.com --json",
+      command: `${AGENTVILLE_CODE_CLI_NAME} connect`,
+      description: "Sign in here and turn on T3 Connect.",
+    },
+    {
+      command: `${AGENTVILLE_CODE_CLI_NAME} connect --for you@example.com --json`,
       description: "Ask to join that account. Approve from a signed-in device, even hours later.",
     },
-    { command: "t3 connect request status", description: "Check that request." },
+    {
+      command: `${AGENTVILLE_CODE_CLI_NAME} connect request status`,
+      description: "Check that request.",
+    },
   ]),
   Command.withHandler((flags) =>
     runCloudCommand(
@@ -600,8 +619,11 @@ export const statusCommand = Command.make("status", {
 }).pipe(
   Command.withDescription("Show service setup and remote access settings."),
   Command.withExamples([
-    { command: "t3 status", description: "Show the settings." },
-    { command: "t3 status --json", description: "Print them for scripts and agents." },
+    { command: `${AGENTVILLE_CODE_CLI_NAME} status`, description: "Show the settings." },
+    {
+      command: `${AGENTVILLE_CODE_CLI_NAME} status --json`,
+      description: "Print them for scripts and agents.",
+    },
   ]),
   Command.withHandler(
     Effect.fn("cli.status")(function* (flags) {

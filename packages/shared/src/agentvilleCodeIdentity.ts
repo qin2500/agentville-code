@@ -17,3 +17,17 @@ export const AGENTVILLE_CODE_BOOT_SERVICE_NAME = "agentville-code";
 export const AGENTVILLE_CODE_LAUNCHD_SERVICE_LABEL = `${AGENTVILLE_CODE_DESKTOP_APP_ID}.service`;
 export const AGENTVILLE_CODE_MANAGED_PREFERENCES_PATH = `/Library/Managed Preferences/${AGENTVILLE_CODE_DESKTOP_APP_ID}.plist`;
 export const AGENTVILLE_CODE_COMPILE_CACHE_DIR_NAME = "agentville-code";
+
+/**
+ * The GitHub `owner/name` whose releases this fork may install. `null` until the fork publishes its
+ * own, and every release download fails closed. Upstream's releases are never a fallback.
+ */
+export let AGENTVILLE_CODE_RELEASE_REPO: string | null = null;
+
+/** For upstream's download tests only, which need a repository to exist. */
+export function setAgentvilleCodeReleaseRepoForTesting(repo: string | null): void {
+  AGENTVILLE_CODE_RELEASE_REPO = repo;
+}
+export const AGENTVILLE_CODE_UPSTREAM_REPO = "pingdotgg/t3code";
+export const AGENTVILLE_CODE_NO_RELEASES_MESSAGE =
+  "Agentville Code updates from its git checkout (see docs/agentville/DEV.md). It does not download releases.";

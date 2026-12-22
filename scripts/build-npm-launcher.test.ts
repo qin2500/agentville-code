@@ -1,6 +1,8 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Serves a fake GitHub Release over real HTTP to the published launcher.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import { setAgentvilleCodeReleaseRepoForTesting } from "@t3tools/shared/agentvilleCodeIdentity";
+import { afterAll, beforeAll } from "vite-plus/test";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -16,6 +18,10 @@ import * as NodeHttp from "node:http";
 import { npmReleaseDatabaseMigration } from "@t3tools/shared/cliRelease";
 
 import { buildNpmLauncher } from "./build-npm-launcher.ts";
+
+// This fork publishes no releases, so upstream's download tests run against a stand-in repository.
+beforeAll(() => setAgentvilleCodeReleaseRepoForTesting("example/agentville-code"));
+afterAll(() => setAgentvilleCodeReleaseRepoForTesting(null));
 
 const VERSION = "1.2.3";
 const decodeManifest = Schema.decodeEffect(

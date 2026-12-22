@@ -1,3 +1,4 @@
+import { AGENTVILLE_CODE_RELEASE_REPO } from "@t3tools/shared/agentvilleCodeIdentity";
 import type { DesktopUpdateState } from "@t3tools/contracts";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Effect from "effect/Effect";
@@ -22,7 +23,9 @@ import * as DesktopState from "./DesktopState.ts";
 import { escapeHtml, renderHtml } from "../DesktopHtml.ts";
 import recoveryTemplate from "./startupRecovery.html?raw";
 
-const RELEASES_URL = "https://github.com/pingdotgg/t3code/releases";
+const RELEASES_URL = AGENTVILLE_CODE_RELEASE_REPO
+  ? `https://github.com/${AGENTVILLE_CODE_RELEASE_REPO}/releases`
+  : null;
 // Buttons are plain links to this host; will-navigate cancels them and runs the action.
 const ACTION_ORIGIN = "https://startup-recovery.invalid";
 
@@ -99,6 +102,14 @@ function describeOffer(offer: StartupRecoveryOffer): { text: string; action: str
         action: "",
       };
     case "Releases":
+      if (RELEASES_URL === null) {
+        return {
+          text: m(
+            msg("Agentville Code updates from its git checkout. See docs/agentville/DEV.md."),
+          ),
+          action: "",
+        };
+      }
       return {
         text: m(msg("Check the releases page for updates.")),
         action: actionLink("releases", m(msg("Open releases")), true),
@@ -213,7 +224,7 @@ export const listen: Effect.Effect<
         return;
       }
       case "releases":
-        yield* electronShell.openExternal(RELEASES_URL);
+        if (RELEASES_URL !== null) yield* electronShell.openExternal(RELEASES_URL);
         return;
       case "copy": {
         const failure = yield* Ref.get(failureRef);

@@ -17,6 +17,11 @@
 # instead of fetching the release again.
 set -eu
 
+# agentville-guard-begin: this fork never installs a release. The rest is upstream's.
+printf '%s\n' "Agentville Code updates from its git checkout (see docs/agentville/DEV.md). It does not download releases." >&2
+exit 1
+# agentville-guard-end
+
 repo="pingdotgg/t3code"
 base_url="${T3CODE_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
 t3_home="${T3CODE_HOME:-$HOME/.t3}"

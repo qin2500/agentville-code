@@ -1,6 +1,6 @@
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
 import {
-  CLI_RELEASES_PAGE_URL,
+  cliReleasesPageUrl,
   cliReleaseChannelOf,
   cliReleaseIndexPageUrl,
 } from "@t3tools/shared/cliRelease";
@@ -37,12 +37,12 @@ const findEnvironmentUpdate = Effect.fn("NitroSettings.findEnvironmentUpdate")(f
   const stable = cliReleaseChannelOf(currentVersion) === "stable";
   const first = stable
     ? [
-        yield* get(`${CLI_RELEASES_PAGE_URL}/latest`, "application/json").pipe(
+        yield* get(`${cliReleasesPageUrl()}/latest`, "application/json").pipe(
           Effect.flatMap(HttpClientResponse.schemaBodyJson(Release)),
         ),
       ]
     : releasesFromFeed(
-        yield* get(`${CLI_RELEASES_PAGE_URL}.atom`, "application/atom+xml").pipe(
+        yield* get(`${cliReleasesPageUrl()}.atom`, "application/atom+xml").pipe(
           Effect.flatMap((response) => response.text),
         ),
       );

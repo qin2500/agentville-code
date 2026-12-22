@@ -68,7 +68,7 @@ import {
 } from "./updateMachine.ts";
 
 // Upstream auto-update feed is disabled by default in Agentville Code; our own updater lands later.
-export const FORK_AUTO_UPDATE_FEED_ENABLED = false;
+const FORK_AUTO_UPDATE_FEED_ENABLED = false;
 
 const CHANNEL_CHANGE_RETRY_DELAY = Duration.seconds(1);
 const CHANNEL_CHANGE_RETRIES = 30;

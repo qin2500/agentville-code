@@ -16,6 +16,7 @@
   "72dea87608e4858d": ["Update to ", ["version"]],
   "6c20f0e321c37953": ["Downloading ", ["version"], "."],
   "c94fd55a1205c79a": ["Downloading ", ["version"], " (", ["percent"], "%)."],
+  "a80145c4c584e52c": "Agentville Code updates from its git checkout. See docs/agentville/DEV.md.",
   "542df728e6d87def": "Check the releases page for updates.",
   "c53bda742e62e95f": "Open releases",
   "d9798df2bfdb7606": "Your organization's managed policy stopped T3 Code from starting. Send the details below to your IT administrator.",
@@ -30,16 +31,16 @@
   "1f0546c43b56fda7": "T3 Code will use the Windows backend for this launch and retry WSL the next time the app starts.",
   "1d2cdba7f33a334f": "WSL backend couldn't start",
   "c3833e8fb4e7d79b": "Falling back to the Windows backend so T3 Code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
-  "f2fcf18e12c0e62e": "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.",
-  "f0c0472d40ded9c8": [
-    "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
+  "e165e5cf897d5a44": "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `avcode update`. If the older launcher cannot update, run `avcode service uninstall` and optionally reinstall with `avcode service install` from a current CLI. Use `git pull` if `avcode` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.",
+  "9c92956aee4cbdcf": [
+    "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `avcode update`. If the older launcher cannot update, run `avcode service uninstall` and optionally reinstall with `avcode service install` from a current CLI. Use `git pull` if `avcode` is missing or outdated, and pass `",
     ["flag"],
     "` to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
   "da633553704329ef": ["The T3 Code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."],
   "8d2a42527fff502b": ["The T3 Code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."],
-  "57a607f86f2e172e": [
-    "Another T3 Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
+  "4289ab3504c07c26": [
+    "Another T3 Code server (for example `avcode serve`, or one started over SSH) is using this T3 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
@@ -47,8 +48,8 @@
     ["version"],
     "). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "ced465c680b76749": [
-    "Another T3 Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
+  "daa8e21a4125697a": [
+    "Another T3 Code server (for example `avcode serve`, or one started over SSH) is using this T3 home (PID ",
     ["pid"],
     ", port ",
     ["port"],

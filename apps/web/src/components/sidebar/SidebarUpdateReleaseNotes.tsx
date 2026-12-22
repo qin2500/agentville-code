@@ -73,6 +73,7 @@ export function SidebarUpdateReleaseNotes({
     (releaseNote) => releaseNote.version === version,
   )?.releasedAt;
 
+  const historyUrl = getDesktopUpdateReleaseHistoryUrl();
   return (
     <div className="flex max-h-[calc(var(--available-height)-0.5rem)] min-h-0 w-fit max-w-[min(24rem,calc(100vw-2rem))] flex-col text-left text-pretty">
       <div className="shrink-0 px-1">
@@ -154,9 +155,9 @@ export function SidebarUpdateReleaseNotes({
             </section>
           );
         })}
-        {state.omittedReleaseCount > 0 ? (
+        {state.omittedReleaseCount > 0 && historyUrl !== null ? (
           <div className="mt-3">
-            <ReleaseLink releaseUrl={getDesktopUpdateReleaseHistoryUrl()} shell={shell}>
+            <ReleaseLink releaseUrl={historyUrl} shell={shell}>
               {gt`${plural(
                 { count: state.omittedReleaseCount },
                 {

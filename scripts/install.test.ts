@@ -12,6 +12,13 @@ import { describe, expect, it } from "vite-plus/test";
 const launcherScript = (executable: string) =>
   `#!/bin/sh\nexec '${executable.replaceAll("'", "'\\''")}' "$@"\n`;
 
+/** The upstream installer without this fork's guard, so merges keep it working. */
+const readInstaller = async (script: string) =>
+  (await NodeFSP.readFile(NodePath.resolve(import.meta.dirname, script), "utf8")).replace(
+    /# agentville-guard-begin[\s\S]*?# agentville-guard-end\n/,
+    "",
+  );
+
 const nightlies = Array.from({ length: 100 }, (_, index) => ({
   tag_name: `v1.2.4-nightly.20261020.${200 - index}`,
 }));
@@ -50,10 +57,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chan
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
       const origin = `http://127.0.0.1:${address.port}`;
-      const source = await NodeFSP.readFile(
-        NodePath.resolve(import.meta.dirname, "install.sh"),
-        "utf8",
-      );
+      const source = await readInstaller("install.sh");
       const installer = NodePath.join(root, "install.sh");
       await NodeFSP.writeFile(installer, source.replace(/https:\/\/(api\.)?github\.com/g, origin));
       const { code, output } = await new Promise<{ code: number | null; output: string }>(
@@ -100,7 +104,8 @@ async function installOver(input: {
   await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), "1.2.3\n");
   const binary = input.script === "install.sh" ? "t3" : "t3.exe";
   await NodeFSP.writeFile(NodePath.join(target, binary), "", { mode: 0o755 });
-  const installer = NodePath.resolve(import.meta.dirname, input.script);
+  const installer = NodePath.join(input.home, input.script);
+  await NodeFSP.writeFile(installer, await readInstaller(input.script));
   const [command, args] =
     input.script === "install.sh"
       ? ["sh", [installer]]
@@ -396,25 +401,25 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer arch
             );
           });
           await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+          await NodeFSP.writeFile(
+            NodePath.join(root, "install.sh"),
+            await readInstaller("install.sh"),
+          );
           const address = server.address();
           if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
           const { code, output } = await new Promise<{ code: number | null; output: string }>(
             (resolve, reject) => {
-              const child = NodeChildProcess.spawn(
-                "sh",
-                [NodePath.resolve(import.meta.dirname, "install.sh")],
-                {
-                  env: {
-                    ...process.env,
-                    PATH: tools,
-                    T3CODE_VERSION: version,
-                    T3CODE_HOME: home,
-                    T3CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
-                    T3CODE_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
-                  },
-                  stdio: ["ignore", "pipe", "pipe"],
+              const child = NodeChildProcess.spawn("sh", [NodePath.join(root, "install.sh")], {
+                env: {
+                  ...process.env,
+                  PATH: tools,
+                  T3CODE_VERSION: version,
+                  T3CODE_HOME: home,
+                  T3CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
+                  T3CODE_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
                 },
-              );
+                stdio: ["ignore", "pipe", "pipe"],
+              });
               let output = "";
               child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
               child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));

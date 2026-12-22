@@ -11,7 +11,11 @@ import * as Schema from "effect/Schema";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { AGENTVILLE_CODE_CLI_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
+import {
+  AGENTVILLE_CODE_CLI_NAME,
+  AGENTVILLE_CODE_NO_RELEASES_MESSAGE,
+  AGENTVILLE_CODE_RELEASE_REPO,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { fromJsonStringPretty } from "@t3tools/shared/schemaJson";
 import serverPackageJson from "../apps/server/package.json" with { type: "json" };
@@ -41,6 +45,10 @@ export function npmLauncherPackageManifest(version: string, databaseMigration: n
     license: serverPackageJson.license,
     repository: serverPackageJson.repository,
     bin: { [AGENTVILLE_CODE_CLI_NAME]: "./bin/t3.mjs" },
+    agentville: {
+      releaseRepo: AGENTVILLE_CODE_RELEASE_REPO,
+      noReleasesMessage: AGENTVILLE_CODE_NO_RELEASES_MESSAGE,
+    },
     files: ["bin", "dist"],
     engines: { node: ">=20.11" },
     t3code: { databaseMigration },

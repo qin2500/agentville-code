@@ -13,6 +13,11 @@
 #
 # The archive is unpacked into $T3CODE_HOME\runtime\versions\<version>, the
 # same layout `t3 service install` uses, so the service reuses this download.
+# agentville-guard-begin: this fork never installs a release. The rest is upstream's.
+[Console]::Error.WriteLine("Agentville Code updates from its git checkout (see docs/agentville/DEV.md). It does not download releases.")
+exit 1
+# agentville-guard-end
+
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
