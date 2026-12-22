@@ -1,3 +1,17 @@
+# Agentville Code fork rules
+
+These rules override conflicting upstream guidance below.
+
+- Ship Agentville features on web and desktop only. Mobile is out of scope. Keep Agentville routes local-only in v1.
+- Only the engine-v2 canvas in `apps/web/src/agentville/village/**` may animate continuously, at most 8 fps while mounted, in a visible document, intersecting the viewport and uncovered. Deactivate when hidden and release after 60 seconds. Use 0 fps for reduced motion, Still village and all peeks.
+- Write Agentville copy in English only. Keep keys in `en.json` and let other locales fall back to English.
+- Expose Agentville capabilities through the engine CLI tools. Do not add T3 MCP tools for them.
+- Land engine changes in the Agentville repository first. Treat the vendored subtree at `packages/agentville-engine/upstream` as read-only.
+- Use `~/.agentville-code` for fork data. Never write to `~/.t3`.
+- Merge upstream release tags into `agentville` following [UPSTREAM.md](docs/agentville/UPSTREAM.md). Keep `main` an exact upstream mirror.
+- Plans and research may live in `docs/agentville/`. [DECISIONS.md](docs/agentville/DECISIONS.md) takes precedence over the plan.
+- This repository is public. Keep personal names, mentions and machine-specific paths out of contributions.
+
 # T3 Code
 
 T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web, desktop, and mobile clients.

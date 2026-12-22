@@ -1,0 +1,728 @@
+{
+  "A1": {
+    "status": "todo",
+    "wp": "E2",
+    "evidence": []
+  },
+  "A2": {
+    "status": "todo",
+    "wp": "E2",
+    "evidence": []
+  },
+  "A3": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "A4": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "A5": {
+    "status": "todo",
+    "wp": "MENU",
+    "evidence": []
+  },
+  "A6": {
+    "status": "todo",
+    "wp": "MENU",
+    "evidence": []
+  },
+  "A7": {
+    "status": "todo",
+    "wp": "MENU",
+    "evidence": []
+  },
+  "A8": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "A9": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "A10": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "A11": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "A12": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "A13": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "B1": {
+    "status": "todo",
+    "wp": "ACT",
+    "evidence": []
+  },
+  "B2": {
+    "status": "todo",
+    "wp": "ACT",
+    "evidence": []
+  },
+  "B3": {
+    "status": "todo",
+    "wp": "ACT",
+    "evidence": []
+  },
+  "B4": {
+    "status": "todo",
+    "wp": "ACT",
+    "evidence": []
+  },
+  "B5": {
+    "status": "todo",
+    "wp": "ACT",
+    "evidence": []
+  },
+  "B6": {
+    "status": "todo",
+    "wp": "ACT",
+    "evidence": []
+  },
+  "B7": {
+    "status": "todo",
+    "wp": "ACT",
+    "evidence": []
+  },
+  "B8": {
+    "status": "todo",
+    "wp": "TERM-A",
+    "evidence": []
+  },
+  "B9": {
+    "status": "todo",
+    "wp": "TERM-A",
+    "evidence": []
+  },
+  "B10": {
+    "status": "todo",
+    "wp": "TERM-A",
+    "evidence": []
+  },
+  "B11": {
+    "status": "todo",
+    "wp": "TERM-A",
+    "evidence": []
+  },
+  "B12": {
+    "status": "todo",
+    "wp": "TERM-B",
+    "evidence": []
+  },
+  "B13": {
+    "status": "todo",
+    "wp": "TERM-B",
+    "evidence": []
+  },
+  "B14": {
+    "status": "todo",
+    "wp": "TERM-B",
+    "evidence": []
+  },
+  "B15": {
+    "status": "todo",
+    "wp": "TERM-B",
+    "evidence": []
+  },
+  "B16": {
+    "status": "todo",
+    "wp": "FLEET",
+    "evidence": []
+  },
+  "B17": {
+    "status": "todo",
+    "wp": "FLEET",
+    "evidence": []
+  },
+  "B18": {
+    "status": "todo",
+    "wp": "FLEET",
+    "evidence": []
+  },
+  "B19": {
+    "status": "todo",
+    "wp": "FLEET",
+    "evidence": []
+  },
+  "B20": {
+    "status": "todo",
+    "wp": "ACT",
+    "evidence": []
+  },
+  "B21": {
+    "status": "todo",
+    "wp": "ACT",
+    "evidence": []
+  },
+  "B22": {
+    "status": "todo",
+    "wp": "TERM-A",
+    "evidence": []
+  },
+  "C1": {
+    "status": "todo",
+    "wp": "V1",
+    "evidence": []
+  },
+  "C2": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C3": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C4": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C5": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C6": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C7": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C8": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C9": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C10": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C11": {
+    "status": "todo",
+    "wp": "VIL-B",
+    "evidence": []
+  },
+  "C12": {
+    "status": "todo",
+    "wp": "VIL-B",
+    "evidence": []
+  },
+  "C13": {
+    "status": "todo",
+    "wp": "VIL-B",
+    "evidence": []
+  },
+  "C14": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C15": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C16": {
+    "status": "todo",
+    "wp": "VIL-A",
+    "evidence": []
+  },
+  "C17": {
+    "status": "waived",
+    "wp": "VIL-B",
+    "evidence": [],
+    "waiver": "owner decision 2026-12-22: engine-v2 village only"
+  },
+  "C18": {
+    "status": "todo",
+    "wp": "VIL-B",
+    "evidence": []
+  },
+  "D1": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "D2": {
+    "status": "todo",
+    "wp": "PANEL-B",
+    "evidence": []
+  },
+  "D3": {
+    "status": "todo",
+    "wp": "PANEL-B",
+    "evidence": []
+  },
+  "D4": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "D5": {
+    "status": "todo",
+    "wp": "MENU",
+    "evidence": []
+  },
+  "D6": {
+    "status": "todo",
+    "wp": "MENU",
+    "evidence": []
+  },
+  "D7": {
+    "status": "todo",
+    "wp": "MENU",
+    "evidence": []
+  },
+  "D8": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "D9": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "D10": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "D11": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "D12": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "D13": {
+    "status": "todo",
+    "wp": "MENU",
+    "evidence": []
+  },
+  "D14": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "D15": {
+    "status": "todo",
+    "wp": "PANEL-A",
+    "evidence": []
+  },
+  "E1": {
+    "status": "todo",
+    "wp": "NOTIF",
+    "evidence": []
+  },
+  "E2": {
+    "status": "todo",
+    "wp": "NOTIF",
+    "evidence": []
+  },
+  "E3": {
+    "status": "todo",
+    "wp": "NOTIF",
+    "evidence": []
+  },
+  "E4": {
+    "status": "todo",
+    "wp": "NOTIF",
+    "evidence": []
+  },
+  "E5": {
+    "status": "todo",
+    "wp": "NOTIF",
+    "evidence": []
+  },
+  "E6": {
+    "status": "todo",
+    "wp": "BROWSE",
+    "evidence": []
+  },
+  "E7": {
+    "status": "todo",
+    "wp": "BROWSE",
+    "evidence": []
+  },
+  "E8": {
+    "status": "todo",
+    "wp": "BROWSE",
+    "evidence": []
+  },
+  "E9": {
+    "status": "todo",
+    "wp": "BROWSE",
+    "evidence": []
+  },
+  "E10": {
+    "status": "todo",
+    "wp": "BROWSE",
+    "evidence": []
+  },
+  "E11": {
+    "status": "todo",
+    "wp": "BROWSE",
+    "evidence": []
+  },
+  "F1": {
+    "status": "todo",
+    "wp": "ACCT-A",
+    "evidence": []
+  },
+  "F2": {
+    "status": "todo",
+    "wp": "ACCT-A",
+    "evidence": []
+  },
+  "F3": {
+    "status": "todo",
+    "wp": "ACCT-A",
+    "evidence": []
+  },
+  "F4": {
+    "status": "todo",
+    "wp": "ACCT-A",
+    "evidence": []
+  },
+  "F5": {
+    "status": "todo",
+    "wp": "ACCT-A",
+    "evidence": []
+  },
+  "F6": {
+    "status": "todo",
+    "wp": "ACCT-A",
+    "evidence": []
+  },
+  "F7": {
+    "status": "todo",
+    "wp": "ACCT-A",
+    "evidence": []
+  },
+  "F8": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F9": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F10": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F11": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F12": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F13": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F14": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F15": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F16": {
+    "status": "todo",
+    "wp": "ACCT-A",
+    "evidence": []
+  },
+  "F17": {
+    "status": "todo",
+    "wp": "ACCT-A",
+    "evidence": []
+  },
+  "F18": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F19": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F20": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F21": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F22": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F23": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F24": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F25": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F26": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F27": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F28": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "F29": {
+    "status": "todo",
+    "wp": "ACCT-B",
+    "evidence": []
+  },
+  "G1": {
+    "status": "todo",
+    "wp": "PROV",
+    "evidence": []
+  },
+  "G2": {
+    "status": "todo",
+    "wp": "PROV",
+    "evidence": []
+  },
+  "G3": {
+    "status": "todo",
+    "wp": "PROV",
+    "evidence": []
+  },
+  "G4": {
+    "status": "todo",
+    "wp": "PROV",
+    "evidence": []
+  },
+  "G5": {
+    "status": "todo",
+    "wp": "PANEL-B",
+    "evidence": []
+  },
+  "G6": {
+    "status": "todo",
+    "wp": "PROV",
+    "evidence": []
+  },
+  "G7": {
+    "status": "todo",
+    "wp": "PROV",
+    "evidence": []
+  },
+  "G8": {
+    "status": "todo",
+    "wp": "PROV",
+    "evidence": []
+  },
+  "G9": {
+    "status": "todo",
+    "wp": "PROV",
+    "evidence": []
+  },
+  "H1": {
+    "status": "todo",
+    "wp": "GATE",
+    "evidence": []
+  },
+  "H2": {
+    "status": "todo",
+    "wp": "GATE",
+    "evidence": []
+  },
+  "H3": {
+    "status": "todo",
+    "wp": "GATE",
+    "evidence": []
+  },
+  "H4": {
+    "status": "todo",
+    "wp": "GATE",
+    "evidence": []
+  },
+  "H5": {
+    "status": "todo",
+    "wp": "GATE",
+    "evidence": []
+  },
+  "H6": {
+    "status": "todo",
+    "wp": "GATE",
+    "evidence": []
+  },
+  "H7": {
+    "status": "todo",
+    "wp": "GATE",
+    "evidence": []
+  },
+  "H8": {
+    "status": "todo",
+    "wp": "GATE",
+    "evidence": []
+  },
+  "I1": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "I2": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "I3": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "I4": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "I5": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "I6": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "I7": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "I8": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "I9": {
+    "status": "todo",
+    "wp": "P0-3",
+    "evidence": []
+  },
+  "I10": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "I11": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "I12": {
+    "status": "todo",
+    "wp": "WIN",
+    "evidence": []
+  },
+  "I13": {
+    "status": "todo",
+    "wp": "P0-2",
+    "evidence": []
+  },
+  "I14": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "J1": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "J2": {
+    "status": "todo",
+    "wp": "DESK",
+    "evidence": []
+  },
+  "J3": {
+    "status": "todo",
+    "wp": "S1",
+    "evidence": []
+  },
+  "J4": {
+    "status": "todo",
+    "wp": "E2",
+    "evidence": []
+  },
+  "J5": {
+    "status": "todo",
+    "wp": "QA",
+    "evidence": []
+  },
+  "J6": {
+    "status": "todo",
+    "wp": "QA",
+    "evidence": []
+  }
+}

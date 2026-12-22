@@ -1,0 +1,40 @@
+name: Agentville
+
+on:
+  push:
+    branches: [agentville]
+  pull_request:
+    branches: [agentville]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-ci-deps
+      - name: Check changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git rev-parse --verify --quiet "$BASE^{commit}"; then
+            BASE=origin/main
+          fi
+          vp run check:changed "$BASE"
+      - name: Verify parity report
+        run: |
+          vp test run scripts/agentville/parity-report.test.ts
+          vp exec node scripts/agentville/parity-report.ts
+          git diff --exit-code -- docs/agentville/parity-status.md
+      - name: Check engine vendor
+        if: hashFiles('packages/agentville-engine/package.json') != ''
+        working-directory: packages/agentville-engine
+        run: vp run vendor-check
+      - name: Test engine
+        if: hashFiles('packages/agentville-engine/package.json') != ''
+        working-directory: packages/agentville-engine
+        run: vp run test:engine
