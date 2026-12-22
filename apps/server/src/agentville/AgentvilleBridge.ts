@@ -1,0 +1,256 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Open the token without following symlinks.
+import * as NodeFS from "node:fs";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Check ownership and permissions on the same file descriptor.
+import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Resolve the engine’s native per-user path.
+import * as NodePath from "node:path";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts";
+import { DateTime, Effect, Layer, Stream } from "effect";
+import * as SqlClient from "effect/sql/SqlClient";
+import { WebSocket } from "undici";
+import { ServerEnvironmentIdentity } from "../environment/ServerEnvironment.ts";
+import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
+import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
+
+// TODO(seam) https://github.com/qin2500/agentville-code/blob/agentville/docs/agentville/PLAN.md
+// Replace with S1's AgentvilleEngine service shape.
+export interface AgentvilleEngine {
+  readonly baseUrl: string;
+  readonly status: Effect.Effect<{ health: string; engine: { bridge?: unknown } | null }>;
+}
+
+interface Metadata {
+  threadId: string;
+  provider: string | null;
+  providerThreadId: string | null;
+  projectPath: string | null;
+  chosenTitle: string | null;
+}
+
+type Shell = Pick<
+  OrchestrationV2ThreadShell,
+  | "id"
+  | "lineage"
+  | "providerInstanceId"
+  | "worktreePath"
+  | "status"
+  | "activityRunStatus"
+  | "pendingRuntimeRequest"
+  | "settledOverride"
+  | "updatedAt"
+>;
+
+function fact(environmentId: string, thread: Shell, metadata: Metadata | undefined) {
+  const kind = thread.pendingRuntimeRequest?.kind;
+  return {
+    environmentId,
+    parentThreadId: thread.lineage.parentThreadId,
+    threadId: thread.id,
+    provider: metadata?.provider ?? thread.providerInstanceId,
+    providerInstance: thread.providerInstanceId,
+    providerThreadId: metadata?.providerThreadId ?? null,
+    projectPath: thread.worktreePath ?? metadata?.projectPath ?? null,
+    // T3 can seed the default title from the first prompt.
+    title: metadata?.chosenTitle?.slice(0, 120) ?? "T3 thread",
+    runStatus:
+      thread.activityRunStatus != null ||
+      ["preparing", "queued", "starting", "running", "waiting"].includes(thread.status)
+        ? "running"
+        : thread.status === "failed"
+          ? "error"
+          : "idle",
+    needsYou: !kind
+      ? null
+      : kind === "user_input" || kind === "mcp-elicitation"
+        ? "question"
+        : "approval",
+    settled: thread.settledOverride === "settled",
+    updatedAt: DateTime.toEpochMillis(thread.updatedAt),
+  } as const;
+}
+
+type Fact = ReturnType<typeof fact>;
+// TODO(seam) https://github.com/qin2500/agentville-code/blob/agentville/docs/agentville/PLAN.md
+// Import BridgeMessage from @t3tools/agentville-contracts after C0.
+type BridgeMessage =
+  | { type: "threads.replace"; environmentId: string; threads: Fact[] }
+  | { type: "threads.patch"; environmentId: string; upsert: Fact[]; remove: string[] };
+
+export function publisher(environmentId: string, send: (message: BridgeMessage) => void) {
+  let previous: Map<string, string> | undefined;
+  return (threads: readonly Shell[], metadata: readonly Metadata[]) => {
+    const byId = new Map(metadata.map((row) => [row.threadId, row]));
+    const next = new Map<string, string>();
+    const upsert = [];
+    for (const thread of threads) {
+      const row = fact(environmentId, thread, byId.get(thread.id));
+      const encoded = JSON.stringify(row);
+      next.set(row.threadId, encoded);
+      if (previous?.get(row.threadId) !== encoded) upsert.push(row);
+    }
+    if (!previous) {
+      send({ type: "threads.replace", environmentId, threads: upsert });
+    } else {
+      const remove = [...previous.keys()].filter((id) => !next.has(id));
+      if (upsert.length || remove.length)
+        send({ type: "threads.patch", environmentId, upsert, remove });
+    }
+    previous = next;
+  };
+}
+
+function tokenPath() {
+  const env = process.env;
+  return (
+    env.AGENTVILLE_ENGINE_BRIDGE_TOKEN ||
+    NodePath.join(
+      env.AGENTVILLE_DATA_DIR ||
+        NodePath.join(
+          env.XDG_CONFIG_HOME || NodePath.join(NodeOS.homedir(), ".config"),
+          "agentville",
+        ),
+      "engine-bridge.token",
+    )
+  );
+}
+
+async function readToken(path: string) {
+  const file = await NodeFSP.open(
+    path,
+    NodeFS.constants.O_RDONLY | NodeFS.constants.O_NOFOLLOW | NodeFS.constants.O_NONBLOCK,
+  );
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile() || stat.size > 258 || stat.mode & 0o077 || stat.uid !== process.getuid?.())
+      return;
+    const token = (await file.readFile("utf8")).trim();
+    return /^[A-Za-z0-9_-]{32,256}$/.test(token) ? token : undefined;
+  } finally {
+    await file.close();
+  }
+}
+
+export const connect = Effect.fn("AgentvilleBridge.connect")(function* (
+  engine: AgentvilleEngine,
+  path = tokenPath(),
+) {
+  const status = yield* engine.status;
+  const bridge = status.engine?.bridge;
+  if (
+    status.health !== "ok" ||
+    !bridge ||
+    typeof bridge !== "object" ||
+    !("enabled" in bridge) ||
+    bridge.enabled !== true
+  )
+    return;
+  const url = URL.parse(engine.baseUrl);
+  if (
+    !url ||
+    url.protocol !== "http:" ||
+    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+    url.username ||
+    url.password
+  )
+    return;
+  const token = yield* Effect.tryPromise({
+    try: () => readToken(path),
+    catch: () => "Token unavailable",
+  }).pipe(Effect.catch(() => Effect.void));
+  if (!token) return;
+  const origin = url.origin;
+  const endpoint = new URL("/api/t3/bridge", origin);
+  endpoint.protocol = "ws:";
+  return yield* Effect.acquireRelease(
+    Effect.try({
+      try: () => new WebSocket(endpoint, { headers: { origin, authorization: "Bearer " + token } }),
+      catch: () => "Upgrade failed",
+    }),
+    (socket) => Effect.sync(() => socket.close()),
+  );
+});
+
+export function inbound(data: unknown) {
+  if (typeof data === "string") {
+    try {
+      const message: unknown = JSON.parse(data);
+      if (
+        message &&
+        typeof message === "object" &&
+        "type" in message &&
+        message.type === "release.result"
+      ) {
+        return "ok" in message && message.ok === true
+          ? "Agentville release succeeded"
+          : "Agentville release failed";
+      }
+    } catch {
+      // Never log the frame or a parse error containing part of it.
+    }
+  }
+  return "Ignored unsupported Agentville frame";
+}
+
+export const AgentvilleBridge = (engine: AgentvilleEngine) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStoreV2;
+      const orchestration = yield* OrchestratorV2;
+      const sql = yield* SqlClient.SqlClient;
+      const environmentId = yield* (yield* ServerEnvironmentIdentity).getEnvironmentId;
+      let delay = 1000;
+      const session = Effect.gen(function* () {
+        const socket = yield* connect(engine);
+        if (!socket) return;
+        const runFork = Effect.runForkWith(yield* Effect.context<never>());
+        socket.onmessage = (event) => runFork(Effect.logDebug(inbound(event.data)));
+        yield* Effect.callback<void, string>((resume) => {
+          socket.onopen = () => resume(Effect.void);
+          socket.onclose = socket.onerror = () => resume(Effect.fail("closed"));
+        }).pipe(Effect.timeout("5 seconds"));
+        const closed = Effect.callback<void>((resume) => {
+          socket.onclose = socket.onerror = () => resume(Effect.void);
+          if (socket.readyState !== WebSocket.OPEN) resume(Effect.void);
+        });
+        const publish = publisher(environmentId, (frame) => socket.send(JSON.stringify(frame)));
+        const refresh = Effect.gen(function* () {
+          const snapshot = yield* projections.getShellSnapshot();
+          const metadata = yield* sql<Metadata>`
+          SELECT t.thread_id AS threadId, p.workspace_root AS projectPath,
+                 CASE WHEN json_extract(t.payload_json, '$.titleRenamed') = 1 THEN t.title END AS chosenTitle,
+                 b.driver AS provider, json_extract(b.payload_json, '$.nativeThreadRef.nativeId') AS providerThreadId
+          FROM orchestration_v2_projection_threads t
+          LEFT JOIN projection_projects p ON p.project_id = t.project_id
+          LEFT JOIN orchestration_v2_projection_provider_threads b
+            ON b.provider_thread_id = t.active_provider_thread_id AND b.thread_id = t.thread_id
+          WHERE t.deleted_at IS NULL AND t.archived_at IS NULL`;
+          yield* Effect.try({
+            try: () => publish(snapshot.threads, metadata),
+            catch: () => "Send failed",
+          });
+          return snapshot.snapshotSequence;
+        });
+        yield* Effect.raceFirst(
+          closed,
+          Effect.gen(function* () {
+            const sequence = yield* refresh;
+            delay = 1000;
+            yield* orchestration.streamDomainEventsFrom(sequence).pipe(
+              Stream.map(() => true),
+              Stream.groupedWithin(1000, "200 millis"),
+              Stream.runForEach(() => refresh),
+            );
+          }),
+        );
+      }).pipe(
+        Effect.scoped,
+        Effect.catch(() => Effect.logDebug("Agentville bridge unavailable")),
+      );
+      yield* Effect.gen(function* () {
+        yield* session;
+        yield* Effect.sleep(delay);
+        delay = Math.min(delay * 2, 30000);
+      }).pipe(Effect.forever, Effect.forkScoped);
+    }),
+  );
