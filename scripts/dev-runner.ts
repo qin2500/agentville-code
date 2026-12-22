@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NetService from "@t3tools/shared/Net";
+import { AGENTVILLE_CODE_HOME_DIR_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
 import { resolveGitWorktreePath, resolveWorktreeT3Home } from "@t3tools/shared/devHome";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -75,7 +76,7 @@ function backendLoopbackHost(host: string | undefined): string {
 }
 
 export const DEFAULT_T3_HOME = Effect.map(Effect.service(Path.Path), (path) =>
-  path.join(NodeOS.homedir(), ".t3"),
+  path.join(NodeOS.homedir(), AGENTVILLE_CODE_HOME_DIR_NAME),
 );
 
 const MODE_ARGS = {
@@ -338,9 +339,12 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
   };
 
   const path = yield* Path.Path;
-  // The server stores an explicit home's state in userdata, which for ~/.t3 is the live
-  // install. Left implicit, dev state goes to ~/.t3/dev.
-  const isLiveHome = resolvedBaseDir === path.join(yield* HostProcess.HomeDirectory, ".t3");
+  // The server stores an explicit home's state in userdata, which for ~/.agentville-code (or an
+  // upstream ~/.t3) is a live install. Left implicit, dev state goes to ~/.agentville-code/dev.
+  const homeDir = yield* HostProcess.HomeDirectory;
+  const isLiveHome =
+    resolvedBaseDir === path.join(homeDir, AGENTVILLE_CODE_HOME_DIR_NAME) ||
+    resolvedBaseDir === path.join(homeDir, ".t3");
   if (configuredBaseDir !== undefined && !isLiveHome) {
     output.T3CODE_HOME = resolvedBaseDir;
   } else {
@@ -678,32 +682,8 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
         );
       }
     }
-    const source = path.join(yield* HostProcess.HomeDirectory, ".t3", "userdata", "statev2.sqlite");
-    // A V1 state.sqlite counts as data too: the server imports it only while
-    // statev2.sqlite is missing, so seeding would hide it.
-    if (
-      input.seed &&
-      !(yield* exists(path.join(stateDir, "statev2.sqlite"))) &&
-      !(yield* exists(path.join(stateDir, "state.sqlite")))
-    ) {
-      const info = yield* fs.stat(source).pipe(Effect.option);
-      if (Option.isSome(info)) {
-        if (Number(info.value.size) > LARGE_DEV_DATABASE_BYTES) {
-          yield* Effect.logWarning(
-            `[dev-runner] ${source} exceeds 500 MiB; skipping automatic database seeding and starting with an empty database. Run \`vp run migrate-dev-db\` manually with dev stopped if needed; it may use substantial disk space before pruning.`,
-          );
-        } else {
-          yield* Effect.logInfo(
-            `[dev-runner] seeding ${input.worktreeHome} from ${source} (read-only). --no-seed or T3CODE_DEV_SEED=0 skips this.`,
-          );
-          yield* runRepoScript(
-            "apps/server/scripts/migrate-dev-db.ts",
-            ["--base-dir", input.worktreeHome, "--source", source],
-            input.env,
-          );
-        }
-      }
-    }
+    // Agentville Code never seeds dev state from an upstream ~/.t3 install.
+    void input.seed;
   }
 
   const repoRoot = path.dirname(import.meta.dirname);
@@ -947,7 +927,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   // After sharing, so the warm step sees the same bundled-dev env as Vite.
   yield* prepareFirstStart({
     mode: input.mode,
-    seed: input.seed !== false,
+    seed: false,
     worktreeHome: baseDir === worktreeHome ? worktreeHome : undefined,
     env,
   });
@@ -1015,7 +995,7 @@ const devRunnerCli = Command.make("dev-runner", {
   ),
   t3Home: Flag.String("home-dir").pipe(
     Flag.withDescription(
-      "Explicit T3 Code data directory; runtime state is stored under userdata (equivalent to T3CODE_HOME). Inside a git worktree this defaults to that worktree's own .t3 so dev state stays off the shared home.",
+      `Explicit Agentville Code data directory; runtime state is stored under userdata (equivalent to T3CODE_HOME). Inside a git worktree this defaults to that worktree's own ${AGENTVILLE_CODE_HOME_DIR_NAME} so dev state stays off the shared home.`,
     ),
     Flag.optional,
     Flag.map(Option.getOrUndefined),
@@ -1070,7 +1050,7 @@ const devRunnerCli = Command.make("dev-runner", {
   ),
   seed: Flag.Boolean("seed").pipe(
     Flag.withDescription(
-      "Seed an empty worktree database from ~/.t3 on first start (read-only, via migrate-dev-db) if the source is at most 500 MiB. On by default; --no-seed or T3CODE_DEV_SEED=0 skips it.",
+      "Disabled in Agentville Code (dev servers never seed from ~/.t3). Kept as a no-op flag for command compatibility.",
     ),
     Flag.withFallbackConfig(optionalBooleanConfig("T3CODE_DEV_SEED")),
   ),

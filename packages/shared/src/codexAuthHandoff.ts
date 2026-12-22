@@ -1,5 +1,9 @@
 import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import {
+  AGENTVILLE_CODE_DEV_URL_SCHEME,
+  AGENTVILLE_CODE_URL_SCHEME,
+} from "./agentvilleCodeIdentity.ts";
 import { oauthCallbackUrl } from "./oauthCallback.ts";
 import { providerAuthReturnUrl } from "./providerAuthReturnUrl.ts";
 
@@ -65,7 +69,8 @@ export function codexCallbackUrl(value: string, redirectUri: string, state: stri
 }
 
 export function codexAuthHandoffUrl(input: CodexAuthHandoff, development = false) {
-  const url = new URL(`${development ? "t3code-dev" : "t3code"}://auth/codex`);
+  const scheme = development ? AGENTVILLE_CODE_DEV_URL_SCHEME : AGENTVILLE_CODE_URL_SCHEME;
+  const url = new URL(`${scheme}://auth/codex`);
   url.searchParams.set("request", encodeHandoff(input));
   return url.toString();
 }
@@ -73,9 +78,10 @@ export function codexAuthHandoffUrl(input: CodexAuthHandoff, development = false
 export function readCodexAuthHandoff(value: string, development: boolean) {
   try {
     const url = new URL(value);
+    const expectedProtocol = `${development ? AGENTVILLE_CODE_DEV_URL_SCHEME : AGENTVILLE_CODE_URL_SCHEME}:`;
     if (
       value.length > 32_768 ||
-      url.protocol !== (development ? "t3code-dev:" : "t3code:") ||
+      url.protocol !== expectedProtocol ||
       url.host !== "auth" ||
       url.pathname !== "/codex" ||
       url.username ||

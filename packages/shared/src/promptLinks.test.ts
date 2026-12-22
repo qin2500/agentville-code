@@ -122,6 +122,8 @@ describe("thread links", () => {
 });
 
 describe("link round trips", () => {
+  const hostedOrigin = "https://hosted.example.test";
+
   it("builds a link that parses back to the same prompt", () => {
     const link = buildNewThreadLink({
       prompt: "Swear count & rating?",
@@ -132,8 +134,9 @@ describe("link round trips", () => {
       },
       provider: "claudeAgent",
       model: "opus",
+      origin: hostedOrigin,
     });
-    const path = promptLinkAppPath(link);
+    const path = promptLinkAppPath(link, hostedOrigin);
     expect(path).toBe(new URL(link).pathname + new URL(link).search);
     expect(new URL(link).searchParams.get("repo")).toBe("https://bitbucket.org/pingdotgg/t3code");
     const parsed = parseNewThreadLink(new URL(link).search, {
@@ -153,37 +156,42 @@ describe("link round trips", () => {
     const path = promptLinkAppPath(link);
     expect(path).toBe("/env-1/mcp%3A1");
     const deepLink = promptLinkDeepLink(path!);
-    expect(deepLink).toBe("t3code://threads/env-1/mcp%3A1");
+    expect(deepLink).toBe("agentville-code://threads/env-1/mcp%3A1");
     expect(promptLinkAppPath(deepLink)).toBe(path);
   });
 
-  it("maps app scheme and hosted links to in-app paths, and nothing else", () => {
-    expect(promptLinkAppPath("t3code://new?prompt=hi")).toBe("/new?prompt=hi");
-    expect(promptLinkAppPath("t3code-dev://threads/env-1/thread-1")).toBe("/env-1/thread-1");
-    expect(promptLinkAppPath("https://app.t3.codes/env-1/thread-1?prompt=go")).toBe(
-      "/env-1/thread-1?prompt=go",
-    );
-    expect(promptLinkAppPath("https://app.t3.codes/threads/env-1/thread-1")).toBe(
+  it("maps app scheme and configured hosted links to in-app paths, and nothing else", () => {
+    expect(promptLinkAppPath("agentville-code://new?prompt=hi")).toBe("/new?prompt=hi");
+    expect(promptLinkAppPath("agentville-code-dev://threads/env-1/thread-1")).toBe(
       "/env-1/thread-1",
     );
-    expect(promptLinkAppPath("https://app.t3.codes/threads/env-1/thread-1?prompt=go")).toBe(
+    expect(promptLinkAppPath(`${hostedOrigin}/env-1/thread-1?prompt=go`, hostedOrigin)).toBe(
       "/env-1/thread-1?prompt=go",
     );
+    expect(promptLinkAppPath(`${hostedOrigin}/threads/env-1/thread-1`, hostedOrigin)).toBe(
+      "/env-1/thread-1",
+    );
+    expect(
+      promptLinkAppPath(`${hostedOrigin}/threads/env-1/thread-1?prompt=go`, hostedOrigin),
+    ).toBe("/env-1/thread-1?prompt=go");
     // The web app's own thread route, reloaded, is no link.
-    expect(promptLinkAppPath("https://app.t3.codes/env-1/thread-1")).toBeNull();
-    expect(promptLinkAppPath("https://app.t3.codes/threads/env-1")).toBeNull();
-    expect(promptLinkAppPath("https://app.t3.codes/settings/general")).toBeNull();
-    expect(promptLinkAppPath("https://evil.test/new?prompt=hi")).toBeNull();
-    expect(promptLinkAppPath("t3code://app/index.html")).toBeNull();
+    expect(promptLinkAppPath(`${hostedOrigin}/env-1/thread-1`, hostedOrigin)).toBeNull();
+    expect(promptLinkAppPath(`${hostedOrigin}/threads/env-1`, hostedOrigin)).toBeNull();
+    expect(promptLinkAppPath(`${hostedOrigin}/settings/general`, hostedOrigin)).toBeNull();
+    expect(promptLinkAppPath("https://evil.test/new?prompt=hi", hostedOrigin)).toBeNull();
+    expect(promptLinkAppPath("https://app.t3.codes/new?prompt=hi")).toBeNull();
+    expect(promptLinkAppPath("agentville-code://app/index.html")).toBeNull();
   });
 
   it("maps links in browsers without URL.canParse, such as Safari before 17", () => {
     const canParse = URL.canParse;
     Reflect.deleteProperty(URL, "canParse");
     try {
-      expect(promptLinkAppPath("https://app.t3.codes/new?prompt=hi")).toBe("/new?prompt=hi");
-      expect(promptLinkAppPath("https://app.t3.codes/")).toBeNull();
-      expect(promptLinkAppPath("not a url")).toBeNull();
+      expect(promptLinkAppPath(`${hostedOrigin}/new?prompt=hi`, hostedOrigin)).toBe(
+        "/new?prompt=hi",
+      );
+      expect(promptLinkAppPath(`${hostedOrigin}/`, hostedOrigin)).toBeNull();
+      expect(promptLinkAppPath("not a url", hostedOrigin)).toBeNull();
     } finally {
       URL.canParse = canParse;
     }

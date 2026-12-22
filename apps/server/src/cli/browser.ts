@@ -4,6 +4,7 @@ import {
   EnvironmentPreviewOpenUrl,
   ThreadId,
 } from "@t3tools/contracts";
+import { AGENTVILLE_CODE_HOME_DIR_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Console from "effect/Console";
 import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
@@ -61,7 +62,7 @@ const runStep = Effect.fn("browserSetup.runStep")(function* (
   }
 });
 
-/** Under sudo, an unspecified home uses the invoking user's ~/.t3. */
+/** Under sudo, an unspecified home uses the invoking user's Agentville Code home. */
 const setupBaseDir = Effect.fn("browserSetup.baseDir")(function* (explicit: Option.Option<string>) {
   const env = yield* HostProcess.Environment;
   const raw = Option.getOrUndefined(explicit) ?? env.T3CODE_HOME;
@@ -74,7 +75,7 @@ const setupBaseDir = Effect.fn("browserSetup.baseDir")(function* (explicit: Opti
     .pipe(Effect.orElseSucceed(() => ""));
   const home = entry.trim().split(":")[5];
   const path = yield* Path.Path;
-  return home ? path.join(home, ".t3") : yield* resolveBaseDir(undefined);
+  return home ? path.join(home, AGENTVILLE_CODE_HOME_DIR_NAME) : yield* resolveBaseDir(undefined);
 });
 
 // One `apt-cache policy` call for every name: each call loads the whole package cache, which takes about a second.

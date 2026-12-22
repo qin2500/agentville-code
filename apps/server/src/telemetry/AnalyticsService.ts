@@ -111,9 +111,12 @@ function retryDelayMs(failures: number, random: number): number {
   return Math.round(ceiling / 2 + (ceiling / 2) * random);
 }
 
+// Product analytics points nowhere by default in Agentville Code.
+export const DEFAULT_TELEMETRY_INGEST_HOST = "";
+
 const TelemetryEnvConfig = Config.all({
   ingestHost: Config.String("T3CODE_TELEMETRY_HOST").pipe(
-    Config.withDefault("https://ingest.t3.codes"),
+    Config.withDefault(DEFAULT_TELEMETRY_INGEST_HOST),
   ),
   flushBatchSize: Config.Number("T3CODE_TELEMETRY_FLUSH_BATCH_SIZE").pipe(Config.withDefault(20)),
   maxBufferedEvents: Config.Number("T3CODE_TELEMETRY_MAX_BUFFERED_EVENTS").pipe(
@@ -217,6 +220,7 @@ function serverOsFromNodePlatform(platform: string): ClientOs {
 /** @public */
 export const make = Effect.gen(function* () {
   const telemetryConfig = yield* TelemetryEnvConfig;
+  const ingestHost = telemetryConfig.ingestHost.trim();
   // Desktop shell discovery updates this record in place, so it is read again for each status.
   const hostEnvironment = yield* HostProcess.Environment;
   // A managed policy can switch analytics off over the environment, never on.
@@ -356,7 +360,7 @@ export const make = Effect.gen(function* () {
 
   const postEvents = (tier: SendingTier, events: ReadonlyArray<BufferedAnalyticsEvent>) => {
     const installId = events[0]?.installId ?? null;
-    return HttpClientRequest.post(`${telemetryConfig.ingestHost}/v2/events`).pipe(
+    return HttpClientRequest.post(`${ingestHost}/v2/events`).pipe(
       HttpClientRequest.bodyJson({
         schemaVersion: 2,
         tier,
@@ -393,6 +397,7 @@ export const make = Effect.gen(function* () {
 
   // Back off even after dropping rejected batches so a bad payload cannot drain the queue in a tight loop.
   const flush: AnalyticsService["Service"]["flush"] = Effect.gen(function* () {
+    if (ingestHost === "") return;
     while (true) {
       if ((yield* sendingTier) === "off") return;
       const delivery = yield* Ref.get(deliveryRef);
@@ -457,6 +462,7 @@ export const make = Effect.gen(function* () {
 
   const record: AnalyticsService["Service"]["record"] = Effect.fn("AnalyticsService.record")(
     function* (event, properties) {
+      if (ingestHost === "") return false;
       const tier = yield* sendingTier;
       if (tier === "off") return false;
       const projected = projectEvent(tier, event, properties);

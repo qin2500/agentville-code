@@ -67,6 +67,9 @@ import {
   resolveNotAppliedInstallVersion,
 } from "./updateMachine.ts";
 
+// Upstream auto-update feed is disabled by default in Agentville Code; our own updater lands later.
+export const FORK_AUTO_UPDATE_FEED_ENABLED = false;
+
 const CHANNEL_CHANGE_RETRY_DELAY = Duration.seconds(1);
 const CHANNEL_CHANGE_RETRIES = 30;
 const AUTO_UPDATE_STARTUP_DELAY = "15 seconds";
@@ -511,10 +514,12 @@ export const make = Effect.gen(function* () {
     appUpdateYmlConfig,
     (feed) => feed.provider === "github" && feed.owner === "pingdotgg" && feed.repo === "t3code",
   );
+  const hasActiveAppUpdateYml =
+    FORK_AUTO_UPDATE_FEED_ENABLED && Option.isSome(appUpdateYmlConfig) && !officialFeed;
   // AUR also unpacks AppImages. Leave system-owned copies to their package manager.
   const userId = yield* HostProcess.UserId;
   const manualInstall =
-    (mockUpdates || officialFeed) &&
+    mockUpdates &&
     environment.platform === "linux" &&
     environment.isPackaged &&
     !isDebPackage &&
@@ -539,8 +544,7 @@ export const make = Effect.gen(function* () {
         isDebPackage,
         manualInstall,
         disabledByEnv: config.disableAutoUpdate,
-        hasUpdateFeedConfig:
-          Option.isSome(appUpdateYmlConfig) || mockUpdates || policy.feedUrl !== undefined,
+        hasUpdateFeedConfig: hasActiveAppUpdateYml || mockUpdates || policy.feedUrl !== undefined,
       }),
     );
   });

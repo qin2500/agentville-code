@@ -1,4 +1,8 @@
 import { ORCHESTRATION_PROTOCOL_HEADER } from "@t3tools/contracts";
+import {
+  AGENTVILLE_CODE_DEV_URL_SCHEME_PREFIX,
+  AGENTVILLE_CODE_URL_SCHEME_PREFIX,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 
 export const browserApiCorsAllowedMethods = ["GET", "POST", "OPTIONS"] as const;
 export const browserApiCorsAllowedHeaders = [
@@ -16,7 +20,10 @@ export const browserApiCorsAllowedHeaders = [
 ] as const;
 export const browserApiCorsExposedHeaders = ["etag", "content-range", "content-encoding"] as const;
 
-export const DESKTOP_RENDERER_ORIGINS = ["t3code://app", "t3code-dev://app"] as const;
+export const DESKTOP_RENDERER_ORIGINS = [
+  `${AGENTVILLE_CODE_URL_SCHEME_PREFIX}app`,
+  `${AGENTVILLE_CODE_DEV_URL_SCHEME_PREFIX}app`,
+] as const;
 
 /** MCP refuses every browser Origin with 403, so the browser CORS layer must not answer for it. */
 export const MCP_HTTP_PATH = "/mcp";
