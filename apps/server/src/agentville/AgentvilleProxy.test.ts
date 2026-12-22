@@ -354,6 +354,7 @@ const MATRIX: ReadonlyArray<{
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
+  { method: "PATCH", path: "/overrides/a1", scope: AuthSettingsWriteScope, ui: false },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
   { method: "POST", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
   { method: "DELETE", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
