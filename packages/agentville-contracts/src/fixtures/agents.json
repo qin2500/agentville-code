@@ -1,0 +1,464 @@
+{
+  "serverTime": 1700000000000,
+  "build": "sample-build",
+  "counts": {
+    "building": 1,
+    "stalled": 2,
+    "waiting": 1,
+    "resting": 1,
+    "errors": 0,
+    "prompts": 1,
+    "continuable": 0
+  },
+  "agents": [
+    {
+      "id": "claude-code:session-1",
+      "harness": "claude-code",
+      "provider": "claude",
+      "kind": "job",
+      "jobId": "job00001",
+      "name": "Sample agent 1",
+      "safeName": "Sample agent 1",
+      "shortName": "",
+      "title": "Sample title 1",
+      "project": "sample-project",
+      "cwd": "/home/example/sample-project",
+      "role": "lead",
+      "roleSource": "detected",
+      "parentId": null,
+      "childIds": ["claude-code:session-2"],
+      "bucket": "stalled",
+      "reason": "Needs your input",
+      "reasonSource": "scheduler",
+      "severity": "attention",
+      "prompt": null,
+      "limitStop": null,
+      "subsStopped": {
+        "count": 1,
+        "limit": 1,
+        "resetsAt": null
+      },
+      "since": 1700000000000,
+      "lastActivityAt": 1700000000000,
+      "sizeBytes": 1024,
+      "color": "purple",
+      "live": true,
+      "prs": [
+        {
+          "id": "1",
+          "href": "https://github.com/example-org/sample-repo/pull/1",
+          "state": "open",
+          "checks": {
+            "passed": 3,
+            "failed": 0,
+            "pending": 1
+          },
+          "review": null,
+          "size": {
+            "additions": 10,
+            "deletions": 2,
+            "files": 3
+          }
+        }
+      ],
+      "ask": {
+        "needs": "A sample decision",
+        "suggestedReply": "Yes, go ahead"
+      },
+      "resume": "claude --resume session-1",
+      "reopened": null,
+      "neverStarted": false,
+      "replacedBy": null,
+      "olderCopies": 0,
+      "hidden": false,
+      "important": true,
+      "overrides": {
+        "important": true
+      },
+      "handoff": null,
+      "handedOffFrom": null,
+      "startedBy": null,
+      "notice": {
+        "message": "Sample notice",
+        "title": "",
+        "at": 1700000000000,
+        "count": 1
+      },
+      "messageWhy": "",
+      "self": false,
+      "changes": {
+        "added": 4,
+        "removed": 1,
+        "files": 2
+      },
+      "permissionMode": "auto"
+    },
+    {
+      "id": "claude-code:session-2",
+      "harness": "claude-code",
+      "provider": "claude",
+      "kind": "subagent",
+      "jobId": null,
+      "name": "Sample agent 2",
+      "safeName": "Sample agent 2",
+      "shortName": "",
+      "title": "Sample title 2",
+      "project": "sample-project",
+      "cwd": "/home/example/sample-project",
+      "role": "sub",
+      "roleSource": "detected",
+      "parentId": "claude-code:session-1",
+      "childIds": [],
+      "bucket": "resting",
+      "reason": "Quiet for over a day",
+      "reasonSource": "lifecycle",
+      "severity": null,
+      "prompt": null,
+      "limitStop": {
+        "at": 1700000000000,
+        "resetsAt": 1700003600000,
+        "kind": "limit"
+      },
+      "subsStopped": null,
+      "since": 1700000000000,
+      "lastActivityAt": 1700000000000,
+      "sizeBytes": 1024,
+      "color": null,
+      "live": false,
+      "prs": [],
+      "ask": null,
+      "resume": null,
+      "reopened": null,
+      "neverStarted": false,
+      "replacedBy": null,
+      "olderCopies": 0,
+      "hidden": false,
+      "important": false,
+      "overrides": null,
+      "handoff": null,
+      "handedOffFrom": null,
+      "startedBy": null,
+      "notice": null,
+      "messageWhy": "",
+      "self": false,
+      "changes": null
+    },
+    {
+      "id": "codex:thread-3",
+      "harness": "codex",
+      "provider": "codex",
+      "kind": "thread",
+      "jobId": null,
+      "name": "Sample agent 3",
+      "safeName": "Sample agent 3",
+      "shortName": "",
+      "title": "Sample title 3",
+      "project": "sample-project",
+      "cwd": "/home/example/sample-project",
+      "role": "solo",
+      "roleSource": "default",
+      "parentId": null,
+      "childIds": [],
+      "bucket": "building",
+      "reason": "",
+      "reasonSource": "",
+      "severity": null,
+      "prompt": null,
+      "limitStop": null,
+      "subsStopped": null,
+      "since": 1700000000000,
+      "lastActivityAt": 1700000000000,
+      "sizeBytes": 1024,
+      "color": null,
+      "live": true,
+      "prs": [],
+      "ask": null,
+      "resume": "claude --resume session-3",
+      "reopened": null,
+      "neverStarted": false,
+      "replacedBy": null,
+      "olderCopies": 0,
+      "hidden": false,
+      "important": false,
+      "overrides": null,
+      "handoff": {
+        "id": "handoff-1",
+        "state": "started",
+        "toProvider": "gemini",
+        "toAgentId": null,
+        "at": 1700000000000
+      },
+      "handedOffFrom": {
+        "id": "handoff-0",
+        "fromProvider": "claude",
+        "fromAgentId": null
+      },
+      "startedBy": "claude-code:session-1",
+      "notice": null,
+      "messageWhy": "",
+      "self": false,
+      "changes": null
+    },
+    {
+      "id": "gemini-cli:run-4",
+      "harness": "gemini-cli",
+      "provider": "gemini",
+      "kind": "session",
+      "jobId": null,
+      "name": "Sample agent 4",
+      "safeName": "Sample agent 4",
+      "shortName": "",
+      "title": "Sample title 4",
+      "project": "sample-project",
+      "cwd": "/home/example/sample-project",
+      "role": "solo",
+      "roleSource": "default",
+      "parentId": null,
+      "childIds": [],
+      "bucket": "waiting",
+      "reason": "Waiting for background work to finish",
+      "reasonSource": "tool",
+      "severity": null,
+      "prompt": null,
+      "limitStop": null,
+      "subsStopped": null,
+      "since": 1700000000000,
+      "lastActivityAt": 1700000000000,
+      "sizeBytes": 1024,
+      "color": null,
+      "live": false,
+      "prs": [],
+      "ask": null,
+      "resume": "claude --resume session-4",
+      "reopened": null,
+      "neverStarted": false,
+      "replacedBy": null,
+      "olderCopies": 0,
+      "hidden": false,
+      "important": false,
+      "overrides": null,
+      "handoff": null,
+      "handedOffFrom": null,
+      "startedBy": null,
+      "notice": null,
+      "messageWhy": "",
+      "self": false,
+      "changes": null,
+      "model": null
+    },
+    {
+      "id": "t3:env-1:thread-5",
+      "harness": "t3",
+      "provider": "claude",
+      "kind": "session",
+      "jobId": null,
+      "name": "Sample agent 5",
+      "safeName": "Sample agent 5",
+      "shortName": "",
+      "title": "Sample title 5",
+      "project": "sample-project",
+      "cwd": "/home/example/sample-project",
+      "role": "solo",
+      "roleSource": "default",
+      "parentId": null,
+      "childIds": [],
+      "bucket": "stalled",
+      "reason": "Needs a click: permission prompt",
+      "reasonSource": "tool",
+      "severity": "attention",
+      "prompt": "permission",
+      "limitStop": null,
+      "subsStopped": null,
+      "since": 1700000000000,
+      "lastActivityAt": 1700000000000,
+      "sizeBytes": 1024,
+      "color": null,
+      "live": true,
+      "prs": [],
+      "ask": null,
+      "resume": null,
+      "reopened": null,
+      "neverStarted": false,
+      "replacedBy": null,
+      "olderCopies": 0,
+      "hidden": false,
+      "important": false,
+      "overrides": null,
+      "handoff": null,
+      "handedOffFrom": null,
+      "startedBy": null,
+      "notice": null,
+      "messageWhy": "",
+      "self": false,
+      "changes": null,
+      "owner": "t3",
+      "t3": {
+        "environmentId": "env-1",
+        "threadId": "thread-5"
+      }
+    }
+  ],
+  "sources": {
+    "claude": true,
+    "gemini": true,
+    "codex": true
+  },
+  "warnings": [],
+  "fleet": {
+    "mode": "send",
+    "blocked": "",
+    "last": {
+      "kind": "continue",
+      "at": 1700000000000,
+      "ids": ["claude-code:session-1"]
+    },
+    "pending": null,
+    "restore": {
+      "lost": 1,
+      "sessions": 0,
+      "at": 1700000000000,
+      "boot": 1700000000000,
+      "dismissed": false
+    }
+  },
+  "open": {
+    "terminal": "Terminal"
+  },
+  "projects": [
+    {
+      "name": "sample-project",
+      "prs": [
+        {
+          "id": "1",
+          "href": "https://github.com/example-org/sample-repo/pull/1",
+          "firstSeenAt": 1700000000000,
+          "agentIds": ["claude-code:session-1"],
+          "live": true
+        }
+      ],
+      "agentsEver": 5,
+      "transcriptBytes": 5120,
+      "firstSeenAt": 1700000000000
+    }
+  ],
+  "instructions": {
+    "sample-project": {
+      "files": [
+        {
+          "path": "AGENTS.md",
+          "kind": "agents",
+          "bytes": 50000,
+          "lines": 900,
+          "over": true,
+          "why": "Sample reason"
+        }
+      ],
+      "totalBytes": 50000,
+      "approxTokens": 12500,
+      "over": true
+    }
+  },
+  "dock": {
+    "loading": [
+      {
+        "href": "https://github.com/example-org/sample-repo/pull/1",
+        "id": "1",
+        "repo": "example-org/sample-repo",
+        "agentId": "claude-code:session-1",
+        "agentName": "Sample agent 1",
+        "state": "open",
+        "checks": {
+          "passed": 3,
+          "failed": 0,
+          "pending": 1
+        },
+        "review": null,
+        "since": 1700000000000,
+        "size": {
+          "additions": 10,
+          "deletions": 2,
+          "files": 3
+        }
+      }
+    ],
+    "sailed": [
+      {
+        "href": "https://github.com/example-org/sample-repo/pull/1",
+        "id": "2",
+        "repo": "example-org/sample-repo",
+        "agentId": null,
+        "agentName": null,
+        "at": 1700000000000
+      }
+    ],
+    "total": 2,
+    "level": 1
+  },
+  "loops": {
+    "claude-code:session-1": {
+      "seenAt": 1700000000000
+    }
+  },
+  "helper": {
+    "enabled": false
+  },
+  "gateway": {
+    "configured": true,
+    "name": "sample",
+    "unread": 1,
+    "pending": 0,
+    "autoMinutes": 5,
+    "autoSendSeconds": 15,
+    "awaiting": [],
+    "outbox": [],
+    "recent": [
+      {
+        "key": "message-1",
+        "routeStatus": null,
+        "routedTo": null,
+        "reason": null,
+        "receivedAt": 1700000000000,
+        "subject": "Sample subject"
+      }
+    ],
+    "agents": []
+  },
+  "browsers": [
+    {
+      "id": "b-100",
+      "pid": 100,
+      "port": 9000,
+      "headless": true,
+      "agentId": "claude-code:session-1",
+      "agentName": "Sample agent 1",
+      "tabs": [
+        {
+          "targetId": "target-1",
+          "title": "Sample page",
+          "url": "https://example.com/"
+        }
+      ]
+    }
+  ],
+  "browserOpen": [
+    {
+      "id": "open-1",
+      "url": "https://example.com/",
+      "agentName": null,
+      "at": 1700000000000
+    }
+  ],
+  "term": {
+    "available": true,
+    "running": ["claude-code:session-1"],
+    "plain": [
+      {
+        "id": "term-1",
+        "kind": "claude",
+        "title": "Sample terminal",
+        "cwd": null,
+        "agentId": null
+      }
+    ]
+  }
+}

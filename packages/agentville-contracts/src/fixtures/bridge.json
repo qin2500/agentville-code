@@ -1,0 +1,86 @@
+[
+  {
+    "type": "threads.replace",
+    "environmentId": "env-1",
+    "threads": [
+      {
+        "environmentId": "env-1",
+        "threadId": "thread-5",
+        "providerThreadId": "session-5",
+        "provider": "claude",
+        "providerInstance": "claude-default",
+        "title": "Sample thread",
+        "projectPath": "/home/example/sample-project",
+        "parentThreadId": null,
+        "runStatus": "running",
+        "needsYou": null,
+        "settled": false,
+        "updatedAt": 1700000000000
+      }
+    ]
+  },
+  {
+    "type": "threads.patch",
+    "upsert": [
+      {
+        "environmentId": "env-1",
+        "threadId": "thread-5",
+        "providerThreadId": "session-5",
+        "provider": "claude",
+        "providerInstance": "claude-default",
+        "title": "Sample thread",
+        "projectPath": "/home/example/sample-project",
+        "parentThreadId": null,
+        "runStatus": "running",
+        "needsYou": null,
+        "settled": false,
+        "updatedAt": 1700000000000
+      }
+    ],
+    "remove": [
+      "thread-6",
+      {
+        "environmentId": "env-1",
+        "threadId": "thread-7"
+      }
+    ]
+  },
+  {
+    "type": "result",
+    "id": "request-1",
+    "ok": true
+  },
+  {
+    "type": "thread.release",
+    "id": "release-1",
+    "providerThreadId": "session-5"
+  },
+  {
+    "type": "account.switched",
+    "at": 1700000000000,
+    "profile": null,
+    "reason": "switch"
+  },
+  {
+    "type": "thread.deliver",
+    "id": "request-1",
+    "environmentId": "env-1",
+    "threadId": "thread-5",
+    "providerThreadId": "session-5",
+    "text": "Sample message"
+  },
+  {
+    "type": "thread.stop",
+    "id": "request-2",
+    "environmentId": null,
+    "threadId": null,
+    "providerThreadId": null
+  },
+  {
+    "type": "release.result",
+    "id": null,
+    "ok": false,
+    "providerThreadId": null,
+    "detail": "Not registered"
+  }
+]

@@ -1,0 +1,19 @@
+{
+  "engine": "agentville",
+  "state": "refused",
+  "version": "0.0.0",
+  "apiVersion": 1,
+  "owner": "agentville",
+  "pid": 101,
+  "port": 5275,
+  "startedAt": 1700000000000,
+  "features": [],
+  "refusal": {
+    "code": "locked",
+    "message": "Another engine holds the lock.",
+    "holder": {
+      "pid": 100,
+      "owner": "agentville"
+    }
+  }
+}
