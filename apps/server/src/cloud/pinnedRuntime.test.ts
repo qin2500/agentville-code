@@ -14,6 +14,10 @@ import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import {
+  AGENTVILLE_CODE_CLI_NAME,
+  AGENTVILLE_CODE_CLI_WINDOWS_NAME,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ProcessRunner from "../processRunner.ts";
@@ -597,11 +601,17 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       yield* fs.makeDirectory(customBinDir);
       // Chained: the launcher reaches its runtime through a second link.
       yield* fs.symlink(path.join(versionsDir, "1.2.0", "t3"), path.join(baseDir, "alias-t3"));
-      yield* fs.symlink(path.join(baseDir, "alias-t3"), path.join(binDir, "t3"));
-      yield* fs.symlink(path.join(versionsDir, "1.2.5", "t3"), path.join(customBinDir, "t3"));
+      yield* fs.symlink(
+        path.join(baseDir, "alias-t3"),
+        path.join(binDir, AGENTVILLE_CODE_CLI_NAME),
+      );
+      yield* fs.symlink(
+        path.join(versionsDir, "1.2.5", "t3"),
+        path.join(customBinDir, AGENTVILLE_CODE_CLI_NAME),
+      );
       yield* fs.writeFileString(
         path.join(baseDir, "runtime", "launchers"),
-        `${path.join(customBinDir, "t3")}\n`,
+        `${path.join(customBinDir, AGENTVILLE_CODE_CLI_NAME)}\n`,
       );
       yield* fs.writeFileString(
         path.join(baseDir, "runtime", "service-state.json"),
@@ -632,7 +642,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       // The launcher found on PATH is remembered for a service that cannot see it.
       assert.equal(
         yield* fs.readFileString(path.join(baseDir, "runtime", "launchers")),
-        `${path.join(customBinDir, "t3")}\n\n${path.join(binDir, "t3")}\n`,
+        `${path.join(customBinDir, AGENTVILLE_CODE_CLI_NAME)}\n\n${path.join(binDir, AGENTVILLE_CODE_CLI_NAME)}\n`,
       );
       assert.deepEqual((yield* fs.readDirectory(versionsDir)).toSorted(), [
         ".staging-abc",
@@ -659,7 +669,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       const root = yield* fs.makeTempDirectoryScoped();
       const alias = path.join(root, "alias");
       yield* Effect.promise(() => NodeFSP.symlink(baseDir, alias, "junction"));
-      const shim = path.join(root, "t3.cmd");
+      const shim = path.join(root, AGENTVILLE_CODE_CLI_WINDOWS_NAME);
       const target = path.join(alias, "runtime", "versions", "1.0.0", "t3.exe");
       yield* fs.writeFileString(path.join(versionsDir, "1.0.0", "t3.exe"), "");
       yield* fs.writeFileString(shim, `@echo off\r\n"${target}" %*`);
@@ -681,7 +691,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const { baseDir, versionsDir } = yield* setup(["1.0.0", "1.1.0"]);
-      const shim = path.join(baseDir, "t3.cmd");
+      const shim = path.join(baseDir, AGENTVILLE_CODE_CLI_WINDOWS_NAME);
       yield* fs.writeFileString(
         shim,
         `@echo off\r\n"${path.join(versionsDir, "1.0.0", "t3.exe").toUpperCase()}" %*`,
@@ -697,6 +707,32 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
         Effect.provideService(HostProcess.Environment, {}),
       );
       assert.deepEqual(removed, ["1.1.0"]);
+    }),
+  );
+
+  it.effect("keeps and records the runtime an unrecorded Windows shim on PATH runs", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { baseDir, versionsDir } = yield* setup(["1.0.0", "1.1.0"]);
+      const binDir = path.join(baseDir, "path-bin");
+      yield* fs.makeDirectory(binDir);
+      const shim = path.join(binDir, AGENTVILLE_CODE_CLI_WINDOWS_NAME);
+      yield* fs.writeFileString(
+        shim,
+        `@echo off\r\n"${path.join(versionsDir, "1.0.0", "t3.exe")}" %*`,
+      );
+      yield* fs.writeFileString(path.join(versionsDir, "1.0.0", "t3.exe"), "");
+
+      const removed = yield* prunePinnedRuntimes({ baseDir, keep: ["2.0.0"] }).pipe(
+        Effect.provideService(ProcessRunner.ProcessRunner, lsofRunner("explorer.exe\n")),
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.Environment, { PATH: binDir }),
+        Effect.provideService(HostProcess.HomeDirectory, baseDir),
+      );
+
+      assert.deepEqual(removed, ["1.1.0"]);
+      assert.include(yield* fs.readFileString(path.join(baseDir, "runtime", "launchers")), shim);
     }),
   );
 
@@ -733,7 +769,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
         // Multicall coreutils (Ubuntu's uutils) refuse to run renamed, so copy Node instead.
         yield* fs.copyFile(process.execPath, entry);
         yield* fs.chmod(entry, 0o755);
-        const link = path.join(baseDir, "t3");
+        const link = path.join(baseDir, AGENTVILLE_CODE_CLI_NAME);
         yield* fs.symlink(entry, link);
         // Its argv names only the link, as with `t3 serve` run from PATH. Removing the link after
         // spawning leaves the process's executable as the only reference.

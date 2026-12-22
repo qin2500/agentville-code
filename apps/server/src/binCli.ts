@@ -186,7 +186,7 @@ function makeSubcommandEntries(
     },
     {
       name: "start",
-      description: "Same as `t3`.",
+      description: `Same as \`${AGENTVILLE_CODE_CLI_NAME}\`.`,
       unlisted: true,
       load: () => import("./cli/serverCommand.ts").then((m) => m.startCommand),
     },
@@ -279,7 +279,7 @@ function makeSubcommandEntries(
     },
     {
       name: "install",
-      description: "Install this version as the `t3` command.",
+      description: `Install this version as the \`${AGENTVILLE_CODE_CLI_NAME}\` command.`,
       load: () => import("./cli/install.ts").then((m) => m.installCommand),
     },
     {
