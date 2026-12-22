@@ -1,0 +1,35 @@
+import { T } from "gt-react";
+import type { ReactNode } from "react";
+import { SidebarInset } from "../../components/ui/sidebar";
+import { topbar } from "../registry";
+
+export function AgentvilleLayout({
+  children,
+  panel,
+  terminal,
+  browser,
+}: {
+  children: ReactNode;
+  panel?: ReactNode;
+  terminal?: ReactNode;
+  browser?: ReactNode;
+}) {
+  return (
+    <SidebarInset className="h-dvh min-w-0 overflow-hidden">
+      <header className="flex h-11 shrink-0 items-center gap-4 border-b px-4 text-sm">
+        <strong>
+          <T>Village</T>
+        </strong>
+        {topbar.map(([key, Item]) => (
+          <Item key={key} />
+        ))}
+      </header>
+      <div className="flex min-h-0 flex-1">
+        {panel}
+        {children}
+        {browser}
+      </div>
+      {terminal}
+    </SidebarInset>
+  );
+}

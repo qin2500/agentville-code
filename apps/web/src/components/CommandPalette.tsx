@@ -1,3 +1,5 @@
+import { commands } from "../agentville/registry";
+import { villageAvailable } from "../agentville/prefs";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../i18n/messages";
@@ -66,6 +68,7 @@ import {
   ArrowLeftIcon,
   BotIcon,
   BugIcon,
+  HouseIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -2122,6 +2125,22 @@ function OpenCommandPaletteDialog(props: {
         await navigate({ to: "/workflows" });
       },
     });
+  }
+
+  if (villageAvailable()) {
+    for (const command of commands) {
+      actionItems.push({
+        kind: "action",
+        value: `action:${command.shortcutCommand}`,
+        searchTerms: ["agentville", "village"],
+        title: messages(command.title),
+        icon: <HouseIcon className={ITEM_ICON_CLASS} />,
+        shortcutCommand: command.shortcutCommand,
+        run: async () => {
+          await navigate({ to: command.to });
+        },
+      });
+    }
   }
 
   actionItems.push({

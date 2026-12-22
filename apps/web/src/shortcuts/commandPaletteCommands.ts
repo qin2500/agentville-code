@@ -1,3 +1,4 @@
+import { villageAvailable } from "../agentville/prefs";
 import type { AnyRouter } from "@tanstack/react-router";
 import { msg, mSource, select, type M } from "gt-react";
 
@@ -105,6 +106,13 @@ export function installCommandPaletteCommands(
         if (event.repeat) return;
         const { theme, themeHalves, resolvedTheme } = getThemeSnapshot();
         toggleThemeEditorForTheme({ theme, themeHalves, initialAppearance: resolvedTheme });
+      },
+      "village.open": (event) => {
+        if (!villageAvailable()) return;
+        consume(event);
+        if (event.repeat) return;
+        dispatchCommandPalette({ _tag: "SetOpen", open: false });
+        void router.navigate({ to: "/village" });
       },
       "usage.open": (event) => {
         consume(event);
