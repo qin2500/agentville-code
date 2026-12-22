@@ -1,0 +1,35 @@
+export function villageFps(still: boolean, reduced: boolean, peek = false) {
+  return still || reduced || peek ? 0 : 8;
+}
+
+export function watchVisibility(
+  root: HTMLElement,
+  uncovered: () => boolean,
+  village: { setActive(on: boolean): void; release(): void },
+) {
+  let intersects = false;
+  let timer: number | undefined;
+  function sync() {
+    const active = intersects && uncovered() && document.visibilityState === "visible";
+    village.setActive(active);
+    if (active) {
+      window.clearTimeout(timer);
+      timer = undefined;
+    } else {
+      timer ??= window.setTimeout(() => village.release(), 60_000);
+    }
+  }
+  const observer = new IntersectionObserver((entries) => {
+    intersects = (entries.at(-1)?.intersectionRatio ?? 0) > 0;
+    sync();
+  });
+  observer.observe(root);
+  document.addEventListener("visibilitychange", sync);
+  sync();
+  return () => {
+    observer.disconnect();
+    document.removeEventListener("visibilitychange", sync);
+    window.clearTimeout(timer);
+    village.setActive(false);
+  };
+}

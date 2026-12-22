@@ -1412,6 +1412,9 @@ importers:
       '@legendapp/list':
         specifier: 3.9.0
         version: 3.9.0(patch_hash=3dc242f478d91f79c29691d2ef19f55dc74b0744fa2a56080a9af166ef0f886c)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+      '@matthxie/switchboard-city':
+        specifier: git+https://github.com/matthxie/switchboard-city.git#v0.1.12
+        version: https://codeload.github.com/matthxie/switchboard-city/tar.gz/ca20207500602184578fa6b056805fc40a483d67
       '@noble/ciphers':
         specifier: 2.4.0
         version: 2.4.0
@@ -1427,6 +1430,9 @@ importers:
       '@pierre/words':
         specifier: file:deps/pierre-words-0.2.2-t3.9-95a24f16.tgz
         version: file:apps/web/deps/pierre-words-0.2.2-t3.9-95a24f16.tgz(@pierre/highlights@0.5.1)(react@19.3.0)
+      '@t3tools/agentville-client':
+        specifier: workspace:*
+        version: link:../../packages/agentville-client
       '@t3tools/client-runtime':
         specifier: workspace:*
         version: link:../../packages/client-runtime
