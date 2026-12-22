@@ -18,8 +18,8 @@ export const villageFetch: typeof fetch = !isElectron
       return fetch(url, { ...init, headers, redirect: "error" });
     };
 
-export const villageStore = isElectron
-  ? createAgentsStore({
-      client: createEngineClient({ baseUrl: "/api/agentville", fetch: villageFetch }),
-    })
-  : agentsStore;
+export const villageClient = createEngineClient({
+  baseUrl: "/api/agentville",
+  fetch: villageFetch,
+});
+export const villageStore = isElectron ? createAgentsStore({ client: villageClient }) : agentsStore;
