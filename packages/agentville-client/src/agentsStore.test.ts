@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { createAgentsStore, type PollVisibility } from "./agentsStore.ts";
+import type { EngineClient } from "./client.ts";
+
+const snapshot = { serverTime: 1 };
+
+function setup({ visible = true } = {}) {
+  let isVisible = visible;
+  let onChange: (() => void) | undefined;
+  const visibility: PollVisibility = {
+    isVisible: () => isVisible,
+    subscribe: (listener) => {
+      onChange = listener;
+      return () => {
+        onChange = undefined;
+      };
+    },
+  };
+  const get = vi.fn<(...args: Array<any>) => Promise<any>>(async () => snapshot);
+  const store = createAgentsStore({
+    client: { get } as unknown as EngineClient,
+    visibility,
+  });
+  const show = (next: boolean) => {
+    isVisible = next;
+    onChange?.();
+  };
+  return { store, get, show, watching: () => onChange !== undefined };
+}
+
+const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+/** Asserts the next poll happens after exactly `ms`. */
+async function expectNextPollAfter(get: ReturnType<typeof setup>["get"], ms: number) {
+  const calls = get.mock.calls.length;
+  await advance(ms - 1);
+  expect(get).toHaveBeenCalledTimes(calls);
+  await advance(1);
+  expect(get).toHaveBeenCalledTimes(calls + 1);
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("agentsStore", () => {
+  it("does nothing without subscribers", async () => {
+    const { get, watching } = setup();
+    await advance(60_000);
+    expect(get).not.toHaveBeenCalled();
+    expect(watching()).toBe(false);
+  });
+
+  it("polls at once, then every 2 s while visible", async () => {
+    const { store, get } = setup();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    await advance(0);
+    expect(get).toHaveBeenCalledOnce();
+    expect(store.getState()).toMatchObject({ snapshot, error: null });
+    expect(listener).toHaveBeenCalledOnce();
+    await expectNextPollAfter(get, 2_000);
+    await expectNextPollAfter(get, 2_000);
+  });
+
+  it("polls every 15 s while hidden, and at once when shown again", async () => {
+    const { store, get, show } = setup({ visible: false });
+    store.subscribe(() => {});
+    await advance(0);
+    await expectNextPollAfter(get, 15_000);
+    show(true);
+    await advance(0);
+    expect(get).toHaveBeenCalledTimes(3);
+    await expectNextPollAfter(get, 2_000);
+    show(false);
+    await expectNextPollAfter(get, 15_000);
+  });
+
+  it("backs off on errors, keeps the last snapshot and recovers", async () => {
+    const { store, get } = setup();
+    store.subscribe(() => {});
+    await advance(0);
+    const error = new Error("refused");
+    get.mockRejectedValue(error);
+    await expectNextPollAfter(get, 2_000);
+    expect(store.getState()).toMatchObject({ snapshot, error });
+    for (const ms of [4_000, 8_000, 16_000, 32_000, 60_000, 60_000]) {
+      await expectNextPollAfter(get, ms);
+    }
+    get.mockResolvedValue(snapshot);
+    await expectNextPollAfter(get, 60_000);
+    expect(store.getState().error).toBeNull();
+    await expectNextPollAfter(get, 2_000);
+  });
+
+  it("stops when the last subscriber leaves, and starts again", async () => {
+    const { store, get, watching } = setup();
+    const listener = () => {};
+    const first = store.subscribe(listener);
+    const second = store.subscribe(listener);
+    await advance(0);
+    first();
+    await expectNextPollAfter(get, 2_000);
+    second();
+    expect(watching()).toBe(false);
+    await advance(60_000);
+    expect(get).toHaveBeenCalledTimes(2);
+    store.subscribe(listener);
+    await advance(0);
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it("aborts a running request on unsubscribe and drops its answer", async () => {
+    const { store, get } = setup();
+    let answer: (value: unknown) => void = () => {};
+    get.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const listener = vi.fn();
+    const unsubscribe = store.subscribe(listener);
+    const { signal } = get.mock.calls[0]![2] as { signal: AbortSignal };
+    unsubscribe();
+    expect(signal.aborted).toBe(true);
+    answer(snapshot);
+    await advance(60_000);
+    expect(listener).not.toHaveBeenCalled();
+    expect(store.getState().snapshot).toBeNull();
+    expect(get).toHaveBeenCalledOnce();
+  });
+
+  it("never overlaps requests, and gives up on a hung one", async () => {
+    const { store, get, show } = setup();
+    get.mockImplementation(
+      (_path, _schema, { signal }) =>
+        new Promise((_resolve, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason)),
+        ),
+    );
+    store.subscribe(() => {});
+    show(false);
+    show(true);
+    await advance(29_999);
+    expect(get).toHaveBeenCalledOnce();
+    await advance(1);
+    expect(store.getState().error).toBeInstanceOf(Error);
+    await expectNextPollAfter(get, 4_000);
+  });
+});

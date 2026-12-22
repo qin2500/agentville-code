@@ -1,0 +1,21 @@
+{
+  "engine": "agentville",
+  "state": "running",
+  "version": "0.0.0",
+  "apiVersion": 1,
+  "owner": "agentville",
+  "pid": 100,
+  "port": 5275,
+  "startedAt": 1700000000000,
+  "features": ["engine-info", "owner-registry"],
+  "bridge": {
+    "enabled": false,
+    "connected": false,
+    "threads": 0,
+    "owned": 0
+  },
+  "owners": {
+    "ok": true,
+    "sessions": 0
+  }
+}
