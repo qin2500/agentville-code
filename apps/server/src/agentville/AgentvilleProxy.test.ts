@@ -378,7 +378,7 @@ const MATRIX: ReadonlyArray<{
 
 it.live("each route needs exactly its own scope; only opted-in routes get the UI header", () =>
   Effect.gen(function* () {
-    const { engine, issue, send } = yield* makeFixture();
+    const { engine, issue, issueBrowser, cookie, send, port } = yield* makeFixture();
     for (const entry of MATRIX) {
       const others = yield* issue(ALL_SCOPES.filter((scope) => scope !== entry.scope));
       const before = engine.seen.length;
@@ -389,10 +389,19 @@ it.live("each route needs exactly its own scope; only opted-in routes get the UI
       expect(denied.status, `${entry.method} ${entry.path} without ${entry.scope}`).toBe(403);
       expect(engine.seen.length, "a refused request never reaches the engine").toBe(before);
 
-      const only = yield* issue([entry.scope]);
+      const humanOnly = AgentvilleProxy.ENGINE_ROUTES.some(
+        (route) => route.humanOnly && route.path === entry.path,
+      );
       const allowed = yield* send(`/api/agentville${entry.path}`, {
         method: entry.method,
-        token: only.token,
+        ...(humanOnly
+          ? {
+              headers: {
+                cookie: cookie((yield* issueBrowser([entry.scope])).token),
+                origin: `http://127.0.0.1:${port}`,
+              },
+            }
+          : { token: (yield* issue([entry.scope])).token }),
       });
       expect(allowed.status, `${entry.method} ${entry.path} with ${entry.scope}`).toBe(200);
       const seen = engine.seen.at(-1)!;
@@ -586,6 +595,44 @@ it.live("checks Origin on writes and sockets, since the engine only sees the pro
     expect(engine.seen.at(-1)!.headers.origin).toBe(engine.origin);
   }),
 );
+
+it.live("lets only a browser session with an Origin make human-only decisions", () =>
+  Effect.gen(function* () {
+    const { engine, issue, issueBrowser, cookie, send, port } = yield* makeFixture();
+    const scopes = [AuthOrchestrationOperateScope, AuthSettingsWriteScope];
+    const browser = yield* issueBrowser(scopes);
+    const bearer = yield* issue(scopes);
+    const own = `http://127.0.0.1:${port}`;
+    const humanOnly = AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.humanOnly);
+    expect(humanOnly.map((entry) => entry.path)).toEqual([
+      "/gateway/route/settings",
+      "/gateway/route/decide",
+      "/gateway/outbox/decide",
+    ]);
+    for (const { path } of humanOnly) {
+      const post = (headers: Record<string, string>, token?: string) =>
+        send(`/api/agentville${path}`, {
+          method: "POST",
+          ...(token ? { token } : {}),
+          headers,
+        });
+      const before = engine.seen.length;
+      expect((yield* post({}, bearer.token)).status, `${path} bearer`).toBe(403);
+      expect((yield* post({ origin: own }, bearer.token)).status, `${path} bearer`).toBe(403);
+      expect((yield* post({ cookie: cookie(browser.token) })).status, `${path} no Origin`).toBe(403);
+      expect(engine.seen.length, "a refused decision never reaches the engine").toBe(before);
+      expect((yield* post({ cookie: cookie(browser.token), origin: own })).status, path).toBe(200);
+    }
+  }),
+);
+
+it("rejects a human-only read", () => {
+  expect(() =>
+    AgentvilleProxy.compileRoutes([
+      { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, humanOnly: true },
+    ]),
+  ).toThrow(/human-only/);
+});
 
 const openNodeSocket = (url: string, headers: Record<string, string>) =>
   Effect.promise(
