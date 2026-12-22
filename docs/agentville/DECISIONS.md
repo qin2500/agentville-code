@@ -41,3 +41,24 @@ These amend PLAN.md. Where they disagree, this file wins.
   the engine's own.
 - In v1, what stops agents from acting on sessions that are not theirs is the engine's ownership
   registry (Keystone change 2), not this header and not the proxy.
+
+## Proposed: engine terminal renderer (TERM-A spike, 2026-12-22)
+
+Proposal, for the owner to accept. PLAN 1.8 asked whether T3's Ghostty surface can draw the engine's
+terminals; if not, `@xterm/xterm` with Agentville's key handling.
+
+- **Decision: Ghostty.** `GhosttyTerminalSurface` takes plain callbacks (`onData`, `onResize`,
+  `beforeKey`, `onLinkActivate`) and needs no thread-terminal state; T3's own provider sign-in
+  terminal already drives it that way. `apps/web/src/agentville/terminal/` feeds it from the
+  engine's ticketed socket. No new dependency; xterm would add `@xterm/xterm` and four addons.
+- **Latency** (headless Chromium, same payloads, machine under load): a 3,000-line snapshot
+  drew in 24 ms (xterm DOM renderer 28 ms); 2 MB of output in 16 KB chunks in 35 ms (xterm
+  40 ms); a key to its painted echo in one frame for both (median 16.7 ms vs 16.6 ms). Loading the
+  WASM and fonts costs about 0.5 s once per page.
+- **Reattach:** the engine's snapshot is drawn at the PTY's grid (`setSharedGrid`), with
+  `resetAndWrite`, then reflowed to the pane and repainted (SIGWINCH), as legacy did with xterm.
+- **Keys:** Shift+Esc, Shift+Enter (ESC CR), find and clear go through `beforeKey`; copy, paste
+  (bracketed), selection and mouse tracking are the surface's own. Links open on a double-click
+  or ⌘/Ctrl-click, as in legacy. Differences: on Windows and Linux, Ctrl+C with a selection
+  copies (T3's rule) where legacy sent an interrupt; there is no "↓ Latest" button (the surface
+  has its own scrollbar); and legacy's opt-in WebGL renderer has no counterpart (Canvas 2D only).
