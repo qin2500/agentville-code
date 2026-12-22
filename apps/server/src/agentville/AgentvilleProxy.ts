@@ -4,6 +4,7 @@
  * only content headers, and adds the UI header only on routes that opt in.
  */
 import {
+  AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
@@ -82,6 +83,16 @@ const route = (
 export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/engine", AuthOrchestrationReadScope),
   route("GET", "/agents", AuthOrchestrationReadScope),
+  route("POST", "/message/preview", AuthOrchestrationOperateScope),
+  route("POST", "/message/send", AuthOrchestrationOperateScope),
+  route("POST", "/broadcast/preview", AuthOrchestrationOperateScope),
+  route("POST", "/broadcast/send", AuthOrchestrationOperateScope),
+  route("POST", "/fleet/preview", AuthOrchestrationOperateScope),
+  route("POST", "/fleet/send", AuthOrchestrationOperateScope),
+  route("GET", "/restore", AuthOrchestrationReadScope),
+  route("POST", "/restore/preview", AuthTerminalOperateScope),
+  route("POST", "/restore/run", AuthTerminalOperateScope),
+  route("POST", "/restore/dismiss", AuthOrchestrationOperateScope),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
   route("GET", "/term/:id/job", AuthTerminalReadScope),

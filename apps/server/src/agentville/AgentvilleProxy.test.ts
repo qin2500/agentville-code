@@ -5,6 +5,7 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
+  AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
@@ -265,6 +266,7 @@ const makeFixture = Effect.fn("makeFixture")(function* (
 });
 
 const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
+  AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
@@ -352,6 +354,16 @@ const MATRIX: ReadonlyArray<{
   { method: "GET", path: "/engine", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/message/preview", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/message/send", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/broadcast/preview", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/broadcast/send", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/fleet/preview", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/fleet/send", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "GET", path: "/restore", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/restore/preview", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/restore/run", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/restore/dismiss", scope: AuthOrchestrationOperateScope, ui: false },
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
