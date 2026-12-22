@@ -209,7 +209,9 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
             ? undefined
             : path.resolve(cwd, entry);
       if (dir !== undefined && (isBinDir || detectCliRunner(`${dir}/`) === null)) {
-        const candidate = yield* resolveCommandPath(path.join(dir, "t3"), { env: environment });
+        const candidate = yield* resolveCommandPath(path.join(dir, AGENTVILLE_CODE_CLI_NAME), {
+          env: environment,
+        });
         if (candidate !== null) {
           const resolved = yield* fs
             .realPath(candidate)
@@ -269,20 +271,25 @@ const reportInstalled = Effect.fn("cli.install.report")(function* (
       `Another t3 at ${installed.shadowedBy} runs first, so run ${launcher} to use this one.`,
     );
   }
-  if (installed.onPath) return yield* Console.log("Run `t3` to get started.");
+  if (installed.onPath)
+    return yield* Console.log(`Run \`${AGENTVILLE_CODE_CLI_NAME}\` to get started.`);
   if (installed.pathCommand === undefined) {
-    return yield* Console.log(`Add ${installed.binDir} to your PATH, then run \`t3\`.`);
+    return yield* Console.log(
+      `Add ${installed.binDir} to your PATH, then run \`${AGENTVILLE_CODE_CLI_NAME}\`.`,
+    );
   }
   if ((yield* HostProcess.Platform) === "win32") {
     yield* Console.log(
       `${installed.binDir} is not on your PATH yet. In this PowerShell window, run:`,
     );
     yield* Console.log(`  ${installed.pathCommand}`);
-    return yield* Console.log("Then run `t3`. For new windows, add the folder to your PATH.");
+    return yield* Console.log(
+      `Then run \`${AGENTVILLE_CODE_CLI_NAME}\`. For new windows, add the folder to your PATH.`,
+    );
   }
   yield* Console.log(`${installed.binDir} is not on your PATH yet. Add it with:`);
   yield* Console.log(`  ${installed.pathCommand}`);
-  yield* Console.log("Then open a new terminal and run `t3`.");
+  yield* Console.log(`Then open a new terminal and run \`${AGENTVILLE_CODE_CLI_NAME}\`.`);
 });
 
 export const installCommand = Command.make("install").pipe(
