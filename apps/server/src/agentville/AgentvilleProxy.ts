@@ -4,6 +4,7 @@
  * only content headers, and adds the UI header only on routes that opt in.
  */
 import {
+  AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
@@ -84,6 +85,13 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/agents", AuthOrchestrationReadScope),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
+  route("GET", "/act/options", AuthOrchestrationReadScope),
+  route("POST", "/act/preview", AuthOrchestrationOperateScope),
+  route("POST", "/act/run", AuthOrchestrationOperateScope),
+  route("POST", "/agents/:id/bypass", AuthOrchestrationOperateScope),
+  route("POST", "/open/:id", AuthTerminalOperateScope),
+  // The engine requires its page header before showing a native folder picker.
+  route("POST", "/pick-folder", AuthOrchestrationOperateScope, { ui: true }),
   route("GET", "/term/:id/job", AuthTerminalReadScope),
   route("POST", "/term/:id", AuthTerminalOperateScope),
   route("DELETE", "/term/:id", AuthTerminalOperateScope),

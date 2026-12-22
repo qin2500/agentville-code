@@ -95,9 +95,9 @@
     "evidence": []
   },
   "B7": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACT",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/launch/menu.test.ts"]
   },
   "B8": {
     "status": "todo",
@@ -160,14 +160,18 @@
     "evidence": []
   },
   "B20": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACT",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/launch/actions.test.ts",
+      "packages/agentville-engine/upstream/test/agent-start-guards.spec.test.mjs",
+      "packages/agentville-engine/upstream/test/launches.test.mjs"
+    ]
   },
   "B21": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACT",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/launch/LaunchDialog.browser.test.tsx"]
   },
   "B22": {
     "status": "todo",
