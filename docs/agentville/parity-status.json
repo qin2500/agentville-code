@@ -431,9 +431,9 @@
     "evidence": []
   },
   "F8": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/account.test.mjs"]
   },
   "F9": {
     "status": "todo",
@@ -441,14 +441,17 @@
     "evidence": []
   },
   "F10": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/autoswitch-rebalance.test.mjs"]
   },
   "F11": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/pool-gap.test.mjs",
+      "packages/agentville-engine/upstream/test/pool-leave-threshold.test.mjs"
+    ]
   },
   "F12": {
     "status": "todo",
@@ -481,9 +484,9 @@
     "evidence": []
   },
   "F18": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/limit-resume.test.mjs"]
   },
   "F19": {
     "status": "todo",
@@ -511,19 +514,25 @@
     "evidence": []
   },
   "F24": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/pool-pressure.test.mjs",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ]
   },
   "F25": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/acted-stops.test.mjs",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ]
   },
   "F26": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/research.test.mjs"]
   },
   "F27": {
     "status": "todo",
@@ -531,9 +540,9 @@
     "evidence": []
   },
   "F28": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/account-fixes.test.mjs"]
   },
   "F29": {
     "status": "todo",

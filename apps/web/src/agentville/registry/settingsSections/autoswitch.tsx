@@ -1,0 +1,58 @@
+import { T, mSource, msg } from "gt-react";
+import { SpendReport } from "@t3tools/agentville-client";
+import * as S from "effect/Schema";
+import { engine, useReading } from "../../usage/engine";
+import { time } from "../../usage/display";
+
+export default function Autoswitch({
+  reading,
+}: {
+  reading: ReturnType<typeof useReading<typeof SpendReport.Type>>;
+}) {
+  const a = reading.data?.autoSwitch;
+  if (!a) return null;
+  const last = a.last;
+  return (
+    <section>
+      <label className="font-medium">
+        <input
+          type="checkbox"
+          role="switch"
+          disabled={reading.saving}
+          checked={a.enabled}
+          onChange={(e) => {
+            const enabled = e.currentTarget.checked;
+            void reading.save(() => engine.post("autoswitch", { enabled }, S.Unknown));
+          }}
+        />{" "}
+        <T>Auto-switch</T>
+      </label>
+      <p>
+        {a.enabled
+          ? mSource(
+              msg(
+                "Checks every minute. At 99% or within five minutes of running out, Agentville looks for 20% room and favors weekly resets within 36 hours. It respects manual picks when rebalancing.",
+              ),
+            )
+          : mSource(
+              msg(
+                "Manual switches only. No automatic switches for the pool, company seats or quarantine.",
+              ),
+            )}
+      </p>
+      {a.enabled && a.blocked && (
+        <p role="status">
+          {a.blocked.reason === "too_big" ? mSource(msg("Keychain item is full")) : a.blocked.why}{" "}
+          {a.blocked.until && time(a.blocked.until)}
+        </p>
+      )}
+      {last && (
+        <p>
+          <T>Last event ·</T> {time(last.at)} · {last.fromLabel} → {last.toLabel || last.to} ·{" "}
+          {last.why.replaceAll("_", " ")} {last.note}{" "}
+          {last.error || (last.restored ? mSource(msg("Rolled back")) : "")}
+        </p>
+      )}
+    </section>
+  );
+}

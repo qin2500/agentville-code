@@ -4,6 +4,7 @@
  * only content headers, and adds the UI header only on routes that opt in.
  */
 import {
+  AuthProvidersManageScope,
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
@@ -82,6 +83,24 @@ const route = (
 export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/engine", AuthOrchestrationReadScope),
   route("GET", "/agents", AuthOrchestrationReadScope),
+  route("POST", "/account/undo", AuthProvidersManageScope),
+  route("GET", "/accounts", AuthProvidersManageScope),
+  route("PATCH", "/accounts/:id", AuthProvidersManageScope),
+  route("GET", "/spend", AuthOrchestrationReadScope),
+  route("GET", "/usage-pause", AuthOrchestrationReadScope),
+  route("GET", "/network", AuthOrchestrationReadScope),
+  route("GET", "/vpn", AuthOrchestrationReadScope),
+  route("GET", "/sub-limit", AuthOrchestrationReadScope),
+  route("GET", "/switch-compact", AuthOrchestrationReadScope),
+  route("GET", "/pool-pressure", AuthOrchestrationReadScope),
+  route("GET", "/acted-stops", AuthOrchestrationReadScope),
+  route("POST", "/autoswitch", AuthSettingsWriteScope),
+  route("POST", "/usage-pause", AuthSettingsWriteScope),
+  route("POST", "/network/work", AuthSettingsWriteScope),
+  route("POST", "/vpn/setup", AuthSettingsWriteScope),
+  route("POST", "/vpn/enabled", AuthSettingsWriteScope),
+  route("POST", "/sub-limit", AuthSettingsWriteScope),
+  route("POST", "/switch-compact", AuthSettingsWriteScope),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
   route("GET", "/term/:id/job", AuthTerminalReadScope),
