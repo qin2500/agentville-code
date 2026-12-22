@@ -1,4 +1,4 @@
-/** Preloaded into a launched engine: appends every path it gives to `node:fs`, and every program it starts. */
+/** Preloaded into a launched engine: logs its `node:fs` paths, programs started and repeating timers. */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
@@ -50,3 +50,9 @@ wrap(fs, Object.keys(fs), "fs");
 wrap(fs.promises, Object.keys(fs.promises), "fs");
 wrap(childProcess, ["spawn", "spawnSync", "execFile", "execFileSync", "exec", "execSync"], "run");
 NodeModule.syncBuiltinESMExports();
+
+const setIntervalOriginal = globalThis.setInterval;
+globalThis.setInterval = (callback, ...rest) => {
+  record("timer", String(callback).replace(/\s+/g, " "));
+  return setIntervalOriginal(callback, ...rest);
+};

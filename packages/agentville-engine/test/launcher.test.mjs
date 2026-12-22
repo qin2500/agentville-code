@@ -46,6 +46,7 @@ describe("isolated launch", () => {
   let before;
   let output = "";
   let agents;
+  let vpnSetup;
 
   beforeAll(async () => {
     // The "real" setup: sessions, credentials and data that must stay unseen.
@@ -85,6 +86,8 @@ describe("isolated launch", () => {
         CLAUDE_CONFIG_DIR: NodePath.join(home, ".claude"),
         CODEX_HOME: NodePath.join(home, ".codex"),
         XDG_CONFIG_HOME: NodePath.join(home, ".config"),
+        // Would turn on the samplers, and with them the DNS auto-heal.
+        AGENTVILLE_SAMPLE_MS: "1000",
       },
     });
     engine.stdout.on("data", (chunk) => (output += chunk));
@@ -97,6 +100,10 @@ describe("isolated launch", () => {
     const get = async (path) => (await fetch(`http://127.0.0.1:${port}${path}`)).json();
     agents = (await get("/api/agents")).agents;
     await get("/api/account");
+    await get("/api/vpn");
+    const origin = `http://127.0.0.1:${port}`;
+    const headers = { origin, "x-agentville-ui": "1", "content-type": "application/json" };
+    vpnSetup = await fetch(`${origin}/api/vpn/setup`, { method: "POST", headers, body: "{}" });
   });
 
   afterAll(async () => {
@@ -141,6 +148,16 @@ describe("isolated launch", () => {
   it("never calls the keychain or a user-installed CLI", () => {
     const programs = traced("run").filter((program) => /security|claude|codex|agy/.test(program));
     expect(programs).toEqual([]);
+  });
+
+  it("changes nothing machine-wide: no DNS auto-heal, sudo, VPN or app launches", () => {
+    const timers = traced("timer");
+    expect(timers.length).toBeGreaterThan(0);
+    expect(timers.filter((callback) => callback.includes("dnsHeal"))).toEqual([]);
+    expect(vpnSetup.status).toBe(409);
+    const changers =
+      /(^|\/)(sudo|dscacheutil|open|osascript|tccutil|codesign|xcrun|xcode-select|launchctl|networksetup)$/;
+    expect(traced("run").filter((program) => changers.test(program))).toEqual([]);
   });
 
   it("installs no skills", () => {
