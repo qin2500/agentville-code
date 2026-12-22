@@ -139,6 +139,7 @@
     "./databaseMigrationLog": "./src/databaseMigrationLog.ts",
     "./httpReadiness": "./src/httpReadiness.ts",
     "./devHome": "./src/devHome.ts",
+    "./agentvilleCodeIdentity": "./src/agentvilleCodeIdentity.ts",
     "./devProxy": "./src/devProxy.ts",
     "./usageMerge": "./src/usageMerge.ts",
     "./usageFormat": "./src/usageFormat.ts",

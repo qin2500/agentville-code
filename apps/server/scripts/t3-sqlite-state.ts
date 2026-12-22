@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { Argument, Command, Flag } from "effect/cli";
 
+import { AGENTVILLE_CODE_HOME_DIR_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
 export const SqliteStateOperation = Schema.Literals(["query", "exec"]);
@@ -184,7 +185,10 @@ export const runSqliteState = Effect.fn("runSqliteState")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const baseDir = path.resolve(input.baseDir);
-  const sharedHome = path.resolve(options.sharedHome ?? path.join(NodeOS.homedir(), ".t3"));
+  const sharedHome = path.resolve(
+    options.sharedHome ?? path.join(NodeOS.homedir(), AGENTVILLE_CODE_HOME_DIR_NAME),
+  );
+  const upstreamT3Home = path.resolve(path.join(NodeOS.homedir(), ".t3"));
   const databasePath = path.join(baseDir, "userdata", "statev2.sqlite");
   const source = yield* resolveSqlSource(input.sql, input.file);
 
@@ -192,11 +196,12 @@ export const runSqliteState = Effect.fn("runSqliteState")(function* (
     return yield* new SqliteStateDatabaseMissingError({ databasePath });
   }
   if (input.operation === "exec") {
-    const [canonicalBaseDir, canonicalSharedHome] = yield* Effect.all([
+    const [canonicalBaseDir, canonicalSharedHome, canonicalUpstreamT3Home] = yield* Effect.all([
       fs.realPath(baseDir),
       fs.realPath(sharedHome).pipe(Effect.orElseSucceed(() => sharedHome)),
+      fs.realPath(upstreamT3Home).pipe(Effect.orElseSucceed(() => upstreamT3Home)),
     ]);
-    if (canonicalBaseDir === canonicalSharedHome) {
+    if (canonicalBaseDir === canonicalSharedHome || canonicalBaseDir === canonicalUpstreamT3Home) {
       return yield* new SqliteStateSharedHomeMutationError();
     }
   }

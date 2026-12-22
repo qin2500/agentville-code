@@ -1,0 +1,112 @@
+# Agentville Code Development Loop
+
+This guide covers the local toolchain, worktree workflow, dev servers, and isolation guarantees for developing Agentville Code alongside an existing T3 Code install and a legacy Agentville engine.
+
+## Toolchain
+
+Agentville Code uses Vite+ (`vp`), which provides the pinned Node (`26.15.1`) and pnpm (`12.26.0`) declared in `package.json` without altering the system Node installation (v24).
+
+Put Vite+ on `PATH` for your shell session:
+
+```sh
+export PATH="$HOME/.local/share/vite-plus/bin:$PATH"
+```
+
+Verify the environment before starting:
+
+```sh
+node scripts/agentville/doctor.ts
+```
+
+The doctor checks:
+
+- `vp` availability and version.
+- Node inside the repository (via `vp`) versus system Node outside the repository (system Node should stay untouched).
+- Free disk space on the repository volume.
+- Whether `127.0.0.1:5275` is already serving the legacy Agentville engine (expected during coexistence).
+- That no default Agentville Code state path resolves under `~/.t3` and no outbound default points to `*.t3.codes`.
+
+## Worktrees and Dependencies
+
+Develop in sibling worktrees branched from `agentville`:
+
+```sh
+git worktree add -b av/<topic> ../agentville-code-wt/<topic> agentville
+cd ../agentville-code-wt/<topic>
+vp i
+```
+
+The pnpm store is shared across worktrees, so repeat installs are fast. Only fetch Electron when doing desktop work:
+
+```sh
+vp run --filter @t3tools/desktop ensure:electron
+```
+
+## Running Dev Servers
+
+### Web dev (server + web UI)
+
+In the main checkout, dev state defaults to `~/.agentville-code/dev`. Inside a linked git worktree, the dev runner defaults to `<worktree>/.agentville-code/userdata` so parallel worktrees never collide; pass `--home-dir ~/.agentville-code/dev` when you want to share the dev state directory.
+
+```sh
+# Main checkout (uses ~/.agentville-code/dev)
+vp run dev --no-seed
+
+# Explicit dev home (works from any worktree)
+vp run dev --no-seed --home-dir ~/.agentville-code/dev
+```
+
+Dev servers never seed from `~/.t3/userdata`. Read the actual server and web ports from the `[dev-runner]` log line and open the printed pairing URL.
+
+### Desktop dev (Electron + web UI)
+
+Ensure the Electron binary is installed, then launch desktop dev:
+
+```sh
+vp run --filter @t3tools/desktop ensure:electron
+vp run dev:desktop --no-seed --home-dir ~/.agentville-code/dev
+```
+
+Desktop dev uses isolated Electron `userData` (`agentville-code-dev`), bundle ID `dev.agentville.code.dev`, and URL scheme `agentville-code-dev://`, so it runs side by side with a real T3 Code desktop install without sharing locks, profiles, or state.
+
+### Providers during development
+
+Use the built-in `Replay (dev)` provider for zero-cost local iteration. Until the engine bridge (`E1`) is running on the live Agentville engine, run any dev Claude threads with a non-default `homePath` or use `Replay (dev)`.
+
+## Hard Rules
+
+- **Never touch `~/.t3/userdata`.** Never point a dev server at `~/.t3` or `~/.t3/userdata`, never open its SQLite database read-write, and never seed from it.
+- **Never set `VITE_HTTP_URL` or `VITE_WS_URL` for web dev.** Web dev is single-origin: Vite proxies `/api`, `/ws`, `/oauth`, and `/.well-known` to the local server. Setting those variables bakes localhost into the client bundle and breaks remote browsers.
+- **Never kill processes by pattern.** Do not run `pkill -f` or `pgrep | kill` against repo or node names. Capture the PID you launched and stop only that PID.
+
+## Fork Isolation Defaults
+
+| Setting                         | Agentville Code default                                      |
+| ------------------------------- | ------------------------------------------------------------ |
+| Home directory                  | `~/.agentville-code` (dev: `~/.agentville-code/dev`)         |
+| Worktree state dir              | `<worktree>/.agentville-code`                                |
+| Desktop product name            | `Agentville Code`                                            |
+| Desktop bundle / app ID         | `dev.agentville.code` (dev: `dev.agentville.code.dev`)       |
+| URL scheme                      | `agentville-code://` (dev: `agentville-code-dev://`)         |
+| CLI binary / shim               | `avcode`                                                     |
+| Auto-update feed                | Off by default (points nowhere until the fork updater lands) |
+| Product telemetry               | `off` by default, ingest host empty                          |
+| Hosted app / T3 Connect / Clerk | Empty / off by default (no `*.t3.codes` defaults)            |
+
+Internal workspace package names (`@t3tools/*`) and environment variable names (`T3CODE_*`) are kept intact to minimize upstream merge friction.
+
+## Verification
+
+Use focused checks during iteration rather than repo-wide test runs:
+
+```sh
+# Run specific test files
+vp test run packages/shared/src/agentvilleCodeIdentity.test.ts
+
+# Format, lint, typecheck, and Effect rules on changed paths
+# (plain `vp check` fails because only `vp run check` loads effect-tsgo)
+vp run check packages/shared/src/agentvilleCodeIdentity.ts
+
+# Branch-level fast gate before committing or opening a PR
+vp run check:changed
+```

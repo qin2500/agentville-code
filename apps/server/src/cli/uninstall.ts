@@ -3,6 +3,10 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 
+import {
+  AGENTVILLE_CODE_CLI_NAME,
+  AGENTVILLE_CODE_CLI_WINDOWS_NAME,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -144,7 +148,12 @@ const findUnrecordedLaunchers = Effect.fn("cli.uninstall.find_unrecorded_launche
       .split(platform === "win32" ? ";" : ":")
       .filter((directory) => path.isAbsolute(directory)),
   ]
-    .map((directory) => path.join(directory, platform === "win32" ? "t3.cmd" : "t3"))
+    .map((directory) =>
+      path.join(
+        directory,
+        platform === "win32" ? AGENTVILLE_CODE_CLI_WINDOWS_NAME : AGENTVILLE_CODE_CLI_NAME,
+      ),
+    )
     // A version's own entry on PATH goes with the runtime directory.
     .filter((candidate) => !launcherOwnsVersionsDir(path, versionsDir, candidate));
   const owned: Array<string> = [];
