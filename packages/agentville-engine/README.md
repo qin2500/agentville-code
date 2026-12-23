@@ -26,7 +26,9 @@ VPN control. It installs no skills. It still lists the machine's processes, and 
 picker would still open a system dialog. A data dir inside the real setup is refused.
 
 `AGENTVILLE_ENGINE_REAL_HOME=1` turns all of that off and uses the real setup. It is for the cutover
-launch under launchd only, and refuses port 5275 while something answers there.
+launch under launchd and for `scripts/agentville/Start.cmd` on Windows, and refuses port 5275 while
+something answers there. `AGENTVILLE_DATA_DIR` is optional then: left out, the engine uses
+`~/.config/agentville` and first moves the data there from its old name, `~/.config/village-ai`.
 
 ## Updating the engine
 

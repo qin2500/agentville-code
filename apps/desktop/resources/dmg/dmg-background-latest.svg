@@ -1,26 +1,31 @@
 <?xml version="1.0"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="864" viewBox="0 0 640 432">
-  <defs>
-    <linearGradient id="veil" x1="0" y1="0" x2="0" y2="1">
-      <stop stop-color="#B7B7B7" stop-opacity="0"/>
-      <stop offset=".55" stop-color="#A5A5A5" stop-opacity=".24"/>
-      <stop offset="1" stop-color="#D1D1D1" stop-opacity=".4"/>
-    </linearGradient>
-    <linearGradient id="silk" x1="0" y1="0" x2="1" y2="0">
-      <stop stop-color="#C8C8C8"/>
-      <stop offset=".5" stop-color="#DBDBDB"/>
-      <stop offset="1" stop-color="#B5B5B5"/>
-    </linearGradient>
-  </defs>
-  <rect width="640" height="432" fill="#E9E9EB"/>
-  <path d="M-60 293C95 220 214 304 362 256S559 191 707 257" stroke="url(#veil)" stroke-width="146" fill="none" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M-60 306C113 252 223 298 367 272S553 242 707 280" stroke="url(#silk)" stroke-width="86" fill="none" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M-60 266C113 212 223 258 367 232S553 202 707 240" stroke="#F5F5F5" stroke-width="0.8" fill="none" opacity="0.42" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Official mark from apps/web/src/components/T3Wordmark.tsx. -->
-  <svg x="32" y="23" width="30" height="18" viewBox="15.5309 37 94.3941 56.96" fill="#303034">
-    <path d="M33.4509 93V47.56H15.5309V37H64.3309V47.56H46.4109V93H33.4509ZM86.7253 93.96C82.832 93.96 78.9653 93.4533 75.1253 92.44C71.2853 91.3733 68.032 89.88 65.3653 87.96L70.4053 78.04C72.5386 79.5867 75.0186 80.8133 77.8453 81.72C80.672 82.6267 83.5253 83.08 86.4053 83.08C89.6586 83.08 92.2186 82.44 94.0853 81.16C95.952 79.88 96.8853 78.12 96.8853 75.88C96.8853 73.7467 96.0586 72.0667 94.4053 70.84C92.752 69.6133 90.0853 69 86.4053 69H80.4853V60.44L96.0853 42.76L97.5253 47.4H68.1653V37H107.365V45.4L91.8453 63.08L85.2853 59.32H89.0453C95.9253 59.32 101.125 60.8667 104.645 63.96C108.165 67.0533 109.925 71.0267 109.925 75.88C109.925 79.0267 109.099 81.9867 107.445 84.76C105.792 87.48 103.259 89.6933 99.8453 91.4C96.432 93.1067 92.0586 93.96 86.7253 93.96Z"/>
-  </svg>
-  <text x="320" y="104" fill="#303034" font-family="Helvetica" font-size="23" font-weight="700" text-anchor="middle">Drag T3 Code into Applications.</text>
-  <path d="M270 204Q320 179 370 204M358 190L370 204L351 209" stroke="#505057" stroke-width="2.2" fill="none" opacity="1" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="320" y="367" fill="#626269" font-family="Helvetica" font-size="12" font-weight="400" text-anchor="middle">Once copied, open it from Applications.</text>
+  <rect width="640" height="432" fill="#eaf1ef"/>
+  <path d="M0 392H640V432H0Z" fill="#a9cf9b"/>
+  <path d="M0 400h8V432h-8ZM8 408h8V432h-8ZM16 416h8V432h-8ZM24 400h8V432h-8ZM32 416h8V432h-8ZM40 400h8V432h-8ZM48 408h8V432h-8ZM56 416h8V432h-8ZM64 408h8V432h-8ZM72 416h8V432h-8ZM80 400h8V432h-8ZM88 408h8V432h-8ZM96 400h8V432h-8ZM104 408h8V432h-8ZM112 416h8V432h-8ZM120 400h8V432h-8ZM128 416h8V432h-8ZM136 400h8V432h-8ZM144 408h8V432h-8ZM152 416h8V432h-8ZM160 408h8V432h-8ZM168 416h8V432h-8ZM176 400h8V432h-8ZM184 408h8V432h-8ZM192 400h8V432h-8ZM200 408h8V432h-8ZM208 416h8V432h-8ZM216 400h8V432h-8ZM224 416h8V432h-8ZM232 400h8V432h-8ZM240 408h8V432h-8ZM248 416h8V432h-8ZM256 408h8V432h-8ZM264 416h8V432h-8ZM272 400h8V432h-8ZM280 408h8V432h-8ZM288 400h8V432h-8ZM296 408h8V432h-8ZM304 416h8V432h-8ZM312 400h8V432h-8ZM320 416h8V432h-8ZM328 400h8V432h-8ZM336 408h8V432h-8ZM344 416h8V432h-8ZM352 408h8V432h-8ZM360 416h8V432h-8ZM368 400h8V432h-8ZM376 408h8V432h-8ZM384 400h8V432h-8ZM392 408h8V432h-8ZM400 416h8V432h-8ZM408 400h8V432h-8ZM416 416h8V432h-8ZM424 400h8V432h-8ZM432 408h8V432h-8ZM440 416h8V432h-8ZM448 408h8V432h-8ZM456 416h8V432h-8ZM464 400h8V432h-8ZM472 408h8V432h-8ZM480 400h8V432h-8ZM488 408h8V432h-8ZM496 416h8V432h-8ZM504 400h8V432h-8ZM512 416h8V432h-8ZM520 400h8V432h-8ZM528 408h8V432h-8ZM536 416h8V432h-8ZM544 408h8V432h-8ZM552 416h8V432h-8ZM560 400h8V432h-8ZM568 408h8V432h-8ZM576 400h8V432h-8ZM584 408h8V432h-8ZM592 416h8V432h-8ZM600 400h8V432h-8ZM608 416h8V432h-8ZM616 400h8V432h-8ZM624 408h8V432h-8ZM632 416h8V432h-8Z" fill="#8fb884"/>
+  <g transform="translate(24 20) scale(2)" shape-rendering="crispEdges">
+<path fill="#0b1a2e" d="M0 0h16v1H0ZM0 1h4v1H0ZM5 1h3v1H5ZM0 2h3v1H0ZM5 2h3v1H5ZM0 3h2v1H0ZM6 3h2v1H6Z"/>
+<path fill="#f4f8ff" d="M4 1h1v1H4Z"/>
+<path fill="#14202e" d="M8 1h8v1H8ZM8 2h1v1H8ZM10 2h6v1H10ZM8 3h2v1H8ZM11 3h5v1H11ZM8 4h1v1H8ZM10 4h1v1H10ZM14 4h2v1H14ZM8 5h8v1H8ZM10 6h1v1H10Z"/>
+<path fill="#1f1a2e" d="M3 2h2v1H3ZM2 3h1v1H2ZM5 3h1v1H5ZM1 4h1v1H1ZM6 4h1v1H6ZM0 5h1v1H0ZM7 5h1v1H7ZM0 6h1v1H0ZM8 6h1v1H8ZM0 7h1v1H0ZM9 7h1v1H9ZM1 8h1v1H1ZM8 8h1v1H8ZM1 9h1v1H1ZM8 9h1v1H8ZM1 10h1v1H1ZM8 10h1v1H8ZM1 11h1v1H1ZM8 11h1v1H8ZM2 12h6v1H2Z"/>
+<path fill="#7ef0a2" d="M9 2h1v1H9ZM10 3h1v1H10ZM9 4h1v1H9ZM11 4h3v1H11Z"/>
+<path fill="#5aa3dd" d="M3 3h2v1H3ZM2 4h4v1H2ZM1 5h6v1H1ZM1 6h7v1H1Z"/>
+<path fill="#0f2a43" d="M0 4h1v1H0ZM7 4h1v1H7ZM9 6h1v1H9ZM11 6h5v1H11ZM10 7h1v1H10ZM14 7h2v1H14Z"/>
+<path fill="#27508a" d="M1 7h8v1H1Z"/>
+<path fill="#e8edf2" d="M11 7h3v1H11ZM10 8h1v1H10ZM14 8h1v1H14Z"/>
+<path fill="#143d57" d="M0 8h1v1H0ZM9 8h1v1H9ZM15 8h1v1H15ZM0 9h1v1H0ZM9 9h1v1H9ZM15 9h1v1H15ZM0 10h1v1H0ZM9 10h1v1H9ZM15 10h1v1H15ZM0 11h1v1H0ZM9 11h2v1H9ZM14 11h2v1H14Z"/>
+<path fill="#efe6d2" d="M2 8h5v1H2ZM2 9h1v1H2ZM5 9h1v1H5ZM2 10h1v1H2ZM5 10h1v1H5ZM2 11h4v1H2Z"/>
+<path fill="#c3a98c" d="M7 8h1v1H7ZM7 9h1v1H7ZM7 10h1v1H7ZM7 11h1v1H7Z"/>
+<path fill="#3b2a3f" d="M11 8h3v1H11Z"/>
+<path fill="#5fd38a" d="M3 9h2v1H3ZM3 10h2v1H3Z"/>
+<path fill="#8a5236" d="M6 9h1v1H6ZM6 10h1v1H6ZM6 11h1v1H6Z"/>
+<path fill="#ff9f43" d="M10 9h1v1H10ZM14 9h1v1H14ZM10 10h1v1H10ZM14 10h1v1H14ZM11 11h3v1H11ZM11 12h3v1H11Z"/>
+<path fill="#f0bd94" d="M11 9h3v1H11ZM11 10h3v1H11Z"/>
+<path fill="#6fb35a" d="M0 12h2v1H0ZM8 12h3v1H8ZM14 12h2v1H14ZM0 13h1v1H0ZM2 13h2v1H2ZM5 13h3v1H5ZM9 13h2v1H9ZM12 13h1v1H12ZM14 13h2v1H14ZM1 14h2v1H1ZM4 14h2v1H4ZM7 14h2v1H7ZM10 14h2v1H10ZM13 14h2v1H13Z"/>
+<path fill="#458b4c" d="M1 13h1v1H1ZM4 13h1v1H4ZM8 13h1v1H8ZM0 14h1v1H0ZM3 14h1v1H3ZM6 14h1v1H6ZM9 14h1v1H9ZM12 14h1v1H12ZM15 14h1v1H15ZM0 15h16v1H0Z"/>
+<path fill="#2f3a56" d="M11 13h1v1H11ZM13 13h1v1H13Z"/>
+  </g>
+  <text x="320" y="104" fill="#1f2d3a" font-family="Helvetica" font-size="23" font-weight="700" text-anchor="middle">Drag Agentville Code into Applications.</text>
+  <path d="M270 204h92v-12l24 18-24 18v-12h-92Z" fill="#51626f"/>
+  <text x="320" y="367" fill="#51626f" font-family="Helvetica" font-size="12" font-weight="400" text-anchor="middle">Once copied, open it from Applications.</text>
 </svg>

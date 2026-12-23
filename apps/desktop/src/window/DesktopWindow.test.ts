@@ -87,6 +87,8 @@ function makeFakeBrowserWindow() {
       },
     },
     copyImageAt: vi.fn(),
+    // The page has no Agentville browser panel unless a test says so.
+    executeJavaScript: vi.fn<(code: string) => Promise<unknown>>(() => Promise.resolve(false)),
     focus: vi.fn(),
     isDestroyed: vi.fn(() => false),
     getURL: vi.fn(() => "t3code-dev://app/"),
@@ -179,6 +181,7 @@ function makeFakeBrowserWindow() {
     setAutoHideCursor: window.setAutoHideCursor,
     setFullScreen: window.setFullScreen,
     setOpacity: window.setOpacity,
+    executeJavaScript: webContents.executeJavaScript,
     webContentsListeners,
     webContentsOnce: webContents.once,
     windowListeners,
@@ -910,10 +913,54 @@ describe("DesktopWindow", () => {
           },
           "https://accounts.microsoft.com/oauth",
         );
-        yield* Effect.promise(() => Promise.resolve());
+        yield* Effect.promise(() => vi.waitFor(() => assert.equal(openedExternalUrls.length, 1)));
 
         assert.isTrue(prevented);
         assert.deepEqual(openedExternalUrls, ["https://accounts.microsoft.com/oauth"]);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("[parity:I6] opens web links in the browser panel and mail links outside the app", () =>
+    Effect.gen(function* () {
+      const fakeWindow = makeFakeBrowserWindow();
+      fakeWindow.executeJavaScript.mockResolvedValue(true);
+      const openedExternalUrls: unknown[] = [];
+      const layer = layerTest({
+        window: fakeWindow.window,
+        createCount: yield* Ref.make(0),
+        mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+        openedExternalUrls,
+      });
+
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        const openHandler = vi.mocked(fakeWindow.window.webContents.setWindowOpenHandler).mock
+          .lastCall?.[0];
+        for (const [url, features] of [
+          ["https://example.com/panel", ""],
+          ["https://example.com/outside", "va-external"],
+          ["mailto:hello@example.com", ""],
+          ["file:///etc/hosts", ""],
+          // The engine's own page has every permission there, so the panel never shows it.
+          ["http://127.0.0.1:5275/", ""],
+        ] as const) {
+          assert.deepEqual(openHandler?.({ url, features } as Electron.HandlerDetails), {
+            action: "deny",
+          });
+        }
+        yield* Effect.promise(() => vi.waitFor(() => assert.equal(openedExternalUrls.length, 3)));
+
+        assert.deepEqual(openedExternalUrls, [
+          "https://example.com/outside",
+          "mailto:hello@example.com",
+          "http://127.0.0.1:5275/",
+        ]);
+        assert.deepEqual(
+          fakeWindow.executeJavaScript.mock.calls.map(([code]) => code),
+          ['window.vaBrowser?.open("https://example.com/panel", { from: "link" }) === true'],
+        );
       }).pipe(Effect.provide(layer));
     }),
   );
@@ -952,7 +999,7 @@ describe("DesktopWindow", () => {
             url,
           );
         }
-        yield* Effect.promise(() => Promise.resolve());
+        yield* Effect.promise(() => vi.waitFor(() => assert.equal(openedExternalUrls.length, 1)));
 
         assert.deepEqual(openedExternalUrls, ["https://example.com/docs"]);
 

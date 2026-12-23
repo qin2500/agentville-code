@@ -187,7 +187,9 @@ const make = Effect.gen(function* () {
         ok: false,
         command: null,
         detail:
-          "Agentville Code is attach-only and restarts the engine through macOS launchd. Restart the Agentville engine where it is supervised.",
+          environment.platform === "win32"
+            ? "To restart the engine, run Stop.cmd, then Start.cmd, in the checkout's scripts\\agentville folder."
+            : "Agentville Code is attach-only and restarts the engine through macOS launchd. Restart the Agentville engine where it is supervised.",
       };
     }
     const formatted = `${restartCmd.command} ${restartCmd.args.join(" ")}`;
@@ -257,7 +259,9 @@ const make = Effect.gen(function* () {
     const logPath = yield* resolveLogPath;
     const detailLines = [
       reason ?? `The Agentville engine at ${baseUrl} stopped responding.`,
-      `Agentville Code never spawns the engine itself; Restart Engine asks launchd (${launchdLabel}) to restart it.`,
+      environment.platform === "win32"
+        ? "Agentville Code never spawns the engine itself. Run Start.cmd in the checkout's scripts\\agentville folder to start it."
+        : `Agentville Code never spawns the engine itself; Restart Engine asks launchd (${launchdLabel}) to restart it.`,
       `Log: ${logPath}`,
     ];
     const response = yield* electronDialog

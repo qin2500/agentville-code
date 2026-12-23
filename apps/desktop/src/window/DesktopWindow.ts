@@ -63,6 +63,12 @@ import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
 import { installMacCloseToHide } from "../agentville/closeToHide.ts";
 import { resolveAgentvilleEngineBaseUrl } from "../agentville/AgentvilleDesktopConfig.ts";
+import {
+  browserTabMenuItems,
+  openExternallyMenuItem,
+  openInPanelMenuItem,
+} from "../agentville/contextMenus.ts";
+import { hasBrowserPanel, openInBrowserPanel, routeLink } from "../agentville/linkRouting.ts";
 import * as AgentvilleGuards from "../agentville/permissionGuards.ts";
 import { renderHtml } from "../DesktopHtml.ts";
 import connectingTemplate from "./connecting.html?raw";
@@ -752,10 +758,11 @@ export const make = Effect.gen(function* () {
       }
       // The guest always runs the app's own preload, whatever the element asked for.
       webPreferences.preload = environment.previewPickPreloadPath;
-      webPreferences.sandbox = true;
-      webPreferences.nodeIntegration = false;
-      webPreferences.nodeIntegrationInSubFrames = false;
-      webPreferences.contextIsolation = true;
+      AgentvilleGuards.lockDownGuestPreferences(webPreferences);
+      if (AgentvilleGuards.isAgentvilleBrowserPartition(params.partition)) {
+        // Without this a new-window link never reaches the handler that opens it as a tab.
+        Object.assign(webPreferences, { disablePopups: false });
+      }
       webPreferences.disableHtmlFullscreenWindowResize = true;
       // Default mode keys zoom by host across the partition and resets it to app zoom on every
       // cross-document commit; isolated keeps each tab's zoom on its own frame across navigations.
@@ -774,6 +781,28 @@ export const make = Effect.gen(function* () {
       }
     });
 
+    const openLink = (url: string) => {
+      void runPromise(electronShell.openExternal(url));
+    };
+    // As in the legacy shell: a link the page has no panel for goes to the default browser, and a
+    // tab's own new window is dropped. The panel cannot show the engine's own page.
+    const openPanel = (url: string, from: "link" | "tab") => {
+      const opening = AgentvilleGuards.isAllowedBrowserUrl(url, ownOrigins)
+        ? openInBrowserPanel(window.webContents, url, from)
+        : Promise.resolve(false);
+      void opening.then((opened) => {
+        if (!opened && from === "link") openLink(url);
+      });
+    };
+    const linkMenuActions = {
+      applicationUrl,
+      openPanel,
+      openExternal: openLink,
+      copyText: (text: string) => {
+        void runPromise(electronShell.copyText(text));
+      },
+    };
+
     const contextMenuContents = new WeakSet<Electron.WebContents>();
     const installContextMenu = (
       ownerWindow: Electron.BrowserWindow,
@@ -789,8 +818,14 @@ export const make = Effect.gen(function* () {
         contents.focus();
 
         const menuTemplate: Electron.MenuItemConstructorOptions[] = [];
+        const isVillageTab =
+          isBrowserContents && AgentvilleGuards.isAgentvilleBrowserSession(contents.session);
 
-        if (isBrowserContents) {
+        if (isVillageTab) {
+          menuTemplate.push(...browserTabMenuItems(contents, params.linkURL, linkMenuActions), {
+            type: "separator",
+          });
+        } else if (isBrowserContents) {
           menuTemplate.push(
             {
               label: m(msg("Reload")),
@@ -817,8 +852,16 @@ export const make = Effect.gen(function* () {
           menuTemplate.push({ type: "separator" });
         }
 
-        if (Option.isSome(ElectronShell.parseSafeExternalUrl(params.linkURL))) {
+        const openInPanel = isBrowserContents
+          ? undefined
+          : openInPanelMenuItem(params.linkURL, linkMenuActions);
+        const openExternally = isBrowserContents
+          ? undefined
+          : openExternallyMenuItem(params.linkURL, linkMenuActions);
+        if (!isVillageTab && Option.isSome(ElectronShell.parseSafeExternalUrl(params.linkURL))) {
           menuTemplate.push(
+            ...(openInPanel ? [openInPanel] : []),
+            ...(openExternally ? [openExternally] : []),
             {
               label: m(msg("Copy Link")),
               click: () => {
@@ -880,14 +923,22 @@ export const make = Effect.gen(function* () {
           },
         );
 
-        void runPromise(
-          electronMenu.popupTemplate({
-            window: ownerWindow,
-            template: menuTemplate,
-            ...(params.frame ? { frame: params.frame } : {}),
-            source: Option.some(params.menuSourceType),
-          }),
-        );
+        const popup = () => {
+          if (contents.isDestroyed() || ownerWindow.isDestroyed()) return;
+          void runPromise(
+            electronMenu.popupTemplate({
+              window: ownerWindow,
+              template: menuTemplate,
+              ...(params.frame ? { frame: params.frame } : {}),
+              source: Option.some(params.menuSourceType),
+            }),
+          );
+        };
+        if (openInPanel === undefined) return popup();
+        void hasBrowserPanel(window.webContents).then((panel) => {
+          openInPanel.visible = panel;
+          popup();
+        });
       });
       contents.on("did-create-window", (popup) => {
         installContextMenu(popup, popup.webContents, isBrowserContents);
@@ -897,17 +948,23 @@ export const make = Effect.gen(function* () {
     window.webContents.on("did-attach-webview", (_event, contents) => {
       installContextMenu(window, contents, true);
       if (AgentvilleGuards.isAgentvilleBrowserSession(contents.session)) {
-        AgentvilleGuards.guardBrowserGuest(contents, ownOrigins);
+        AgentvilleGuards.guardBrowserGuest(contents, ownOrigins, (url) => openPanel(url, "tab"));
       }
       void runPromise(previewManager.prepareWebview(contents));
     });
 
-    // Popups from every frame in this window arrive here without a caller, so only web links
-    // pass. The app opens editors and other applications over IPC.
-    const openWebLink = ({ url }: { readonly url: string }) => {
-      if (Option.isSome(ElectronShell.parseWebExternalUrl(url))) {
-        void runPromise(electronShell.openExternal(url));
-      }
+    // Popups from every frame in this window arrive here without a caller, so only web, mail and
+    // phone links pass. The app opens editors and other applications over IPC.
+    const openWebLink = ({
+      url,
+      features,
+    }: {
+      readonly url: string;
+      readonly features: string;
+    }) => {
+      const route = routeLink(url, applicationUrl, features);
+      if (route === "panel") openPanel(url, "link");
+      if (route === "external") openLink(url);
       return { action: "deny" } as const;
     };
     window.webContents.setWindowOpenHandler((details) => {
@@ -954,9 +1011,8 @@ export const make = Effect.gen(function* () {
       }
 
       event.preventDefault();
-      if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) {
-        void runPromise(electronShell.openExternal(url));
-      }
+      if (routeLink(url, applicationUrl) === "panel") openPanel(url, "link");
+      else if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) openLink(url);
     };
     window.webContents.on("will-navigate", guardNavigation);
     window.webContents.on("will-redirect", guardNavigation);

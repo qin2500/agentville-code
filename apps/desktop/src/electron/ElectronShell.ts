@@ -14,6 +14,8 @@ import * as Electron from "electron";
 
 // Remote editor deep links and local editor file links must reach the OS handler.
 const SAFE_WEB_PROTOCOLS = new Set(["http:", "https:"]);
+// Agentville opens these in the mail and phone apps, as its legacy shell did (parity I6).
+const CONTACT_PROTOCOLS = new Set(["mailto:", "tel:"]);
 const REMOTE_EDITOR_PROTOCOLS = new Set(
   REMOTE_CAPABLE_EDITOR_IDS.flatMap((id) => {
     const scheme = remoteSchemeForEditor(id);
@@ -57,6 +59,7 @@ export function parseSafeExternalUrl(rawUrl: unknown): Option.Option<string> {
   try {
     const url = new URL(rawUrl);
     return SAFE_WEB_PROTOCOLS.has(url.protocol) ||
+      CONTACT_PROTOCOLS.has(url.protocol) ||
       isAppLaunchUrl(url) ||
       isRemoteEditorUrl(url) ||
       isLocalEditorFileUrl(url)
@@ -66,12 +69,6 @@ export function parseSafeExternalUrl(rawUrl: unknown): Option.Option<string> {
     return Option.none();
   }
 }
-
-/** Links that open in the browser, for callers such as popups that carry no identity. */
-export const parseWebExternalUrl = (rawUrl: unknown): Option.Option<string> =>
-  Option.filter(parseSafeExternalUrl(rawUrl), (url) =>
-    SAFE_WEB_PROTOCOLS.has(new URL(url).protocol),
-  );
 
 export class ElectronShell extends Context.Service<
   ElectronShell,

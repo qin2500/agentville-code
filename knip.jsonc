@@ -35,7 +35,9 @@
       "entry": [
         // These fixture scripts are injected into a browser page by path.
         "fixtures/*/*.js",
-        // Run by hand to regenerate the fork's app icons.
+        // Run by hand: the check of a built app, and the fork's icon generator with its types.
+        "agentville/desktop-check.ts",
+        "agentville/icon/build.d.mts",
         "agentville/icon/build.mjs",
         "agentville/install-desktop.ts",
         "agentville/update.ts",

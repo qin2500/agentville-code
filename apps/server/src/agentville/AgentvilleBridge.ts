@@ -174,15 +174,16 @@ function tokenPath() {
   );
 }
 
-async function readToken(path: string) {
+export async function readToken(path: string) {
   const file = await NodeFSP.open(
     path,
     NodeFS.constants.O_RDONLY | NodeFS.constants.O_NOFOLLOW | NodeFS.constants.O_NONBLOCK,
   );
   try {
     const stat = await file.stat();
-    if (!stat.isFile() || stat.size > 258 || stat.mode & 0o077 || stat.uid !== process.getuid?.())
-      return;
+    if (!stat.isFile() || stat.size > 258) return;
+    // Windows has no owner or mode bits; the user's profile folder protects the file there.
+    if (process.getuid && (stat.mode & 0o077 || stat.uid !== process.getuid())) return;
     const token = (await file.readFile("utf8")).trim();
     return /^[A-Za-z0-9_-]{32,256}$/.test(token) ? token : undefined;
   } finally {

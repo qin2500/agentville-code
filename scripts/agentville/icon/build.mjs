@@ -25,7 +25,8 @@ export function renderSmall(scale, f = 16) {
   return img.shrink(f / scale);
 }
 
-function vector(grid) {
+/** One `<path>` per colour: runs of equal cells as rectangles on the grid's own coordinates. */
+function gridPaths(grid) {
   const paths = new Map();
   for (let y = 0; y < grid.h; y++) {
     for (let x = 0; x < grid.w;) {
@@ -36,10 +37,47 @@ function vector(grid) {
       x = end;
     }
   }
+  return Array.from(paths, ([color, path]) => `<path fill="${color}" d="${path}"/>`);
+}
+
+function vector(grid) {
   return Buffer.from(
     [
       '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64" shape-rendering="crispEdges">',
-      ...Array.from(paths, ([color, path]) => `<path fill="${color}" d="${path}"/>`),
+      ...gridPaths(grid),
+      "</svg>",
+      "",
+    ].join("\n"),
+  );
+}
+
+const DMG_THEMES = {
+  latest: { paper: "#eaf1ef", ink: "#1f2d3a", soft: "#51626f", grass: "#a9cf9b", soil: "#8fb884" },
+  nightly: { paper: "#0f2a43", ink: "#e6f3ff", soft: "#9cc3d9", grass: "#2b6f78", soil: "#1b5468" },
+};
+
+/** The macOS disk image's backdrop. The app and Applications icons sit at y 214 (`dmg.contents`). */
+function dmgBackground(channel) {
+  const { paper, ink, soft, grass, soil } = DMG_THEMES[channel];
+  const ground = Array.from({ length: 80 }, (_, i) => {
+    const step = 8 * ((i * 7 + (i >> 2)) % 3);
+    return `M${i * 8} ${400 + step}h8V432h-8Z`;
+  }).join("");
+  const text = (y, size, weight, fill, words) =>
+    `  <text x="320" y="${y}" fill="${fill}" font-family="Helvetica" font-size="${size}" font-weight="${weight}" text-anchor="middle">${words}</text>`;
+  return Buffer.from(
+    [
+      '<?xml version="1.0"?>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="864" viewBox="0 0 640 432">',
+      `  <rect width="640" height="432" fill="${paper}"/>`,
+      `  <path d="M0 392H640V432H0Z" fill="${grass}"/>`,
+      `  <path d="${ground}" fill="${soil}"/>`,
+      '  <g transform="translate(24 20) scale(2)" shape-rendering="crispEdges">',
+      ...gridPaths(small()),
+      "  </g>",
+      text(104, 23, 700, ink, "Drag Agentville Code into Applications."),
+      `  <path d="M270 204h92v-12l24 18-24 18v-12h-92Z" fill="${soft}"/>`,
+      text(367, 12, 400, soft, "Once copied, open it from Applications."),
       "</svg>",
       "",
     ].join("\n"),
@@ -76,6 +114,8 @@ export function renderAll() {
     "icon-512x512.png": full(8).png(),
   };
   const files = { "assets/prod/logo.svg": svg };
+  for (const channel of Object.keys(DMG_THEMES))
+    files[`apps/desktop/resources/dmg/dmg-background-${channel}.svg`] = dmgBackground(channel);
   for (const [channel, base] of Object.entries({
     dev: "blueprint",
     nightly: "nightly",
