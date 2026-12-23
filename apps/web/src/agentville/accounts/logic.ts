@@ -75,7 +75,7 @@ export function remainingGrants(
   );
 }
 
-/** Short pill text for when the soonest grant runs out: "until Dec 25", or "5h left" / "40m left" inside a day. */
+/** Short pill text for when the soonest grant runs out: "until Dec 25", or "ends in 5h" / "ends in 40m" inside a day. */
 export function expiresText(
   endsAt: number | null | undefined,
   now = Date.now(),
@@ -86,9 +86,9 @@ export function expiresText(
   const ms = endsAt - now;
   if (ms <= 0) return "";
   if (ms < 3_600_000) {
-    return resolve(msg`${{ count: Math.max(1, Math.floor(ms / 60_000)) }}m left`);
+    return resolve(msg`ends in ${{ count: Math.max(1, Math.floor(ms / 60_000)) }}m`);
   }
-  if (ms < 24 * 3_600_000) return resolve(msg`${{ count: Math.floor(ms / 3_600_000) }}h left`);
+  if (ms < 24 * 3_600_000) return resolve(msg`ends in ${{ count: Math.floor(ms / 3_600_000) }}h`);
   const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(endsAt);
   return resolve(msg`until ${{ date }}`);
 }
@@ -159,6 +159,30 @@ export function resetSummary(
     usable: grants.some((grant) => grant.usableNow),
     urgent: soonest != null && soonest - now < 48 * 3_600_000,
   };
+}
+
+export const CLAUDE_USAGE_URL = "https://claude.ai/settings/usage";
+
+/** Where a reset is spent: Claude Code's /limit-reset only works at a limit ("code"); below it, claude.ai ("web"). */
+export function resetRoute(
+  reading: Pick<AccountUsageEntry, "fiveHour" | "weekly" | "resets"> | null | undefined,
+): "code" | "web" {
+  const full = (w: UsageWindow | null | undefined) => Boolean(w && !w.none && w.used >= 100);
+  return reading?.resets?.atLimit || full(reading?.fiveHour) || full(reading?.weekly)
+    ? "code"
+    : "web";
+}
+
+const WATCH_TEXT: Readonly<Record<string, string>> = {
+  watching: msg("Watching for the free reset…"),
+  used: msg("Free reset used"),
+  "not-seen": msg("Not seen yet. Check claude.ai"),
+};
+
+/** The row's line about a reset being spent on claude.ai; empty for no watch or an unknown state. */
+export function watchText(state: string | undefined, resolve: MessageResolver = mSource): string {
+  const text = state === undefined ? undefined : WATCH_TEXT[state];
+  return text ? resolve(text) : "";
 }
 
 const OUT_AT = 98;
@@ -340,7 +364,7 @@ export const RESERVE_TIP = msg(
 );
 
 const FREE_RESET_TIP = msg(
-  "Spend one of this account's free limit resets now, through Claude Code. It only goes through while the account is at a usage limit; otherwise nothing is used.",
+  "Spend one of this account's free limit resets: through Claude Code at a usage limit, otherwise on claude.ai.",
 );
 
 export const PILL_Q_TIP = msg("Never used on the work Wi-Fi; preferred everywhere else");
