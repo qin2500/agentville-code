@@ -271,14 +271,17 @@
     "evidence": []
   },
   "D2": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-B",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/tree/legacy.browser.test.tsx",
+      "apps/web/src/agentville/tree/AgentTree.browser.test.tsx"
+    ]
   },
   "D3": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/models/legacy.browser.test.tsx"]
   },
   "D4": {
     "status": "todo",
@@ -561,9 +564,9 @@
     "evidence": []
   },
   "G5": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/models/ModelsView.browser.test.tsx"]
   },
   "G6": {
     "status": "todo",

@@ -13,19 +13,25 @@ it("shows actual and requested Gemini models and keeps ancestors when filtering"
     { ...seed, id: "idle", name: "Idle", bucket: "resting" },
   ];
   const details = {
-    models: [{ key: "gem", label: "Gemini Pro", agents: 1, live: 1, day: 1200, share: 1 }],
+    serverTime: payload.serverTime,
+    profile: "personal",
+    catchingUp: false,
+    models: [
+      { key: "gem", label: "Gemini Pro", agents: 1, live: 1, hour: 100, day: 1200, share: 1 },
+    ],
     agents: [
       {
         id: "gem",
         card: "gem",
         route: "antigravity",
         provider: null,
-        now: { id: "pro", label: "Gemini Pro" },
+        now: { id: "pro", label: "Gemini Pro", at: 1 },
         configured: {
           raw: "flash",
           id: "flash",
           label: "Gemini Flash",
           via: null,
+          alias: null,
           effort: null,
           source: "gemini-run",
         },
@@ -57,9 +63,9 @@ it("shows actual and requested Gemini models and keeps ancestors when filtering"
   ])
     expect(root.textContent).toContain(text);
   expect(root.textContent).not.toContain("Idle");
-  await screen.getByRole("button", { name: "Show resting" }).click();
+  await screen.getByRole("button", { name: /^Show resting/ }).click();
   expect(root.textContent).toContain("Idle");
-  await screen.getByRole("button", { name: /Gemini Pro/ }).click();
+  await screen.getByRole("button", { name: /^Gemini Pro/ }).click();
   expect(root.textContent).toContain("Boss");
   expect(root.textContent).not.toContain("Other");
   expect(root.querySelector('[aria-level="3"]')?.textContent).toContain("Worker");

@@ -9,12 +9,16 @@ import {
 
 const optionalText = S.NullOr(S.String);
 export const Models = S.Struct({
+  serverTime: S.Number,
+  profile: S.String,
+  catchingUp: S.Boolean,
   models: S.Array(
     S.Struct({
       key: S.String,
       label: S.String,
       agents: S.Number,
       live: S.Number,
+      hour: S.Number,
       day: S.Number,
       share: S.Number,
     }),
@@ -25,12 +29,13 @@ export const Models = S.Struct({
       card: optionalText,
       route: S.String,
       provider: optionalText,
-      now: S.NullOr(S.Struct({ id: S.String, label: S.String })),
+      now: S.NullOr(S.Struct({ id: S.String, label: S.String, at: S.Number })),
       configured: S.NullOr(
         S.Struct({
           label: S.String,
           raw: S.String,
           via: optionalText,
+          alias: optionalText,
           id: optionalText,
           effort: optionalText,
           source: S.String,

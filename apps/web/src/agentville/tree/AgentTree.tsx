@@ -2,7 +2,17 @@ import { useGT } from "gt-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { observeResize } from "../../lib/observeResize";
-import { buildTree, family, layout, outline, toggle, useFleet, type PanelProps } from "./hierarchy";
+import { flushSync } from "react-dom";
+import {
+  ago,
+  buildTree,
+  family,
+  layout,
+  outline,
+  toggle,
+  useFleet,
+  type PanelProps,
+} from "./hierarchy";
 
 export function AgentTree({
   store,
@@ -14,7 +24,7 @@ export function AgentTree({
 }: PanelProps) {
   const gt = useGT();
   const prefix = useId();
-  const { agents, error } = useFleet(store);
+  const { agents, rank, snapshot, error } = useFleet(store);
   const [open, setOpen] = useState(new Set<string>());
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [focus, setFocus] = useState("");
@@ -45,9 +55,21 @@ export function AgentTree({
   }, []);
   const narrow = view.w < 640;
   const scale = narrow ? 1 : zoom;
-  const tree = buildTree(agents, { open, collapsed, ...(matches ? { matches } : {}) });
-  const rows = outline(tree);
-  const chart = narrow ? null : layout(tree, { wrap: view.w - 48 });
+  function modelFor(opened: Set<string>, folded: Set<string>) {
+    const tree = buildTree(agents, {
+      open: opened,
+      collapsed: folded,
+      rank,
+      ...(matches ? { matches } : {}),
+    });
+    return {
+      tree,
+      rows: outline(tree),
+      chart: narrow ? null : layout(tree, { wrap: view.w - 48 }),
+    };
+  }
+  const model = modelFor(open, collapsed);
+  const { tree, rows, chart } = model;
   const width = chart?.width ?? view.w;
   const height = chart?.height ?? rows.length * 54;
   const visible = rows.flatMap((row, i) => {
@@ -66,11 +88,11 @@ export function AgentTree({
   });
   const current = visible.find((v) => v.row.id === focus) ?? visible[0];
   const fit = () => setZoom(Math.max(0.35, Math.min(1, view.w / width, view.h / height)));
-  function move(id: string | null | undefined) {
+  function move(id: string | null | undefined, to = model) {
     if (!id) return;
-    const index = rows.findIndex((r) => r.id === id);
+    const index = to.rows.findIndex((r) => r.id === id);
     if (index < 0) return;
-    const box = chart?.items.get(id);
+    const box = to.chart?.items.get(id);
     const el = port.current!;
     const left = (box?.x ?? 0) * scale,
       top = (box?.y ?? index * 54) * scale;
@@ -80,18 +102,41 @@ export function AgentTree({
     setFocus(id);
     el.focus({ preventScroll: true });
   }
+  // Down or Right into the reports: a folded team unfolds and a closed resting pill opens.
+  function into(row: (typeof rows)[number]) {
+    const kid = family(tree, row.id)?.kids[0];
+    if (kid) return move(kid);
+    const folded = new Set(collapsed);
+    const opened = new Set(open);
+    const pill = row.node?.pill ?? row.group?.pill;
+    if (row.node?.collapsed) folded.delete(row.id);
+    else if (pill && !pill.open) opened.add(row.id);
+    else return;
+    flushSync(() => {
+      setCollapsed(folded);
+      setOpen(opened);
+    });
+    const next = modelFor(opened, folded);
+    move(family(next.tree, row.id)?.kids[0], next);
+  }
   return (
-    <section className="flex h-full min-h-0 w-full flex-col text-xs">
+    <section className="@container flex h-full min-h-0 w-full flex-col text-xs">
       <div className="flex flex-wrap items-center gap-3 border-b p-2 [&_button]:cursor-pointer">
         <span>
           {matches
-            ? gt`${tree.shown} shown · ${tree.match.size} matches`
+            ? tree.match.size === 1
+              ? gt`${tree.shown} shown · 1 match`
+              : gt`${tree.shown} shown · ${tree.match.size} matches`
             : gt`${tree.shown} of ${tree.total} shown`}
         </span>
         <button
           type="button"
           onClick={() => {
-            setOpen(new Set(buildTree(agents, { allOpen: true }).pills));
+            setOpen(
+              new Set(
+                buildTree(agents, { allOpen: true, rank, ...(matches ? { matches } : {}) }).pills,
+              ),
+            );
             setCollapsed(new Set());
           }}
         >{gt`Expand all`}</button>
@@ -102,25 +147,25 @@ export function AgentTree({
             setCollapsed(new Set());
           }}
         >{gt`Collapse to live`}</button>
-        {!narrow && (
-          <>
-            <button
-              type="button"
-              aria-label={gt`Zoom out`}
-              onClick={() => setZoom(Math.max(0.35, zoom / 1.25))}
-            >
-              −
-            </button>
-            <button
-              type="button"
-              aria-label={gt`Zoom in`}
-              onClick={() => setZoom(Math.min(2, zoom * 1.25))}
-            >
-              +
-            </button>
-            <button type="button" onClick={fit}>{gt`Fit`}</button>
-          </>
-        )}
+        {/* Shown by CSS, not by the measured width: a toolbar that changed height after the
+            measurement would resize the observed port inside its own observer callback. */}
+        <span className="hidden items-center gap-3 @min-[640px]:flex">
+          <button
+            type="button"
+            aria-label={gt`Zoom out`}
+            onClick={() => setZoom((value) => Math.max(0.35, value / 1.25))}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-label={gt`Zoom in`}
+            onClick={() => setZoom((value) => Math.min(2, value * 1.25))}
+          >
+            +
+          </button>
+          <button type="button" onClick={fit}>{gt`Fit`}</button>
+        </span>
       </div>
       {error != null && <p role="status">{gt`Agents unavailable. Retrying…`}</p>}
       <div
@@ -155,22 +200,24 @@ export function AgentTree({
               move(narrow ? rows[i - 1]?.id : f?.parent);
               break;
             case "ArrowDown":
-              if (!narrow && row.node?.collapsed) fold();
-              else move(narrow ? rows[i + 1]?.id : f?.kids[0]);
+              if (narrow) move(rows[i + 1]?.id);
+              else into(row);
               break;
             case "ArrowLeft":
-              if (narrow && row.node?.kids.length) fold();
-              else move(narrow ? f?.parent : f?.prev);
+              if (!narrow) move(f?.prev);
+              else if (row.node?.kids.length) fold();
+              else move(f?.parent);
               break;
             case "ArrowRight":
-              if (narrow && row.node?.collapsed) fold();
-              else move(narrow ? f?.kids[0] : f?.next);
+              if (!narrow) move(f?.next);
+              else if (row.node?.kids.length) move(f?.kids[0]);
+              else into(row);
               break;
             case "Home":
-              move(rows[0]?.id);
+              move(tree.groups[0]?.key);
               break;
             case "End":
-              move(rows.at(-1)?.id);
+              move(narrow ? rows.at(-1)?.id : tree.groups.at(-1)?.key);
               break;
             case " ":
               if (row.node?.collapsed || row.node?.kids.length) fold();
@@ -199,10 +246,10 @@ export function AgentTree({
               break;
             case "+":
             case "=":
-              setZoom(Math.min(2, zoom * 1.25));
+              setZoom((value) => Math.min(2, value * 1.25));
               break;
             case "-":
-              setZoom(Math.max(0.35, zoom / 1.25));
+              setZoom((value) => Math.max(0.35, value / 1.25));
               break;
             default:
               return;
@@ -288,7 +335,7 @@ export function AgentTree({
                         {a?.name ?? group?.project}
                         {a && (
                           <div className="truncate text-muted-foreground capitalize">
-                            {status} · {a.role}
+                            {status} · {ago((snapshot?.serverTime ?? a.since) - a.since)} · {a.role}
                           </div>
                         )}
                       </div>

@@ -13,10 +13,12 @@ declare module "*/upstream/web/src/tree-model.js" {
     pill: Pill | null;
   }
   interface Group {
+    key: string;
     project: string;
     pill: Pill | null;
   }
   interface Tree {
+    groups: Group[];
     shown: number;
     total: number;
     pills: string[];
