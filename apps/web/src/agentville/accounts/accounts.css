@@ -60,3 +60,10 @@
     transition: none;
   }
 }
+
+/* An unread account notice, in the teal of an agent's notice (notify/notice.ts). */
+[data-acct-trigger][data-notice] {
+  color: #3fe0d6;
+  border-color: #3fe0d6;
+  background-color: #0b2e31;
+}

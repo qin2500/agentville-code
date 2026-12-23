@@ -152,7 +152,7 @@ function SessionsSection({
           >
             <Var>{sessions.length}</Var> terminal sessions
           </Plural>{" "}
-          to resume yourself · <Var>{sessions.length}</Var>
+          to resume yourself
         </T>
       </h3>
       <p className="text-xs text-muted-foreground">
