@@ -12770,7 +12770,7 @@
   "e391fb3a72d26b18": "unknown reason",
   "42be0b9c0118d5ca": ["verified: ", ["verified"]],
   "22d392bda743163d": ["then ", ["restarted"]],
-  "f2d40f8dc3f5c935": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " terminal session"] }, "other": [{ "i": 2, "v": "v" }, " terminal sessions"] }, "t": "p" } }, " ", "to resume yourself · ", { "i": 2, "v": "v" }],
+  "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " terminal session"] }, "other": [{ "i": 2, "v": "v" }, " terminal sessions"] }, "t": "p" } }, " ", "to resume yourself"],
   "19c126df554d1a0f": "Agentville never touches these. Quit each one in its terminal, then reopen it.",
   "264293d91243f251": ["Open in ", { "i": 1, "v": "v" }],
   "f2f23e07cf6ed0fc": "Switch account",

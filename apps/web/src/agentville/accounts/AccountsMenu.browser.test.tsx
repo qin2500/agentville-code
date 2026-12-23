@@ -1066,4 +1066,16 @@ describe("account rows and the switch preview", () => {
     await row.getByRole("button", { name: "Save" }).click();
     await vi.waitFor(() => expect(state.patches).toEqual([{ id: "B", body: { label: "Side" } }]));
   });
+
+  it("counts the terminal sessions once in the switch preview [parity:F6]", async () => {
+    const { api } = createMockBackend({ list });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const row = page.getByCss('[data-acct-menu-pop] [data-row="B"]');
+    await row.hover(); // shows the row's buttons
+    await row.getByRole("button", { name: /^Switch to/ }).click();
+    const heading = page.getByCss("[data-switch-sessions]").getByRole("heading");
+    await expect.element(heading).toHaveTextContent("2 terminal sessions to resume yourself");
+    expect(heading.element().textContent!.match(/2/g)).toHaveLength(1);
+  });
 });

@@ -13556,7 +13556,7 @@
   "e391fb3a72d26b18": "unbekannter Grund",
   "42be0b9c0118d5ca": ["geprüft: ", ["verified"]],
   "22d392bda743163d": ["danach ", ["restarted"]],
-  "f2d40f8dc3f5c935": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " Terminalsitzung"] }, "other": [{ "i": 2, "v": "v" }, " Terminalsitzungen"] }, "t": "p" } }, " ", "zum selbst Fortsetzen · ", { "i": 2, "v": "v" }],
+  "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " Terminalsitzung"] }, "other": [{ "i": 2, "v": "v" }, " Terminalsitzungen"] }, "t": "p" } }, " ", "zum selbst Fortsetzen"],
   "19c126df554d1a0f": "Agentville fasst diese nie an. Beenden Sie jede einzelne in ihrem Terminal und öffnen Sie sie erneut.",
   "264293d91243f251": ["Öffnen in ", { "i": 1, "v": "v" }],
   "f2f23e07cf6ed0fc": "Konto wechseln",

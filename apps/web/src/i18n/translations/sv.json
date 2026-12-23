@@ -13044,7 +13044,7 @@
   "e391fb3a72d26b18": "okänd orsak",
   "42be0b9c0118d5ca": ["verifierad: ", ["verified"]],
   "22d392bda743163d": ["sedan ", ["restarted"]],
-  "f2d40f8dc3f5c935": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " terminalsession"] }, "other": [{ "i": 2, "v": "v" }, " terminalsessioner"] }, "t": "p" } }, " ", "att återuppta själv · ", { "i": 2, "v": "v" }],
+  "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " terminalsession"] }, "other": [{ "i": 2, "v": "v" }, " terminalsessioner"] }, "t": "p" } }, " ", "att återuppta själv"],
   "19c126df554d1a0f": "Agentville rör aldrig dessa. Avsluta var och en i sin terminal och öppna den sedan igen.",
   "264293d91243f251": ["Öppna i ", { "i": 1, "v": "v" }],
   "f2f23e07cf6ed0fc": "Byt konto",

@@ -14082,7 +14082,7 @@
   "e391fb3a72d26b18": "nieznany powód",
   "42be0b9c0118d5ca": ["zweryfikowano: ", ["verified"]],
   "22d392bda743163d": ["następnie ", ["restarted"]],
-  "f2d40f8dc3f5c935": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " sesja terminala"] }, "other": [{ "i": 2, "v": "v" }, " sesji terminala"] }, "t": "p" } }, " ", "do ręcznego wznowienia · ", { "i": 2, "v": "v" }],
+  "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " sesja terminala"] }, "other": [{ "i": 2, "v": "v" }, " sesji terminala"] }, "t": "p" } }, " ", "do ręcznego wznowienia"],
   "19c126df554d1a0f": "Agentville nigdy ich nie rusza. Zakończ każdą z nich w jej terminalu, a następnie otwórz ją ponownie.",
   "264293d91243f251": ["Otwórz w ", { "i": 1, "v": "v" }],
   "f2f23e07cf6ed0fc": "Przełącz konto",

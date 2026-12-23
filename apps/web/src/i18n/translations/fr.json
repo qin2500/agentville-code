@@ -13380,7 +13380,7 @@
   "e391fb3a72d26b18": "raison inconnue",
   "42be0b9c0118d5ca": ["vérifié : ", ["verified"]],
   "22d392bda743163d": ["puis ", ["restarted"]],
-  "f2d40f8dc3f5c935": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " session de terminal"] }, "other": [{ "i": 2, "v": "v" }, " sessions de terminal"] }, "t": "p" } }, " ", "à reprendre manuellement · ", { "i": 2, "v": "v" }],
+  "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " session de terminal"] }, "other": [{ "i": 2, "v": "v" }, " sessions de terminal"] }, "t": "p" } }, " ", "à reprendre manuellement"],
   "19c126df554d1a0f": "Agentville n'y touche jamais. Quittez chaque session dans son terminal, puis rouvrez-la.",
   "264293d91243f251": ["Ouvrir dans ", { "i": 1, "v": "v" }],
   "f2f23e07cf6ed0fc": "Changer de compte",

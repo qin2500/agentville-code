@@ -13307,7 +13307,7 @@
   "e391fb3a72d26b18": "motivo desconocido",
   "42be0b9c0118d5ca": ["verificado: ", ["verified"]],
   "22d392bda743163d": ["luego ", ["restarted"]],
-  "f2d40f8dc3f5c935": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " sesión de terminal"] }, "other": [{ "i": 2, "v": "v" }, " sesiones de terminal"] }, "t": "p" } }, " ", "para reanudar manualmente · ", { "i": 2, "v": "v" }],
+  "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " sesión de terminal"] }, "other": [{ "i": 2, "v": "v" }, " sesiones de terminal"] }, "t": "p" } }, " ", "para reanudar manualmente"],
   "19c126df554d1a0f": "Agentville nunca toca estas sesiones. Cierra cada una en su terminal y vuelve a abrirla.",
   "264293d91243f251": ["Abrir en ", { "i": 1, "v": "v" }],
   "f2f23e07cf6ed0fc": "Cambiar de cuenta",
