@@ -510,6 +510,17 @@ it.live(
           { environmentId: "local", threadId: fresh.threadId, outcome: "released" },
         ]);
         assert.strictEqual(released(), 2);
+        // `seq` orders first: a higher one counts even with an earlier clock reading.
+        const third = yield* seedThread(10);
+        assert.deepStrictEqual(yield* release.accountSwitched({ at: now + 1, seq: 4 }), [
+          { environmentId: "local", threadId: third.threadId, outcome: "released" },
+        ]);
+        // An engine that lost its record starts at 1 again: a later change still counts.
+        const fourth = yield* seedThread(11);
+        assert.deepStrictEqual(yield* release.accountSwitched({ at: now + 5_000, seq: 1 }), [
+          { environmentId: "local", threadId: fourth.threadId, outcome: "released" },
+        ]);
+        assert.strictEqual(released(), 4);
       }).pipe(Effect.scoped),
     ),
 );

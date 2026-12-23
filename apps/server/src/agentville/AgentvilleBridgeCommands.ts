@@ -279,8 +279,10 @@ export const makeSwitchRelease = Effect.fn("AgentvilleBridge.makeSwitchRelease")
     waiting: new Map<ProviderSessionId, Candidate & { readonly since: number }>(),
     retrying: false,
   });
-  // The newest change handled (`at`, then `seq`): frames are handled concurrently, so an older
-  // one can arrive after a newer one; and the engine sends an unanswered one again on reconnect.
+  // The newest change handled. Frames are handled concurrently, so an older one can arrive after
+  // a newer one, and the engine sends an unanswered one again on reconnect. `seq` orders them: the
+  // engine keeps it on disk, so it grows across engine restarts. `at` is the fallback: an engine
+  // whose record was lost starts `seq` again at 1, and an older engine sends none.
   const handled = yield* Ref.make({ at: startedAt, seq: Number.NEGATIVE_INFINITY });
 
   const candidates = Effect.gen(function* () {
@@ -404,11 +406,14 @@ export const makeSwitchRelease = Effect.fn("AgentvilleBridge.makeSwitchRelease")
     readonly seq?: number;
   }) {
     const seq = change.seq ?? Number.NEGATIVE_INFINITY;
-    const fresh = yield* Ref.modify(handled, (last) =>
-      change.at > last.at || (change.at === last.at && seq > last.seq)
-        ? ([true, { at: change.at, seq }] as const)
-        : ([false, last] as const),
-    );
+    // From before this server started: every session open now is newer.
+    const fresh =
+      change.at >= startedAt &&
+      (yield* Ref.modify(handled, (last) =>
+        seq > last.seq || change.at > last.at
+          ? ([true, { at: Math.max(change.at, last.at), seq }] as const)
+          : ([false, last] as const),
+      ));
     // Handled already, or older than this server's sessions: nothing on the old login is left.
     if (!fresh) return [];
     const list = yield* candidates.pipe(Effect.orElseSucceed((): ReadonlyArray<Candidate> => []));
