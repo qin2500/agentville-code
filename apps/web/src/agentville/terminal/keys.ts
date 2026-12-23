@@ -2,7 +2,8 @@
  * The keys an engine terminal keeps (B11): Shift+Esc closes, Shift+Enter types ESC CR, ⌘F or
  * Ctrl+Shift+F finds, ⌘K or Ctrl+Shift+K clears the view. Every other key, Esc included, goes to
  * the PTY; copy and paste are the Ghostty surface's own.
- */ import { resolveEventKeys, type ShortcutEventLike } from "@t3tools/shared/keybindingMatching";
+ */
+import { resolveEventKeys, type ShortcutEventLike } from "@t3tools/shared/keybindingMatching";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 
 export type TerminalKeyAction = "close" | "newline" | "find" | "clear";

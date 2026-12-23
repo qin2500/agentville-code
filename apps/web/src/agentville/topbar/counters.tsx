@@ -31,7 +31,7 @@ export default function TopbarCounters() {
   const stalledActive = !loading && stalled > 0;
 
   return (
-    <div data-av-topbar="" className="relative flex min-w-0 flex-1 items-center gap-3">
+    <div data-av-topbar="" className="relative flex flex-1 items-center gap-3">
       <div
         id="counters"
         role="group"

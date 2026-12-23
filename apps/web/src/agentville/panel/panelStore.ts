@@ -1,4 +1,4 @@
-import type { Agent, AgentsState, AgentsStore } from "@t3tools/agentville-client";
+import type { AgentsState, AgentsStore } from "@t3tools/agentville-client";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { villageStore } from "../village/store";
@@ -66,8 +66,6 @@ export interface PanelStoreState {
   unrevealed: ReadonlyArray<string>;
   revealKey: string;
   restExpanded: ReadonlyArray<string>;
-  heldNotice: Readonly<Record<string, NonNullable<Agent["notice"]>>>;
-  noticeGone: Readonly<Record<string, number>>;
   activePopover: ActivePopover;
   liveAnnouncement: string;
   toast: {
@@ -90,7 +88,7 @@ export interface PanelStoreState {
   ) => void;
   clearAllFilters: () => void;
   setShowHidden: (showHidden: boolean) => void;
-  selectAgent: (id: string | null, notice?: Agent["notice"]) => void;
+  selectAgent: (id: string | null) => void;
   toggleTeamOpen: (id: string, isCurrentlyOpen: boolean, isRevealed: boolean) => void;
   expandAllTeams: (teamIds: ReadonlyArray<string>) => void;
   collapseAllTeams: (revealedIds: ReadonlyArray<string>, isFilteringNow: boolean) => void;
@@ -100,7 +98,6 @@ export interface PanelStoreState {
   announce: (text: string) => void;
   showToast: (text: string, action?: { readonly label: string; readonly run: () => void }) => void;
   dismissToast: () => void;
-  reconcileNotices: (agents: ReadonlyArray<Agent>) => void;
   hydrateFromStorage: () => void;
 }
 
@@ -125,8 +122,6 @@ function makeInitialData() {
     unrevealed: [] as string[],
     revealKey: "",
     restExpanded: [] as string[],
-    heldNotice: {} as Record<string, NonNullable<Agent["notice"]>>,
-    noticeGone: {} as Record<string, number>,
     activePopover: null as ActivePopover,
     liveAnnouncement: "",
     toast: null as PanelStoreState["toast"],
@@ -235,17 +230,8 @@ export const usePanelStore = create<PanelStoreState>((set, get) => ({
     set({ filters: { ...get().filters, showHidden } });
   },
 
-  selectAgent(id, notice) {
-    const state = get();
-    const nextHeld: Record<string, NonNullable<Agent["notice"]>> = {};
-    const nextGone: Record<string, number> = { ...state.noticeGone };
-    if (id && notice) {
-      nextHeld[id] = notice;
-      nextGone[id] = notice.at;
-    } else if (id && state.heldNotice[id]) {
-      nextHeld[id] = state.heldNotice[id]!;
-    }
-    set({ selectedId: id, heldNotice: nextHeld, noticeGone: nextGone });
+  selectAgent(selectedId) {
+    set({ selectedId });
   },
 
   toggleTeamOpen(id, isCurrentlyOpen, isRevealed) {
@@ -311,20 +297,6 @@ export const usePanelStore = create<PanelStoreState>((set, get) => ({
 
   dismissToast() {
     set({ toast: null });
-  },
-
-  reconcileNotices(agents) {
-    const current = get().noticeGone;
-    if (Object.keys(current).length === 0) return;
-    let changed = false;
-    const next: Record<string, number> = { ...current };
-    for (const agent of agents) {
-      if (!agent.notice && agent.id in next) {
-        delete next[agent.id];
-        changed = true;
-      }
-    }
-    if (changed) set({ noticeGone: next });
   },
 
   hydrateFromStorage() {

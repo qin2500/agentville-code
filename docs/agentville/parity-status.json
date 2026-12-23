@@ -27,19 +27,25 @@
     ]
   },
   "A5": {
-    "status": "todo",
+    "status": "done",
     "wp": "MENU",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/classify.test.mjs",
+      "packages/agentville-engine/upstream/test/launches.test.mjs"
+    ]
   },
   "A6": {
-    "status": "todo",
+    "status": "done",
     "wp": "MENU",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/menu/AgentMenu.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/color-override.test.mjs"
+    ]
   },
   "A7": {
-    "status": "todo",
+    "status": "done",
     "wp": "MENU",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/copies.test.mjs"]
   },
   "A8": {
     "status": "done",
@@ -84,9 +90,13 @@
     "evidence": ["apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"]
   },
   "B1": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACT",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/launch/actions.test.ts",
+      "apps/web/src/agentville/launch/LaunchDialog.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/actions.test.mjs"
+    ]
   },
   "B2": {
     "status": "todo",
@@ -94,29 +104,42 @@
     "evidence": []
   },
   "B3": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACT",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/launch/menu.test.ts",
+      "apps/web/src/agentville/launch/LaunchFocus.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/actions.test.mjs"
+    ]
   },
   "B4": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACT",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/launch/menu.test.ts",
+      "packages/agentville-engine/upstream/test/actions.test.mjs"
+    ]
   },
   "B5": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACT",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/launch/menu.test.ts",
+      "packages/agentville-engine/upstream/test/permmode.test.mjs"
+    ]
   },
   "B6": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACT",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/launch/actions.test.ts",
+      "apps/web/src/agentville/launch/menu.test.ts"
+    ]
   },
   "B7": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACT",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/launch/menu.test.ts"]
   },
   "B8": {
     "status": "done",
@@ -148,54 +171,74 @@
     ]
   },
   "B12": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-B",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/mux/model.test.ts",
+      "apps/web/src/agentville/mux/keys.test.ts",
+      "apps/web/src/agentville/mux/store.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ]
   },
   "B13": {
-    "status": "todo",
+    "status": "wip",
     "wp": "TERM-B",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/mux/actions.engine.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ]
   },
   "B14": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-B",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/mux/actions.engine.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx",
+      "apps/web/src/agentville/mux/store.test.ts"
+    ]
   },
   "B15": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-B",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/mux/actions.engine.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ]
   },
   "B16": {
-    "status": "todo",
+    "status": "wip",
     "wp": "FLEET",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
   },
   "B17": {
-    "status": "todo",
+    "status": "wip",
     "wp": "FLEET",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
   },
   "B18": {
-    "status": "todo",
+    "status": "wip",
     "wp": "FLEET",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
   },
   "B19": {
-    "status": "todo",
+    "status": "wip",
     "wp": "FLEET",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
   },
   "B20": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACT",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/launch/actions.test.ts",
+      "packages/agentville-engine/upstream/test/agent-start-guards.spec.test.mjs",
+      "packages/agentville-engine/upstream/test/launches.test.mjs"
+    ]
   },
   "B21": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACT",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/launch/LaunchDialog.browser.test.tsx"]
   },
   "B22": {
     "status": "done",
@@ -302,14 +345,23 @@
     ]
   },
   "D2": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-B",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/tree/legacy.browser.test.tsx",
+      "apps/web/src/agentville/tree/AgentTree.browser.test.tsx",
+      "apps/web/src/agentville/panel/panelKeys.browser.test.tsx"
+    ],
+    "note": "seen in the full app, headless, against a dev engine with fixture data"
   },
   "D3": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-B",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/models/legacy.browser.test.tsx",
+      "apps/web/src/agentville/panel/panelKeys.browser.test.tsx"
+    ],
+    "note": "seen in the full app, headless, against a dev engine with fixture data"
   },
   "D4": {
     "status": "done",
@@ -317,9 +369,9 @@
     "evidence": ["apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"]
   },
   "D5": {
-    "status": "todo",
+    "status": "done",
     "wp": "MENU",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/menu/AgentMenu.browser.test.tsx"]
   },
   "D6": {
     "status": "todo",
@@ -381,154 +433,219 @@
     "evidence": ["apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"]
   },
   "E1": {
-    "status": "todo",
+    "status": "done",
     "wp": "NOTIF",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/notify/transitions.test.ts",
+      "apps/web/src/agentville/notify/alerts.test.ts",
+      "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx"
+    ]
   },
   "E2": {
-    "status": "todo",
+    "status": "done",
     "wp": "NOTIF",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/notify/alerts.test.ts",
+      "apps/web/src/agentville/notify/chime.ts"
+    ]
   },
   "E3": {
-    "status": "todo",
+    "status": "done",
     "wp": "NOTIF",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/notify/alerts.test.ts",
+      "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx"
+    ]
   },
   "E4": {
-    "status": "todo",
+    "status": "wip",
     "wp": "NOTIF",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx",
+      "apps/web/src/agentville/notify/alerts.test.ts",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ]
   },
   "E5": {
-    "status": "todo",
+    "status": "wip",
     "wp": "NOTIF",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx"]
   },
   "E6": {
-    "status": "todo",
+    "status": "wip",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
   },
   "E7": {
-    "status": "todo",
+    "status": "done",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/browser/model.test.ts",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ]
   },
   "E8": {
-    "status": "todo",
+    "status": "done",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
   },
   "E9": {
-    "status": "todo",
+    "status": "wip",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
   },
   "E10": {
-    "status": "todo",
+    "status": "done",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/artifacts/ArtifactFrame.test.tsx",
+      "apps/web/src/agentville/artifacts/inline.browser.test.ts"
+    ]
   },
   "E11": {
-    "status": "todo",
+    "status": "done",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/artifacts/ArtifactFrame.test.tsx"]
   },
   "F1": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F2": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F3": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/accounts/logic.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F4": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F5": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/accounts/logic.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F6": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F7": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F8": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/account.test.mjs"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F9": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F10": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/autoswitch-rebalance.test.mjs"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F11": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/pool-gap.test.mjs",
+      "packages/agentville-engine/upstream/test/pool-leave-threshold.test.mjs"
+    ],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F12": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F13": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F14": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "needs manual real-account check (PLAN §4)"
   },
   "F15": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "needs manual real-account check (PLAN §4)"
   },
   "F16": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/logic.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F17": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/accounts/logic.test.ts",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ]
   },
   "F18": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/limit-resume.test.mjs"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F19": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F20": {
     "status": "todo",
@@ -541,39 +658,51 @@
     "evidence": []
   },
   "F22": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F23": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F24": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/pool-pressure.test.mjs",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F25": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/acted-stops.test.mjs",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F26": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/research.test.mjs"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F27": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "needs manual real-account check (PLAN §4)"
   },
   "F28": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/account-fixes.test.mjs"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F29": {
     "status": "todo",
@@ -581,49 +710,77 @@
     "evidence": []
   },
   "G1": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/providers-contract.test.mjs"
+    ]
   },
   "G2": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/gemini-runner.test.mjs",
+      "packages/agentville-engine/upstream/test/providers-gemini.test.mjs"
+    ]
   },
   "G3": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/gemini-scan.test.mjs"
+    ]
   },
   "G4": {
-    "status": "todo",
+    "status": "wip",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/gemini-accounts.test.mjs",
+      "packages/agentville-engine/upstream/test/gemini-limits.test.mjs"
+    ]
   },
   "G5": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/models/ModelsView.browser.test.tsx"],
+    "note": "seen in the full app, headless, against a dev engine with fixture data"
   },
   "G6": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "apps/web/src/agentville/providers/model.test.ts",
+      "packages/agentville-engine/upstream/test/provider-settings.test.mjs"
+    ]
   },
   "G7": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/provider-switch.test.mjs",
+      "packages/agentville-engine/upstream/test/fallback-target.spec.test.mjs"
+    ]
   },
   "G8": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/handoff.test.mjs",
+      "packages/agentville-engine/upstream/test/handoff-note.test.mjs"
+    ]
   },
   "G9": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "apps/web/src/agentville/providers/model.test.ts",
+      "packages/agentville-engine/upstream/test/handoffs-ui.test.mjs"
+    ]
   },
   "H1": {
     "status": "todo",
@@ -680,44 +837,64 @@
     "evidence": ["packages/agentville-engine/upstream/tools/gateway.mjs"]
   },
   "I1": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/desktop/src/agentville/AgentvilleDesktopConfig.test.ts",
+      "apps/desktop/src/agentville/AgentvilleDesktopEngine.test.ts"
+    ]
   },
   "I2": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/desktop/src/agentville/AgentvilleDesktopEngine.test.ts",
+      "apps/desktop/src/agentville/desktopParity.test.ts"
+    ]
   },
   "I3": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/desktop/src/agentville/closeToHide.test.ts",
+      "apps/desktop/src/agentville/desktopParity.test.ts"
+    ]
   },
   "I4": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/desktop/src/agentville/AgentvilleDesktopConfig.test.ts",
+      "apps/desktop/src/agentville/AgentvilleDesktopEngine.test.ts",
+      "apps/desktop/src/agentville/desktopParity.test.ts"
+    ]
   },
   "I5": {
-    "status": "todo",
+    "status": "wip",
     "wp": "DESK",
-    "evidence": []
+    "evidence": ["apps/desktop/src/window/DesktopWindow.ts"]
   },
   "I6": {
-    "status": "todo",
+    "status": "wip",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/desktop/src/window/DesktopWindow.test.ts",
+      "apps/desktop/src/preview/WebviewPreferences.test.ts",
+      "apps/desktop/src/preview/BrowserSession.test.ts"
+    ]
   },
   "I7": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": ["apps/desktop/src/agentville/AgentvilleDesktopEngine.test.ts"]
   },
   "I8": {
-    "status": "todo",
+    "status": "wip",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "scripts/build-desktop-artifact.test.ts",
+      "scripts/agentville/install-desktop.test.ts"
+    ]
   },
   "I9": {
     "status": "todo",
@@ -725,14 +902,20 @@
     "evidence": []
   },
   "I10": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "scripts/agentville/update.test.ts",
+      "apps/desktop/src/agentville/AgentvilleDesktopUpdates.test.ts"
+    ]
   },
   "I11": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/idleReload.test.ts",
+      "apps/web/src/agentville/pageReload.test.ts"
+    ]
   },
   "I12": {
     "status": "todo",
@@ -745,19 +928,27 @@
     "evidence": []
   },
   "I14": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": ["scripts/agentville/setup.test.ts"]
   },
   "J1": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/server/src/agentville/AgentvilleProxy.test.ts",
+      "scripts/build-desktop-artifact.test.ts",
+      "packages/agentville-engine/upstream/test/skills-install.test.mjs"
+    ]
   },
   "J2": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/server/src/agentville/AgentvilleProxy.test.ts",
+      "apps/web/src/agentville/registry/settingsSections/helper.test.ts",
+      "packages/agentville-engine/upstream/test/helper.test.mjs"
+    ]
   },
   "J3": {
     "status": "todo",

@@ -18,11 +18,9 @@ import "../../index.css";
 
 function TestShell({
   store,
-  onActivateAgent,
   onRetry,
 }: {
   readonly store: MockAgentsStore;
-  readonly onActivateAgent?: ((agent: Agent) => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
 }) {
   return (
@@ -32,7 +30,7 @@ function TestShell({
           <TopbarCounters />
         </header>
         <div className="flex min-h-0 flex-1">
-          <AgentvillePanel onActivateAgent={onActivateAgent} onRetry={onRetry} />
+          <AgentvillePanel onRetry={onRetry} />
           <div className="flex-1" />
         </div>
       </div>

@@ -1,0 +1,266 @@
+import { EngineRequestError } from "@t3tools/agentville-client";
+import { useGT } from "gt-react";
+import { useState } from "react";
+import { DialogTitle } from "../../components/ui/dialog";
+import { api, broadcast, type Recipient, type Result, type Snapshot } from "./api";
+import { Outcome, toggle } from "./shared";
+
+type Preview = { confirm: string; text: string; sent: string; recipients: Recipient[] };
+const empty = { name: "", rank: [] as string[], status: [] as string[], project: [] as string[] };
+const ranks = ["boss", "lead", "sub", "solo"];
+
+export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boolean }) {
+  const gt = useGT();
+  const [filters, setFilters] = useState(empty);
+  const [excluded, setExcluded] = useState<string[]>([]);
+  const [target, setTarget] = useState("");
+  const [text, setText] = useState("");
+  const [preview, setPreview] = useState<Preview>();
+  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<Record<string, Result>>();
+  const [error, setError] = useState("");
+  const blocked = snapshot.fleet?.blocked;
+  const agents = snapshot.agents
+    .filter((a) => !a.hidden)
+    .map((a) => ({
+      ...a,
+      rank: a.role,
+      project: a.project || "unknown",
+      status:
+        a.bucket !== "stalled"
+          ? a.bucket
+          : a.severity === "error"
+            ? "error"
+            : a.prompt
+              ? "prompt"
+              : "stalled",
+      why: a.self ? gt`This is the session Agentville is running in.` : a.messageWhy,
+    }))
+    .sort(
+      (a, b) =>
+        ranks.indexOf(a.rank) - ranks.indexOf(b.rank) ||
+        a.name.localeCompare(b.name) ||
+        a.id.localeCompare(b.id),
+    );
+  const groups = ["rank", "status", "project"] as const;
+  const options = {
+    rank: ranks,
+    status: ["error", "prompt", "stalled", "waiting", "building", "resting"],
+    project: [...new Set(agents.map((a) => a.project))].sort(),
+  };
+  const labels: Record<string, string> = {
+    boss: gt`Boss`,
+    lead: gt`Lead`,
+    sub: gt`Sub`,
+    solo: gt`Solo`,
+    error: gt`Error`,
+    prompt: gt`Needs a click`,
+    stalled: gt`Needs you`,
+    waiting: gt`Waiting`,
+    building: gt`Building`,
+    resting: gt`Resting`,
+  };
+  const matches = agents.filter(
+    (a) =>
+      a.name.toLowerCase().includes(filters.name.trim().toLowerCase()) &&
+      groups.every((k) => !filters[k].length || filters[k].includes(a[k])),
+  );
+  const eligible = matches.filter((a) => !a.why);
+  const off = matches.filter((a) => a.why);
+  const ids = eligible
+    .map((a) => a.id)
+    .filter((id) => (single ? target === id : !excluded.includes(id)))
+    .sort();
+  const changed =
+    preview && JSON.stringify(ids) !== JSON.stringify(preview.recipients.map((a) => a.id).sort());
+  async function review() {
+    setPreview(undefined);
+    if (!ids.length) return setError(gt`Pick at least one agent who can receive it.`);
+    if (ids.length > 50) return setError(gt`Select at most 50 agents.`);
+    if (!text.trim()) return setError(gt`Write the message first.`);
+    if (blocked || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (single) {
+        const p = await api<Recipient & Omit<Preview, "recipients">>("message/preview", {
+          id: ids[0],
+          text,
+        });
+        setPreview({ ...p, recipients: [{ id: p.id, name: p.name }] });
+      } else setPreview(await api<Preview>("broadcast/preview", { ids, text }));
+    } catch (e) {
+      setError(String(e));
+    }
+    setBusy(false);
+  }
+  async function send() {
+    if (
+      !preview ||
+      changed ||
+      blocked ||
+      busy ||
+      results ||
+      !preview.confirm ||
+      preview.text !== text
+    )
+      return;
+    setBusy(true);
+    setError("");
+    const update = (r: Result) => setResults((old) => ({ ...old, [r.id]: r }));
+    setResults({});
+    try {
+      const confirm = preview.confirm;
+      if (single) update(await api<Result>("message/send", { confirm }));
+      else
+        await broadcast(
+          { confirm, ids: preview.recipients.map((r) => r.id), text: preview.text },
+          update,
+        );
+    } catch (e) {
+      setError(String(e));
+      if (e instanceof EngineRequestError) {
+        setResults(undefined);
+        if (e.status === 409) setPreview(undefined);
+      }
+    }
+    setBusy(false);
+  }
+  const n = ids.length;
+  const delivered = Object.values(results ?? {}).filter((r) => r.status === "delivered").length;
+  const count = preview?.recipients.length ?? 0;
+  return (
+    <>
+      <DialogTitle aria-live="polite">
+        {results
+          ? busy
+            ? gt`Sending…`
+            : gt`Delivered to ${{ delivered }} of ${{ count }}`
+          : preview
+            ? count === 1
+              ? gt`Send this to 1 agent?`
+              : gt`Send this to ${{ count }} agents?`
+            : single
+              ? gt`Message one agent`
+              : gt`Message agents`}
+      </DialogTitle>
+      {blocked && <p role="alert">{blocked}</p>}
+      {error && <p role="alert">{error}</p>}
+      {preview ? (
+        <>
+          <pre>{preview.sent}</pre>
+          <ul aria-live="polite">
+            {preview.recipients.map((r) => (
+              <li key={r.id}>
+                {r.name} <small>{r.id}</small>{" "}
+                {results &&
+                  (results[r.id] ? (
+                    <Outcome result={results[r.id]!} />
+                  ) : busy ? (
+                    gt`Queued`
+                  ) : (
+                    gt`Unknown`
+                  ))}
+              </li>
+            ))}
+          </ul>
+          {!results && (
+            <>
+              <button
+                onClick={() => {
+                  setPreview(undefined);
+                  setError("");
+                }}
+              >{gt`Back`}</button>
+              {changed ? (
+                <>
+                  <p role="alert">{gt`Recipients changed. Review the list again.`}</p>
+                  <button onClick={review}>{gt`Review again`}</button>
+                </>
+              ) : (
+                <button data-primary="" disabled={!!blocked} onClick={send}>{gt`Send`}</button>
+              )}
+            </>
+          )}
+        </>
+      ) : (
+        <fieldset
+          disabled={busy}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              void review();
+            }
+          }}
+        >
+          <input
+            type="search"
+            aria-label={gt`Name contains`}
+            placeholder={gt`Name contains`}
+            value={filters.name}
+            onChange={(e) => setFilters({ ...filters, name: e.target.value })}
+          />
+          <button
+            aria-pressed={!filters.name && groups.every((k) => !filters[k].length)}
+            onClick={() => setFilters(empty)}
+          >{gt`Everyone`}</button>
+          {groups.map((k) => (
+            <div key={k}>
+              {options[k].map((v) => (
+                <button
+                  key={v}
+                  aria-pressed={filters[k].includes(v)}
+                  onClick={() => setFilters({ ...filters, [k]: toggle(filters[k], v) })}
+                >
+                  {k === "project" ? v : labels[v]} · {agents.filter((a) => a[k] === v).length}
+                </button>
+              ))}
+            </div>
+          ))}
+          <p aria-live="polite">
+            {n === 1 ? gt`1 agent will get it` : gt`${{ n }} agents will get it`}
+          </p>
+          <div className="max-h-52 overflow-auto">
+            {eligible.map((a) => (
+              <label key={a.id}>
+                <input
+                  type={single ? "radio" : "checkbox"}
+                  name="recipient"
+                  checked={ids.includes(a.id)}
+                  onChange={() => (single ? setTarget(a.id) : setExcluded(toggle(excluded, a.id)))}
+                />
+                {a.name}{" "}
+                <small>
+                  {a.project} · {labels[a.rank]} · {labels[a.status]}
+                </small>
+              </label>
+            ))}
+          </div>
+          {!!off.length && (
+            <details>
+              <summary>
+                {gt`Unavailable`} ({off.length})
+              </summary>
+              {off.map((a) => (
+                <p key={a.id}>
+                  {a.name} · {a.why}
+                </p>
+              ))}
+            </details>
+          )}
+          <label>
+            {gt`Message`}
+            <textarea
+              rows={5}
+              maxLength={8000}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </label>
+          <small>{text.length} / 8000</small>{" "}
+          <button data-primary="" disabled={!!blocked} onClick={review}>{gt`Review`}</button>
+        </fieldset>
+      )}
+    </>
+  );
+}

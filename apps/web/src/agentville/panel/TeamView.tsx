@@ -21,10 +21,12 @@ export interface TeamViewSharedProps {
   readonly selectedId: string | null;
   readonly compact: boolean;
   readonly wide: boolean;
-  readonly heldNotice: Readonly<Record<string, NonNullable<Agent["notice"]>>>;
+  readonly heldNotice: {
+    readonly id: string;
+    readonly notice: NonNullable<Agent["notice"]>;
+  } | null;
   readonly onSelect: (agent: Agent, event: MouseEvent<HTMLButtonElement>) => void;
-  readonly onActivate?: ((agent: Agent) => void) | undefined;
-  readonly onMenu?: ((agent: Agent, anchor: HTMLElement) => void) | undefined;
+  readonly onActivate?: ((agent: Agent, at: { x: number; y: number }) => void) | undefined;
 }
 
 export interface FullTeamViewProps extends TeamViewSharedProps {
@@ -43,7 +45,6 @@ export function FullTeamView({
   heldNotice,
   onSelect,
   onActivate,
-  onMenu,
   onGoToAgent,
 }: FullTeamViewProps) {
   const gt = useGT();
@@ -76,10 +77,9 @@ export function FullTeamView({
                   showChips
                   noProject
                   ctx={ctx}
-                  heldNotice={heldNotice[agent.id] ?? null}
+                  heldNotice={heldNotice}
                   onSelect={onSelect}
                   onActivate={onActivate}
-                  onMenu={onMenu}
                 />
               </li>
             ))}
@@ -122,10 +122,9 @@ export function FullTeamView({
             wide={wide}
             showChips
             ctx={card.headCtx}
-            heldNotice={heldNotice[card.head.id] ?? null}
+            heldNotice={heldNotice}
             onSelect={onSelect}
             onActivate={onActivate}
-            onMenu={onMenu}
           />
         </div>
         {card.tally && (
@@ -149,10 +148,9 @@ export function FullTeamView({
                   dropProject
                   depth={1}
                   ctx={ctx}
-                  heldNotice={heldNotice[agent.id] ?? null}
+                  heldNotice={heldNotice}
                   onSelect={onSelect}
                   onActivate={onActivate}
-                  onMenu={onMenu}
                 />
               </li>
             ))}
@@ -255,7 +253,6 @@ export function DockedTeamView({
   heldNotice,
   onSelect,
   onActivate,
-  onMenu,
   onToggleOpen,
   onExpandAll,
   onCollapseAll,
@@ -304,10 +301,9 @@ export function DockedTeamView({
               depth={depth}
               ctx={ctx}
               summary={summary}
-              heldNotice={heldNotice[agent.id] ?? null}
+              heldNotice={heldNotice}
               onSelect={onSelect}
               onActivate={onActivate}
-              onMenu={onMenu}
             />
           </div>
         </div>
@@ -358,10 +354,9 @@ export function DockedTeamView({
                   dropProject
                   depth={depth + 1}
                   ctx={pinnedCtx}
-                  heldNotice={heldNotice[pinnedAgent.id] ?? null}
+                  heldNotice={heldNotice}
                   onSelect={onSelect}
                   onActivate={onActivate}
-                  onMenu={onMenu}
                 />
               </li>
             ))}
@@ -462,10 +457,9 @@ export function DockedTeamView({
                   wide={wide}
                   showChips={wide}
                   ctx={ctx}
-                  heldNotice={heldNotice[agent.id] ?? null}
+                  heldNotice={heldNotice}
                   onSelect={onSelect}
                   onActivate={onActivate}
-                  onMenu={onMenu}
                 />
               </li>
             ))}
@@ -541,7 +535,7 @@ export function handleListKeyDown(
     readonly isDockedTeam: boolean;
     readonly isOpen: (id: string) => boolean;
     readonly onSelect: (id: string) => void;
-    readonly onMenu?: ((id: string, row: HTMLElement) => void) | undefined;
+    readonly onMenu: (id: string, row: HTMLElement) => void;
     readonly onToggleOpen: (id: string, currentlyOpen: boolean) => void;
   },
 ): void {
@@ -568,7 +562,7 @@ export function handleListKeyDown(
   switch (event.key) {
     case "Enter": {
       event.preventDefault();
-      if (options.selectedId === id) options.onMenu?.(id, row);
+      if (options.selectedId === id) options.onMenu(id, row);
       else options.onSelect(id);
       break;
     }

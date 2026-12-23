@@ -37,10 +37,12 @@ export interface AgentRowProps {
   readonly depth?: number | undefined;
   readonly ctx?: boolean | undefined;
   readonly summary?: { readonly count: number; readonly tally: StatusTallies } | null | undefined;
-  readonly heldNotice?: NonNullable<Agent["notice"]> | null | undefined;
+  readonly heldNotice?:
+    | { readonly id: string; readonly notice: NonNullable<Agent["notice"]> }
+    | null
+    | undefined;
   readonly onSelect: (agent: Agent, event: MouseEvent<HTMLButtonElement>) => void;
-  readonly onActivate?: ((agent: Agent) => void) | undefined;
-  readonly onMenu?: ((agent: Agent, anchor: HTMLElement) => void) | undefined;
+  readonly onActivate?: ((agent: Agent, at: { x: number; y: number }) => void) | undefined;
 }
 
 export function AgentRow({
@@ -61,7 +63,6 @@ export function AgentRow({
   heldNotice = null,
   onSelect,
   onActivate,
-  onMenu,
 }: AgentRowProps) {
   const gt = useGT();
   const m = useMessages();
@@ -70,10 +71,7 @@ export function AgentRow({
   const error = isError(agent);
   const prompt = isPrompt(agent);
   const note = agent.notice ?? null;
-  const notice = noticeRow(
-    agent,
-    selected && heldNotice ? { id: agent.id, notice: heldNotice } : null,
-  );
+  const notice = noticeRow(agent, selected ? heldNotice : null);
 
   const bucketName = m(BUCKET_LABEL[agent.bucket]);
   const roleName = m(ROLE_LABEL[agent.role]);
@@ -142,6 +140,8 @@ export function AgentRow({
       type="button"
       data-av-row=""
       data-id={agent.id}
+      // The agent menu (right-click, Shift+F10, long press) finds rows by this.
+      data-agent-id={agent.id}
       data-role={agent.role}
       data-bucket={agent.bucket}
       data-severity={error ? "error" : prompt ? "prompt" : undefined}
@@ -156,12 +156,7 @@ export function AgentRow({
         if (event.detail === 2) return;
         onSelect(agent, event);
       }}
-      onDoubleClick={() => onActivate?.(agent)}
-      onContextMenu={(event) => {
-        if (!onMenu) return;
-        event.preventDefault();
-        onMenu(agent, event.currentTarget);
-      }}
+      onDoubleClick={(event) => onActivate?.(agent, { x: event.clientX, y: event.clientY })}
     >
       <span className="relative row-start-1 grid">
         <PixelIcon name={roleIconName} roleIcon />

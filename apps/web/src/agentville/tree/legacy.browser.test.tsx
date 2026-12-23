@@ -1,0 +1,246 @@
+import { expect, it, vi } from "vite-plus/test";
+import { render } from "../../../test/render";
+import { AgentTree } from "./AgentTree";
+import { engine, key } from "./legacy.fixture";
+import "../../index.css";
+
+const wait = { timeout: 8_000 };
+
+async function open(width: number, props: Partial<Parameters<typeof AgentTree>[0]> = {}) {
+  localStorage.removeItem("agentville.rank");
+  const fake = engine();
+  const host = (more: typeof props = {}) => (
+    <div style={{ width, height: 700 }}>
+      <AgentTree store={fake.store} {...props} {...more} />
+    </div>
+  );
+  const screen = await render(host(), { router: false });
+  const root = screen.container;
+  await vi.waitFor(() => expect(root.textContent).toContain("Big Boss"), wait);
+  const tree = root.querySelector<HTMLElement>('[role="tree"]')!;
+  const items = () => Array.from(root.querySelectorAll<HTMLElement>('[role="treeitem"]'));
+  const card = (name: string) =>
+    root.querySelector<HTMLElement>(`[data-agent-id="${fake.id(name)}"]`);
+  const head = (name: string) => items().find((el) => el.textContent!.startsWith(name))!;
+  const focused = () => document.getElementById(tree.getAttribute("aria-activedescendant")!)!;
+  const button = (name: string) => screen.getByRole("button", { name });
+  // A click moves the tree's focus with a render; a key pressed before it would act on the old item.
+  const click = async (name: string) => {
+    card(name)!.click();
+    await vi.waitFor(() => expect(focused()).toBe(card(name)));
+  };
+  return {
+    fake,
+    screen,
+    root,
+    tree,
+    items,
+    card,
+    head,
+    focused,
+    button,
+    click,
+    rerender: (more: typeof props) => screen.rerender(host(more)),
+    async [Symbol.asyncDispose]() {
+      await screen[Symbol.asyncDispose]();
+      fake[Symbol.dispose]();
+    },
+  };
+}
+
+it("draws the chart: boss over leads, orthogonal connectors, Solo last, age on cards", async () => {
+  await using t = await open(960);
+  expect(t.card("Big Boss")!.getAttribute("aria-level")).toBe("2");
+  const lead = t.card("API Lead")!;
+  expect(lead.getAttribute("aria-level")).toBe("3");
+  expect(lead.getBoundingClientRect().top).toBeGreaterThan(
+    t.card("Big Boss")!.getBoundingClientRect().bottom,
+  );
+  for (const segment of t.root
+    .querySelector("svg path")!
+    .getAttribute("d")!
+    .match(/M[^M]+/g)!) {
+    const [x1, y1, x2, y2] = segment.match(/-?[\d.]+/g)!.map(Number);
+    expect(x1 === x2 || y1 === y2).toBe(true);
+  }
+  const heads = t.items().filter((el) => !el.dataset.agentId);
+  expect(heads.map((el) => el.textContent!.replace(/\+\d+ resting/, ""))).toContain("demo-app");
+  expect(heads.at(-1)!.textContent).toContain("Solo");
+  expect(t.card("Big Boss")!.textContent).toMatch(/waiting · (<1m|\d+[mhd]) · boss/i);
+});
+
+it("folds resting reports into pills and teams on request", async () => {
+  await using t = await open(960);
+  expect(t.card("Docs Lead")).toBeNull();
+  const pill = () => t.card("Big Boss")!.querySelector<HTMLElement>("button[aria-expanded]")!;
+  expect(pill().textContent).toBe("+1 resting");
+  pill().click();
+  await vi.waitFor(() => expect(t.card("Docs Lead")).not.toBeNull());
+  expect(pill().textContent).toBe("− resting");
+  const fold = () => t.card("API Lead")!.querySelector<HTMLElement>("button[aria-label]")!;
+  fold().click();
+  await vi.waitFor(() => expect(t.card("reviewer")).toBeNull());
+  expect(fold().textContent).toBe("+2");
+  expect(t.card("API Lead")!.getAttribute("aria-expanded")).toBe("false");
+  fold().click();
+  await vi.waitFor(() => expect(t.card("reviewer")).not.toBeNull());
+  await t.button("Collapse to live").click();
+  expect(t.card("Docs Lead")).toBeNull();
+  expect(t.card("Old question")).toBeNull();
+  await t.button("Expand all").click();
+  await vi.waitFor(() => expect(t.card("Old question")).not.toBeNull());
+  expect(t.card("Docs Lead")).not.toBeNull();
+  expect(t.root.textContent).toMatch(/(\d+) of \1 shown/);
+});
+
+it("click selects, double-click activates, right-click and a second Enter open the menu", async () => {
+  const onSelect = vi.fn();
+  const onActivate = vi.fn();
+  const onMenu = vi.fn();
+  await using t = await open(960, { onSelect, onActivate, onMenu });
+  t.card("DB Lead")!.click();
+  await vi.waitFor(() => expect(t.card("DB Lead")!.getAttribute("aria-selected")).toBe("true"));
+  expect(onSelect).toHaveBeenCalledOnce();
+  expect(onMenu).not.toHaveBeenCalled();
+  t.card("Big Boss")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  expect(onMenu.mock.lastCall![0].name).toBe("Big Boss");
+  t.card("test-engineer")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  expect(onActivate.mock.lastCall![0].name).toBe("test-engineer");
+  onMenu.mockClear();
+  key(t.tree, "F10", { shiftKey: true });
+  expect(onMenu.mock.lastCall![0].name).toBe("DB Lead");
+  key(t.tree, "Enter");
+  expect(onMenu).toHaveBeenCalledTimes(2);
+});
+
+it("moves through the chart with the keyboard", async () => {
+  await using t = await open(960);
+  const boss = () => t.card("Big Boss")!;
+  const press = async (name: string, expected: () => void) => {
+    key(t.tree, name);
+    await vi.waitFor(expected);
+  };
+  await t.click("Big Boss");
+  await press("ArrowDown", () => expect(t.focused().getAttribute("aria-level")).toBe("3"));
+  const first = t.focused();
+  expect(first.getAttribute("aria-posinset")).toBe("1");
+  await press("ArrowRight", () => expect(t.focused().getAttribute("aria-posinset")).toBe("2"));
+  await press("ArrowLeft", () => expect(t.focused()).toBe(first));
+  await press("ArrowUp", () => expect(t.focused()).toBe(boss()));
+  await press("ArrowUp", () => expect(t.focused().textContent).toContain("demo-app"));
+  await press("End", () => expect(t.focused().textContent).toContain("Solo"));
+  await press("Home", () => expect(t.focused().textContent).toContain("demo-app"));
+  await t.click("Big Boss");
+  await press(" ", () => expect(boss().getAttribute("aria-expanded")).toBe("false"));
+  // Down unfolds a folded team and lands on its first report.
+  await press("ArrowDown", () => expect(t.focused().getAttribute("aria-level")).toBe("3"));
+  expect(boss().getAttribute("aria-expanded")).toBe("true");
+});
+
+it("keeps pills, folds, focus, elements and order across polls", async () => {
+  await using t = await open(960);
+  t.card("Big Boss")!.querySelector<HTMLElement>("button[aria-expanded]")!.click();
+  await vi.waitFor(() => expect(t.card("Docs Lead")).not.toBeNull());
+  t.card("API Lead")!.querySelector<HTMLElement>("button[aria-label]")!.click();
+  await vi.waitFor(() => expect(t.card("reviewer")).toBeNull());
+  t.card("Big Boss")!.click();
+  const element = t.card("Big Boss");
+  const layout = () =>
+    t
+      .items()
+      .map((el) => `${el.dataset.agentId}@${el.style.left},${el.style.top}`)
+      .sort()
+      .join();
+  const before = layout();
+  t.fake.payload.agents.agents.reverse();
+  const polls = t.fake.polls.agents;
+  await vi.waitFor(() => expect(t.fake.polls.agents).toBeGreaterThan(polls + 1), wait);
+  expect(layout()).toBe(before);
+  expect(t.card("Big Boss")).toBe(element);
+  expect(t.focused()).toBe(element);
+  expect(t.card("reviewer")).toBeNull();
+});
+
+it("search keeps the chain of command with dimmed ancestors", async () => {
+  await using t = await open(960);
+  await t.rerender({ matches: (a) => a.name === "test-engineer" });
+  await vi.waitFor(() => expect(t.root.textContent).toContain("3 shown · 1 match"));
+  expect(t.card("test-engineer")!.className).not.toContain("opacity-60");
+  expect(t.card("API Lead")!.className).toContain("opacity-60");
+  expect(t.card("Big Boss")!.className).toContain("opacity-60");
+  expect(t.card("DB Lead")).toBeNull();
+  await t.rerender({});
+  await vi.waitFor(() => expect(t.card("DB Lead")).not.toBeNull());
+});
+
+it("gives a narrow screen an indented outline that the arrows walk", async () => {
+  await using t = await open(390);
+  expect(t.root.querySelector("svg")).toBeNull();
+  const x = (name: string) => t.card(name)!.getBoundingClientRect().left;
+  expect(t.card("test-engineer")!.getAttribute("aria-level")).toBe("4");
+  expect(x("API Lead")).toBeGreaterThan(x("Big Boss"));
+  expect(x("test-engineer")).toBeGreaterThan(x("API Lead"));
+  expect(t.tree.scrollWidth).toBeLessThanOrEqual(t.tree.clientWidth);
+  const boss = () => t.card("Big Boss")!;
+  const press = async (name: string, expected: () => void) => {
+    key(t.tree, name);
+    await vi.waitFor(expected);
+  };
+  await t.click("Big Boss");
+  await press("ArrowDown", () => expect(t.focused().getAttribute("aria-level")).toBe("3"));
+  const first = t.focused();
+  // Left on a report with nothing under it goes to its parent.
+  if (!first.hasAttribute("aria-expanded"))
+    await press("ArrowLeft", () => expect(t.focused()).toBe(boss()));
+  await t.click("Big Boss");
+  await press("ArrowLeft", () => expect(boss().getAttribute("aria-expanded")).toBe("false"));
+  await press("ArrowRight", () => expect(boss().getAttribute("aria-expanded")).toBe("true"));
+});
+
+it("zooms with the buttons, keys and ctrl+wheel, fits, and pans by dragging", async () => {
+  await using t = await open(960);
+  const world = () => t.tree.firstElementChild!.firstElementChild as HTMLElement;
+  const scale = () => Number(/scale\(([\d.]+)\)/.exec(world().style.transform)![1]);
+  const zoomed = async (check: (value: number) => void) => vi.waitFor(() => check(scale()));
+  await t.button("Zoom in").click();
+  await zoomed((value) => expect(value).toBe(1.25));
+  await t.button("Zoom out").click();
+  await zoomed((value) => expect(value).toBe(1));
+  key(t.tree, "+");
+  await zoomed((value) => expect(value).toBe(1.25));
+  t.tree.dispatchEvent(
+    new WheelEvent("wheel", { deltaY: -20, ctrlKey: true, bubbles: true, cancelable: true }),
+  );
+  await zoomed((value) => expect(value).toBeGreaterThan(1.25));
+  await t.button("Fit").click();
+  await zoomed((value) => expect(value).toBeLessThanOrEqual(1));
+  for (let i = 0; i < 8; i++) key(t.tree, "+");
+  await zoomed((value) => expect(value).toBe(2));
+  t.tree.scrollTo(0, 0);
+  // A synthetic pointer can't be captured, so the capture call is stubbed.
+  t.tree.setPointerCapture = () => {};
+  const pointer = (type: string, x: number, y: number) =>
+    t.tree.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y, pointerId: 1 }),
+    );
+  pointer("pointerdown", 500, 400);
+  pointer("pointermove", 400, 340);
+  expect([t.tree.scrollLeft, t.tree.scrollTop]).toEqual([100, 60]);
+});
+
+it("measures without resizing its own observed box", async () => {
+  const errors: string[] = [];
+  const onError = (event: ErrorEvent) => errors.push(event.message);
+  window.addEventListener("error", onError);
+  try {
+    await using t = await open(960);
+    const host = t.root.firstElementChild as HTMLElement;
+    for (const width of [360, 960, 300, 700]) {
+      host.style.width = `${width}px`;
+      await vi.waitFor(() => expect(t.root.querySelector("svg") === null).toBe(width < 640));
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    window.removeEventListener("error", onError);
+  }
+});

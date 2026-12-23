@@ -1,0 +1,432 @@
+import type { Agent } from "@t3tools/agentville-client";
+import { T, useGT, useMessages, type Msg } from "gt-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { agentActions } from "../registry";
+import type { AgentAction, AgentActionContext } from "../registry/agentActions/types";
+import { villageStore } from "../village/store";
+import { openAgentMenu, patchAgent, type Offer } from "./events";
+
+const groups = ["open", "launch", "manage", "account", "danger"] as const;
+const colors = {
+  red: "#ef5350",
+  orange: "#f5873a",
+  yellow: "#e8b931",
+  green: "#3fbf6f",
+  cyan: "#22b8cf",
+  blue: "#4c8df6",
+  purple: "#a873f0",
+  pink: "#ec5f9e",
+};
+
+/** AgentAction, widened to the `string | Msg` gt-react gives for labels without substitutions. */
+type MenuAction = Omit<AgentAction, "label" | "confirm"> & {
+  readonly label: string | Msg | ((ctx: AgentActionContext) => string | Msg);
+  readonly confirm?: string | Msg;
+};
+
+async function loadActions() {
+  const modules = await Promise.all(
+    Object.values(agentActions).map(
+      async (load) => (await load()) as { default?: readonly MenuAction[] },
+    ),
+  );
+  return modules.flatMap((module) => module.default ?? []);
+}
+
+export function AgentMenu() {
+  const [offer, setOffer] = useState<Offer | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Subscribe to canvas callbacks and delegated panel gestures.
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    const row = (event: Event) =>
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>(".av-row[data-id], [data-agent-id], [data-agent-menu]")
+        : null;
+    function show(element: HTMLElement, point?: { x: number; y: number }) {
+      const id = element.dataset.agentMenu || element.dataset.agentId || element.dataset.id;
+      const bounds = element.getBoundingClientRect();
+      if (id) openAgentMenu(id, point ?? { x: bounds.left, y: bounds.bottom });
+    }
+    window.addEventListener(
+      "agentville:menu",
+      (event) => setOffer((event as CustomEvent<Offer>).detail),
+      options,
+    );
+    document.addEventListener(
+      "contextmenu",
+      (event) => {
+        const target = row(event);
+        if (!target) return;
+        event.preventDefault();
+        show(target, { x: event.clientX, y: event.clientY });
+      },
+      options,
+    );
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        const target = row(event);
+        if (target && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+          event.preventDefault();
+          show(target);
+        }
+      },
+      options,
+    );
+    document.addEventListener(
+      "click",
+      (event) => {
+        const target = row(event);
+        if (target?.dataset.agentMenu) show(target);
+      },
+      options,
+    );
+    let timer: number | undefined;
+    const cancel = () => window.clearTimeout(timer);
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        cancel();
+        const target = row(event);
+        if (target && event.pointerType !== "mouse") {
+          timer = window.setTimeout(
+            () => show(target, { x: event.clientX, y: event.clientY }),
+            500,
+          );
+        }
+      },
+      options,
+    );
+    for (const name of ["pointerup", "pointermove", "pointercancel", "scroll"]) {
+      document.addEventListener(name, cancel, { ...options, capture: true });
+    }
+    return () => {
+      cancel();
+      controller.abort();
+    };
+  }, []);
+  return (
+    offer && (
+      <AgentPanel
+        key={JSON.stringify(offer)}
+        offer={offer}
+        close={() => setOffer((current) => (current === offer ? null : current))}
+      />
+    )
+  );
+}
+
+function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
+  const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
+  const agent = snapshot?.agents.find((item) => item.id === offer.id);
+  const [actions, setActions] = useState<MenuAction[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const messages = useMessages();
+  const gt = useGT();
+  const { at } = offer;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Load registry chunks on demand, including later action packages.
+  useEffect(() => {
+    if (!offer.edit) void loadActions().then(setActions, (err) => setError(String(err)));
+  }, [offer.edit]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Native modal focus, dismissal and viewport placement.
+  useEffect(() => {
+    const node = dialog.current;
+    if (!node || !agent?.id) return;
+    node.showModal();
+    node.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !node.contains(event.target)) close();
+    };
+    if (at) document.addEventListener("scroll", outside, true);
+    return () => {
+      document.removeEventListener("scroll", outside, true);
+      node.close();
+    };
+  }, [at, close, agent?.id]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move focus once lazy action buttons exist.
+  useEffect(() => {
+    if (agent?.id && actions.length)
+      dialog.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [actions, agent?.id]);
+  if (!agent || !snapshot) return null;
+  const context: AgentActionContext = { agent, surface: at ? "menu" : "sheet" };
+  async function run(action: () => void | Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const pending = action();
+      // An action that returns at once may have opened another dialog. Leave the top layer before
+      // that one mounts: a modal menu makes it inert, so it could not take focus.
+      if (!(pending instanceof Promise)) dialog.current?.close();
+      await pending;
+      close();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+  const color = colors[agent.color as keyof typeof colors];
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={agent.name}
+      className="fixed m-auto max-h-[calc(100dvh-1rem)] w-96 max-w-[calc(100vw-1rem)] overflow-auto rounded-xl border bg-popover p-3 text-sm text-popover-foreground shadow-xl backdrop:bg-black/20"
+      style={{
+        ...(at && {
+          margin: 0,
+          inset: "auto",
+          left: Math.max(8, Math.min(at.x, window.innerWidth - 336)),
+          top: Math.max(8, Math.min(at.y, window.innerHeight - 520)),
+          width: 320,
+          maxHeight: "min(512px, calc(100dvh - 16px))",
+        }),
+        borderColor: color,
+      }}
+      onCancel={close}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom
+        )
+          close();
+      }}
+    >
+      <header className="mb-2 rounded-lg p-2" style={{ backgroundColor: color && color + "20" }}>
+        <button type="button" className="float-right size-6" aria-label={gt`Close`} onClick={close}>
+          ×
+        </button>
+        <h2 className="break-words font-semibold">
+          {offer.edit && <T>Edit</T>} {agent.name} {agent.important && "★"}{" "}
+          {agent.hidden && <T>Hidden</T>}
+        </h2>
+        <p className="capitalize">
+          {agent.severity === "error" ? <T>Error</T> : agent.bucket} · {agent.reason}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {agent.project} · {agent.role} ·{" "}
+          {agent.harness === "claude-code" ? "Claude Code" : agent.harness}
+        </p>
+        {agent.permissionMode !== undefined && (
+          <p>
+            <T>Mode</T> · {agent.permissionMode || <T>Default</T>}
+          </p>
+        )}
+        {agent.prs.map(
+          (pr) =>
+            /^https?:\/\//i.test(pr.href) && (
+              <a
+                key={pr.href}
+                href={pr.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={pr.checks?.failed ? "mr-2 text-destructive underline" : "mr-2 underline"}
+              >
+                #{pr.id}
+              </a>
+            ),
+        )}
+      </header>
+      {offer.edit ? (
+        <EditAgent agent={agent} agents={snapshot.agents} busy={busy} run={run} />
+      ) : (
+        <div
+          role="menu"
+          aria-label={agent.name}
+          onKeyDown={(event) => {
+            if (
+              event.target instanceof HTMLInputElement ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.altKey
+            )
+              return;
+            const items = Array.from(
+              event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+            );
+            if (event.key.length === 1 && event.key !== " ") {
+              items
+                .find((item) => item.textContent?.toLowerCase().startsWith(event.key.toLowerCase()))
+                ?.focus();
+              return;
+            }
+            if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+            const index = items.findIndex((item) => item === event.target);
+            event.preventDefault();
+            const next =
+              event.key === "Home"
+                ? 0
+                : event.key === "End"
+                  ? items.length - 1
+                  : index + (event.key === "ArrowDown" ? 1 : -1);
+            items[(next + items.length) % items.length]?.focus();
+          }}
+        >
+          {groups.map((group) => {
+            const entries = actions.filter(
+              (action) => action.group === group && action.when(context),
+            );
+            if (!entries.length) return null;
+            return (
+              <div
+                key={group}
+                role="group"
+                data-group={group}
+                className="border-t py-1 first:border-0"
+              >
+                {group === "manage" && (
+                  <fieldset disabled={busy} className="flex items-center gap-2 px-2 py-1">
+                    <legend className="sr-only">
+                      <T>Colour</T>
+                    </legend>
+                    {["", ...Object.keys(colors)].map((name) => (
+                      <input
+                        type="radio"
+                        name="color"
+                        key={name}
+                        aria-label={name || gt`None`}
+                        checked={(agent.color ?? "") === name}
+                        className="size-5 cursor-pointer appearance-none rounded-full border checked:ring-2 checked:ring-inset checked:ring-ring"
+                        style={{ backgroundColor: colors[name as keyof typeof colors] }}
+                        onChange={() =>
+                          void run(() => patchAgent(agent.id, { color: name || null }))
+                        }
+                      />
+                    ))}
+                  </fieldset>
+                )}
+                {entries.map((action) => (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-cm={action.id}
+                    key={action.id}
+                    className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!action.confirm || window.confirm(messages(action.confirm)))
+                        void run(() => action.run(context));
+                    }}
+                  >
+                    {messages(
+                      typeof action.label === "function" ? action.label(context) : action.label,
+                    )}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="break-words p-2 text-destructive">
+          {error}
+        </p>
+      )}
+    </dialog>
+  );
+}
+
+function EditAgent({
+  agent,
+  agents,
+  busy,
+  run,
+}: {
+  agent: Agent;
+  agents: readonly Agent[];
+  busy: boolean;
+  run: (action: () => Promise<void>) => Promise<void>;
+}) {
+  const current = agent.overrides;
+  const parents = new Map(agents.map((item) => [item.id, item.parentId]));
+  const options = agents
+    .filter((item) => {
+      if (item.bucket === "resting" || item.hidden || item.replacedBy) return false;
+      const seen = new Set([agent.id]);
+      for (let id: string | null = item.id; id; id = parents.get(id) ?? null) {
+        if (seen.has(id)) return false;
+        seen.add(id);
+      }
+      return true;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const parent = current?.parentId;
+  const field = "block w-full rounded-md border bg-background p-2";
+  return (
+    <form
+      className="grid gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const selected = String(fields.get("parent"));
+        void run(() =>
+          patchAgent(agent.id, {
+            name: String(fields.get("name")).trim() || null,
+            role: String(fields.get("role")) || null,
+            parentId: selected === "__auto" ? null : selected,
+          }),
+        );
+      }}
+    >
+      <label>
+        <T>Name</T>
+        <input
+          className={field}
+          name="name"
+          maxLength={120}
+          placeholder={agent.name}
+          defaultValue={current?.name ?? ""}
+        />
+      </label>
+      <label>
+        <T>Role</T>
+        <select className={field} name="role" defaultValue={current?.role ?? ""}>
+          <option value="">
+            <T>Auto (detected)</T>
+          </option>
+          {["boss", "lead", "sub", "solo"].map((role) => (
+            <option key={role} value={role}>
+              {role}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <T>Parent</T>
+        <select className={field} name="parent" defaultValue={parent ?? "__auto"}>
+          <option value="__auto">
+            <T>Auto (detected)</T>
+          </option>
+          <option value="">
+            <T>None</T>
+          </option>
+          {parent && !options.some((item) => item.id === parent) && (
+            <option value={parent}>
+              {agents.find((item) => item.id === parent)?.name ?? parent}
+            </option>
+          )}
+          {options.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name} · {item.project}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        className="rounded-md bg-primary p-2 text-primary-foreground"
+        disabled={busy}
+        type="submit"
+      >
+        <T>Save</T>
+      </button>
+    </form>
+  );
+}

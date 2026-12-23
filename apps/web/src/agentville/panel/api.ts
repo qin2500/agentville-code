@@ -93,16 +93,3 @@ export async function patchAgentOverride(
     };
   }
 }
-
-export async function clearAgentNotice(id: string): Promise<boolean> {
-  try {
-    const res = await engineFetch("notify/clear", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}

@@ -1,24 +1,20 @@
 import type { Agent } from "@t3tools/agentville-client";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { observeResize } from "~/lib/observeResize";
-import { clearAgentNotice, searchConversations, type ConversationSearchResult } from "./api";
-import {
-  BUCKET_LABEL,
-  clock,
-  HARNESS_LABEL,
-  ROLE_LABEL,
-  VIEWS,
-  type Bucket,
-  type PanelView,
-} from "./model";
-import { hasNotice, maskClearedNotices } from "../notify/notice";
-import { activateAgent, type BlockedReason } from "./activate";
+import { searchConversations, type ConversationSearchResult } from "./api";
+import { BUCKET_LABEL, clock, HARNESS_LABEL, ROLE_LABEL, VIEWS, type Bucket } from "./model";
+import { maskClearedNotices } from "../notify/notice";
+import { activateAgent } from "../menu/activate";
+import { openAgentMenu } from "../menu/events";
+import { ModelsView } from "../models/ModelsView";
+import { openAgentNotice, useNoticeStore } from "../notify/noticeStore";
+import { AgentTree } from "../tree/AgentTree";
 import { usePanelKeys } from "./usePanelKeys";
 import { createOrderTracker, mergeHeldOrder } from "./order";
 import { FiltersPopover, HiddenAgentsPopover } from "./PanelPopovers";
-import { activePanelView, useAgentsState, usePanelStore } from "./panelStore";
+import { activePanelView, AgentsStoreContext, useAgentsState, usePanelStore } from "./panelStore";
 import { PixelIcon } from "./PixelIcon";
 import {
   buildAgentIndex,
@@ -43,7 +39,7 @@ const DEFAULT_PANEL_W = 400;
 const SCROLL_HOLD_MS = 3000;
 const SEARCH_DEBOUNCE_MS = 250;
 const INTERACTIVE_SELECTOR =
-  "button, a, input, select, textarea, label, summary, details, [data-av-row], [data-av-card], [data-av-chip], [data-act], [data-href], [data-open], [data-menu]";
+  "button, a, input, select, textarea, label, summary, details, [data-av-row], [data-av-card], [data-av-chip], [data-act], [data-href], [data-open], [data-menu], [role=tree], [role=treegrid]";
 
 const panelOrderTracker = createOrderTracker();
 const awakeAtTracker = new Map<string, number>();
@@ -54,24 +50,18 @@ export function resetPanelTrackers(): void {
 }
 
 export interface AgentvillePanelProps {
-  /** Called when the user double-clicks an agent row (opens thread or terminal). */
-  readonly onActivateAgent?: ((agent: Agent) => void) | undefined;
-  /** Called when the user opens an agent's context menu. */
-  readonly onAgentMenu?: ((agent: Agent, anchor: HTMLElement) => void) | undefined;
-  /** Optional renderer for Tree / Models tabs provided by PANEL-B. */
-  readonly renderTab?: ((view: Exclude<PanelView, "team">) => ReactNode) | undefined;
+  /** Opens a T3-owned agent's thread on double-click. */
+  readonly onOpenThread?:
+    | ((params: { environmentId: string; threadId: string }) => void)
+    | undefined;
   /** Optional callback to trigger an immediate retry when offline. */
   readonly onRetry?: (() => void) | undefined;
 }
 
-export function AgentvillePanel({
-  onActivateAgent,
-  onAgentMenu,
-  renderTab,
-  onRetry,
-}: AgentvillePanelProps) {
+export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps) {
   const gt = useGT();
   const m = useMessages();
+  const agentsStore = useContext(AgentsStoreContext);
   const agentsState = useAgentsState();
 
   const panelMode = usePanelStore((s) => s.panelMode);
@@ -85,8 +75,8 @@ export function AgentvillePanel({
   const unrevealed = usePanelStore((s) => s.unrevealed);
   const storedRevealKey = usePanelStore((s) => s.revealKey);
   const restExpanded = usePanelStore((s) => s.restExpanded);
-  const heldNotice = usePanelStore((s) => s.heldNotice);
-  const noticeGone = usePanelStore((s) => s.noticeGone);
+  const held = useNoticeStore((s) => s.held);
+  const cleared = useNoticeStore((s) => s.cleared);
   const activePopover = usePanelStore((s) => s.activePopover);
   const liveAnnouncement = usePanelStore((s) => s.liveAnnouncement);
   const toast = usePanelStore((s) => s.toast);
@@ -112,7 +102,6 @@ export function AgentvillePanel({
   const announce = usePanelStore((s) => s.announce);
   const showToast = usePanelStore((s) => s.showToast);
   const dismissToast = usePanelStore((s) => s.dismissToast);
-  const reconcileNotices = usePanelStore((s) => s.reconcileNotices);
 
   const panelRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -137,6 +126,7 @@ export function AgentvillePanel({
   const [heldKeys, setHeldKeys] = useState<ReadonlyArray<string>>([]);
 
   const view = activePanelView({ panelMode, views });
+  const Tab = view === "models" ? ModelsView : AgentTree;
   const snapshot = agentsState.snapshot;
   const offline = agentsState.error !== null;
   const loading = snapshot === null && !offline;
@@ -144,7 +134,7 @@ export function AgentvillePanel({
 
   const rawAgents = snapshot?.agents ?? [];
   const agentsWithNotices: ReadonlyArray<Agent> = snapshot
-    ? maskClearedNotices(snapshot, new Map(Object.entries(noticeGone))).agents
+    ? maskClearedNotices(snapshot, new Map(cleared)).agents
     : rawAgents;
 
   if (agentsWithNotices.length > 0) {
@@ -287,13 +277,12 @@ export function AgentvillePanel({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Announce stalled-count changes to the polite live region and drop cleared notices.
   useEffect(() => {
     if (!snapshot) return;
-    reconcileNotices(snapshot.agents);
     const stalled = snapshot.counts.stalled;
     if (prevStalledCount.current !== null && prevStalledCount.current !== stalled) {
       announce(gt`Stalled: ${{ count: stalled }}`);
     }
     prevStalledCount.current = stalled;
-  }, [snapshot, announce, reconcileNotices, gt]);
+  }, [snapshot, announce, gt]);
 
   const updateEngagement = (nextPointer: boolean, nextKb: boolean, nextScroll: boolean) => {
     const nextEngaged = nextPointer || nextKb || nextScroll;
@@ -311,23 +300,22 @@ export function AgentvillePanel({
   const clampPanelWidth = (w: number): number =>
     Math.round(Math.max(MIN_PANEL_W, Math.min(maxPanelW, w)));
 
-  const handleSelectAgent = (agent: Agent) => {
+  const select = (id: string | null) => {
     setEngaged(false);
-    const nextId = selectedId === agent.id ? null : agent.id;
-    const notice = nextId && hasNotice(agent) ? (agent.notice ?? null) : null;
-    selectAgent(nextId, notice);
-    if (nextId && notice) {
-      void clearAgentNotice(nextId);
-    }
+    selectAgent(id);
+    if (id) openAgentNotice(id);
   };
 
+  const handleSelectAgent = (agent: Agent) => select(selectedId === agent.id ? null : agent.id);
+
   const handleSelectById = (id: string) => {
-    setEngaged(false);
-    const agent = index.byId.get(id);
-    if (!agent) return;
-    const notice = hasNotice(agent) ? (agent.notice ?? null) : null;
-    selectAgent(id, notice);
-    if (notice) void clearAgentNotice(id);
+    if (index.byId.has(id)) select(id);
+  };
+
+  // Legacy `app.activate`: select it, then its thread, its terminal, or its menu at the pointer.
+  const handleActivate = (agent: Agent, at: { x: number; y: number }) => {
+    if (selectedId !== agent.id) select(agent.id);
+    activateAgent(agent, at, onOpenThread);
   };
 
   const handleGoToAgent = (id: string) => {
@@ -377,35 +365,6 @@ export function AgentvillePanel({
     syncRevealKey(currentRevealKey);
     collapseAllTeams([...revealedSet], filteringNow);
   };
-
-  const handleActivate = (agent: Agent) => {
-    if (selectedId !== agent.id) handleSelectById(agent.id);
-    activateAgent(agent, {
-      term: snapshot?.term,
-      byId: index.byId,
-      onThread: onActivateAgent,
-      confirmOlderCopy: (older, current) =>
-        window.confirm(
-          gt`This “${{ name: older.name }}” is an older copy. A newer “${{ newer: current.name }}” replaced it, and opening this one would restart the old copy. OK opens the current one. Cancel keeps this old copy closed.`,
-        ),
-      onBlocked: (target, reason) => {
-        const row = listRef.current?.querySelector<HTMLElement>(
-          `[data-av-row][data-id="${CSS.escape(target.id)}"]`,
-        );
-        if (onAgentMenu && row) onAgentMenu(target, row);
-        else showToast(blockedText(reason));
-      },
-    });
-  };
-
-  const blockedText = (reason: BlockedReason) =>
-    reason === "lead"
-      ? gt`Open its lead instead`
-      : reason === "never-started"
-        ? gt`This launch failed before it started, so there's no session to open`
-        : reason === "elsewhere"
-          ? gt`Already running in another terminal`
-          : gt`No supported terminal on this machine.`;
 
   // J / K: the next or previous agent that needs you, in the order the list shows them.
   const jumpStalled = (direction: 1 | -1) => {
@@ -976,12 +935,10 @@ export function AgentvillePanel({
               isDockedTeam: panelMode !== "full" && view === "team",
               isOpen: isTeamNodeOpen,
               onSelect: handleSelectById,
-              onMenu: onAgentMenu
-                ? (id, row) => {
-                    const agent = index.byId.get(id);
-                    if (agent) onAgentMenu(agent, row);
-                  }
-                : undefined,
+              onMenu: (id, row) => {
+                const bounds = row.getBoundingClientRect();
+                openAgentMenu(id, { x: bounds.left, y: bounds.bottom });
+              },
               onToggleOpen: handleToggleOpen,
             })
           }
@@ -1056,18 +1013,16 @@ export function AgentvillePanel({
               </span>
             </div>
           ) : view !== "team" ? (
-            renderTab ? (
-              renderTab(view)
-            ) : (
-              <div className="grid gap-2 px-3 py-6 text-xs text-muted-foreground">
-                <b className="text-sm text-foreground">
-                  {view === "tree" ? <T>Tree view</T> : <T>Models view</T>}
-                </b>
-                <span>
-                  <T>Switch back to Team view to inspect active agents.</T>
-                </span>
-              </div>
-            )
+            <Tab
+              store={agentsStore}
+              {...(selectedId ? { selectedId } : {})}
+              {...(filteringNow
+                ? { matches: (agent: Agent) => matchesFilters(agent, filters, query) }
+                : {})}
+              onSelect={(agent) => select(agent.id)}
+              onActivate={handleActivate}
+              onMenu={(agent, point) => openAgentMenu(agent.id, point)}
+            />
           ) : filteringNow && !hasMatches ? (
             <>
               <div className="grid gap-2 px-3 py-6 text-xs text-muted-foreground">
@@ -1125,10 +1080,9 @@ export function AgentvillePanel({
                   selectedId={selectedId}
                   compact={compact}
                   wide={wide}
-                  heldNotice={heldNotice}
+                  heldNotice={held}
                   onSelect={handleSelectAgent}
                   onActivate={handleActivate}
-                  onMenu={onAgentMenu}
                   onGoToAgent={handleGoToAgent}
                 />
               ) : effectiveDockedModel ? (
@@ -1140,10 +1094,9 @@ export function AgentvillePanel({
                   selectedId={selectedId}
                   compact={compact}
                   wide={wide}
-                  heldNotice={heldNotice}
+                  heldNotice={held}
                   onSelect={handleSelectAgent}
                   onActivate={handleActivate}
-                  onMenu={onAgentMenu}
                   onToggleOpen={handleToggleOpen}
                   onExpandAll={handleExpandAll}
                   onCollapseAll={handleCollapseAll}

@@ -5,8 +5,9 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
-  AuthOrchestrationReadScope,
+  AuthPreviewOperateScope,
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
@@ -167,12 +168,7 @@ const layerAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
-/** Test-only routes so the scope matrix covers every operate domain. */
-const TEST_ROUTES: ReadonlyArray<AgentvilleProxy.EngineRoute> = [
-  ...AgentvilleProxy.ENGINE_ROUTES,
-  // Test-only: proves an opted-in route gets X-Agentville-UI.
-  { method: "POST", path: "/account/switch", scope: AuthProvidersManageScope, ui: true },
-];
+const TEST_ROUTES: ReadonlyArray<AgentvilleProxy.EngineRoute> = [...AgentvilleProxy.ENGINE_ROUTES];
 
 const makeFixture = Effect.fn("makeFixture")(function* (
   options: FakeEngineOptions & { readonly engineUrl?: string } = {},
@@ -266,9 +262,10 @@ const makeFixture = Effect.fn("makeFixture")(function* (
 });
 
 const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
-  AuthOrchestrationReadScope,
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   AuthTerminalReadScope,
+  AuthPreviewOperateScope,
   AuthTerminalOperateScope,
   AuthSettingsWriteScope,
   AuthProvidersManageScope,
@@ -345,16 +342,95 @@ it.live("forwards the body of an operate route without X-Agentville-UI", () =>
   }),
 );
 
+it.live("sends X-Agentville-UI to the observer route but not to a layout popout", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    const session = yield* issue([AuthTerminalOperateScope]);
+    const post = (path: string, body: unknown) =>
+      send(path, {
+        method: "POST",
+        token: session.token,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    expect((yield* post("/api/agentville/termlayout/popout", { ids: ["a1", "a2"] })).status).toBe(
+      200,
+    );
+    const popout = engine.seen.at(-1)!;
+    expect(popout.url).toBe("/api/termlayout/popout");
+    expect(popout.headers["x-agentville-ui"]).toBeUndefined();
+    expect(JSON.parse(popout.body)).toEqual({ ids: ["a1", "a2"] });
+
+    expect((yield* post("/api/agentville/observer", { id: "a1" })).status).toBe(200);
+    const observer = engine.seen.at(-1)!;
+    expect(observer.url).toBe("/api/observer");
+    expect(observer.headers["x-agentville-ui"]).toBe("1");
+  }),
+);
+
 const MATRIX: ReadonlyArray<{
   readonly method: string;
   readonly path: string;
   readonly scope: AuthEnvironmentScope;
   readonly ui: boolean;
+  readonly alsoScope?: AuthEnvironmentScope;
 }> = [
   { method: "GET", path: "/engine", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/artifacts", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/browser/open/ack", scope: AuthPreviewOperateScope, ui: true },
+  { method: "POST", path: "/account/undo", scope: AuthProvidersManageScope, ui: false },
+  { method: "PATCH", path: "/accounts/abcdefgh", scope: AuthProvidersManageScope, ui: false },
+  { method: "GET", path: "/spend", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/usage-pause", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/network", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/vpn", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/sub-limit", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/switch-compact", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/pool-pressure", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/acted-stops", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/autoswitch", scope: AuthSettingsWriteScope, ui: false },
+  { method: "POST", path: "/usage-pause", scope: AuthSettingsWriteScope, ui: false },
+  { method: "POST", path: "/network/work", scope: AuthSettingsWriteScope, ui: false },
+  { method: "POST", path: "/vpn/setup", scope: AuthSettingsWriteScope, ui: false },
+  { method: "POST", path: "/vpn/enabled", scope: AuthSettingsWriteScope, ui: false },
+  { method: "POST", path: "/sub-limit", scope: AuthSettingsWriteScope, ui: false },
+  { method: "POST", path: "/switch-compact", scope: AuthSettingsWriteScope, ui: false },
+  { method: "GET", path: "/models", scope: AuthOrchestrationReadScope, ui: false },
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/search", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/providers", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "PUT", path: "/providers/settings", scope: AuthSettingsWriteScope, ui: true },
+  { method: "GET", path: "/accounts", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/accounts/add/start", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/accounts/add/finish", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/accounts/add/cancel", scope: AuthProvidersManageScope, ui: false },
+  { method: "GET", path: "/handoffs", scope: AuthOrchestrationReadScope, ui: false },
+  {
+    method: "POST",
+    path: "/handoffs/0123456789abcdef/approve",
+    scope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
+  {
+    method: "POST",
+    path: "/handoffs/0123456789abcdef/retry",
+    scope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
+  {
+    method: "POST",
+    path: "/handoffs/0123456789abcdef/dismiss",
+    scope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
+  {
+    method: "POST",
+    path: "/handoffs/0123456789abcdef/undo",
+    scope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
   { method: "GET", path: "/gateway/status", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/gateway/routes", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/gateway/outbox", scope: AuthOrchestrationOperateScope, ui: true },
@@ -372,11 +448,48 @@ const MATRIX: ReadonlyArray<{
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
   { method: "PATCH", path: "/overrides/a1", scope: AuthSettingsWriteScope, ui: false },
+  { method: "GET", path: "/act/options", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/act/preview", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/act/run", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/agents/a1/bypass", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/open/a1", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/pick-folder", scope: AuthOrchestrationOperateScope, ui: true },
+  { method: "GET", path: "/account", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/account/switch", scope: AuthProvidersManageScope, ui: false },
+  { method: "GET", path: "/accounts/usage", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/accounts/capture", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/accounts/free-reset", scope: AuthProvidersManageScope, ui: true },
+  { method: "DELETE", path: "/accounts/acct-1", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/message/preview", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/message/send", scope: AuthTerminalOperateScope, ui: false },
   { method: "POST", path: "/notify/clear", scope: AuthOrchestrationOperateScope, ui: false },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
   { method: "POST", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
   { method: "DELETE", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
-  { method: "POST", path: "/account/switch", scope: AuthProvidersManageScope, ui: true },
+  { method: "POST", path: "/term/a1/popout", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/termlayout/popout", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/term-plain", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/observer", scope: AuthTerminalOperateScope, ui: true },
+  { method: "POST", path: "/broadcast/preview", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/broadcast/send", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/fleet/preview", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/fleet/send", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "GET", path: "/restore", scope: AuthOrchestrationReadScope, ui: false },
+  {
+    method: "POST",
+    path: "/restore/preview",
+    scope: AuthTerminalOperateScope,
+    alsoScope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
+  {
+    method: "POST",
+    path: "/restore/run",
+    scope: AuthTerminalOperateScope,
+    alsoScope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
+  { method: "POST", path: "/restore/dismiss", scope: AuthOrchestrationOperateScope, ui: false },
 ];
 
 it.live("each route needs exactly its own scope; only opted-in routes get the UI header", () =>
@@ -395,16 +508,17 @@ it.live("each route needs exactly its own scope; only opted-in routes get the UI
       const humanOnly = AgentvilleProxy.ENGINE_ROUTES.some(
         (route) => route.humanOnly && route.path === entry.path,
       );
+      const scopes = [entry.scope, ...(entry.alsoScope ? [entry.alsoScope] : [])];
       const allowed = yield* send(`/api/agentville${entry.path}`, {
         method: entry.method,
         ...(humanOnly
           ? {
               headers: {
-                cookie: cookie((yield* issueBrowser([entry.scope])).token),
+                cookie: cookie((yield* issueBrowser(scopes)).token),
                 origin: `http://127.0.0.1:${port}`,
               },
             }
-          : { token: (yield* issue([entry.scope])).token }),
+          : { token: (yield* issue(scopes)).token }),
       });
       expect(allowed.status, `${entry.method} ${entry.path} with ${entry.scope}`).toBe(200);
       const seen = engine.seen.at(-1)!;
@@ -415,6 +529,20 @@ it.live("each route needs exactly its own scope; only opted-in routes get the UI
   }),
 );
 
+it.live("refuses a restore to a session that may run terminals but not message agents", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    for (const scope of [AuthTerminalOperateScope, AuthOrchestrationOperateScope]) {
+      const session = yield* issue([scope]);
+      for (const path of ["/api/agentville/restore/preview", "/api/agentville/restore/run"]) {
+        const response = yield* send(path, { method: "POST", token: session.token });
+        expect(response.status, `${path} with only ${scope}`).toBe(403);
+      }
+    }
+    expect(engine.seen.length).toBe(0);
+  }),
+);
+
 it.live("refuses unlisted routes, wrong methods and missing credentials before the engine", () =>
   Effect.gen(function* () {
     const { engine, issue, send } = yield* makeFixture();
@@ -422,8 +550,9 @@ it.live("refuses unlisted routes, wrong methods and missing credentials before t
     const before = engine.seen.length;
     for (const path of [
       "/api/agentville/engine/release",
-      "/api/agentville/accounts",
-      "/api/agentville/term/a1/popout",
+      "/api/agentville/unlisted",
+      "/api/agentville/accounts/unknown/extra",
+      "/api/agentville/term/a1/popout/extra",
       "/api/agentville/../agents",
       "/api/agentville/%2e%2e/engine",
       "/api/agentville/agents/",
@@ -437,6 +566,13 @@ it.live("refuses unlisted routes, wrong methods and missing credentials before t
     expect(
       (yield* send("/api/agentville/engine", { method: "DELETE", token: session.token })).status,
     ).toBe(405);
+    // A listed path with another method, and not swallowed by `/term/:id`.
+    for (const method of ["GET", "DELETE"]) {
+      expect(
+        (yield* send("/api/agentville/term/a1/popout", { method, token: session.token })).status,
+        method,
+      ).toBe(405);
+    }
     expect((yield* send("/api/agentville/agents")).status).toBe(401);
     expect(engine.seen.length).toBe(before);
   }),
@@ -471,13 +607,31 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
       '  // The engine opens observers only for its page.\n  route("POST", "/observer", AuthTerminalOperateScope, { ui: true }),',
     ),
   ).toEqual([]);
+  // Every route that may act as the engine's own page. A new one must be added here on purpose.
   expect(
-    AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui).map((entry) => entry.path),
-  ).toEqual(
-    MATRIX.filter((entry) => entry.ui && entry.path !== "/account/switch").map(
-      (entry) => entry.path,
-    ),
-  );
+    AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui)
+      .map((entry) => `${entry.method} ${entry.path}`)
+      .toSorted(),
+  ).toEqual([
+    "GET /gateway/outbox",
+    "POST /accounts/free-reset",
+    "POST /browser/open/ack",
+    "POST /gateway/outbox/decide",
+    "POST /gateway/outbox/hold",
+    "POST /gateway/route/decide",
+    "POST /gateway/route/settings",
+    "POST /gateway/routes",
+    "POST /gateway/terminal",
+    "POST /observer",
+    "POST /pick-folder",
+    "PUT /providers/settings",
+  ]);
+});
+
+it("waits out a restore, which restarts jobs one at a time", () => {
+  expect(
+    AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.timeout).map((entry) => entry.path),
+  ).toEqual(["/restore/run"]);
 });
 
 it("rejects a table entry that changes state with a read scope", () => {
@@ -602,20 +756,26 @@ it.live("checks Origin on writes and sockets, since the engine only sees the pro
 it.live("lets only a browser session with an Origin make human-only decisions", () =>
   Effect.gen(function* () {
     const { engine, issue, issueBrowser, cookie, send, port } = yield* makeFixture();
-    const scopes = [AuthOrchestrationOperateScope, AuthSettingsWriteScope];
+    const scopes = [
+      AuthOrchestrationOperateScope,
+      AuthSettingsWriteScope,
+      AuthProvidersManageScope,
+    ];
     const browser = yield* issueBrowser(scopes);
     const bearer = yield* issue(scopes);
     const own = `http://127.0.0.1:${port}`;
     const humanOnly = AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.humanOnly);
     expect(humanOnly.map((entry) => entry.path)).toEqual([
+      "/providers/settings",
       "/gateway/route/settings",
       "/gateway/route/decide",
       "/gateway/outbox/decide",
+      "/accounts/free-reset",
     ]);
-    for (const { path } of humanOnly) {
+    for (const { path, method } of humanOnly) {
       const post = (headers: Record<string, string>, token?: string) =>
         send(`/api/agentville${path}`, {
-          method: "POST",
+          method,
           ...(token ? { token } : {}),
           headers,
         });
@@ -656,6 +816,21 @@ const openNodeSocket = (url: string, headers: Record<string, string>) =>
         socket.once("error", () => resolve({ opened: false }));
       }),
   );
+
+it.live("[parity:E7] requires preview control for the browser relay", () =>
+  Effect.gen(function* () {
+    const { issueBrowser, cookie, port } = yield* makeFixture();
+    const url = `ws://127.0.0.1:${port}/api/agentville/browsers/live?browser=a&target=b`;
+    for (const scope of [AuthOrchestrationReadScope, AuthPreviewOperateScope]) {
+      const session = yield* issueBrowser([scope]);
+      const result = yield* openNodeSocket(url, {
+        cookie: cookie(session.token),
+        origin: `http://127.0.0.1:${port}`,
+      });
+      expect(result.opened).toBe(scope === AuthPreviewOperateScope);
+    }
+  }),
+);
 
 it.live("refuses a cookie terminal socket from a foreign Origin", () =>
   Effect.gen(function* () {
@@ -936,3 +1111,41 @@ it("accepts only plain loopback http origins for AGENTVILLE_ENGINE_URL", () => {
     expect(parseEngineBaseUrl(bad), bad).toBeUndefined();
   }
 });
+
+it.live(
+  "[parity:J1] [parity:J2] proxies /skills (read) and /helper (read + settings:write) without x-agentville-ui",
+  () =>
+    Effect.gen(function* () {
+      const { engine, issue, send } = yield* makeFixture();
+      const readSession = yield* issue([AuthOrchestrationReadScope]);
+      const writeSession = yield* issue([AuthOrchestrationReadScope, AuthSettingsWriteScope]);
+
+      const skillsRes = yield* send("/api/agentville/skills", { token: readSession.token });
+      expect(skillsRes.status).toBe(200);
+      expect(engine.seen.at(-1)?.url).toBe("/api/skills");
+      expect(engine.seen.at(-1)?.headers["x-agentville-ui"]).toBeUndefined();
+
+      const helperGetRes = yield* send("/api/agentville/helper", { token: readSession.token });
+      expect(helperGetRes.status).toBe(200);
+      expect(engine.seen.at(-1)?.url).toBe("/api/helper");
+
+      const helperPostDenied = yield* send("/api/agentville/helper", {
+        method: "POST",
+        token: readSession.token,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: true }),
+      });
+      expect(helperPostDenied.status).toBe(403);
+
+      const helperPostAllowed = yield* send("/api/agentville/helper", {
+        method: "POST",
+        token: writeSession.token,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: true }),
+      });
+      expect(helperPostAllowed.status).toBe(200);
+      expect(engine.seen.at(-1)?.method).toBe("POST");
+      expect(engine.seen.at(-1)?.url).toBe("/api/helper");
+      expect(engine.seen.at(-1)?.headers["x-agentville-ui"]).toBeUndefined();
+    }),
+);

@@ -21,6 +21,11 @@ import { applyLanguage, m, onLocaleChange } from "../i18n/messages.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
+import * as AgentvilleDesktopEngine from "../agentville/AgentvilleDesktopEngine.ts";
+import {
+  buildAgentvilleAppMenuItems,
+  buildAgentvilleFileMenuItems,
+} from "../agentville/AgentvilleDesktopMenu.ts";
 import { pickCustomFrontend } from "./DesktopFrontendPicker.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
 
@@ -207,6 +212,9 @@ export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const electronApp = yield* ElectronApp.ElectronApp;
   const clientSettings = yield* Effect.serviceOption(DesktopClientSettings.DesktopClientSettings);
+  const agentvilleEngine = yield* Effect.serviceOption(
+    AgentvilleDesktopEngine.AgentvilleDesktopEngine,
+  );
   const context = yield* Effect.context<DesktopApplicationMenuRuntimeServices>();
   const runPromise = Effect.runPromiseWith(context);
   const runFork = Effect.runForkWith(context);
@@ -264,6 +272,7 @@ export const make = Effect.gen(function* () {
     const mainContentsClick = (command: DesktopWindow.MainWindowContentsCommand) => () => {
       runMenuEffect(command, runMainContentsCommand(command));
     };
+    const agentvilleMenuCallbacks = { runAction: runMenuEffect };
     const template: Electron.MenuItemConstructorOptions[] = [];
 
     if (environment.platform === "darwin") {
@@ -275,6 +284,9 @@ export const make = Effect.gen(function* () {
             label: m(msg("Check for Updates...")),
             click: checkForUpdatesClick,
           },
+          ...(Option.isSome(agentvilleEngine)
+            ? buildAgentvilleAppMenuItems(agentvilleEngine.value, agentvilleMenuCallbacks)
+            : []),
           { type: "separator" },
           {
             label: m(msg("Settings...")),
@@ -300,6 +312,13 @@ export const make = Effect.gen(function* () {
       {
         label: m(msg({ context: "menu bar title" })`File`),
         submenu: [
+          ...(Option.isSome(agentvilleEngine)
+            ? buildAgentvilleFileMenuItems(
+                agentvilleEngine.value,
+                environment.platform,
+                agentvilleMenuCallbacks,
+              )
+            : []),
           ...(environment.platform === "darwin"
             ? []
             : [

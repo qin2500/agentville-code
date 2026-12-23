@@ -1,0 +1,731 @@
+import type {
+  AccountStatusResponse,
+  AccountSwitchResponse,
+  AccountUndoResponse,
+  SwitchPlanSession,
+} from "@t3tools/agentville-client";
+import { msg, Plural, T, useGT, useMessages, Var } from "gt-react";
+import { CheckIcon, CircleAlertIcon, MinusIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { Button, InlineButton } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { cn } from "~/lib/utils";
+import { LOGIN_CMD, RELOGIN_CMD } from "./logic";
+
+export type SwitchDialogView = "loading" | "error" | "confirm" | "busy" | "results";
+
+export interface SwitchDialogState {
+  readonly open: boolean;
+  readonly target: string | null;
+  readonly view: SwitchDialogView;
+  readonly status: AccountStatusResponse | null;
+  readonly loadError: string;
+  readonly switchError: string;
+  readonly result: AccountSwitchResponse | null;
+  readonly undone: AccountUndoResponse | null;
+  readonly undoError: string;
+  readonly undoBusy: boolean;
+}
+
+export interface AccountSwitchDialogProps {
+  readonly state: SwitchDialogState;
+  readonly currentName: string;
+  readonly targetShortName: string;
+  readonly targetLongName: string;
+  readonly restoredName: string;
+  readonly resultLongName: string;
+  readonly termName?: string | undefined;
+  readonly isSessionLive?: ((id: string) => boolean) | undefined;
+  readonly onClose: () => void;
+  readonly onReload: () => void;
+  readonly onSwitch: () => void;
+  readonly onUndo: () => void;
+  readonly onOpenSession: (id: string) => Promise<string | null>;
+}
+
+const JOB_STATUS_LABELS: Readonly<Record<string, string>> = {
+  respawned: msg("Restarted"),
+  failed: msg("Failed"),
+  unchanged: msg("No restart needed"),
+  waiting: msg("Will restart when idle"),
+  pending: msg("Still busy: not restarted"),
+};
+
+function CopyButton({
+  text,
+  ariaLabel,
+  inline = false,
+}: {
+  readonly text: string;
+  readonly ariaLabel?: string;
+  readonly inline?: boolean;
+}) {
+  const gt = useGT();
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+
+  const handleCopy = async () => {
+    let copied = true;
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      copied = await navigator.clipboard.writeText(text).then(
+        () => true,
+        () => false,
+      );
+    } else {
+      copied = false;
+    }
+    setStatus(copied ? "copied" : "failed");
+    window.setTimeout(() => setStatus("idle"), 1500);
+  };
+
+  const label =
+    status === "copied" ? gt`Copied` : status === "failed" ? gt`Couldn't copy` : gt`Copy`;
+
+  if (inline) {
+    return (
+      <InlineButton aria-label={ariaLabel} onClick={() => void handleCopy()}>
+        {label}
+      </InlineButton>
+    );
+  }
+  return (
+    <Button aria-label={ariaLabel} onClick={() => void handleCopy()} size="xs" variant="ghost">
+      {label}
+    </Button>
+  );
+}
+
+function SessionsSection({
+  sessions,
+  termName,
+  isSessionLive,
+  onOpenSession,
+}: {
+  readonly sessions: ReadonlyArray<SwitchPlanSession>;
+  readonly termName?: string | undefined;
+  readonly isSessionLive?: ((id: string) => boolean) | undefined;
+  readonly onOpenSession: (id: string) => Promise<string | null>;
+}) {
+  const gt = useGT();
+  const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  const [openingId, setOpeningId] = useState<string | null>(null);
+
+  if (sessions.length === 0) return null;
+
+  const handleOpen = async (session: SwitchPlanSession) => {
+    if (isSessionLive?.(session.id)) {
+      setErrors((prev) => ({
+        ...prev,
+        [session.id]: gt`Still running. Quit it in its terminal first, then open it here.`,
+      }));
+      return;
+    }
+    setOpeningId(session.id);
+    setErrors((prev) => ({ ...prev, [session.id]: "" }));
+    const err = await onOpenSession(session.id);
+    setOpeningId(null);
+    if (err) {
+      setErrors((prev) => ({ ...prev, [session.id]: err }));
+    }
+  };
+
+  return (
+    <section className="space-y-2" data-switch-sessions="">
+      <h3 className="text-sm font-semibold">
+        <T>
+          <Plural
+            n={sessions.length}
+            one={
+              <>
+                <Var>{sessions.length}</Var> terminal session
+              </>
+            }
+          >
+            <Var>{sessions.length}</Var> terminal sessions
+          </Plural>{" "}
+          to resume yourself · <Var>{sessions.length}</Var>
+        </T>
+      </h3>
+      <p className="text-xs text-muted-foreground">
+        <T>Agentville never touches these. Quit each one in its terminal, then reopen it.</T>
+      </p>
+      <ul className="divide-y divide-border rounded-md border">
+        {sessions.map((session) => {
+          const cmd = session.resume || session.cwd || "";
+          const err = errors[session.id];
+          return (
+            <li
+              key={session.id}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-2 text-xs"
+              data-session={session.id}
+            >
+              <div className="min-w-0">
+                <b className="truncate font-semibold" dir="auto">
+                  {session.name}
+                </b>
+                {session.note ? (
+                  <span className="text-muted-foreground"> · {session.note}</span>
+                ) : null}
+                <div className="mt-0.5 flex min-w-0 items-baseline gap-2">
+                  <SharedTooltipTrigger
+                    label={cmd}
+                    render={
+                      <code
+                        className="min-w-0 truncate font-mono text-2xs text-muted-foreground"
+                        dir="ltr"
+                      />
+                    }
+                  >
+                    {cmd}
+                  </SharedTooltipTrigger>
+                  {session.resume ? (
+                    <CopyButton
+                      ariaLabel={gt`Copy the resume command for ${{ name: session.name }}`}
+                      inline
+                      text={session.resume}
+                    />
+                  ) : null}
+                </div>
+              </div>
+              <Button
+                disabled={openingId === session.id}
+                onClick={() => void handleOpen(session)}
+                size="xs"
+                variant="ghost"
+              >
+                <T>
+                  Open in <Var>{termName || gt`a terminal`}</Var>
+                </T>
+              </Button>
+              {err ? (
+                <p className="col-span-full text-xs text-destructive" role="alert">
+                  {err}
+                </p>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export function AccountSwitchDialog({
+  state,
+  currentName,
+  targetShortName,
+  targetLongName,
+  restoredName,
+  resultLongName,
+  termName,
+  isSessionLive,
+  onClose,
+  onReload,
+  onSwitch,
+  onUndo,
+  onOpenSession,
+}: AccountSwitchDialogProps) {
+  const gt = useGT();
+  const m = useMessages();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const focusKey = `${state.view}:${Boolean(state.undone)}`;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the dialog heading when opening or changing phase for screen-reader announcements
+  useEffect(() => {
+    if (state.open && focusKey) {
+      titleRef.current?.focus();
+    }
+  }, [state.open, focusKey]);
+
+  const status = state.status;
+  const jobs = status?.plan?.jobs ?? [];
+  const sessions = status?.plan?.sessions ?? [];
+  const managed = status?.plan?.managed ?? [];
+  const target = state.target;
+
+  const notReady =
+    target === "personal" && status?.profile === "pool" && status.personalReady === false;
+  const personalFromPool = target === "personal" && status?.profile === "pool";
+  const swapsLogin = target !== null && target !== "pool" && target !== "personal";
+  const noStash = target === "pool" && Boolean(status && !status.poolStashed);
+
+  const renderContent = () => {
+    if (state.view === "loading" || state.view === "error") {
+      return (
+        <>
+          <DialogHeader>
+            <DialogTitle ref={titleRef} tabIndex={-1}>
+              <T>Switch account</T>
+            </DialogTitle>
+            <DialogDescription>
+              {state.view === "loading" ? (
+                <T>Checking what a switch would do…</T>
+              ) : (
+                <T>
+                  Couldn't check: <Var>{state.loadError}</Var>
+                </T>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={onClose} variant="ghost">
+              <T>Cancel</T>
+            </Button>
+            {state.view === "error" ? (
+              <Button onClick={onReload}>
+                <T>Try again</T>
+              </Button>
+            ) : null}
+          </DialogFooter>
+        </>
+      );
+    }
+
+    if (state.view === "confirm" || state.view === "busy") {
+      const busy = state.view === "busy";
+      if (status?.blocked) {
+        return (
+          <>
+            <DialogHeader>
+              <DialogTitle ref={titleRef} tabIndex={-1}>
+                <T>Switch account</T>
+              </DialogTitle>
+              <DialogDescription>{status.blocked}.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button onClick={onClose}>
+                <T>Close</T>
+              </Button>
+            </DialogFooter>
+          </>
+        );
+      }
+
+      return (
+        <>
+          <DialogHeader>
+            <DialogTitle ref={titleRef} tabIndex={-1}>
+              <T>
+                Switch to <Var>{targetLongName}</Var>
+              </T>
+            </DialogTitle>
+            <DialogDescription>
+              <T>
+                You're on <Var>{currentName}</Var>. Here is exactly what will happen.
+              </T>
+            </DialogDescription>
+            {notReady || (personalFromPool && status?.personalReady === "unknown") ? (
+              <div
+                className={cn(
+                  "grid gap-2 rounded-md border p-3 text-xs",
+                  notReady ? "border-warning/40 bg-warning-surface" : "border-border bg-muted/40",
+                )}
+                data-acct-login=""
+              >
+                <p>
+                  {notReady ? (
+                    <T>
+                      One-time setup: run{" "}
+                      <code className="font-mono text-foreground" dir="ltr">
+                        <Var>{LOGIN_CMD}</Var>
+                      </code>{" "}
+                      with your personal account, then come back.
+                    </T>
+                  ) : (
+                    <T>
+                      We couldn't confirm a personal login; the first job is a test and everything
+                      rolls back if it fails. If you haven't logged in yet, run{" "}
+                      <code className="font-mono text-foreground" dir="ltr">
+                        <Var>{LOGIN_CMD}</Var>
+                      </code>{" "}
+                      with your personal account, then come back.
+                    </T>
+                  )}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <CopyButton text={LOGIN_CMD} />
+                  {notReady ? (
+                    <Button onClick={onReload} size="xs" variant="ghost">
+                      <T>I've logged in, check again</T>
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ) : personalFromPool && status?.personalReady === true ? (
+              <div
+                className="grid gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs"
+                data-acct-login=""
+              >
+                <p>
+                  <T>
+                    ✓ Personal login found. To use a different personal account first, run{" "}
+                    <code className="font-mono text-foreground" dir="ltr">
+                      <Var>{RELOGIN_CMD}</Var>
+                    </code>
+                    , or add it from the Account menu.
+                  </T>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <CopyButton text={RELOGIN_CMD} />
+                  <Button onClick={onReload} size="xs" variant="ghost">
+                    <T>Check again</T>
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {swapsLogin ? (
+              <p className="text-xs text-muted-foreground">
+                <T>
+                  Claude Code's login becomes <Var>{targetShortName}</Var>. The login it has now is
+                  saved first, so you can switch back.
+                </T>
+              </p>
+            ) : null}
+
+            {noStash ? (
+              <p className="text-xs text-warning-foreground">
+                <T>There is no saved pool profile to restore.</T>
+              </p>
+            ) : null}
+
+            {busy ? (
+              <p className="text-xs text-warning-foreground" role="status">
+                <T>
+                  Switching now. This can take a few minutes; you can hide this and Agentville tells
+                  you when it's done.
+                </T>
+              </p>
+            ) : null}
+          </DialogHeader>
+
+          <DialogPanel>
+            <section className="space-y-2">
+              <h3 className="text-sm font-semibold">
+                <T>
+                  <Plural
+                    n={jobs.length}
+                    one={
+                      <>
+                        <Var>{jobs.length}</Var> background job
+                      </>
+                    }
+                  >
+                    <Var>{jobs.length}</Var> background jobs
+                  </Plural>{" "}
+                  restart with full context on <Var>{targetLongName}</Var>
+                </T>
+              </h3>
+              {jobs.length > 0 ? (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    <T>
+                      One at a time, with{" "}
+                      <code className="font-mono text-foreground" dir="ltr">
+                        claude respawn
+                      </code>
+                      ; each keeps its conversation. If the first one doesn't come back healthy,
+                      everything is put back and the rest are left alone.
+                    </T>
+                  </p>
+                  <ul className="divide-y divide-border rounded-md border">
+                    {jobs.map((job) => (
+                      <li
+                        key={job.id}
+                        className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
+                      >
+                        <b className="truncate font-semibold" dir="auto">
+                          {job.name}
+                        </b>
+                        <code
+                          className="shrink-0 font-mono text-2xs text-muted-foreground"
+                          dir="ltr"
+                        >
+                          {job.id}
+                          {!job.live ? (
+                            <>
+                              {" · "}
+                              <T>not running</T>
+                            </>
+                          ) : null}
+                        </code>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {swapsLogin ? (
+                    <T>No background jobs are running. Only the saved login changes.</T>
+                  ) : (
+                    <T>No background jobs are running. Only the saved settings change.</T>
+                  )}
+                </p>
+              )}
+            </section>
+
+            {managed.length > 0 ? (
+              <section className="space-y-1.5">
+                <h3 className="text-sm font-semibold">
+                  <T>
+                    Threads · <Var>{managed.length}</Var>
+                  </T>
+                </h3>
+                <ul className="divide-y divide-border rounded-md border">
+                  {managed.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
+                    >
+                      <b className="truncate font-semibold" dir="auto">
+                        {item.name}
+                      </b>
+                      <span className="text-muted-foreground">{item.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            <SessionsSection
+              isSessionLive={isSessionLive}
+              onOpenSession={onOpenSession}
+              sessions={sessions}
+              termName={termName}
+            />
+          </DialogPanel>
+
+          <DialogFooter>
+            {state.switchError ? (
+              <p className="mr-auto text-xs text-destructive" data-acct-err="" role="alert">
+                {state.switchError}
+              </p>
+            ) : null}
+            <Button onClick={onClose} variant="ghost">
+              {busy ? <T>Hide</T> : <T>Cancel</T>}
+            </Button>
+            <Button aria-busy={busy || undefined} disabled={busy} onClick={onSwitch}>
+              {busy ? (
+                <T>
+                  Switching… restarting{" "}
+                  <Plural
+                    n={jobs.length}
+                    one={
+                      <>
+                        <Var>{jobs.length}</Var> job
+                      </>
+                    }
+                  >
+                    <Var>{jobs.length}</Var> jobs
+                  </Plural>
+                </T>
+              ) : (
+                <T>
+                  Switch to <Var>{targetShortName}</Var>
+                </T>
+              )}
+            </Button>
+          </DialogFooter>
+        </>
+      );
+    }
+
+    const result = state.result;
+    if (!result) return null;
+    const respawnedCount = result.results.filter((entry) => entry.status === "respawned").length;
+    const waitingCount = status?.restarts?.length ?? 0;
+
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle ref={titleRef} tabIndex={-1}>
+            {state.undone ? (
+              <T>
+                Settings restored: <Var>{restoredName}</Var>
+              </T>
+            ) : result.restored ? (
+              <T>Nothing changed: the switch was rolled back</T>
+            ) : (
+              <T>
+                Now on <Var>{resultLongName}</Var>
+              </T>
+            )}
+          </DialogTitle>
+          <DialogDescription>
+            {state.undone ? (
+              <T>
+                The saved settings and login are back as they were before the switch. Running jobs
+                keep their current account until they restart. Switch again to move them now.
+              </T>
+            ) : result.restored ? (
+              <T>
+                Switched back: <Var>{result.reason || gt`the switch could not be completed`}</Var>
+              </T>
+            ) : (
+              <T>
+                <Plural
+                  n={respawnedCount}
+                  one={
+                    <>
+                      <Var>{respawnedCount}</Var> job
+                    </>
+                  }
+                >
+                  <Var>{respawnedCount}</Var> jobs
+                </Plural>{" "}
+                restarted on <Var>{resultLongName}</Var>.
+              </T>
+            )}
+          </DialogDescription>
+        </DialogHeader>
+
+        <DialogPanel>
+          {result.verified === false ? (
+            <p className="text-xs text-muted-foreground">
+              <T>
+                Couldn't verify the new login: <Var>{result.note || gt`unknown reason`}</Var>
+              </T>
+            </p>
+          ) : null}
+
+          {waitingCount > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              <T>
+                <Plural
+                  n={waitingCount}
+                  one={
+                    <>
+                      <Var>{waitingCount}</Var> agent
+                    </>
+                  }
+                >
+                  <Var>{waitingCount}</Var> agents
+                </Plural>{" "}
+                will restart when idle
+              </T>
+            </p>
+          ) : null}
+
+          <section className="space-y-2" data-acct-results="">
+            <h3 className="text-sm font-semibold">
+              <T>
+                Background jobs · <Var>{result.results.length}</Var>
+              </T>
+            </h3>
+            {result.results.length > 0 ? (
+              <ul className="divide-y divide-border rounded-md border">
+                {result.results.map((entry) => {
+                  const jobName = jobs.find((j) => j.id === entry.id)?.name || entry.id;
+                  const details = [
+                    m(JOB_STATUS_LABELS[entry.status] ?? msg("Skipped")),
+                    entry.detail,
+                    entry.verified ? gt`verified: ${{ verified: entry.verified }}` : "",
+                    entry.restarted ? gt`then ${{ restarted: entry.restarted }}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                  return (
+                    <li
+                      key={entry.id}
+                      className="grid gap-0.5 px-3 py-2 text-xs"
+                      data-status={entry.status}
+                    >
+                      <b className="flex items-center gap-1.5 font-semibold">
+                        {entry.status === "respawned" ? (
+                          <CheckIcon
+                            aria-hidden="true"
+                            className="size-3.5 text-success-foreground"
+                          />
+                        ) : entry.status === "failed" ? (
+                          <CircleAlertIcon
+                            aria-hidden="true"
+                            className="size-3.5 text-destructive"
+                          />
+                        ) : (
+                          <MinusIcon
+                            aria-hidden="true"
+                            className="size-3.5 text-muted-foreground"
+                          />
+                        )}
+                        <span className="truncate" dir="auto">
+                          {jobName}
+                        </span>
+                      </b>
+                      <code
+                        className={cn(
+                          "font-mono text-2xs",
+                          entry.status === "failed"
+                            ? "whitespace-normal text-destructive"
+                            : "truncate text-muted-foreground",
+                        )}
+                        dir="ltr"
+                      >
+                        {details}
+                      </code>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                <T>No background jobs were running.</T>
+              </p>
+            )}
+          </section>
+
+          {!state.undone ? (
+            <SessionsSection
+              isSessionLive={isSessionLive}
+              onOpenSession={onOpenSession}
+              sessions={result.sessions ?? []}
+              termName={termName}
+            />
+          ) : null}
+        </DialogPanel>
+
+        <DialogFooter>
+          {state.undoError ? (
+            <p className="mr-auto text-xs text-destructive" role="alert">
+              {state.undoError}
+            </p>
+          ) : null}
+          {!result.restored && !state.undone ? (
+            <Button
+              aria-busy={state.undoBusy || undefined}
+              disabled={state.undoBusy}
+              onClick={onUndo}
+              variant="ghost"
+            >
+              {state.undoBusy ? <T>Undoing…</T> : <T>Undo</T>}
+            </Button>
+          ) : null}
+          <Button onClick={onClose}>
+            <T>Done</T>
+          </Button>
+        </DialogFooter>
+      </>
+    );
+  };
+
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      open={state.open}
+    >
+      <DialogPopup data-acct-dialog="" showCloseButton={false}>
+        {renderContent()}
+      </DialogPopup>
+    </Dialog>
+  );
+}
