@@ -1,0 +1,119 @@
+{
+  "F8": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/scenarios/accounts.switching.test.ts"],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. The env stash, cc/ aliases in settings and job files, and the byte-for-byte return to the pool."
+  },
+  "F9": {
+    "status": "done",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.switching.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. 99%, projected fill, 36 h ranking, 20% room, toggle off, failure backoff. Leaving a dead login needs the newer engine pin; the UI already names it."
+  },
+  "F10": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/scenarios/accounts.switching.test.ts"],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
+  },
+  "F11": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/scenarios/accounts.switching.test.ts"],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
+  },
+  "F14": {
+    "status": "wip",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.machine.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Automated up to the real accounts: last resort, 90% rule, extra usage on, manual refusal, parking on quit. Manual check: with the company seat saved, open Accounts and confirm it shows as a company seat with extra usage off. Let every personal account run out (or wait for it): agents move to the seat. Quit Agentville Code, run `claude auth status` and confirm the login is a personal account."
+  },
+  "F15": {
+    "status": "wip",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.machine.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Automated with fake route and arp answers. Manual check: on the work Wi-Fi, open Usage > Work Wi-Fi and choose Mark this network as work Wi-Fi. Mark one account as Quarantine and switch to it at home, then join the work Wi-Fi: within about 10 seconds it moves to a regular account, and switching back is refused with the work Wi-Fi reason."
+  },
+  "F17": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/scenarios/accounts.limits.test.ts"],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. One continue after the switch, one more, then a restart of only that job."
+  },
+  "F18": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/scenarios/accounts.limits.test.ts"],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. Engine gap, same in legacy: when every account is out and the active one resets first, an agent still stopped on its limit keeps auto-switch blocked, so the pause does not lift and no \"continue\" is sent until another account has room or someone continues that agent."
+  },
+  "F19": {
+    "status": "done",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. Engine gap, same in legacy: when every account is out and the active one resets first, an agent still stopped on its limit keeps auto-switch blocked, so the pause does not lift and no \"continue\" is sent until another account has room or someone continues that agent."
+  },
+  "F20": {
+    "status": "done",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
+  },
+  "F21": {
+    "status": "done",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. The recompact program is a fake with the same command line."
+  },
+  "F23": {
+    "status": "done",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.switching.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
+  },
+  "F24": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/scenarios/accounts.machine.test.ts"],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
+  },
+  "F25": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/scenarios/accounts.limits.test.ts"],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
+  },
+  "F26": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/scenarios/accounts.machine.test.ts"],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. tools/usage-fit.mjs is run on the log the engine wrote."
+  },
+  "F27": {
+    "status": "wip",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.machine.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Automated with a fake NordVPN, helper build and routing table. Manual check on a Mac with NordVPN: open Usage > NordVPN, choose Set up, switch on Agentville VPN Helper in System Settings > Privacy & Security > Accessibility, and wait for \"Done\". Switch to the pool: NordVPN disconnects within about 12 seconds. Switch back to an account: it reconnects."
+  },
+  "F28": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/scenarios/accounts.machine.test.ts"],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. Runs on a fake Keychain: switch, Undo and a login changed from outside, with no token or email in the log."
+  },
+  "F29": {
+    "status": "wip",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.machine.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Automated with fake lookups and a fake sudo that accepts only the two allowed commands. Manual check on a Mac: run `sudo bash tools/dns-heal-setup.sh` once from the engine folder, then `sudo -n -l /usr/bin/dscacheutil -flushcache` must succeed without a password. When only api.anthropic.com stops resolving, the engine clears the cache after two failed checks and the warning under Usage > DNS recovery goes away."
+  }
+}
