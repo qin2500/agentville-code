@@ -110,7 +110,8 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   // The engine requires the page header to enable agent starts, which only a person may do.
   route("PUT", "/providers/settings", AuthSettingsWriteScope, { ui: true, humanOnly: true }),
   route("GET", "/accounts", AuthProvidersManageScope),
-  route("POST", "/accounts/add/start", AuthProvidersManageScope),
+  // The engine honours `force: true` (discard a pending provider sign-in) only with the UI header.
+  route("POST", "/accounts/add/start", AuthProvidersManageScope, { ui: true, humanOnly: true }),
   route("POST", "/accounts/add/finish", AuthProvidersManageScope),
   route("POST", "/accounts/add/cancel", AuthProvidersManageScope),
   route("GET", "/handoffs", AuthOrchestrationReadScope),
@@ -119,7 +120,7 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/handoffs/:id/dismiss", AuthOrchestrationOperateScope),
   route("POST", "/handoffs/:id/undo", AuthOrchestrationOperateScope),
   route("POST", "/account/undo", AuthProvidersManageScope),
-  route("PATCH", "/accounts/:id", AuthProvidersManageScope),
+  route("PATCH", "/accounts/:id", AuthProvidersManageScope, { humanOnly: true }),
   route("GET", "/spend", AuthOrchestrationReadScope),
   route("GET", "/usage-pause", AuthOrchestrationReadScope),
   route("GET", "/network", AuthOrchestrationReadScope),
@@ -128,9 +129,9 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/switch-compact", AuthOrchestrationReadScope),
   route("GET", "/pool-pressure", AuthOrchestrationReadScope),
   route("GET", "/acted-stops", AuthOrchestrationReadScope),
-  route("POST", "/autoswitch", AuthSettingsWriteScope),
+  route("POST", "/autoswitch", AuthProvidersManageScope),
   route("POST", "/usage-pause", AuthSettingsWriteScope),
-  route("POST", "/network/work", AuthSettingsWriteScope),
+  route("POST", "/network/work", AuthProvidersManageScope),
   route("POST", "/vpn/setup", AuthSettingsWriteScope),
   route("POST", "/vpn/enabled", AuthSettingsWriteScope),
   route("POST", "/sub-limit", AuthSettingsWriteScope),
@@ -182,16 +183,16 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/agents/:id/bypass", AuthOrchestrationOperateScope),
   route("POST", "/open/:id", AuthTerminalOperateScope),
   // The engine requires its page header before showing a native folder picker.
-  route("POST", "/pick-folder", AuthOrchestrationOperateScope, { ui: true }),
+  route("POST", "/pick-folder", AuthOrchestrationOperateScope, { ui: true, humanOnly: true }),
   route("GET", "/account", AuthOrchestrationReadScope),
   route("POST", "/account/switch", AuthProvidersManageScope),
   route("GET", "/accounts/usage", AuthOrchestrationReadScope),
   route("POST", "/accounts/capture", AuthProvidersManageScope),
   // The engine refuses a free reset without the UI header: spending one is the person's choice.
   route("POST", "/accounts/free-reset", AuthProvidersManageScope, { ui: true, humanOnly: true }),
-  route("DELETE", "/accounts/:id", AuthProvidersManageScope),
-  route("POST", "/message/preview", AuthTerminalOperateScope),
-  route("POST", "/message/send", AuthTerminalOperateScope),
+  route("DELETE", "/accounts/:id", AuthProvidersManageScope, { humanOnly: true }),
+  route("POST", "/message/preview", AuthOrchestrationOperateScope),
+  route("POST", "/message/send", AuthOrchestrationOperateScope),
   route("GET", "/skills", AuthOrchestrationReadScope),
   route("GET", "/helper", AuthOrchestrationReadScope),
   route("POST", "/helper", AuthSettingsWriteScope),
@@ -203,7 +204,7 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/termlayout/popout", AuthTerminalOperateScope),
   route("POST", "/term-plain", AuthTerminalOperateScope),
   // The engine opens an observer (a side Claude) only when its page asks: a person's action.
-  route("POST", "/observer", AuthTerminalOperateScope, { ui: true }),
+  route("POST", "/observer", AuthTerminalOperateScope, { ui: true, humanOnly: true }),
 ];
 
 interface CompiledRoute extends EngineRoute {
