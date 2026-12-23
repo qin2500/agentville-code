@@ -225,19 +225,19 @@
     "evidence": []
   },
   "C11": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/dock/engine.browser.test.tsx"]
   },
   "C12": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/dock/engine.browser.test.tsx"]
   },
   "C13": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/dock/engine.browser.test.tsx"]
   },
   "C14": {
     "status": "done",
@@ -261,9 +261,9 @@
     "waiver": "owner decision 2026-12-22: engine-v2 village only"
   },
   "C18": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/dock/engine.browser.test.tsx"]
   },
   "D1": {
     "status": "todo",

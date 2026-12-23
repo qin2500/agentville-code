@@ -1,5 +1,9 @@
 declare module "@matthxie/switchboard-city" {
-  export function webStore(storage: Storage): unknown;
+  export function webStore(storage: Storage): {
+    get(key: string, fallback?: unknown): unknown;
+    set(key: string, value: unknown): void;
+  };
+  export function listWorlds(): { id: string; name: string }[];
   export function registerWorlds(worlds: unknown[]): void;
   export function createVillage(
     host: {

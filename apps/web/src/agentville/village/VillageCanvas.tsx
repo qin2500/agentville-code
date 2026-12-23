@@ -1,16 +1,16 @@
-import { createVillage, registerWorlds, webStore } from "@matthxie/switchboard-city";
+import { createVillage, webStore } from "@matthxie/switchboard-city";
 import { toSnapshot } from "@matthxie/switchboard-city/adapters/agentville";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { T, useGT } from "gt-react";
-import mods from "virtual:village-mods";
+import { DockSheet } from "../dock/DockSheet";
+import { initialWorld, WorldPicker } from "../worlds/WorldPicker";
+import { useTown, TownConflict } from "../worlds/town";
 import { stillVillage } from "../prefs";
 import { loadPlan, villageStore } from "./store";
 import { villageFps, watchVisibility } from "./visibility";
 import "./village.css";
-
-registerWorlds(mods);
 
 // PANEL-A is optional in builds with only the village route.
 type PanelState = {
@@ -40,15 +40,17 @@ const terminalOpen = () => Boolean(terminal?.useTerminalStage.getState().agentId
 type Props = { covered?: boolean; peek?: boolean };
 
 export function VillageCanvas(props: Props) {
-  const [ready, setReady] = useState(false);
+  // With layout sync on, useTown hydrates and mirrors the plan itself.
+  const [ready, setReady] = useState(() => webStore(localStorage).get("va.planSync") === true);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The renderer reads the plan once, at construction.
   useEffect(() => {
+    if (ready) return;
     const controller = new AbortController();
     void loadPlan(controller.signal).then(() => {
       if (!controller.signal.aborted) setReady(true);
     });
     return () => controller.abort();
-  }, []);
+  }, [ready]);
   return ready ? <Town {...props} /> : null;
 }
 
@@ -61,9 +63,14 @@ function selectedAgent() {
 }
 
 function Town({ covered = false, peek = false }: Props) {
+  const town = useTown();
+  const [world, setWorld] = useState(initialWorld);
+  const [dock, setDock] = useState<string | null | undefined>(undefined);
+  const selectAgent = useRef<(id: string) => void>(null);
   const gt = useGT();
   const navigate = useNavigate();
-  const container = useRef<HTMLDivElement>(null);
+  // State, not a ref: moving into or out of the portal mounts a new node, which needs a new village.
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const controls = useRef<ReturnType<typeof createVillage> | null>(null);
   const [zen, setZen] = useState(false);
@@ -78,7 +85,7 @@ function Town({ covered = false, peek = false }: Props) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Own the imperative canvas, renderer subscriptions and visibility observers until unmount.
   useEffect(() => {
-    const root = container.current!;
+    if (!town || !root) return;
     const canvas = root.querySelector("canvas")!;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const fps = () => villageFps(still, motion.matches, isPeek);
@@ -86,26 +93,28 @@ function Town({ covered = false, peek = false }: Props) {
     let selected = peek ? null : (panel?.getState().selectedId ?? selectedAgent());
     let showHidden = panel?.getState().filters.showHidden ?? false;
     let hideQuiet = localStorage.getItem("va.hideQuiet") !== "false";
-    const visible = () => !paused && document.visibilityState === "visible" && root.isConnected;
+    const visible = () =>
+      !paused &&
+      !root.querySelector("dialog[open]") &&
+      document.visibilityState === "visible" &&
+      root.isConnected;
+    function select(id: string | null, options?: { pan?: boolean }) {
+      selected = id;
+      village.setSelected(id, options);
+      if (peek) return;
+      const hash = id ? "#agent=" + encodeURIComponent(id) : "";
+      history.replaceState(history.state, "", location.pathname + location.search + hash);
+      const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
+      panel?.getState().selectAgent(id, agent?.notice);
+    }
     const village = createVillage(
       {
         visible,
-        select(id, options) {
-          selected = id;
-          village.setSelected(id, options);
-          if (!peek) {
-            const hash = id ? "#agent=" + encodeURIComponent(id) : "";
-            history.replaceState(history.state, "", location.pathname + location.search + hash);
-            const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
-            panel?.getState().selectAgent(id, agent?.notice);
-          }
-        },
+        select,
         menu(id, at) {
           window.dispatchEvent(new CustomEvent("agentville:menu", { detail: { id, at } }));
         },
-        openPanel(href = null) {
-          window.dispatchEvent(new CustomEvent("va:dock", { detail: { href } }));
-        },
+        openPanel: (href = null) => setDock(href),
         showQuiet() {
           hideQuiet = false;
           localStorage.setItem("va.hideQuiet", "false");
@@ -132,8 +141,8 @@ function Town({ covered = false, peek = false }: Props) {
           labels: root.querySelector<HTMLElement>("[data-village-labels]")!,
           quietNote: root.querySelector<HTMLElement>("[data-village-quiet]")!,
         },
-        store: webStore(localStorage),
-        world: "agentville.fantasy",
+        store: town.store,
+        world,
         assetsBase: import.meta.env.BASE_URL + "village-art/",
         fps: fps(),
         moverFps: 0,
@@ -142,7 +151,14 @@ function Town({ covered = false, peek = false }: Props) {
     );
     controls.current = village;
     village.setBubbles(localStorage.getItem("va.bubbles") !== "0");
+    selectAgent.current = (id) => {
+      // Redraw first so a hidden or quiet agent exists before the camera pans to it.
+      selected = id;
+      update();
+      select(id, { pan: true });
+    };
     const stop = watchVisibility(root, visible, village);
+
     const update = () => {
       const { snapshot, error } = villageStore.getState();
       setUnavailable(error !== null);
@@ -180,7 +196,7 @@ function Town({ covered = false, peek = false }: Props) {
       if (event.altKey || event.type !== "keydown") return;
       if (event.key.toLowerCase() === "b" && !event.repeat) setBubbles((on) => !on);
       else if (/^[0-9=+-]$/.test(event.key)) village.key(event.key);
-      else if (event.key === "Escape" && root.dataset.dismissible === "true") {
+      else if (event.key === "Escape" && root?.dataset.dismissible === "true") {
         setZen(false);
         setColumn(false);
       } else return;
@@ -212,6 +228,7 @@ function Town({ covered = false, peek = false }: Props) {
     // `describe()` is read-only; browser tests and acceptance runs use it.
     if (import.meta.env.DEV) Object.assign(canvas, { describe: village.describe });
     return () => {
+      selectAgent.current = null;
       controls.current = null;
       listeners.abort();
       stopPanel?.();
@@ -220,7 +237,7 @@ function Town({ covered = false, peek = false }: Props) {
       motion.removeEventListener("change", changeMotion);
       village.destroy();
     };
-  }, [navigate, still, paused, isPeek, peek, obscured]);
+  }, [navigate, still, paused, isPeek, peek, root, town, world]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the imperative overlay in sync with both the button and B.
   useEffect(() => {
@@ -240,7 +257,7 @@ function Town({ covered = false, peek = false }: Props) {
         </button>
       )}
       <div
-        ref={container}
+        ref={setRoot}
         data-dismissible={zen || column}
         className={
           zen
@@ -286,6 +303,10 @@ function Town({ covered = false, peek = false }: Props) {
             >
               +
             </button>
+            <button type="button" onClick={() => setDock(null)}>
+              <T>Dock</T>
+            </button>
+            <WorldPicker world={world} change={setWorld} />
             <button type="button" aria-pressed={bubbles} onClick={() => setBubbles(!bubbles)}>
               <T>Labels</T>
             </button>
@@ -310,6 +331,14 @@ function Town({ covered = false, peek = false }: Props) {
               </label>
             )}
           </div>
+        )}
+        {town?.sync?.conflicts() && <TownConflict sync={town.sync} />}
+        {dock !== undefined && (
+          <DockSheet
+            href={dock}
+            close={() => setDock(undefined)}
+            select={(id) => selectAgent.current?.(id)}
+          />
         )}
         {unavailable && (
           <p role="status" className="absolute bottom-3 left-3 rounded bg-background p-2">
