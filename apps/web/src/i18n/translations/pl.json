@@ -13817,6 +13817,7 @@
   "712f8825383f77dd": "Automatycznie (wykryto)",
   "897bc8e9412ef7b2": "Agent nadrzędny",
   "a87212dee280b4c9": "Brak",
+  "1cc3885861a25689": ["„", ["name"], "” to starsza kopia. Zastąpiła ją nowsza „", ["newer"], "”, a otwarcie tej uruchomiłoby ponownie starą kopię.\n\n„Potwierdź” otwiera aktualną. „Anuluj” pozostawia tę starą kopię zamkniętą (jeśli naprawdę jej potrzebujesz, użyj „Kopiuj polecenie dołączenia”)."],
   "1d798f764e27081d": "Otwórz kartę agenta",
   "173f2f06c54884ee": "Pokaż w wiosce",
   "53cb3033015847cf": "Kopiuj identyfikator agenta",

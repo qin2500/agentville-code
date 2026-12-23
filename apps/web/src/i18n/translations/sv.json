@@ -12779,6 +12779,7 @@
   "712f8825383f77dd": "Automatiskt (identifierat)",
   "897bc8e9412ef7b2": "Överordnad agent",
   "a87212dee280b4c9": "Ingen",
+  "1cc3885861a25689": ["”", ["name"], "” är en äldre kopia. En nyare, ”", ["newer"], "”, har ersatt den, och om du öppnar den här startas den gamla kopian om.\n\n”Bekräfta” öppnar den aktuella. ”Avbryt” håller den gamla kopian stängd (använd ”Kopiera anslutningskommando” om du verkligen behöver den)."],
   "1d798f764e27081d": "Öppna agentkort",
   "173f2f06c54884ee": "Visa i byn",
   "53cb3033015847cf": "Kopiera agent-ID",

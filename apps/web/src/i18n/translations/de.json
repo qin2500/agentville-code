@@ -13285,6 +13285,13 @@
   "712f8825383f77dd": "Automatisch (erkannt)",
   "897bc8e9412ef7b2": "Übergeordneter Agent",
   "a87212dee280b4c9": "Keine",
+  "1cc3885861a25689": [
+    "Dies ist eine ältere Kopie von „",
+    ["name"],
+    "“. Eine neuere, „",
+    ["newer"],
+    "“, hat sie ersetzt, und das Öffnen würde die alte Kopie neu starten.\n\n„Bestätigen“ öffnet die aktuelle. „Abbrechen“ lässt diese alte Kopie geschlossen (nutzen Sie „Befehl zum Anhängen kopieren“, wenn Sie sie wirklich brauchen)."
+  ],
   "1d798f764e27081d": "Agentendetails öffnen",
   "173f2f06c54884ee": "Im Dorf anzeigen",
   "53cb3033015847cf": "Agenten-ID kopieren",

@@ -13105,6 +13105,13 @@
   "712f8825383f77dd": "Automatique (détecté)",
   "897bc8e9412ef7b2": "Agent parent",
   "a87212dee280b4c9": "Aucun",
+  "1cc3885861a25689": [
+    "« ",
+    ["name"],
+    " » est une ancienne copie. Une plus récente, « ",
+    ["newer"],
+    " », l'a remplacée, et ouvrir celle-ci redémarrerait l'ancienne copie.\n\n« Confirmer » ouvre la copie actuelle. « Annuler » laisse cette ancienne copie fermée (utilisez « Copier la commande de connexion » si vous en avez vraiment besoin)."
+  ],
   "1d798f764e27081d": "Ouvrir la fiche de l’agent",
   "173f2f06c54884ee": "Afficher dans le village",
   "53cb3033015847cf": "Copier l’identifiant de l’agent",

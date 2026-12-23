@@ -1,6 +1,8 @@
 import type { Agent } from "@t3tools/agentville-client";
 import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { ConfirmDialogHost } from "../../components/ConfirmDialogHost";
 import { useMux } from "../mux/store";
 import { AgentTree } from "../tree/AgentTree";
 import { replaySnapshot } from "../village/replay.fixture";
@@ -20,10 +22,10 @@ const agent = {
 } as Agent;
 
 /** The village store holding only `agent`, and a spy on the menu; both undone on disposal. */
-function setup(available: boolean) {
+function setup(available: boolean, agents: Agent[] = [agent]) {
   const state = {
     ...villageStore.getState(),
-    snapshot: { ...base, agents: [agent], term: { available, running: [], plain: [] } },
+    snapshot: { ...base, agents, term: { available, running: [], plain: [] } },
     error: null,
   };
   const read = vi.spyOn(villageStore, "getState").mockReturnValue(state);
@@ -74,4 +76,24 @@ it("is what a tree double-click does", async () => {
   });
   row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
   expect(useMux.getState()).toMatchObject({ open: true, focus: agent.id });
+});
+
+const older = { ...agent, id: "session:older", name: "Old build", replacedBy: "session:current" };
+const current = { ...agent, id: "session:current", name: "New build" };
+
+it.each([
+  ["Confirm", { open: true, focus: current.id }],
+  ["Cancel", { open: false, focus: null }],
+])("asks before opening an older copy, and %s is honoured", async (button, outcome) => {
+  using _setup = setup(true, [older, current]);
+  await using _screen = await render(<ConfirmDialogHost />);
+  activateAgent(older, { x: 4, y: 5 });
+  await expect.element(page.getByRole("alertdialog")).toBeVisible();
+  await expect
+    .element(page.getByText('A newer "New build" replaced it', { exact: false }))
+    .toBeVisible();
+  expect(useMux.getState().open).toBe(false);
+  await page.getByRole("button", { name: button }).click();
+  await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(useMux.getState()).toMatchObject(outcome));
 });
