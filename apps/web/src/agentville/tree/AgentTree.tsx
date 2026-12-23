@@ -1,5 +1,7 @@
 import { useGT } from "gt-react";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
+import { observeResize } from "../../lib/observeResize";
 import { buildTree, family, layout, outline, toggle, useFleet, type PanelProps } from "./hierarchy";
 
 export function AgentTree({
@@ -21,6 +23,7 @@ export function AgentTree({
   const port = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const [view, setView] = useState({ w: 0, h: 0, x: 0, y: 0 });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the view in step with the scroll port (size, scroll, wheel)
   useLayoutEffect(() => {
     const el = port.current!;
     const update = () =>
@@ -31,37 +34,32 @@ export function AgentTree({
       setZoom((value) => Math.min(2, Math.max(0.35, value * Math.exp(-event.deltaY * 0.01))));
     };
     el.addEventListener("wheel", wheel, { passive: false });
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
+    const unobserve = observeResize(el, update);
     el.addEventListener("scroll", update);
     update();
     return () => {
-      observer.disconnect();
+      unobserve();
       el.removeEventListener("wheel", wheel);
       el.removeEventListener("scroll", update);
     };
   }, []);
   const narrow = view.w < 640;
   const scale = narrow ? 1 : zoom;
-  const tree = useMemo(
-    () => buildTree(agents, { open, collapsed, ...(matches ? { matches } : {}) }),
-    [agents, open, collapsed, matches],
-  );
-  const rows = useMemo(() => outline(tree), [tree]);
-  const chart = useMemo(
-    () => (narrow ? null : layout(tree, { wrap: view.w - 48 })),
-    [tree, narrow, view.w],
-  );
+  const tree = buildTree(agents, { open, collapsed, ...(matches ? { matches } : {}) });
+  const rows = outline(tree);
+  const chart = narrow ? null : layout(tree, { wrap: view.w - 48 });
   const width = chart?.width ?? view.w;
   const height = chart?.height ?? rows.length * 54;
   const visible = rows.flatMap((row, i) => {
     const x = Math.min(view.w / 3, (row.level - 1) * 18);
     const box = chart?.items.get(row.id) ?? { x, y: i * 54, w: view.w - x, h: 50 };
+    // The focused item stays rendered, so the keyboard keeps acting on it after a scroll.
     if (
-      (box.y + box.h) * scale < view.y - 100 ||
-      box.y * scale > view.y + view.h + 100 ||
-      (box.x + box.w) * scale < view.x - 100 ||
-      box.x * scale > view.x + view.w + 100
+      row.id !== focus &&
+      ((box.y + box.h) * scale < view.y - 100 ||
+        box.y * scale > view.y + view.h + 100 ||
+        (box.x + box.w) * scale < view.x - 100 ||
+        box.x * scale > view.x + view.w + 100)
     )
       return [];
     return [{ row, box, i }];
@@ -282,15 +280,20 @@ export function AgentTree({
                       {node.collapsed ? `+${node.hidden}` : "▾"}
                     </button>
                   )}
-                  <div className="min-w-0 flex-1 truncate" title={a?.name ?? group?.project}>
-                    {a?.role === "boss" && "♛ "}
-                    {a?.name ?? group?.project}
-                    {a && (
-                      <div className="truncate text-muted-foreground capitalize">
-                        {status} · {a.role}
+                  <SharedTooltipTrigger
+                    label={a?.name ?? group?.project}
+                    render={
+                      <div className="min-w-0 flex-1 truncate">
+                        {a?.role === "boss" && "♛ "}
+                        {a?.name ?? group?.project}
+                        {a && (
+                          <div className="truncate text-muted-foreground capitalize">
+                            {status} · {a.role}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    }
+                  />
                   {pill && (
                     <button
                       type="button"

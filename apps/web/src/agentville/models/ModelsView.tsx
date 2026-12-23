@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useGT } from "gt-react";
+import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { buildTree, outline, toggle, useFleet, type PanelProps } from "../tree/hierarchy";
 import { client, Models } from "./models";
 
@@ -21,6 +22,7 @@ export function ModelsView({
   const [filter, setFilter] = useState<string>();
   const [resting, setResting] = useState(false);
   const [collapsed, setCollapsed] = useState(new Set<string>());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps a /models request in step with each agents poll
   useEffect(() => {
     if (!snapshot || document.hidden) return;
     const controller = new AbortController();
@@ -54,7 +56,7 @@ export function ModelsView({
   const groups = new Map<string, ReturnType<typeof outline>>();
   for (const row of outline(tree)) {
     if (!row.node) continue;
-    const project = row.node.a.project || "—";
+    const project = row.node.a.project || "-";
     const list = groups.get(project) ?? [];
     list.push(row);
     groups.set(project, list);
@@ -197,21 +199,31 @@ export function ModelsView({
                         {a.name}
                       </td>
                       <td>{a.harness}</td>
-                      <td title={r?.now?.id}>{r?.now?.label ?? a.model ?? "—"}</td>
-                      <td title={c?.via ? `${c.via} = ${c.id}` : c?.raw}>
-                        {c
-                          ? [
-                              c.label || c.raw,
-                              c.effort,
-                              c.source === "settings" ? gt`default` : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")
-                          : "—"}
-                      </td>
-                      <td>{route ?? "—"}</td>
+                      <SharedTooltipTrigger
+                        label={r?.now?.id}
+                        disabled={!r?.now}
+                        render={<td>{r?.now?.label ?? a.model ?? "-"}</td>}
+                      />
+                      <SharedTooltipTrigger
+                        label={c?.via ? `${c.via} = ${c.id}` : c?.raw}
+                        disabled={!c?.raw}
+                        render={
+                          <td>
+                            {c
+                              ? [
+                                  c.label || c.raw,
+                                  c.effort,
+                                  c.source === "settings" ? gt`default` : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")
+                              : "-"}
+                          </td>
+                        }
+                      />
+                      <td>{route ?? "-"}</td>
                       <td>
-                        {ctx ? fmt(ctx.used) : "—"}
+                        {ctx ? fmt(ctx.used) : "-"}
                         {ctx?.window && (
                           <>
                             {" "}
@@ -225,12 +237,16 @@ export function ModelsView({
                           </>
                         )}
                       </td>
-                      <td title={r && gt`Last hour ${fmt(r.tokens.hour)}`}>
-                        {r ? fmt(r.tokens.day) : "—"}
-                      </td>
-                      <td title={change && new Date(change.at).toLocaleString()}>
-                        {change && `${change.fromLabel} → ${change.toLabel}`}
-                      </td>
+                      <SharedTooltipTrigger
+                        label={r && gt`Last hour ${fmt(r.tokens.hour)}`}
+                        disabled={!r}
+                        render={<td>{r ? fmt(r.tokens.day) : "-"}</td>}
+                      />
+                      <SharedTooltipTrigger
+                        label={change && new Date(change.at).toLocaleString()}
+                        disabled={!change}
+                        render={<td>{change && `${change.fromLabel} → ${change.toLabel}`}</td>}
+                      />
                       <td>
                         {r?.flags.map((flag) => (
                           <span className="mr-1 rounded border px-1" key={flag}>

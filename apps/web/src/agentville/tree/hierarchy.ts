@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import type { Agent, AgentsStore } from "@t3tools/agentville-client";
 import { villageStore } from "../village/store";
 
@@ -20,7 +20,7 @@ export interface PanelProps {
 
 export function useFleet(store = villageStore) {
   const { snapshot, error } = useSyncExternalStore(store.subscribe, store.getState);
-  const agents = useMemo(() => snapshot?.agents.filter((a) => !a.hidden) ?? [], [snapshot]);
+  const agents = snapshot?.agents.filter((a) => !a.hidden) ?? [];
   return { agents, snapshot, error };
 }
 
