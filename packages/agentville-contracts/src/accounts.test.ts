@@ -48,7 +48,18 @@ describe("accounts contracts", () => {
         enabled: true,
         blocked: null,
         headroom: { size: 4096, max: 65536, left: 61440 },
+        last: {
+          at: 1_800_000_000_000,
+          from: "acct-b",
+          to: "acct-a",
+          fromLabel: "Spare",
+          toLabel: "Work",
+          why: "login_expired",
+          restored: false,
+          noticedIds: [],
+        },
       },
+      resetWatch: { "acct-a": { state: "watching" } },
       byProvider: {
         gemini: {
           accounts: [],
@@ -61,6 +72,8 @@ describe("accounts contracts", () => {
     expect(decoded.active).toBe("acct-a");
     expect(decoded.accounts[0]?.weeklyReserve).toBe(20);
     expect(decoded.autoSwitch?.headroom?.left).toBe(61440);
+    expect(decoded.autoSwitch?.last?.why).toBe("login_expired");
+    expect(decoded.resetWatch?.["acct-a"]?.state).toBe("watching");
     expect(decoded).not.toHaveProperty("futureExtraField");
   });
 
@@ -100,12 +113,14 @@ describe("accounts contracts", () => {
           fiveHour: null,
           weekly: null,
           error: "Login expired — sign in again",
+          loginExpired: true,
         },
       ],
     });
 
     expect(decoded.accounts[0]?.resets?.grants[0]?.type).toBe("full");
     expect(decoded.accounts[1]?.error).toBe("Login expired — sign in again");
+    expect(decoded.accounts[1]?.loginExpired).toBe(true);
   });
 
   it("decodes /api/account, /api/account/switch, /api/account/undo, and /api/accounts/free-reset [parity:F6] [parity:F7] [parity:F16]", () => {

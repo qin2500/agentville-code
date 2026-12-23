@@ -1,7 +1,7 @@
 /**
  * Accounts menu and switching contracts (`/api/account*`, `/api/accounts*`, `/api/autoswitch`,
  * `/api/network/work`). Source of truth: `server/account.mjs`, `server/accounts.mjs`,
- * `server/free-reset.mjs`, `server/autoswitch.mjs`, and `server/network.mjs` in the Agentville
+ * `server/free-reset.mjs`, `server/free-reset-web.mjs`, `server/autoswitch.mjs`, and `server/network.mjs` in the Agentville
  * engine. Unknown fields are ignored so a newer engine never breaks decoding.
  */
 import * as Schema from "effect/Schema";
@@ -17,6 +17,7 @@ export const ACCOUNTS_ADD_START_PATH = "accounts/add/start";
 export const ACCOUNTS_ADD_FINISH_PATH = "accounts/add/finish";
 export const ACCOUNTS_ADD_CANCEL_PATH = "accounts/add/cancel";
 export const ACCOUNTS_FREE_RESET_PATH = "accounts/free-reset";
+export const ACCOUNTS_FREE_RESET_WEB_PATH = "accounts/free-reset-web";
 export const AUTOSWITCH_PATH = "autoswitch";
 export const NETWORK_WORK_PATH = "network/work";
 
@@ -89,6 +90,11 @@ export const AccountUsageEntry = Schema.Struct({
   receivedAt: Schema.optionalKey(Schema.Number),
   note: Schema.optionalKey(Schema.String),
   error: Schema.optionalKey(Schema.String),
+  /**
+   * The saved login is confirmed dead (two refusals at least a minute apart): only signing in
+   * again fixes it. Any other `error` may pass on its own.
+   */
+  loginExpired: Schema.optionalKey(Schema.Boolean),
   provider: Schema.optionalKey(Schema.String),
 });
 export type AccountUsageEntry = typeof AccountUsageEntry.Type;
@@ -151,9 +157,26 @@ export const KeychainHeadroom = Schema.Struct({
 });
 export type KeychainHeadroom = typeof KeychainHeadroom.Type;
 
+/** The last automatic switch. `why` is `login_expired` when it left a dead login. */
+export const AutoSwitchLast = Schema.Struct({
+  at: Schema.Number,
+  from: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  to: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  fromLabel: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  toLabel: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  why: Schema.optionalKey(Schema.String),
+  note: Schema.optionalKey(Schema.String),
+  restored: Schema.optionalKey(Schema.Boolean),
+  error: Schema.optionalKey(Schema.String),
+  /** The target's own login could not be confirmed, so the next account was tried. */
+  targetFailed: Schema.optionalKey(Schema.Boolean),
+});
+export type AutoSwitchLast = typeof AutoSwitchLast.Type;
+
 export const AutoSwitchInfo = Schema.Struct({
   provider: Schema.optionalKey(Schema.String),
   enabled: Schema.Boolean,
+  last: Schema.optionalKey(Schema.NullOr(AutoSwitchLast)),
   cooldownUntil: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   blocked: Schema.optionalKey(Schema.NullOr(AutoSwitchBlocked)),
   headroom: Schema.optionalKey(Schema.NullOr(KeychainHeadroom)),
@@ -168,6 +191,13 @@ export const ProviderAccountsGroup = Schema.Struct({
 });
 export type ProviderAccountsGroup = typeof ProviderAccountsGroup.Type;
 
+/**
+ * A free reset the person was sent to claude.ai for. `state` is `watching`, `used` or `not-seen`;
+ * it stays an open string so a newer engine never fails the account list.
+ */
+export const ResetWatch = Schema.Struct({ state: Schema.String });
+export type ResetWatch = typeof ResetWatch.Type;
+
 export const AccountsListResponse = Schema.Struct({
   active: Schema.String,
   accounts: Schema.Array(SavedAccount),
@@ -179,6 +209,8 @@ export const AccountsListResponse = Schema.Struct({
   adding: Schema.optionalKey(Schema.Boolean),
   network: Schema.optionalKey(Schema.NullOr(NetworkStatus)),
   autoSwitch: Schema.optionalKey(Schema.NullOr(AutoSwitchInfo)),
+  /** By saved account id; a finished watch stays listed for an hour. */
+  resetWatch: Schema.optionalKey(Schema.Record(Schema.String, ResetWatch)),
   byProvider: Schema.optionalKey(Schema.Record(Schema.String, ProviderAccountsGroup)),
 });
 export type AccountsListResponse = typeof AccountsListResponse.Type;
@@ -298,6 +330,10 @@ export const FreeResetResponse = Schema.Struct({
   grant: Schema.optionalKey(Schema.Struct({ id: Schema.String, label: Schema.String })),
 });
 export type FreeResetResponse = typeof FreeResetResponse.Type;
+
+/** `POST /api/accounts/free-reset-web`: the engine reads that account until the reset shows. */
+export const FreeResetWebResponse = ResetWatch;
+export type FreeResetWebResponse = typeof FreeResetWebResponse.Type;
 
 export const ProviderAvailability = Schema.Struct({
   id: Schema.String,

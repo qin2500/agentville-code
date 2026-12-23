@@ -17,3 +17,6 @@ export const LoopState = Schema.Struct({
   snoozeUntil: Schema.optionalKey(Schema.Number),
 });
 export type LoopState = typeof LoopState.Type;
+
+/** Id of the notice that belongs to the accounts menu, not to an agent: `POST /api/notify/clear`. */
+export const ACCOUNT_NOTICE_ID = "agentville:free-reset";

@@ -190,6 +190,11 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/accounts/capture", AuthProvidersManageScope),
   // The engine refuses a free reset without the UI header: spending one is the person's choice.
   route("POST", "/accounts/free-reset", AuthProvidersManageScope, { ui: true, humanOnly: true }),
+  // The engine watches a claude.ai reset only for its page: the person was just sent there to spend it.
+  route("POST", "/accounts/free-reset-web", AuthProvidersManageScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+  }),
   route("DELETE", "/accounts/:id", AuthProvidersManageScope, { humanOnly: true }),
   route("POST", "/message/preview", AuthOrchestrationOperateScope),
   route("POST", "/message/send", AuthOrchestrationOperateScope),

@@ -234,6 +234,8 @@ export const AgentsSnapshot = Schema.Struct({
   gateway: Schema.optionalKey(Schema.NullOr(GatewaySummary)),
   browsers: Schema.optionalKey(Schema.Array(AgentBrowser)),
   browserOpen: Schema.optionalKey(Schema.Array(BrowserOpenRequest)),
+  /** A free limit reset about to end unused, kept under `ACCOUNT_NOTICE_ID` until it is cleared. */
+  accountNotice: Schema.optionalKey(Schema.NullOr(AgentNotice)),
   term: Schema.optionalKey(TerminalSummary),
 });
 export type AgentsSnapshot = typeof AgentsSnapshot.Type;
