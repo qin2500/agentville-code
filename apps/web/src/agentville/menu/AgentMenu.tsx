@@ -158,7 +158,11 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
     setBusy(true);
     setError("");
     try {
-      await action();
+      const pending = action();
+      // An action that returns at once may have opened another dialog. Leave the top layer before
+      // that one mounts: a modal menu makes it inert, so it could not take focus.
+      if (!(pending instanceof Promise)) dialog.current?.close();
+      await pending;
       close();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

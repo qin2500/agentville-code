@@ -4,8 +4,8 @@
  * only content headers, and adds the UI header only on routes that opt in.
  */
 import {
-  AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
@@ -54,6 +54,11 @@ export interface EngineRoute {
    * route that reads the header, with a comment on the entry saying which check it unlocks.
    */
   readonly ui?: true;
+  /**
+   * A decision only the person at the page may make: the request needs a browser session cookie
+   * and an Origin, so bearer and DPoP clients are refused. Writes only.
+   */
+  readonly humanOnly?: true;
 }
 
 const READ_SCOPES: ReadonlySet<AuthEnvironmentScope> = new Set([
@@ -71,7 +76,7 @@ const route = (
   method: EngineRouteMethod,
   path: string,
   scope: AuthEnvironmentScope,
-  options: { readonly ui?: true } = {},
+  options: { readonly ui?: true; readonly humanOnly?: true } = {},
 ): EngineRoute => ({ method, path, scope, ...options });
 
 /**
@@ -83,6 +88,28 @@ const route = (
 export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/engine", AuthOrchestrationReadScope),
   route("GET", "/agents", AuthOrchestrationReadScope),
+  route("GET", "/gateway/status", AuthOrchestrationReadScope),
+  route("GET", "/gateway/routes", AuthOrchestrationReadScope),
+  // The engine checks the UI header to list the owner’s complete outbox.
+  route("GET", "/gateway/outbox", AuthOrchestrationOperateScope, { ui: true }),
+  // The engine checks the UI header to open the gateway terminal.
+  route("POST", "/gateway/terminal", AuthTerminalOperateScope, { ui: true }),
+  // The engine checks the UI header to edit routing hints.
+  route("POST", "/gateway/routes", AuthSettingsWriteScope, { ui: true }),
+  // The engine checks the UI header to change automatic deadlines.
+  route("POST", "/gateway/route/settings", AuthSettingsWriteScope, { ui: true, humanOnly: true }),
+  // The engine checks the UI header to override the judge.
+  route("POST", "/gateway/route/decide", AuthOrchestrationOperateScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+  }),
+  // The engine checks the UI header to hold a pending message.
+  route("POST", "/gateway/outbox/hold", AuthOrchestrationOperateScope, { ui: true }),
+  // The engine checks the UI header to approve or reject a message.
+  route("POST", "/gateway/outbox/decide", AuthOrchestrationOperateScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+  }),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
   route("PATCH", "/overrides/:id", AuthSettingsWriteScope),
@@ -109,6 +136,10 @@ export const compileRoutes = (routes: ReadonlyArray<EngineRoute>): ReadonlyArray
       throw new Error(
         `Agentville route ${entry.method} ${entry.path} changes state or acts as the page; give it an operate scope.`,
       );
+    }
+    // Reads are not Origin-checked, and browsers omit Origin on same-origin ones.
+    if (entry.humanOnly && entry.method === "GET") {
+      throw new Error(`Agentville route GET ${entry.path} cannot be human-only.`);
     }
     if (!/^(\/([a-z0-9-]+|:[a-z]+))+$/i.test(entry.path)) {
       throw new Error(`Agentville route path ${entry.path} is not a plain path.`);
@@ -395,6 +426,12 @@ const makeProxyHandler = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) =>
     if (Option.isNone(session)) return refuseRemote();
     if (writes && request.headers.origin === undefined && !mayOmitOrigin(session.value.method)) {
       return refuse(403, "Cross-origin request refused.");
+    }
+    if (
+      match.route.humanOnly &&
+      (session.value.method !== "browser-session-cookie" || request.headers.origin === undefined)
+    ) {
+      return refuse(403, "Do this in a browser signed in to Agentville Code on this machine.");
     }
 
     const engine = yield* AgentvilleEngine.AgentvilleEngine;
