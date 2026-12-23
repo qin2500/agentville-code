@@ -140,6 +140,7 @@ async function tailFacts(file, stamp, main = true) {
       facts.terminated = true
       facts.apiErrorAt = Date.parse(r.timestamp) || 0
       facts.limit = apiLimitOf(r)
+      if (isAuthFailure(firstText(r.message?.content))) facts.authErrorAt = facts.apiErrorAt
       break
     }
     if (r.type === 'user') {
@@ -396,6 +397,22 @@ export function usageLimitReason(detail) {
  */
 export const HARNESS_LIMIT = /^You['\u2019]ve hit your (?:[\w-]+ ){0,4}limit\b/
 export const isHarnessLimit = (detail) => typeof detail === 'string' && HARNESS_LIMIT.test(detail.trim())
+/**
+ * Claude Code's own line for a refused login, in a parked job's scheduler `detail` or a failed request's text:
+ *   "Failed to authenticate: this login reached its time limit and cannot be renewed" (TUI: "Login reached its time
+ *   limit · Please run /login"), "API Error: 401 {…"type":"authentication_error"…}", "OAuth token has expired …".
+ * Anchored at the start, and a bare "Failed to authenticate" (gh, docker, npm say that too) needs "time limit" after
+ * it; an "API Error" line needs 401, authentication_error or "OAuth token has expired". So text an agent wrote never
+ * counts. Only a test: the text is never kept.
+ */
+export const AUTH_FAILURE = new RegExp([
+  String.raw`^Failed to authenticate\b.*\btime limit\b`,
+  String.raw`^(?:this |your )?login reached its time limit\b`,
+  String.raw`^API Error:?\s*401\b`,
+  String.raw`^API Error\b.*(?:\bauthentication_error\b|\bOAuth token has expired\b)`,
+  String.raw`^OAuth token has expired\b`,
+].join('|'), 'is')
+export const isAuthFailure = (detail) => typeof detail === 'string' && AUTH_FAILURE.test(detail.trim())
 
 /** Still mid-turn (registry `busy`): Claude Code is retrying the failed request on its own. */
 const retrying = (reg, reason) => (reg.running ? `Retrying — ${reason}` : reason)
@@ -696,6 +713,12 @@ export async function scan(now = Date.now()) {
       // detail, with a fresh time, until that turn ends (after a restart or a "continue" on another login).
       limitStopAt: isHarnessLimit(j.detail) && j.tempo !== 'active' ? updatedAt : 0,
       limitDetail: isHarnessLimit(j.detail) && j.tempo !== 'active' ? j.detail.trim().slice(0, 120) : '',
+      // Server-private (not in the API): when the job last stopped because its login was refused (0 = none), from the
+      // scheduler record, else the failed request at the end of its transcript. Auto-switch reads it as evidence that
+      // the account's login expired (autoswitch.mjs); a turn running now is not stopped.
+      // The scheduler's detail counts only while it parks the job (blocked or failed, current): then it is the harness's
+      // line, never the agent's own status text.
+      authStopAt: j.tempo === 'active' || reg.running ? 0 : jobCurrent && stuckState && isAuthFailure(j.detail) ? updatedAt : f?.authErrorAt || 0,
       // Server-private (not in the API): when the live process started (0 = unknown or not live).
       liveSince: liveEntry?.startedAt || 0,
       // Server-private (not in the API): where a fleet message would go and where its receipt shows.
