@@ -1,13 +1,15 @@
 {
   "A1": {
-    "status": "todo",
+    "status": "done",
     "wp": "E2",
-    "evidence": []
+    "evidence": ["apps/server/src/agentville/AgentvilleRealEngine.test.ts"],
+    "note": "Real vendored engine behind the real proxy, on a fixture home: interactive sessions, background jobs, subagents, teammates, garbage files, reads that go on from where they stopped, and a transcript over 8 MB."
   },
   "A2": {
-    "status": "todo",
+    "status": "done",
     "wp": "E2",
-    "evidence": []
+    "evidence": ["apps/server/src/agentville/AgentvilleRealEngine.test.ts"],
+    "note": "Fixture Codex database and rollouts: threads, spawn edges, archived threads and resting imported mirrors, and the rollouts alone when the database can't be read."
   },
   "A3": {
     "status": "done",
@@ -64,9 +66,13 @@
     ]
   },
   "A10": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/menu/menu.engine.test.ts",
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx"
+    ],
+    "note": "Chips show state, checks and review, from the Claude Code cache and the engine's live gh polling (fake gh in the test)."
   },
   "A11": {
     "status": "done",
@@ -99,9 +105,13 @@
     ]
   },
   "B2": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACT",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/launch/LaunchDialog.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/pick-folder.test.mjs"
+    ],
+    "note": "Manual check on the owner's Mac: New agent, Browse…. The macOS folder dialog comes to the front, choosing a folder fills the folder field, Cancel changes nothing."
   },
   "B3": {
     "status": "done",
@@ -167,26 +177,33 @@
     "wp": "TERM-A",
     "evidence": [
       "apps/web/src/agentville/terminal/EngineTerminalPane.browser.test.tsx",
-      "apps/web/src/agentville/terminal/keys.test.ts"
-    ]
+      "apps/web/src/agentville/terminal/keys.test.ts",
+      "apps/web/src/agentville/mux/keys.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ],
+    "note": "Typing while scrolled back jumps to the bottom. The app's shortcuts stay quiet in an engine terminal. A selection can start in the first column."
   },
   "B12": {
     "status": "done",
     "wp": "TERM-B",
     "evidence": [
-      "apps/web/src/agentville/mux/model.test.ts",
       "apps/web/src/agentville/mux/keys.test.ts",
-      "apps/web/src/agentville/mux/store.test.ts",
-      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
-    ]
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx",
+      "apps/web/src/agentville/panel/terminals.browser.test.tsx",
+      "apps/web/src/agentville/mux/model.test.ts",
+      "apps/web/src/agentville/mux/store.test.ts"
+    ],
+    "note": "The split keys work in the whole app on macOS, Windows and Linux key maps, and list rows and Tree nodes drag onto a pane while the terminal is open. A pane refuses an agent that can't open there and says why, as legacy does."
   },
   "B13": {
     "status": "wip",
     "wp": "TERM-B",
     "evidence": [
+      "apps/web/src/agentville/mux/popout.engine.test.ts",
       "apps/web/src/agentville/mux/actions.engine.test.ts",
       "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
-    ]
+    ],
+    "note": "The engine now reports a split pop-out that opened as opened. Still to check by hand on a Mac with Ghostty 1.3+: pop out one pane, then a three-pane split; expect one window with the same splits and the chosen pane focused."
   },
   "B14": {
     "status": "done",
@@ -207,24 +224,40 @@
     ]
   },
   "B16": {
-    "status": "wip",
+    "status": "done",
     "wp": "FLEET",
-    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx"
+    ],
+    "note": "Real engine, fake receiving socket, delivery receipt, one-use confirm."
   },
   "B17": {
-    "status": "wip",
+    "status": "done",
     "wp": "FLEET",
-    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx"
+    ],
+    "note": "Real engine: delivered, unconfirmed and failed in one send; changed set and 51 recipients refused."
   },
   "B18": {
-    "status": "wip",
+    "status": "done",
     "wp": "FLEET",
-    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx"
+    ],
+    "note": "Prep, resume and continue against fake receiving sockets."
   },
   "B19": {
-    "status": "wip",
+    "status": "done",
     "wp": "FLEET",
-    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx"
+    ],
+    "note": "Full run on the real engine: reboot detected by boot time, four jobs respawned by the fake claude, crown messaged with a receipt."
   },
   "B20": {
     "status": "done",
@@ -246,9 +279,10 @@
     "evidence": ["apps/web/src/agentville/terminal/session.engine.test.ts"]
   },
   "C1": {
-    "status": "todo",
+    "status": "done",
     "wp": "V1",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "A town per project with villagers for leads and subagents, finished PR buildings and the empty-state text. That subagents stand in their lead's yard comes from the shared village package and is not asserted."
   },
   "C2": {
     "status": "done",
@@ -256,34 +290,46 @@
     "evidence": ["apps/web/src/agentville/village/plan.test.ts"]
   },
   "C3": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "Badge kinds per status, the Important star, resting indoors, a notice clears on click, Map signs with legacy icons and colours, status words readable (4.5:1) in the light and dark themes."
   },
   "C4": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/village/parity.browser.test.tsx",
+      "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"
+    ],
+    "note": "Click and list selection both ways, right-click menu, Alt name tags, Show in village from the full panel. Double-click opening the terminal is covered by the existing canvas test."
   },
   "C5": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "Zoom ladder, pan, recentre, keyboard, island fly-to, remembered camera."
   },
   "C6": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "Night is darker than day, animals move, another world redraws and is remembered, reduced motion runs at 0 fps. Light pools and sails were checked by screenshot only."
   },
   "C7": {
-    "status": "todo",
+    "status": "wip",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "A project that does more work moves up a tier and takes more ground. Missing: a test that each project gets its own architecture style; that was only compared by screenshot."
   },
   "C8": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/village/history.engine.test.ts",
+      "apps/web/src/agentville/village/parity.browser.test.tsx"
+    ],
+    "note": "Real vendored engine: PR history outlives the agent's files and a restart. The village draws shipped PRs as buildings."
   },
   "C9": {
     "status": "done",
@@ -291,9 +337,10 @@
     "evidence": ["apps/web/src/agentville/village/snapshot.test.ts"]
   },
   "C10": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "The cap set in the village menu retires the longest idle home past it, one a minute."
   },
   "C11": {
     "status": "done",
@@ -321,9 +368,13 @@
     "evidence": ["apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"]
   },
   "C16": {
-    "status": "todo",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/village/parity.browser.test.tsx",
+      "apps/web/src/components/ChatView.browser.test.tsx"
+    ],
+    "note": "Resizable, remembered column beside the full panel; Esc and focus; Village only from inside it; no control covered at 1440, 1024 and 800 px; keys stay with an open terminal. The right-panel village surface beside a thread with its terminal open draws in full detail at far zoom (fake environment, real app)."
   },
   "C17": {
     "status": "waived",
@@ -334,7 +385,11 @@
   "C18": {
     "status": "done",
     "wp": "VIL-B",
-    "evidence": ["apps/web/src/agentville/dock/engine.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/dock/engine.browser.test.tsx",
+      "apps/web/src/agentville/village/parity.browser.test.tsx"
+    ],
+    "note": "The town-sync choice goes away once this town is kept, appears when a conflict arises mid-session, and shows over the full panel. The layout route is a stand-in here; the engine suite's test.fail for Keep this town should now pass and lose its mark."
   },
   "D1": {
     "status": "done",
@@ -371,17 +426,27 @@
   "D5": {
     "status": "done",
     "wp": "MENU",
-    "evidence": ["apps/web/src/agentville/menu/AgentMenu.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/panel/terminals.browser.test.tsx",
+      "apps/web/src/agentville/menu/AgentMenu.browser.test.tsx",
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx"
+    ]
   },
   "D6": {
-    "status": "todo",
+    "status": "done",
     "wp": "MENU",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/menu/menu.engine.test.ts",
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx"
+    ]
   },
   "D7": {
-    "status": "todo",
+    "status": "done",
     "wp": "MENU",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx",
+      "apps/web/src/agentville/menu/menu.engine.test.ts"
+    ]
   },
   "D8": {
     "status": "done",
@@ -418,9 +483,15 @@
     ]
   },
   "D13": {
-    "status": "todo",
+    "status": "wip",
     "wp": "MENU",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx",
+      "apps/web/src/agentville/menu/AgentMenu.browser.test.tsx",
+      "apps/web/src/agentville/panel/panelKeys.browser.test.tsx",
+      "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"
+    ],
+    "note": "Built and tested: /, \\, F, O, V, B, J/K, +/-/0, Esc and the #agent= link. Decided: Cmd+K/Ctrl+K stays the command palette, and the palette will also find Agentville agents. Open until that search lands with the settings package."
   },
   "D14": {
     "status": "done",
@@ -458,23 +529,34 @@
     ]
   },
   "E4": {
-    "status": "wip",
+    "status": "done",
     "wp": "NOTIF",
     "evidence": [
+      "apps/web/src/agentville/notify/notify.engine.test.ts",
       "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx",
       "apps/web/src/agentville/notify/alerts.test.ts",
       "apps/server/src/agentville/AgentvilleProxy.test.ts"
-    ]
+    ],
+    "note": "notify.mjs and agentville notify against the real engine."
   },
   "E5": {
-    "status": "wip",
+    "status": "done",
     "wp": "NOTIF",
-    "evidence": ["apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ],
+    "note": "Hide offers Undo; a rolled-back account switch behind a closed sheet offers Details. The auto-switch Undo toast is proven in the accounts package. Legacy's 'Another window saved a different town' toast is a choice box in the village here, which the full panel hides."
   },
   "E6": {
     "status": "wip",
     "wp": "BROWSE",
-    "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx",
+      "apps/web/src/agentville/browser/DesktopTab.browser.test.tsx",
+      "apps/web/src/agentville/browser/model.test.ts"
+    ],
+    "note": "Tabs keep history and page over a switch or collapse, live tabs stream only while visible, refused addresses say why, the panel starts below a wrapped top bar. The desktop view is proven against a stand-in for Electron's webview. Manual check in the desktop app: open two pages, go to a second address in each, switch tabs, collapse and reopen (nothing reloads), back, forward, reload, resize, expand, open externally, then restart and see width and expanded state kept."
   },
   "E7": {
     "status": "done",
@@ -492,7 +574,11 @@
   "E9": {
     "status": "wip",
     "wp": "BROWSE",
-    "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx",
+      "apps/web/src/agentville/browser/model.test.ts"
+    ],
+    "note": "Manual check in the desktop app: double-click or Cmd-click a link in an agent terminal and click a link on a page; both open in the panel. In a web page terminal links open a new tab; other page links still go to the panel iframe, which many sites refuse (legacy web opened a new tab)."
   },
   "E10": {
     "status": "done",
@@ -569,31 +655,45 @@
     ]
   },
   "F8": {
-    "status": "wip",
-    "wp": "ACCT-B",
-    "evidence": ["packages/agentville-engine/upstream/test/account.test.mjs"],
-    "note": "only unit evidence so far; not observed end to end"
-  },
-  "F9": {
-    "status": "wip",
-    "wp": "ACCT-B",
-    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
-    "note": "only unit evidence so far; not observed end to end"
-  },
-  "F10": {
-    "status": "wip",
-    "wp": "ACCT-B",
-    "evidence": ["packages/agentville-engine/upstream/test/autoswitch-rebalance.test.mjs"],
-    "note": "only unit evidence so far; not observed end to end"
-  },
-  "F11": {
-    "status": "wip",
+    "status": "done",
     "wp": "ACCT-B",
     "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.switching.test.ts",
+      "packages/agentville-engine/upstream/test/account.test.mjs"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. The env stash, cc/ aliases in settings and job files, and the byte-for-byte return to the pool."
+  },
+  "F9": {
+    "status": "done",
+    "wp": "ACCT-B",
+    "evidence": [
+      "apps/server/src/agentville/AgentvilleRealEngine.test.ts",
+      "apps/server/src/agentville/scenarios/accounts.switching.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx",
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx",
+      "apps/web/test/agentville/e2e/accounts.e2e.ts"
+    ],
+    "note": "Proven on the real vendored engine behind the real proxy, with faked Anthropic API, Claude home, network tools and clock: 99%, projected fill, 36 h ranking, 20% room, toggle off, failure backoff, and leaving an account whose login died, but not one that answers 403. The account button names the new account at once."
+  },
+  "F10": {
+    "status": "done",
+    "wp": "ACCT-B",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.switching.test.ts",
+      "packages/agentville-engine/upstream/test/autoswitch-rebalance.test.mjs"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
+  },
+  "F11": {
+    "status": "done",
+    "wp": "ACCT-B",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.switching.test.ts",
       "packages/agentville-engine/upstream/test/pool-gap.test.mjs",
       "packages/agentville-engine/upstream/test/pool-leave-threshold.test.mjs"
     ],
-    "note": "only unit evidence so far; not observed end to end"
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
   },
   "F12": {
     "status": "done",
@@ -608,14 +708,20 @@
   "F14": {
     "status": "wip",
     "wp": "ACCT-B",
-    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
-    "note": "needs manual real-account check (PLAN §4)"
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.machine.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Automated up to the real accounts: last resort, 90% rule, extra usage on, manual refusal, parking on quit. Manual check: with the company seat saved, open Accounts and confirm it shows as a company seat with extra usage off. Let every personal account run out (or wait for it): agents move to the seat. Quit Agentville Code, run `claude auth status` and confirm the login is a personal account."
   },
   "F15": {
     "status": "wip",
     "wp": "ACCT-B",
-    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
-    "note": "needs manual real-account check (PLAN §4)"
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.machine.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Automated with fake route and arp answers. Manual check: on the work Wi-Fi, open Usage > Work Wi-Fi and choose Mark this network as work Wi-Fi. Mark one account as Quarantine and switch to it at home, then join the work Wi-Fi: within about 10 seconds it moves to a regular account, and switching back is refused with the work Wi-Fi reason."
   },
   "F16": {
     "status": "done",
@@ -628,34 +734,50 @@
     ]
   },
   "F17": {
-    "status": "wip",
+    "status": "done",
     "wp": "ACCT-A",
     "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
       "apps/web/src/agentville/accounts/logic.test.ts",
       "apps/server/src/agentville/AgentvilleProxy.test.ts"
-    ]
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. One continue after the switch, one more, then a restart of only that job."
   },
   "F18": {
-    "status": "wip",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": ["packages/agentville-engine/upstream/test/limit-resume.test.mjs"],
-    "note": "only unit evidence so far; not observed end to end"
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
+      "packages/agentville-engine/upstream/test/limit-resume.test.mjs"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. Engine gap, same in legacy: when every account is out and the active one resets first, an agent still stopped on its limit keeps auto-switch blocked, so the pause does not lift and no \"continue\" is sent until another account has room or someone continues that agent."
   },
   "F19": {
-    "status": "wip",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
-    "note": "only unit evidence so far; not observed end to end"
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. Engine gap, same in legacy: when every account is out and the active one resets first, an agent still stopped on its limit keeps auto-switch blocked, so the pause does not lift and no \"continue\" is sent until another account has room or someone continues that agent."
   },
   "F20": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
   },
   "F21": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. The recompact program is a fake with the same command line."
   },
   "F22": {
     "status": "done",
@@ -663,51 +785,69 @@
     "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F23": {
-    "status": "wip",
-    "wp": "ACCT-B",
-    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
-    "note": "only unit evidence so far; not observed end to end"
-  },
-  "F24": {
-    "status": "wip",
+    "status": "done",
     "wp": "ACCT-B",
     "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.switching.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
+  },
+  "F24": {
+    "status": "done",
+    "wp": "ACCT-B",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.machine.test.ts",
       "packages/agentville-engine/upstream/test/pool-pressure.test.mjs",
       "apps/server/src/agentville/AgentvilleProxy.test.ts"
     ],
-    "note": "only unit evidence so far; not observed end to end"
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
   },
   "F25": {
-    "status": "wip",
+    "status": "done",
     "wp": "ACCT-B",
     "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
       "packages/agentville-engine/upstream/test/acted-stops.test.mjs",
       "apps/server/src/agentville/AgentvilleProxy.test.ts"
     ],
-    "note": "only unit evidence so far; not observed end to end"
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes."
   },
   "F26": {
-    "status": "wip",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": ["packages/agentville-engine/upstream/test/research.test.mjs"],
-    "note": "only unit evidence so far; not observed end to end"
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.machine.test.ts",
+      "packages/agentville-engine/upstream/test/research.test.mjs"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. tools/usage-fit.mjs is run on the log the engine wrote."
   },
   "F27": {
     "status": "wip",
     "wp": "ACCT-B",
-    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
-    "note": "needs manual real-account check (PLAN §4)"
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.machine.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Automated with a fake NordVPN, helper build and routing table. Manual check on a Mac with NordVPN: open Usage > NordVPN, choose Set up, switch on Agentville VPN Helper in System Settings > Privacy & Security > Accessibility, and wait for \"Done\". Switch to the pool: NordVPN disconnects within about 12 seconds. Switch back to an account: it reconnects."
   },
   "F28": {
-    "status": "wip",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": ["packages/agentville-engine/upstream/test/account-fixes.test.mjs"],
-    "note": "only unit evidence so far; not observed end to end"
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.machine.test.ts",
+      "packages/agentville-engine/upstream/test/account-fixes.test.mjs"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. Runs on a fake Keychain: switch, Undo and a login changed from outside, with no token or email in the log."
   },
   "F29": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.machine.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx"
+    ],
+    "note": "Automated with fake lookups and a fake sudo that accepts only the two allowed commands. Manual check on a Mac: run `sudo bash tools/dns-heal-setup.sh` once from the engine folder, then `sudo -n -l /usr/bin/dscacheutil -flushcache` must succeed without a password. When only api.anthropic.com stops resolving, the engine clears the cache after two failed checks and the warning under Usage > DNS recovery goes away."
   },
   "G1": {
     "status": "done",
@@ -737,10 +877,12 @@
     "status": "wip",
     "wp": "PROV",
     "evidence": [
+      "apps/web/src/agentville/providers/gemini.engine.test.ts",
       "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
-      "packages/agentville-engine/upstream/test/gemini-accounts.test.mjs",
-      "packages/agentville-engine/upstream/test/gemini-limits.test.mjs"
-    ]
+      "packages/agentville-engine/upstream/test/gemini-limits.test.mjs",
+      "packages/agentville-engine/upstream/test/gemini-accounts.test.mjs"
+    ],
+    "note": "Real engine with a fake agy. Manual check: Providers, sign in to Gemini with a real Google account, Finish sign-in, and confirm one account with real 5 h and weekly usage."
   },
   "G5": {
     "status": "done",
@@ -783,9 +925,13 @@
     ]
   },
   "H1": {
-    "status": "todo",
+    "status": "done",
     "wp": "GATE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/gateway/gateway.engine.test.ts",
+      "apps/web/src/agentville/gateway/Gateway.browser.test.tsx"
+    ],
+    "note": "Terminal starts with the gateway's own HOME and folder through a fake launcher; no real gateway login used."
   },
   "H2": {
     "status": "done",
@@ -810,9 +956,13 @@
     ]
   },
   "H5": {
-    "status": "todo",
+    "status": "done",
     "wp": "GATE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/gateway/approvalWording.engine.test.ts",
+      "apps/web/src/agentville/gateway/gateway.engine.test.ts"
+    ],
+    "note": "The real engine refuses every approval and sent-by-an-agent wording in the table, in the body and in the subject, and queues every normal message in it."
   },
   "H6": {
     "status": "done",
@@ -870,18 +1020,27 @@
     ]
   },
   "I5": {
-    "status": "wip",
-    "wp": "DESK",
-    "evidence": ["apps/desktop/src/window/DesktopWindow.ts"]
-  },
-  "I6": {
-    "status": "wip",
+    "status": "done",
     "wp": "DESK",
     "evidence": [
+      "apps/desktop/src/agentville/contextMenus.test.ts",
+      "scripts/agentville/desktop-check.ts",
+      "apps/desktop/src/window/DesktopWindow.ts"
+    ],
+    "note": "desktop-check.ts right-clicks a link in the real app and in a browser tab, off screen, and reads the native menus. T3's spelling, image and email items stay."
+  },
+  "I6": {
+    "status": "done",
+    "wp": "DESK",
+    "evidence": [
+      "apps/desktop/src/agentville/linkRouting.test.ts",
+      "apps/desktop/src/agentville/permissionGuards.test.ts",
       "apps/desktop/src/window/DesktopWindow.test.ts",
+      "scripts/agentville/desktop-check.ts",
       "apps/desktop/src/preview/WebviewPreferences.test.ts",
       "apps/desktop/src/preview/BrowserSession.test.ts"
-    ]
+    ],
+    "note": "Browser tabs keep T3's sandboxed picker preload; legacy had none. Chat pages have no browser panel, so their links open in the default browser. Known difference outside this item: the panel unmounts inactive tabs, so they reload when selected; legacy kept them alive."
   },
   "I7": {
     "status": "done",
@@ -892,14 +1051,17 @@
     "status": "wip",
     "wp": "DESK",
     "evidence": [
-      "scripts/build-desktop-artifact.test.ts",
-      "scripts/agentville/install-desktop.test.ts"
-    ]
+      "scripts/agentville/install-desktop.test.ts",
+      "scripts/agentville/desktop-check.ts",
+      "scripts/build-desktop-artifact.test.ts"
+    ],
+    "note": "A mac dir build was signed, installed to a temporary folder, verified with codesign and run off screen. Manual check: run `node scripts/agentville/install-desktop.ts --build`, open Agentville Code from ~/Applications and confirm the village loads. The Windows half is under I12."
   },
   "I9": {
-    "status": "todo",
+    "status": "done",
     "wp": "P0-3",
-    "evidence": []
+    "evidence": ["scripts/agentville/icon.test.ts"],
+    "note": "Original picture (workshop, villager in headphones, terminal prompt) for the app, web icons and disk image background."
   },
   "I10": {
     "status": "done",
@@ -918,14 +1080,21 @@
     ]
   },
   "I12": {
-    "status": "todo",
+    "status": "wip",
     "wp": "WIN",
-    "evidence": []
+    "evidence": [
+      "scripts/agentville/windows.test.ts",
+      "apps/desktop/src/agentville/AgentvilleDesktopUpdates.test.ts",
+      "apps/server/src/agentville/AgentvilleBridge.test.ts",
+      ".github/workflows/agentville.yml"
+    ],
+    "note": "The `windows` and `windows-package` jobs have not run yet: they need a push. Manual check on a Windows PC: `vp i`, `node scripts/agentville/install-desktop.ts --build`, open Agentville Code from the Start Menu after Start.cmd, pick a folder in New agent, then run Stop.cmd and confirm nothing listens on port 5275. Repeat with AGENTVILLE_WINDOWS_ACTIONS=off and confirm account switching is refused."
   },
   "I13": {
-    "status": "todo",
+    "status": "done",
     "wp": "P0-2",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/test/datadir-launch.test.mjs"],
+    "note": "The vendored engine makes the move from village-ai, but only without an explicit AGENTVILLE_DATA_DIR, which the launcher used to demand. ~/.agentville-code is new and never migrates from ~/.t3."
   },
   "I14": {
     "status": "done",
@@ -951,23 +1120,48 @@
     ]
   },
   "J3": {
-    "status": "todo",
+    "status": "done",
     "wp": "S1",
-    "evidence": []
+    "evidence": [
+      "apps/server/src/agentville/AgentvilleRealEngine.test.ts",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ],
+    "note": "Loopback, Host and Origin, the page-only header, one-time confirm tokens and the rate limits are proven. The header stops other web pages only: any program running as the same user can send it and imitate the page. A per-start secret or pairing waits for an owner decision."
   },
   "J4": {
-    "status": "todo",
+    "status": "done",
     "wp": "E2",
-    "evidence": []
+    "evidence": ["apps/server/src/agentville/AgentvilleRealEngine.test.ts"],
+    "note": "Fake secrets, prompts and message text are sent through the engine and never appear in the fleet or account log. The account-log case is skipped on Windows, which has no file modes."
   },
   "J5": {
-    "status": "todo",
+    "status": "done",
     "wp": "QA",
-    "evidence": []
+    "evidence": [
+      "apps/web/test/agentville/e2e/README.md",
+      "apps/web/test/agentville/e2e/fixtures.ts",
+      "apps/web/test/agentville/e2e/accounts.e2e.ts",
+      "apps/web/test/agentville/e2e/fleet.e2e.ts",
+      "apps/web/test/agentville/e2e/launch.e2e.ts",
+      "apps/web/test/agentville/e2e/live.e2e.ts",
+      "apps/web/test/agentville/e2e/menu.e2e.ts",
+      "apps/web/test/agentville/e2e/panel.e2e.ts",
+      "apps/web/test/agentville/e2e/team.e2e.ts",
+      "apps/web/test/agentville/e2e/terminal.e2e.ts",
+      "apps/web/test/agentville/e2e/views.e2e.ts",
+      "apps/web/test/agentville/e2e/village.e2e.ts",
+      "packages/agentville-engine/testing/sandbox.ts"
+    ],
+    "note": "Real vendored engine on fixture homes, real server and page, headless Chromium: `vp run test:agentville` in apps/web. README.md maps each legacy spec. One test is marked as an expected failure for a gap the village package owns: the town-sync choice stays up after \"Keep this town\" is saved."
   },
   "J6": {
-    "status": "todo",
+    "status": "done",
     "wp": "QA",
-    "evidence": []
+    "evidence": [
+      "apps/web/test/agentville/e2e/perf.e2e.ts",
+      "apps/web/test/agentville/e2e/art.e2e.ts",
+      "apps/web/src/agentville/village/performance.md"
+    ],
+    "note": "Frame times on 400 agents, near and far, and captures at every zoom, by day and by night, that fail on undetailed tiles. The harnesses run the fork's own page. Time-lapse, walk-audit and GIF tools stay in the vendored engine's tools folder."
   }
 }

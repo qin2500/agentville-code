@@ -1,20 +1,61 @@
-import type { Agent } from "@t3tools/agentville-client";
-import { getMessages, msg } from "gt-react";
+import { ActionSuccess, type Agent } from "@t3tools/agentville-client";
+import { getMessages, msg, type Msg } from "gt-react";
 import { ensureLocalApi } from "../../localApi";
+import { useMux } from "../mux/store";
 import { openAgentTerminal } from "../terminal/store";
-import { villageStore } from "../village/store";
-import { openAgentMenu, selectAgent } from "./events";
+import { villageClient, villageStore } from "../village/store";
+import { failureReason, openAgentMenu, selectAgent } from "./events";
+
+const inBuiltIn = (agent: Agent) =>
+  villageStore.getState().snapshot?.term?.running.includes(agent.id) ?? false;
+
+/** Why no terminal window can open this agent, as legacy `panel.openBlock` decides it. */
+function openBlock(agent: Agent): string | Msg | null {
+  if (agent.owner === "t3") return msg("Open its thread instead");
+  if (["subagent", "teammate", "thread"].includes(agent.kind)) return msg("Open its lead instead");
+  if (agent.neverStarted)
+    return msg("This launch failed before it started, so there's no session to open");
+  if (inBuiltIn(agent)) return msg("Running in the built-in terminal; use Pop out");
+  // A job reopened in a terminal is that live session: attaching would start a second process.
+  if (
+    agent.harness === "claude-code" &&
+    (agent.kind === "session" || Boolean(agent.reopened)) &&
+    agent.live
+  )
+    return msg("Already running in another terminal");
+  return null;
+}
 
 /** Why the built-in terminal can't open this agent, as legacy `panel.termBlock` decides it. */
-function terminalBlocked(agent: Agent) {
-  if (villageStore.getState().snapshot?.term?.running.includes(agent.id)) return false;
-  return (
-    ["subagent", "teammate", "thread"].includes(agent.kind) ||
-    agent.neverStarted ||
-    (agent.harness === "claude-code" &&
-      (agent.kind === "session" || Boolean(agent.reopened)) &&
-      agent.live)
-  );
+export function terminalBlock(agent: Agent): string | Msg | null {
+  return agent.owner !== "t3" && inBuiltIn(agent) ? null : openBlock(agent);
+}
+
+let opening = false;
+
+/**
+ * The O key: the agent's session in the machine's own terminal app. Resolves to what to say, or null
+ * while an earlier open is still on its way. Never retried: a window may already be there.
+ */
+export async function openInTerminalApp(agent: Agent): Promise<string | null> {
+  const m = await getMessages();
+  const terminal = villageStore.getState().snapshot?.open?.terminal;
+  const block = openBlock(agent);
+  if (block) return m(block);
+  if (!terminal) return m(msg("No supported terminal on this machine."));
+  if (opening) return null;
+  opening = true;
+  try {
+    await villageClient.post("open/" + encodeURIComponent(agent.id), {}, ActionSuccess);
+    const app = terminal.charAt(0).toUpperCase() + terminal.slice(1);
+    return m(msg`Opened ${{ name: agent.name }} in ${{ app }}`);
+  } catch (error) {
+    if (error instanceof TypeError)
+      return m(msg("Couldn't open: the Agentville server isn't reachable."));
+    return failureReason(error);
+  } finally {
+    opening = false;
+  }
 }
 
 function openTerminal(agent: Agent) {
@@ -37,6 +78,33 @@ async function offerCurrentCopy(older: Agent, current: Agent) {
   if (await ensureLocalApi().dialogs.confirm(m(question))) openTerminal(current);
 }
 
+/** The agent menu's "Open in terminal": an older copy asks first. */
+export function openInTerminal(agent: Agent) {
+  const { open, focus } = useMux.getState();
+  if (open && focus === agent.id) {
+    // Already there: it only gets the keyboard, once the menu has left the top layer.
+    window.setTimeout(() =>
+      document
+        .querySelector<HTMLElement>(
+          `[data-agentville-terminal-pane="${CSS.escape(agent.id)}"] textarea`,
+        )
+        ?.focus(),
+    );
+    return;
+  }
+  const current = replacement(agent);
+  if (current) void offerCurrentCopy(agent, current);
+  else openTerminal(agent);
+}
+
+/** With the terminal view open, picking another agent shows it there too, when it can be. */
+export function switchOpenTerminal(agent: Agent) {
+  const { open, focus } = useMux.getState();
+  if (!open || focus === agent.id || agent.owner === "t3") return;
+  // Never ask about, or restart, an older copy just because it was clicked.
+  if (!terminalBlock(agent) && !replacement(agent)) openAgentTerminal(agent.id, agent.name);
+}
+
 /**
  * Double-click on an agent (village, list, tree): a T3 thread opens; otherwise its terminal when it
  * can have one, else its menu at the pointer, which says why.
@@ -52,11 +120,9 @@ export function activateAgent(
   } else if (
     agent.owner !== "t3" &&
     villageStore.getState().snapshot?.term?.available &&
-    !terminalBlocked(agent)
+    !terminalBlock(agent)
   ) {
-    const current = replacement(agent);
-    if (current) void offerCurrentCopy(agent, current);
-    else openTerminal(agent);
+    openInTerminal(agent);
   } else {
     openAgentMenu(agent.id, at);
   }

@@ -19,6 +19,10 @@ export interface AgentAction {
   readonly group: "open" | "launch" | "manage" | "account" | "danger";
   readonly when: (ctx: AgentActionContext) => boolean;
   readonly run: (ctx: AgentActionContext) => void | Promise<void>;
+  /** A longer explanation, as the item's tooltip. */
+  readonly title?: Msg;
+  /** Why it can't run: the item stays, disabled, and says so. */
+  readonly blocked?: (ctx: AgentActionContext) => string | Msg | null;
   /** Asks before running, with this text. */
   readonly confirm?: Msg;
 }

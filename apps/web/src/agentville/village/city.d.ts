@@ -23,6 +23,8 @@ declare module "@matthxie/switchboard-city" {
       };
       store: unknown;
       world: string;
+      /** Label icon markup by kind (needs-a-click, error, stalled, waiting). */
+      icon?(kind: string): string;
       assetsBase: string;
       fps: number;
       moverFps: number;
@@ -31,6 +33,7 @@ declare module "@matthxie/switchboard-city" {
     key(key: string): void;
     setBubbles(on: boolean): void;
     showAllTags(on: boolean): void;
+    saveLayout(): void;
     setActive(active: boolean): void;
     setFps(fps: number): void;
     setSelected(id: string | null, options?: { pan?: boolean }): void;
@@ -42,7 +45,9 @@ declare module "@matthxie/switchboard-city" {
       camera: { x: number; y: number; z: number };
       projects: { name: string; tiles: { x: number; y: number; w: number; h: number } }[];
       agents: { id: string; rect: { x: number; y: number; w: number; h: number } | null }[];
-      loop: { active: boolean; frames: number; fps: number; moverFrames: number };
+      labels: { text: string; cls: string; x: number; y: number }[];
+      badges: { id: string; kind: string }[];
+      loop: { active: boolean; art: string; frames: number; fps: number; moverFrames: number };
     };
   };
 }

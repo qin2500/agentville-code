@@ -8,9 +8,10 @@ import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 
 import { terminalThemeFromApp } from "../../components/ThreadTerminalDrawer";
+import { isElectron } from "../../env";
 import { ensureLocalApi } from "../../localApi";
 import { webGhosttyHost } from "../../terminal/ghostty/host";
-import { CLEAR_VIEW, NEWLINE_INPUT, terminalKeyAction } from "./keys";
+import { CLEAR_VIEW, isTypedInput, NEWLINE_INPUT, terminalKeyAction } from "./keys";
 import { TerminalSession, type TerminalGrid } from "./session";
 import type { TerminalTransport } from "./transport";
 
@@ -37,7 +38,9 @@ export interface TerminalHandleOptions {
 
 const DOUBLE_CLICK_MS = 500;
 const isWebLink = (text: string) => /^https?:\/\//i.test(text);
-const defaultOpenLink = (url: string) => {
+/** In the desktop app a terminal link opens in the browser panel; in a web page, in a new tab. */
+export const openTerminalLink = (url: string, desktop: boolean = isElectron) => {
+  if (desktop && window.vaBrowser?.open(url, { from: "terminal" })) return;
   void ensureLocalApi()
     .shell.openExternal(url)
     .catch(() => {});
@@ -62,7 +65,7 @@ export class TerminalHandle {
 
   constructor(options: TerminalHandleOptions) {
     this.agentId = options.agentId;
-    this.openLink = options.openLink ?? defaultOpenLink;
+    this.openLink = options.openLink ?? openTerminalLink;
     this.fontSize = options.fontSize ?? 13;
     this.session = new TerminalSession({ agentId: options.agentId, transport: options.transport });
     this.element = document.createElement("div");
@@ -169,7 +172,7 @@ export class TerminalHandle {
       theme: terminalThemeFromApp(this.element),
       font: { size: this.fontSize },
       visible: this.shown,
-      onData: (data) => this.session.input(data),
+      onData: (data) => this.input(data),
       onBinary: (data) => this.session.passthrough(data),
       onReply: (data) => this.session.passthrough(data),
       onResize: (cols, rows) => this.session.setSize(cols, rows),
@@ -192,6 +195,13 @@ export class TerminalHandle {
     return this.creating;
   }
 
+  /** Typing shows what is typed: a view scrolled back jumps to the bottom, as in any terminal. */
+  private input(data: string) {
+    const surface = this.surface;
+    if (surface && isTypedInput(data) && !surface.isAtBottom()) surface.scrollToBottom();
+    this.session.input(data);
+  }
+
   private beforeKey(event: KeyboardEvent): boolean {
     if (this.callbacks.onKey?.(event)) {
       event.preventDefault();
@@ -203,7 +213,7 @@ export class TerminalHandle {
     event.preventDefault();
     event.stopPropagation();
     if (action === "close") this.callbacks.onClose?.();
-    else if (action === "newline") this.session.input(NEWLINE_INPUT);
+    else if (action === "newline") this.input(NEWLINE_INPUT);
     else if (action === "find") this.callbacks.onFind?.();
     else this.clearView();
     return false;

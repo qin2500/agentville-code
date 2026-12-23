@@ -111,7 +111,6 @@ test("Shift+F10, the menu key, arrows, Enter and Escape drive the menu [parity:D
 });
 
 test("closing the menu gives the keyboard back to its row [parity:D15]", async ({ page }) => {
-  test.fail(true, "The menu does not hand focus back yet.");
   await openVillage(page);
   const lead = row(page, LEAD);
   await lead.focus();

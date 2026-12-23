@@ -41,6 +41,8 @@ function fixture(restoreRun?: () => Response) {
     if (path === "agents") return Response.json({ ...base, agents, fleet });
     if (path === "restore")
       return Response.json({
+        crashBoot: 10,
+        boot: Date.now(),
         jobs: engine.restored ? [] : [{ id: "lost", name: "Lost job", crown: true }],
         sessions: [],
         codex: [],
@@ -132,8 +134,9 @@ it("[parity:B17] filters, reviews exact recipients and frame, and renders indivi
   await expect.element(page.getByRole("heading", { name: "Send this to 3 agents?" })).toBeVisible();
   expect(document.querySelector("[data-fleet] pre")?.textContent).toBe(frame("Example"));
   expect(engine.writes.map((w) => w.path)).toEqual(["broadcast/preview"]);
-  await button("Send").click();
+  await button("Send to 3 agents").click();
   await expect.element(page.getByText("Delivered to 2 of 3")).toBeVisible();
+  await expect.element(page.getByText("1 sent without a receipt.")).toBeVisible();
   await expect.element(page.getByText(/no receipt in 10 s/)).toBeVisible();
   expect(engine.writes.at(-1)).toEqual({
     path: "broadcast/send",
@@ -150,9 +153,9 @@ it("[parity:B17] unticked and departed agents require review of the reduced set"
   await expect.element(page.getByText("Send this to 2 agents?")).toBeVisible();
   engine.agents.splice(1, 1);
   await expect.element(button("Review again"), { timeout: 10000 }).toBeVisible();
-  await expect.element(button("Send")).not.toBeInTheDocument();
+  await expect.element(button(/^Send to/)).not.toBeInTheDocument();
   await button("Review again").click();
-  await button("Send").click();
+  await button("Send to 1 agent").click();
   expect(engine.writes.at(-1)?.body).toEqual({
     ids: ["Orchid"],
     text: "Example",
@@ -167,7 +170,7 @@ it("[parity:B16] sends only the reviewed single-session token", async () => {
   await page.getByRole("textbox").fill("Example");
   await button("Review").click();
   expect(engine.writes).toHaveLength(1);
-  await button("Send").click();
+  await button("Send to 1 agent").click();
   await expect.element(page.getByText("Delivered to 1 of 1")).toBeVisible();
   expect(engine.writes.at(-1)).toEqual({ path: "message/send", body: { confirm: "fixture" } });
 });
@@ -184,7 +187,11 @@ it("[parity:B18] excludes unreachable targets and retires the preview on edit", 
 it("[parity:B19] reviews restart commands and crown message before running", async () => {
   using engine = fixture();
   await using _screen = await render(<Fleet />);
+  await expect.element(page.getByText(/Your Mac restarted: 1 agent was running\./)).toBeVisible();
   await menu("Restore after crash (1)");
+  await expect
+    .element(page.getByText(/Your Mac restarted moments ago. These were running before it/))
+    .toBeVisible();
   await button(/^Review/).click();
   await expect.element(page.getByText("example restart")).toBeVisible();
   await expect.element(page.getByText("Example recovery message")).toBeVisible();

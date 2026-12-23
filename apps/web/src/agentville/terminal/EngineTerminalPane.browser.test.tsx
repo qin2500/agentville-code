@@ -215,6 +215,46 @@ it("mouse tracking: the wheel reaches an app that asked for SGR reports", async 
   );
 });
 
+it("[parity:B11] typing in a scrolled-back view jumps to the bottom; reports and replies do not", async () => {
+  using engine = engineFixture();
+  const { fake } = engine;
+  const lines = Array.from({ length: 120 }, (_, i) => `line ${i}`).join("\r\n");
+  // Mouse reports (SGR) and focus reports on, in the normal screen, which has the scrollback.
+  fake.snapshot = () => `${lines}\r\n\x1b[?1000h\x1b[?1006h\x1b[?1004hfake-claude> `;
+  await using pane = await mountPane(fake);
+  const terminal = pane.handle.terminal!;
+  const typed = () => pane.socket().typed;
+  const scrollBack = async () => {
+    await userEvent.keyboard("{Shift>}{PageUp}{/Shift}");
+    expect(terminal.isAtBottom()).toBe(false);
+  };
+  await vi.waitFor(() => expect(terminal.isAtBottom()).toBe(true));
+
+  await scrollBack();
+  await userEvent.click(terminal.canvas, { position: { x: 40, y: 40 } });
+  await vi.waitFor(() => expect(typed().some((data) => data.startsWith("\x1b[<0;"))).toBe(true));
+  terminal.input.blur();
+  terminal.focus();
+  await vi.waitFor(() => expect(typed()).toContain("\x1b[I"));
+  pane.socket().output("\x1b[6n"); // the app asks where the cursor is; the terminal answers
+  await vi.waitFor(() => expect(typed().some((data) => /^\x1b\[\d+;\d+R$/.test(data))).toBe(true));
+  expect(terminal.isAtBottom()).toBe(false);
+
+  await userEvent.keyboard("x");
+  expect(terminal.isAtBottom()).toBe(true);
+  expect(typed()).toContain("x");
+  await scrollBack();
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+  expect(terminal.isAtBottom()).toBe(true);
+  await scrollBack();
+  const data = new DataTransfer();
+  data.setData("text/plain", "pasted");
+  terminal.input.dispatchEvent(
+    new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+  );
+  expect(terminal.isAtBottom()).toBe(true);
+});
+
 it("switching away and back keeps the terminal live: no second attach, same content", async () => {
   using engine = engineFixture();
   const { fake } = engine;

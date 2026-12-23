@@ -15,6 +15,7 @@ import { replaySnapshot } from "../village/replay.fixture";
 import { AgentvilleNotifications } from "./AgentvilleNotifications";
 import { openAgentNotice, useNoticeStore } from "./noticeStore";
 import { useNotifyPrefs } from "./prefs";
+import { hideAgent } from "./hideUndo";
 import { showAgentvilleToast } from "./toast";
 
 it("shows a pushed notice, clears it on open and raises a desktop notification", async () => {
@@ -175,7 +176,27 @@ it("clears a split pane's notice when its terminal opens or its pane gets focus"
   closeAgentTerminal();
 });
 
-it("runs a toast's action once", async () => {
+it("[parity:E5] hiding an agent offers Undo, which shows it again", async () => {
+  const patches: unknown[] = [];
+  using _fetch = vi.spyOn(window, "fetch").mockImplementation(async (url, options) => {
+    expect(String(url)).toBe("/api/agentville/overrides/claude-code%3Aa");
+    patches.push(JSON.parse(String(options?.body)));
+    return Response.json({ ok: true });
+  });
+  await using screen = await render(
+    <ToastProvider>
+      <span />
+    </ToastProvider>,
+  );
+  await hideAgent({ id: "claude-code:a", name: "Orchid" });
+  await expect
+    .element(screen.getByText("Orchid hidden. Find it under “1 hidden” at the top of the list."))
+    .toBeVisible();
+  await screen.getByRole("button", { name: "Undo" }).click();
+  await vi.waitFor(() => expect(patches).toEqual([{ hidden: true }, { hidden: null }]));
+});
+
+it("[parity:E5] runs a toast's action once", async () => {
   const run = vi.fn();
   await using screen = await render(
     <ToastProvider>

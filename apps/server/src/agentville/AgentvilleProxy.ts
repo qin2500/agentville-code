@@ -176,8 +176,12 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   }),
   // The engine checks the UI header to hold a pending message.
   route("POST", "/gateway/outbox/hold", AuthOrchestrationOperateScope, { ui: true }),
-  // The engine checks the UI header to stop a countdown while the pointer is over the pop-up.
-  route("POST", "/gateway/outbox/pause", AuthOrchestrationOperateScope, { ui: true }),
+  // The engine checks the UI header to stop a countdown while the pointer is over the pop-up. It
+  // can also end that pause, which no other program may do for the person at the page.
+  route("POST", "/gateway/outbox/pause", AuthOrchestrationOperateScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+  }),
   // The engine checks the UI header to approve or reject a message.
   route("POST", "/gateway/outbox/decide", AuthOrchestrationOperateScope, {
     ui: true, // The engine check named above.

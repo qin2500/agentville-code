@@ -387,7 +387,6 @@ test.describe("town layout sync", () => {
   });
 
   test("[parity:C18] the choice goes away once this town is kept", async ({ page, engine }) => {
-    test.fail(true, "The compiled canvas reads the conflict once per town object, so it stays up.");
     const { conflict } = await differentTown(page, engine);
     await page.getByRole("button", { name: "Keep this town" }).click();
     await expect(conflict).toHaveCount(0);

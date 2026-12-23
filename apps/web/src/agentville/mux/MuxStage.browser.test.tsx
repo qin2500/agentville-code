@@ -8,8 +8,10 @@ import { expect, it, vi } from "vite-plus/test";
 import { commands, page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { AppSidebarLayout } from "../../components/AppSidebarLayout";
+import { SidebarInset } from "../../components/ui/sidebar";
 import { replaySnapshot } from "../village/replay.fixture";
-import { configureTerminals, resetTerminals } from "../terminal/registry";
+import { acquireTerminal, configureTerminals, resetTerminals } from "../terminal/registry";
 import { createFakeEngine } from "../terminal/testing/fakeEngine";
 import { configureEngineActions, type EngineActions } from "./actions";
 import { setAgentDragData } from "./drag";
@@ -194,6 +196,80 @@ it("Ghostty's keys move the focus, the dividers and close a pane; nothing reache
   );
   await userEvent.keyboard(KEYS.next);
   await vi.waitFor(() => expect(env.fake.socket("b")!.typed.length).toBeGreaterThan(0));
+});
+
+/** The stage at the bottom of the app's real shell: its sidebar, rail and window shortcuts. */
+async function renderInShell() {
+  await page.viewport(1100, 700);
+  return render(
+    <AppSidebarLayout>
+      <SidebarInset className="h-dvh min-w-0 overflow-hidden">
+        <div className="h-64" />
+        <MuxStage />
+      </SidebarInset>
+    </AppSidebarLayout>,
+  );
+}
+
+it("[parity:B12] in the app, ⌘[ and ⌘] cycle the panes and never navigate", async () => {
+  using env = stageFixture();
+  using platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  using back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+  using forward = vi.spyOn(window.history, "forward").mockImplementation(() => {});
+  await using screen = await renderInShell();
+  const keyboardIn = (id: string) =>
+    vi.waitFor(() =>
+      expect(pane(screen.container, id).contains(document.activeElement)).toBe(true),
+    );
+  openAgentTerminal("a", "Alpha");
+  await live(env.fake, "a");
+  await keyboardIn("a");
+  // One pane: both keys are the terminal's.
+  await userEvent.keyboard("{Meta>}[[{/Meta}");
+  await userEvent.keyboard("{Meta>}]{/Meta}");
+  expect(useMux.getState().focus).toBe("a");
+  await dropAgent(screen.container, "b", "a", 0.9, 0.5);
+  await live(env.fake, "b");
+  await keyboardIn("b");
+  await userEvent.keyboard("{Meta>}]{/Meta}");
+  await keyboardIn("a");
+  await userEvent.keyboard("{Meta>}[[{/Meta}");
+  await keyboardIn("b");
+  expect(back).not.toHaveBeenCalled();
+  expect(forward).not.toHaveBeenCalled();
+  // Outside a terminal they are the app's again.
+  (document.activeElement as HTMLElement).blur();
+  await userEvent.keyboard("{Meta>}[[{/Meta}");
+  expect(back).toHaveBeenCalledTimes(1);
+  expect(platform).toHaveBeenCalled();
+});
+
+it("[parity:B11] a drag from the terminal's first column selects text; the sidebar's rail still resizes", async () => {
+  using env = stageFixture();
+  await using screen = await renderInShell();
+  openAgentTerminal("a", "Alpha");
+  await live(env.fake, "a");
+  const terminal = acquireTerminal("a").terminal!;
+  const box = terminal.canvas.getBoundingClientRect();
+  const sidebar = screen.container.querySelector<HTMLElement>("[data-slot='sidebar-container']")!;
+  const right = () => Math.round(sidebar.getBoundingClientRect().right);
+  const drag = async (from: number, to: number, y: number) => {
+    await userEvent.hover(document.body, { position: { x: from, y }, force: true });
+    await commands.pointerDown();
+    await userEvent.hover(document.body, { position: { x: to, y }, force: true });
+    await commands.pointerUp();
+  };
+  const edge = right();
+  const line = Math.round(box.top + 12);
+  expect(Math.round(box.left)).toBe(edge);
+  await drag(edge + 2, edge + 60, line);
+  await vi.waitFor(() => expect(terminal.getSelection()).toMatch(/^fake/));
+  expect(right()).toBe(edge);
+  // Beside the terminal the rail's half inside the sidebar resizes; above it, both halves do.
+  await drag(edge - 4, edge + 36, line);
+  await vi.waitFor(() => expect(right()).toBe(edge + 40));
+  await drag(edge + 44, edge + 64, 100);
+  await vi.waitFor(() => expect(right()).toBe(edge + 60));
 });
 
 it("a divider drags and moves with the arrow keys", async () => {

@@ -50,7 +50,9 @@ import {
 } from "~/components/chat/preparingComposerImages";
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
+import { useTerminalUiStateStore } from "~/terminalUiStateStore";
 import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
+import { paritySnapshot } from "~/agentville/village/parity.fixture";
 import {
   CLAUDE_PROVIDER,
   CODEX_PROVIDER,
@@ -421,6 +423,9 @@ it("a stashed prompt ending in a file chip restores with the chip", async () => 
 
 // regression: #52584 "Ask a question" left the caret before the pull request chip, so `/` opened no menu
 it("a draft opened with a pull request chip starts with the caret after the chip", async () => {
+  // Start on the chat home: by default Agentville opens the village at "/".
+  localStorage.setItem("agentville.home", "false");
+  using _home = { [Symbol.dispose]: () => localStorage.removeItem("agentville.home") };
   using _environment = installFakeEnvironment([]);
   await using app = await openApp("/");
   await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
@@ -1479,4 +1484,73 @@ it("keeps Codex while it is still being checked", async () => {
   });
 
   await expect.element(page.getByRole("button", { name: "GPT-5.4", exact: true })).toBeVisible();
+});
+
+/** How much of the drawn town (all but the open sea) changes colour from one pixel to the next. */
+function detail(canvas: HTMLCanvasElement) {
+  const { data, width } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+  const differs = (a: number, b: number) =>
+    [0, 1, 2].some((c) => Math.abs(data[a + c]! - data[b + c]!) > 6);
+  let town = 0;
+  let changes = 0;
+  for (let i = width * 4; i < data.length; i += 4) {
+    if (!differs(i, 0)) continue;
+    town++;
+    if (differs(i, i - 4)) changes++;
+  }
+  return changes / Math.max(1, town);
+}
+
+it("[parity:C16] shows the village peek beside a thread with its terminal open", async () => {
+  // Real sizes need the app's styles; this is the file's last test, so no other one gets them.
+  await import("~/index.css");
+  await page.viewport(1600, 1000);
+  localStorage.removeItem("va.hideQuiet");
+  const thread = threadWithHistory("thread-village-peek", 1);
+  const ref = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  const snapshot = paritySnapshot();
+  const original = window.fetch.bind(window);
+  using _request = vi.spyOn(window, "fetch").mockImplementation((url, init) => {
+    if (String(url) === "/api/agentville/world-plan")
+      return Promise.resolve(Response.json({ v: 1, keys: {} }));
+    if (String(url) === "/api/agentville/agents") return Promise.resolve(Response.json(snapshot));
+    return original(url, init);
+  });
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await expect.element(page.getByText("Answer 0 for thread-village-peek.")).toBeVisible();
+  useTerminalUiStateStore.getState().setTerminalOpen(ref, true);
+  useRightPanelStore.getState().open(ref, "village");
+
+  type Village = HTMLCanvasElement & {
+    describe?(): { projects: { name: string }[]; loop: { fps: number; art: string } };
+  };
+  const canvas = await vi.waitFor(
+    () => {
+      const node = document.querySelector<Village>("[data-village] canvas");
+      if (node?.describe?.().loop.art !== "ready") throw new Error("Waiting for the town");
+      return node;
+    },
+    { timeout: 8000 },
+  );
+  const terminal = await vi.waitFor(() => {
+    const node = document.querySelector<HTMLElement>("[data-thread-terminal-drawer]");
+    if (!node) throw new Error("Waiting for the terminal");
+    return node.getBoundingClientRect();
+  });
+  const town = canvas.getBoundingClientRect();
+  expect(terminal.width).toBeGreaterThan(300);
+  expect(town.width).toBeGreaterThan(250);
+  expect(town.height).toBeGreaterThan(300);
+  // Side by side: neither lies over the other.
+  expect(terminal.right).toBeLessThanOrEqual(town.left + 1);
+  expect(canvas.describe!().loop.fps).toBe(0);
+  // Even this far out the ground is drawn in full, never left as flat colour tiles.
+  await vi.waitFor(() => expect(detail(canvas)).toBeGreaterThan(0.35), { timeout: 8000 });
+  // The peek's own link works here too, with no village page open.
+  expect(canvas.describe!().projects.map((p) => p.name)).not.toContain("old-town");
+  document.querySelector<HTMLButtonElement>("[data-village-quiet] button")!.click();
+  await vi.waitFor(() =>
+    expect(canvas.describe!().projects.map((p) => p.name)).toContain("old-town"),
+  );
 });

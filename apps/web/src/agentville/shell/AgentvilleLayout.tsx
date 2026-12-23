@@ -24,7 +24,7 @@ export function AgentvilleLayout({
           <Item key={key} />
         ))}
       </header>
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1" data-village-row="">
         {panel}
         {children}
         {browser}

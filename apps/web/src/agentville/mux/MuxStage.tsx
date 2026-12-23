@@ -8,7 +8,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 
 import { Button } from "../../components/ui/button";
-import { isObservable, isObserverPane, paneName } from "../panes/plain";
+import { isObservable, isObserverPane, isPlainPane, paneName } from "../panes/plain";
 import { openObserverPane, openPlainPane } from "../panes/open";
 import type { TerminalHandle } from "../terminal/handle";
 import { canStartAgain } from "../terminal/session";
@@ -119,7 +119,10 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
       }}
     >
       <header className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-sm">
-        <h2 className="truncate font-medium">{name}</h2>
+        {/* The agent menu opens from the terminal's name too. */}
+        <h2 className="truncate font-medium" data-agent-id={isPlainPane(focus) ? undefined : focus}>
+          {name}
+        </h2>
         <span role="status" aria-live="polite" className="truncate text-muted-foreground text-xs">
           {status?.text}
           {status?.again ? (
@@ -208,7 +211,9 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
           {error ?? status?.detail}
         </p>
       ) : null}
-      <div ref={grid} className="flex min-h-0 flex-1">
+      {/* Above the sidebar's resize rail (z-10), which reaches 8 px in here and would take a
+          selection that starts at the edge. The rail keeps its half inside the sidebar. */}
+      <div ref={grid} className="relative z-10 flex min-h-0 flex-1">
         <MuxGrid
           layout={layout}
           focus={focus}

@@ -4,6 +4,7 @@ import { engine, useReading } from "../../usage/engine";
 
 const pollSetup = (v: typeof VpnStatus.Type) =>
   ["building", "waiting-permission"].includes(v.setup.state) ? 1000 : 0;
+const tunnel = { up: "Connected", down: "Disconnected" } as Record<string, string>;
 export default function Vpn() {
   const { data: v, error, saving, save } = useReading("vpn", VpnStatus, pollSetup);
   if (!v?.supported || !v.app) return null;
@@ -19,7 +20,7 @@ export default function Vpn() {
         : state === "error"
           ? mSource(msg("Try again"))
           : v.enabled
-            ? mSource(msg("Fix permission"))
+            ? mSource(msg("Fix"))
             : mSource(msg("Set up"))}
     </button>
   );
@@ -29,7 +30,15 @@ export default function Vpn() {
         <T>NordVPN</T>
       </h3>
       <p>
-        <T>Off on the pool, on otherwise · Tunnel</T> {v.tunnel}
+        {v.enabled ? (
+          <>
+            <T>Off on the pool, on otherwise · now</T> {tunnel[v.tunnel] ?? "unknown"}
+          </>
+        ) : v.helper.trusted ? (
+          <T>Automation is off</T>
+        ) : (
+          <T>Turn NordVPN off automatically while on the pool</T>
+        )}
       </p>
       {error && <p role="alert">{error}</p>}
       {state === "building" ? (
@@ -39,23 +48,31 @@ export default function Vpn() {
       ) : state === "waiting-permission" ? (
         <>
           <p role="status">
-            <T>Enable Agentville VPN Helper in System Settings.</T>
+            <T>In System Settings, switch on Agentville VPN Helper. This finishes by itself.</T>
           </p>
           {setup}
         </>
       ) : (
         <>
+          {state === "done" && v.enabled && (
+            <p role="status">
+              <T>Done. NordVPN will follow the pool from now on.</T>
+            </p>
+          )}
           {v.setup.error && <p role="alert">{v.setup.error}</p>}
           {v.enabled && v.last && !v.last.ok && (
             <p role="alert">
-              <T>Could not</T> {v.last.action} · {v.last.detail}
+              {v.last.action === "disconnect"
+                ? mSource(msg("Couldn't turn NordVPN off:"))
+                : mSource(msg("Couldn't turn NordVPN on:"))}{" "}
+              {v.last.detail}
             </p>
           )}
           {!v.helper.trusted && (
             <>
               {v.enabled && (
                 <p role="alert">
-                  <T>Permission to control NordVPN was lost.</T>
+                  <T>Agentville lost permission to control NordVPN.</T>
                 </p>
               )}
               {setup}{" "}
@@ -69,7 +86,7 @@ export default function Vpn() {
                 void save(() => engine.post("vpn/enabled", { enabled: !v.enabled }, VpnStatus))
               }
             >
-              {v.enabled ? mSource(msg("Turn automation off")) : mSource(msg("Turn automation on"))}
+              {v.enabled ? mSource(msg("Turn off")) : mSource(msg("Turn on"))}
             </button>
           )}
         </>

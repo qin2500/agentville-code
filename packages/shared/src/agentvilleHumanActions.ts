@@ -21,6 +21,7 @@ export const AGENTVILLE_HUMAN_ACTIONS: ReadonlyArray<{
   { method: "POST", path: "/gateway/route/settings" },
   { method: "POST", path: "/gateway/route/decide" },
   { method: "POST", path: "/gateway/outbox/decide" },
+  { method: "POST", path: "/gateway/outbox/pause" },
   { method: "POST", path: "/pick-folder" },
   { method: "POST", path: "/observer" },
 ];

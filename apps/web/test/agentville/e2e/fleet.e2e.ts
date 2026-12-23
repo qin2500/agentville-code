@@ -116,10 +116,10 @@ test.describe("messages", () => {
     await expect(dialog.getByRole("listitem")).toHaveCount(3);
     // Cmd+Enter never sends; a send here would show up as a second frame below.
     await page.keyboard.press("Meta+Enter");
-    await expect(exact(page, "Send")).toBeVisible();
+    await expect(exact(page, "Send to 3 agents")).toBeVisible();
     expect(peers.sent("boss")).toEqual([]);
 
-    await exact(page, "Send").click();
+    await exact(page, "Send to 3 agents").click();
     const recipient = (name: string) => dialog.getByRole("listitem").filter({ hasText: name });
     await expect(recipient("Explain the build")).toContainText("Sent, waiting for receipt…");
     await expect(dialog.getByRole("heading")).toHaveText("Delivered to 2 of 3", {
@@ -154,10 +154,10 @@ test.describe("messages", () => {
     await expect(dialog.getByRole("alert")).toHaveText(
       "Recipients changed. Review the list again.",
     );
-    await expect(exact(page, "Send")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Send to / })).toHaveCount(0);
     await exact(page, "Review again").click();
     await expect(dialog.getByRole("heading")).toHaveText("Send this to 1 agent?");
-    await exact(page, "Send").click();
+    await exact(page, "Send to 1 agent").click();
     await expect(dialog.getByRole("heading")).toHaveText("Delivered to 1 of 1");
     expect(peers.sent("boss")).toEqual([frame("The network drops at noon.")]);
     expect(peers.sent("leadBlocked")).toEqual([]);
@@ -176,7 +176,7 @@ test.describe("messages", () => {
     await exact(page, "Review").click();
     await expect(dialog.getByRole("heading")).toHaveText("Send this to 1 agent?");
     expect(peers.sent("boss")).toEqual([]);
-    await exact(page, "Send").click();
+    await exact(page, "Send to 1 agent").click();
     await expect(dialog.getByRole("heading")).toHaveText("Delivered to 1 of 1");
     expect(peers.sent("boss")).toEqual([frame("One only.")]);
     expect(peers.sent("soloTurn")).toEqual([]);
@@ -370,14 +370,14 @@ test.describe("restore after crash", () => {
     page,
   }) => {
     await openVillage(page);
-    const notice = page.getByText("Running before restart (5)");
+    const notice = page.getByText("Your Mac restarted: 5 agents were running.");
     await expect(notice).toBeVisible();
     await exact(page, "Dismiss").click();
     await expect(notice).toHaveCount(0);
     await page.reload();
     await fleetButton(page).click();
     await expect(exact(page, "Restore after crash (5)")).toBeEnabled();
-    await expect(page.getByText("Running before restart")).toHaveCount(0);
+    await expect(page.getByText(/^Your Mac restarted/)).toHaveCount(0);
   });
 
   test("shows the commands, restarts the chosen jobs and messages the boss [parity:B19]", async ({
@@ -425,6 +425,6 @@ test.describe("restore after crash", () => {
     ]);
     expect(peers.frames(sid("boss"))).toHaveLength(1);
     await page.keyboard.press("Escape");
-    await expect(page.getByText("Running before restart (3)")).toBeVisible();
+    await expect(page.getByText("Your Mac restarted: 3 agents were running.")).toBeVisible();
   });
 });

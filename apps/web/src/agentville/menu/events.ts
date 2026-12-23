@@ -23,6 +23,13 @@ export function selectAgent(id: string | null) {
   history.replaceState(history.state, "", location.pathname + location.search + hash);
 }
 
+/** Why a request failed, in the engine's own words when it gave any: those are written for people. */
+export function failureReason(error: unknown): string {
+  const body = error instanceof EngineRequestError ? error.body : null;
+  if (typeof body === "object" && body !== null && "error" in body) return String(body.error);
+  return error instanceof Error ? error.message : String(error);
+}
+
 export async function patchAgent(
   id: string,
   changes: {

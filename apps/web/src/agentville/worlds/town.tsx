@@ -64,7 +64,8 @@ export function useTown() {
   const [town, setTown] = useState<ReturnType<typeof localTown | typeof mirrorTown> | null>(() =>
     webStore(localStorage).get("va.planSync") === true ? null : localTown(),
   );
-  const [, refresh] = useState(0);
+  // Read again on every change: the town object itself stays the same while its conflict comes and goes.
+  const [conflict, setConflict] = useState(false);
   const [enabled] = useState(!town);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Hydrate before mounting the renderer and mirror only this tab's saves.
   useEffect(() => {
@@ -74,8 +75,12 @@ export function useTown() {
     void hydratePlan({ fetch: planFetch, ls: localStorage })
       .then(({ tab }) => {
         if (disposed) return;
-        current = mirrorTown(tab, () => refresh((n) => n + 1));
-        setTown(current);
+        const mirrored = mirrorTown(tab, () => {
+          if (!disposed) setConflict(mirrored.sync.conflicts());
+        });
+        current = mirrored;
+        setTown(mirrored);
+        setConflict(mirrored.sync.conflicts());
       })
       .catch(() => {
         if (!disposed) setTown(localTown());
@@ -85,25 +90,36 @@ export function useTown() {
       current?.sync.stop();
     };
   }, [enabled]);
-  return town;
+  return { town, conflict };
 }
 
-export function TownConflict({ sync }: { sync: ReturnType<typeof mirrorTown>["sync"] }) {
+export function TownConflict({
+  sync,
+  beforeKeep,
+}: {
+  sync: ReturnType<typeof mirrorTown>["sync"];
+  /** Saves the town on screen first, so that town is the one kept. */
+  beforeKeep: () => void;
+}) {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   return (
     <div
-      className="absolute bottom-3 right-3 grid gap-2 rounded border bg-background p-3 text-sm"
+      className="absolute bottom-14 left-3 z-20 grid max-w-[calc(100%-24px)] gap-2 rounded border bg-background p-3 text-sm"
       role="status"
     >
-      <T>Another window saved a different town.</T>
-      <button disabled={saving} onClick={sync.adopt}>
+      <p>
+        <T>Another window saved a different town.</T>
+      </p>
+      <button type="button" disabled={saving} onClick={sync.adopt}>
         <T>Use the other town</T>
       </button>
       <button
+        type="button"
         disabled={saving}
         onClick={() => {
           setSaving(true);
+          beforeKeep();
           void sync
             .keep()
             .then((saved) => setFailed(!saved))
@@ -112,7 +128,11 @@ export function TownConflict({ sync }: { sync: ReturnType<typeof mirrorTown>["sy
       >
         <T>Keep this town</T>
       </button>
-      {failed && <T>Could not save. Check the other window and try again.</T>}
+      {failed && (
+        <p>
+          <T>Could not save. Check the other window and try again.</T>
+        </p>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { listWorlds, registerWorlds, webStore } from "@matthxie/switchboard-city";
 import { T } from "gt-react";
+import { useEffect, useState } from "react";
 import mods from "virtual:village-mods";
 
 registerWorlds(mods);
@@ -19,12 +20,19 @@ export function initialWorld() {
 export function WorldPicker({ world, change }: { world: string; change: (id: string) => void }) {
   const store = webStore(localStorage);
   const cap = Number(store.get("va.cityCap", 40));
+  const [hideQuiet, setHideQuiet] = useState(() => store.get("va.hideQuiet", true) !== false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The village's "Show" link changes it too.
+  useEffect(() => {
+    const changed = () => setHideQuiet(localStorage.getItem("va.hideQuiet") !== "false");
+    window.addEventListener("agentville:hide-quiet", changed);
+    return () => window.removeEventListener("agentville:hide-quiet", changed);
+  }, []);
   return (
-    <details className="relative rounded-md border bg-background px-3 py-2 text-xs">
+    <details className="rounded-md border bg-background px-3 py-2 text-xs">
       <summary className="cursor-pointer">
         {worlds.find((w) => w.id === world)?.name ?? world}
       </summary>
-      <div className="absolute right-0 top-full mt-1 grid w-64 gap-3 rounded-md border bg-background p-3 shadow">
+      <div className="absolute right-0 top-full mt-1 grid w-64 max-w-full gap-3 rounded-md border bg-background p-3 shadow">
         <label className="flex justify-between">
           <T>World</T>
           <select
@@ -60,6 +68,17 @@ export function WorldPicker({ world, change }: { world: string; change: (id: str
               if (input.validity.valid) store.set("va.cityCap", input.valueAsNumber);
             }}
           />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={hideQuiet}
+            onChange={(event) => {
+              store.set("va.hideQuiet", event.target.checked);
+              window.dispatchEvent(new Event("agentville:hide-quiet"));
+            }}
+          />{" "}
+          <T>Hide quiet projects</T>
         </label>
         <label>
           <input
