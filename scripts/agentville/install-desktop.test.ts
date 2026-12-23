@@ -107,6 +107,10 @@ describe("install-desktop", () => {
           command: "ditto",
           args: [appPath, NodePath.join(fakeHome, "Applications", DEFAULT_APP_BUNDLE_NAME)],
         },
+        {
+          command: "codesign",
+          args: ["--verify", "--deep", "--strict", result.plan.destinationAppPath],
+        },
       ]);
       // Dry-run never mutates files or creates ~/Applications.
       assert.strictEqual(NodeFS.existsSync(result.plan.defaultAppAsarPath), true);
@@ -156,11 +160,17 @@ describe("install-desktop", () => {
       assert.strictEqual(result.removedDefaultAppAsar, true);
       assert.deepStrictEqual(
         recorded.map((entry) => entry.command),
-        ["codesign", "ditto"],
+        ["codesign", "ditto", "codesign"],
       );
       assert.deepStrictEqual(recorded[0]?.args, ["--force", "--deep", "--sign", "-", appPath]);
       assert.deepStrictEqual(recorded[1]?.args, [
         appPath,
+        NodePath.join(installDir, DEFAULT_APP_BUNDLE_NAME),
+      ]);
+      assert.deepStrictEqual(recorded[2]?.args, [
+        "--verify",
+        "--deep",
+        "--strict",
         NodePath.join(installDir, DEFAULT_APP_BUNDLE_NAME),
       ]);
     } finally {
@@ -214,15 +224,20 @@ describe("install-desktop", () => {
           arch: "arm64",
           repoRoot,
           homeDir: tmp,
-          runCommand: (command) => {
-            if (command === "node") createFakeMacApp(built);
+          runCommand: (command, _args, options) => {
+            if (command === "cargo") return { ok: false, status: null, stdout: "", stderr: "" };
+            if (command === "node") {
+              // A Mac without Rust still gets the app, without the optional resource monitor.
+              assert.strictEqual(options?.env?.T3CODE_DESKTOP_SKIP_RESOURCE_MONITOR, "true");
+              createFakeMacApp(built);
+            }
             return { ok: true, status: 0, stdout: "", stderr: "" };
           },
         },
       );
       assert.deepStrictEqual(
         result.executed.map((step) => step.command),
-        ["node", "codesign", "ditto"],
+        ["node", "codesign", "ditto", "codesign"],
       );
       assert.strictEqual(
         NodeFS.readFileSync(

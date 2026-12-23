@@ -2124,6 +2124,11 @@ const rustTargetIsInstalled = Effect.fn("rustTargetIsInstalled")(function* (targ
   return entries.some((entry) => entry.startsWith("libstd-") && entry.endsWith(".rlib"));
 });
 
+// The server runs without the monitor, so a local fork install needs no Rust or Visual Studio.
+const skipsResourceMonitor = Config.Boolean("T3CODE_DESKTOP_SKIP_RESOURCE_MONITOR").pipe(
+  Config.withDefault(false),
+);
+
 export const preflightLinuxDesktopBuild = Effect.fn("preflightLinuxDesktopBuild")(function* (
   arch: typeof BuildArch.Type = "x64",
 ) {
@@ -2171,9 +2176,10 @@ export const preflightMacDesktopBuild = Effect.fn("preflightMacDesktopBuild")(fu
   const reuseResourceMonitor = yield* Config.Boolean("T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR").pipe(
     Config.withDefault(false),
   );
+  const needsRust = !reuseResourceMonitor && !(yield* skipsResourceMonitor);
   const checks = yield* Effect.all(
     {
-      rust: reuseResourceMonitor
+      rust: !needsRust
         ? Effect.succeed(true)
         : Effect.all([
             desktopBuildProbeSucceeds(ChildProcess.make("cargo", ["--version"]), "cargo"),
@@ -2228,17 +2234,18 @@ export const preflightWindowsDesktopBuild = Effect.fn("preflightWindowsDesktopBu
     const reuseResourceMonitor = yield* Config.Boolean(
       "T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR",
     ).pipe(Config.withDefault(false));
+    const needsRust = !reuseResourceMonitor && !(yield* skipsResourceMonitor);
     const python = yield* resolvePythonForNodeGyp();
     const checks = yield* Effect.all(
       {
-        rust: reuseResourceMonitor
+        rust: !needsRust
           ? Effect.succeed(true)
           : Effect.all([
               desktopBuildProbeSucceeds(ChildProcess.make("cargo", ["--version"]), "cargo"),
               rustTargetIsInstalled(rustTarget),
             ]).pipe(Effect.map(([cargo, target]) => cargo && target)),
         python: Effect.succeed(python !== undefined),
-        msvc: reuseResourceMonitor
+        msvc: !needsRust
           ? Effect.succeed(true)
           : desktopBuildProbeSucceeds(
               ChildProcess.make("powershell.exe", [
@@ -2569,6 +2576,14 @@ export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* 
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  if (yield* skipsResourceMonitor) {
+    yield* fs.remove(path.join(input.stageResourcesDir, "resource-monitor"), {
+      recursive: true,
+      force: true,
+    });
+    yield* Effect.log("[desktop-artifact] Building without the resource monitor.");
+    return;
+  }
   const manifestPath = path.join(input.repoRoot, "native/resource-monitor/Cargo.toml");
   const executableName = resourceMonitorExecutableName(input.platform);
   const rustTargets = resolveResourceMonitorRustTargets(input.platform, input.arch);
@@ -2759,6 +2774,12 @@ const stageMacIcons = Effect.fn("build-desktop-artifact.stageMacIcons")(function
     verbose,
   });
 
+  // The fork draws its small sizes by hand, which scaling the large picture down would lose.
+  const drawnIcns = sourcePng.replace(/-1024\.png$/, ".icns");
+  if (drawnIcns !== sourcePng && (yield* fs.exists(drawnIcns))) {
+    yield* fs.copyFile(drawnIcns, iconIcnsPath);
+    return;
+  }
   yield* generateMacIconSet(sourcePng, iconIcnsPath, tmpRoot, path, verbose);
 });
 
@@ -3090,24 +3111,15 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       extendInfo: {
         // macOS 26 offers Messages/Mail codes in every text field unless opted out.
         NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac: true,
-        NSLocalNetworkUsageDescription:
-          "T3 Code connects to devices on your local network for remote environments and commands run by terminals and coding agents.",
-        NSCalendarsUsageDescription:
-          "Commands you run in T3 Code may need access to your calendars.",
-        NSCalendarsFullAccessUsageDescription:
-          "Commands you run in T3 Code may need to read and write your calendar events.",
-        NSCalendarsWriteOnlyAccessUsageDescription:
-          "Commands you run in T3 Code may need to add events to your calendars.",
-        NSScreenCaptureUsageDescription:
-          "T3 Code captures the active window when you use the window capture shortcut.",
-        NSCameraUsageDescription:
-          "T3 Code lets commands run by terminals and coding agents use the camera.",
-        NSMicrophoneUsageDescription:
-          "T3 Code lets commands run by terminals and coding agents use the microphone.",
-        NSAppleEventsUsageDescription:
-          "T3 Code lets commands run by terminals and coding agents control other apps.",
-        NSSpeechRecognitionUsageDescription:
-          "T3 Code transcribes your dictation on this Mac when you choose Apple Speech.",
+        NSLocalNetworkUsageDescription: `${AGENTVILLE_CODE_PRODUCT_NAME} connects to devices on your local network for remote environments and commands run by terminals and coding agents.`,
+        NSCalendarsUsageDescription: `Commands you run in ${AGENTVILLE_CODE_PRODUCT_NAME} may need access to your calendars.`,
+        NSCalendarsFullAccessUsageDescription: `Commands you run in ${AGENTVILLE_CODE_PRODUCT_NAME} may need to read and write your calendar events.`,
+        NSCalendarsWriteOnlyAccessUsageDescription: `Commands you run in ${AGENTVILLE_CODE_PRODUCT_NAME} may need to add events to your calendars.`,
+        NSScreenCaptureUsageDescription: `${AGENTVILLE_CODE_PRODUCT_NAME} captures the active window when you use the window capture shortcut.`,
+        NSCameraUsageDescription: `${AGENTVILLE_CODE_PRODUCT_NAME} lets commands run by terminals and coding agents use the camera.`,
+        NSMicrophoneUsageDescription: `${AGENTVILLE_CODE_PRODUCT_NAME} lets commands run by terminals and coding agents use the microphone.`,
+        NSAppleEventsUsageDescription: `${AGENTVILLE_CODE_PRODUCT_NAME} lets commands run by terminals and coding agents control other apps.`,
+        NSSpeechRecognitionUsageDescription: `${AGENTVILLE_CODE_PRODUCT_NAME} transcribes your dictation on this Mac when you choose Apple Speech.`,
         // macOS lists an app under Default web browser only when it opens web
         // pages as documents as well as http and https links (see protocols).
         CFBundleDocumentTypes: [
@@ -3681,7 +3693,7 @@ export const validateWindowsPackagedPayload = Effect.fn(
     "resource-monitor",
     resourceMonitorExecutableName("win"),
   );
-  if (!(yield* isFile(resourceMonitorPath))) {
+  if (!(yield* skipsResourceMonitor) && !(yield* isFile(resourceMonitorPath))) {
     return yield* new WindowsPackagedPayloadValidationError({
       reason: "resource-monitor-missing",
       packagedAppDir,
@@ -4631,7 +4643,7 @@ const buildDesktopArtifactCli = Command.make("build-desktop-artifact", {
     Flag.optional,
   ),
 }).pipe(
-  Command.withDescription("Build a desktop artifact for T3 Code."),
+  Command.withDescription(`Build a desktop artifact for ${AGENTVILLE_CODE_PRODUCT_NAME}.`),
   Command.withHandler((input) => Effect.flatMap(resolveBuildOptions(input), buildDesktopArtifact)),
 );
 

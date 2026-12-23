@@ -21,6 +21,7 @@ function harness(options: {
   readonly report: string;
   readonly answer: number;
   readonly applyExit?: number;
+  readonly platform?: NodeJS.Platform;
 }) {
   const scripts: string[] = [];
   const events: string[] = [];
@@ -28,8 +29,9 @@ function harness(options: {
     ChildProcessSpawner.ChildProcessSpawner,
     ChildProcessSpawner.make((command) => {
       if (command._tag !== "StandardCommand") return Effect.die("expected StandardCommand");
+      if (command.command === "cmd.exe") scripts.push(command.args.join(" "));
       const script = command.args.slice(command.args.indexOf("node") + 1).join(" ");
-      scripts.push(script);
+      if (command.command !== "cmd.exe") scripts.push(script);
       const check = script.includes("update.ts check");
       return Effect.succeed(
         ChildProcessSpawner.makeHandle({
@@ -88,7 +90,7 @@ function harness(options: {
   const environment = DesktopEnvironment.layer({
     dirname: "/repo/apps/desktop/dist-electron",
     homeDirectory: "/fake-home",
-    platform: "darwin",
+    platform: options.platform ?? "darwin",
     processArch: "arm64",
     appVersion: "0.1.0",
     appPath: "/repo",
@@ -138,6 +140,22 @@ describe("AgentvilleDesktopUpdates", () => {
     return Effect.gen(function* () {
       assert.strictEqual(yield* check, "failed");
       assert.notInclude(events, "relaunch");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("[parity:I12] hands the update to Update.cmd on Windows and quits", () => {
+    const { scripts, events, layer, check } = harness({
+      report: BEHIND,
+      answer: 0,
+      platform: "win32",
+    });
+    return Effect.gen(function* () {
+      assert.strictEqual(yield* check, "relaunching");
+      assert.deepStrictEqual(scripts, [
+        "scripts/agentville/update.ts check --json",
+        "/d /c start Agentville Code update scripts\\agentville\\Update.cmd",
+      ]);
+      assert.deepStrictEqual(events, ["dialog:Update now|Later", "quit"]);
     }).pipe(Effect.provide(layer));
   });
 });

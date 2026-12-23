@@ -69,6 +69,39 @@ vp run dev:desktop --no-seed --home-dir ~/.agentville-code/dev
 
 Desktop dev uses isolated Electron `userData` (`agentville-code-dev`), bundle ID `dev.agentville.code.dev`, and URL scheme `agentville-code-dev://`, so it runs side by side with a real T3 Code desktop install without sharing locks, profiles, or state.
 
+### Installed app
+
+`install-desktop.ts --build` builds the app, signs it ad hoc, copies it to `~/Applications` and verifies the
+copy's signature. `--app <path> --install-dir <dir>` installs a finished build somewhere else.
+
+```sh
+node scripts/agentville/install-desktop.ts --build
+```
+
+`desktop-check.ts` runs a built app off screen, with an isolated engine and temporary homes, and checks its
+links, browser tabs and context menus:
+
+```sh
+node scripts/agentville/desktop-check.ts "<dir>/Agentville Code.app/Contents/MacOS/Agentville Code"
+```
+
+### Windows
+
+Install Vite+ and git, then run `vp i` in the checkout. There is no launchd, so the scripts in
+`scripts/agentville` run the engine; the app still only attaches to it.
+
+| Script       | What it does                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| `Start.cmd`  | Starts this checkout's engine if none answers on the port, then opens the app               |
+| `Stop.cmd`   | Closes the app, then stops the engine if `Start.cmd` started it                             |
+| `Update.cmd` | Does both, updates and rebuilds from this checkout, and starts again ("Update now" runs it) |
+
+`node scripts/agentville/install-desktop.ts --build` copies the unpacked app to
+`%LOCALAPPDATA%\Programs\Agentville Code` and adds a Start Menu entry. For an installer, run
+`node scripts/build-desktop-artifact.ts --platform win --target nsis`. Builds are unsigned, so SmartScreen
+warns on first launch. `AGENTVILLE_PORT` picks another port, and `AGENTVILLE_WINDOWS_ACTIONS=off` turns
+account switching and starting, stopping and restoring agents off.
+
 ### Providers during development
 
 Use the built-in `Replay (dev)` provider for zero-cost local iteration. Until the engine bridge (`E1`) is running on the live Agentville engine, run any dev Claude threads with a non-default `homePath` or use `Replay (dev)`.

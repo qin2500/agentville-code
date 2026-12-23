@@ -25,7 +25,7 @@ const browserPartitions = new Set<string>();
 const browserSessions = new WeakSet<object>();
 
 // Custom schemes serialize their origin as "null", so compare scheme and host.
-function sameOrigin(left: string, right: string): boolean {
+export function sameOrigin(left: string, right: string): boolean {
   const a = URL.parse(left);
   const b = URL.parse(right);
   return (
@@ -96,11 +96,33 @@ export function isAllowedBrowserUrl(url: string, ownOrigins: ReadonlyArray<strin
   });
 }
 
+/**
+ * What a page in any `<webview>` may never have, whatever the element asked for: Node, another
+ * webview, or a page without the web's own security rules.
+ */
+export function lockDownGuestPreferences(preferences: Electron.WebPreferences): void {
+  Object.assign(preferences, {
+    webviewTag: false,
+    nodeIntegration: false,
+    nodeIntegrationInSubFrames: false,
+    nodeIntegrationInWorker: false,
+    contextIsolation: true,
+    sandbox: true,
+    webSecurity: true,
+    allowRunningInsecureContent: false,
+  } satisfies Electron.WebPreferences);
+}
+
+/** Holds a village browser tab to web pages; a page that opens a window gets a new tab instead. */
 export function guardBrowserGuest(
   contents: Pick<Electron.WebContents, "on" | "setWindowOpenHandler">,
   ownOrigins: ReadonlyArray<string>,
+  openTab: (url: string) => void,
 ): void {
-  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  contents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedBrowserUrl(url, ownOrigins)) openTab(url);
+    return { action: "deny" };
+  });
   const guard = (event: { readonly preventDefault: () => void }, url: string) => {
     if (!isAllowedBrowserUrl(url, ownOrigins)) event.preventDefault();
   };

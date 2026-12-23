@@ -1,5 +1,10 @@
 # Brand icons
 
+Agentville Code draws its icons in code: `scripts/agentville/icon/art.mjs` holds the picture and
+`node scripts/agentville/icon/build.mjs` writes every file here, the web icons and the disk image
+backgrounds (`--check` reports stale ones). The rest of this page is the upstream T3 Code workflow, which
+this fork does not use.
+
 The three Icon Composer projects are the source of truth for full application icons:
 
 - `dev/app-icon.icon`
