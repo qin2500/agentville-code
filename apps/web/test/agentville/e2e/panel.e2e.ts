@@ -1,0 +1,78 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Playwright test code runs in plain Node.
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+import type { Page } from "playwright/test";
+
+import { api, claudeId, expect, openVillage, test } from "./fixtures.ts";
+
+const UNREACHABLE = "Can't reach the Agentville engine";
+const projectId = NodeCrypto.randomUUID();
+let created = false;
+
+async function changeProject(page: Page, change: Record<string, unknown>) {
+  const origin = `http://127.0.0.1:${process.env.AVC_E2E_WEB_PORT}`;
+  const response = await page.request.post(`${origin}/api/projects/mutate`, {
+    headers: { origin },
+    data: { commandId: NodeCrypto.randomUUID(), projectId, ...change },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+// The server outlives this file, and its threads would join the next test's agents.
+test.afterAll(async ({ browser, session }) => {
+  if (!created) return;
+  const page = await browser.newPage({ storageState: session });
+  await changeProject(page, { type: "project.delete", force: true });
+  await page.close();
+});
+
+test("a Replay thread joins the Team panel and the village, and nobody else disappears", async ({
+  page,
+  engine,
+}) => {
+  await openVillage(page);
+  const before = await page.locator("[data-agent-id]").count();
+  // The free replay provider is the only one on: its threads reach the engine without a provider.
+  const workspaceRoot = NodePath.join(engine.dir, "replay-demo");
+  NodeFS.mkdirSync(workspaceRoot);
+  await changeProject(page, { type: "project.create", title: "replay-demo", workspaceRoot });
+  created = true;
+  await page.getByRole("button", { name: "New thread", exact: true }).click();
+  const composer = page.getByRole("textbox").last();
+  await composer.fill("Give me a short tour");
+  await composer.press("Enter");
+  await expect(page.getByText("This turn is a replay.", { exact: false })).toBeVisible({
+    timeout: 60_000,
+  });
+
+  const replay = async () => {
+    const { agents } = (await (await api(page).get("/agents")).json()) as {
+      agents: ReadonlyArray<{ id: string; provider: string | null }>;
+    };
+    return agents.find((agent) => agent.id.startsWith("t3:"));
+  };
+  await expect.poll(replay, { timeout: 30_000 }).toMatchObject({ provider: null });
+  const { id } = (await replay())!;
+
+  await openVillage(page);
+  await expect(page.locator(`[data-agent-id="${id}"]`)).toBeVisible();
+  await expect(page.locator(`[data-agent-id="${claudeId("boss")}"]`)).toBeVisible();
+  expect(await page.locator("[data-agent-id]").count()).toBeGreaterThanOrEqual(before);
+  await expect(page.getByText(UNREACHABLE, { exact: false })).toHaveCount(0);
+  await expect(page.getByText("Village unavailable", { exact: false })).toHaveCount(0);
+});
+
+test("one agent the page can't read is left out, and the rest stay", async ({ page }) => {
+  await page.route("**/api/agentville/agents", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { agents: Array<Record<string, unknown>> };
+    for (const agent of body.agents) if (agent.id === claudeId("leadCi")) agent.name = 42;
+    await route.fulfill({ response, json: body });
+  });
+  await openVillage(page);
+  await expect(page.locator(`[data-agent-id="${claudeId("boss")}"]`)).toBeVisible();
+  await expect(page.locator(`[data-agent-id="${claudeId("leadCi")}"]`)).toHaveCount(0);
+  await expect(page.getByText(UNREACHABLE, { exact: false })).toHaveCount(0);
+});

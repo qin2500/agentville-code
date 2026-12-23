@@ -12,4 +12,15 @@ I alternated between rebuilding both views at 1/16× with fresh build caches, na
 
 A repeat gave 14.39 ms for legacy and 14.80 ms for the fork. Neither run establishes a speedup or proves the browser performance budget. Wall time varied heavily under concurrent load. The first wall-time run had medians of 75.37 ms and 88.65 ms respectively. These measurements exclude browser painting, GPU work and network latency.
 
-With a stub document and frame queue, the real canvas host queued one visible frame. Hiding the document cancelled it. After 100 empty snapshots, camera steps and bubble changes the queue, frame counter and mover counter were all zero. The Replay browser test covers the populated case. Browser timing and pixel comparison remain unverified.
+With a stub document and frame queue, the real canvas host queued one visible frame. Hiding the document cancelled it. After 100 empty snapshots, camera steps and bubble changes the queue, frame counter and mover counter were all zero. The Replay browser test covers the populated case. Pixel comparison remains unverified.
+
+# Browser frame times, 2026-12-23
+
+`vp run test:agentville perf` in apps/web, engine package 0.1.13: the real page and engine with 400 agents, 1440×900, headless Chromium drawing on the CPU, on a busy machine (load average about 48).
+
+| Zoom | Frames a second | Median | 95th percentile | Main thread |
+| ---- | --------------- | ------ | --------------- | ----------- |
+| 2×   | 8.0             | 1.6 ms | 2.2 ms          | 8%          |
+| 1/4× | 7.8             | 2.6 ms | 3.4 ms          | 10%         |
+
+The legacy budget for this town is 4 ms at the 95th percentile. The test fails above 16 ms, so that a slow machine alone does not fail it.

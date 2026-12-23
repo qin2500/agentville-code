@@ -122,7 +122,8 @@
         "src/epubPreviewMain.tsx!",
         "scripts/warm-dep-cache.ts",
         "test/fixtures/**/*.mjs",
-        "test/agentville/e2e/*.e2e.mjs",
+        "test/agentville/e2e/*.e2e.ts",
+        "test/agentville/e2e/{playwright.config,start-fork}.ts",
       ],
       // UI component modules are copied and adapted as cohesive sets. Keep their
       // named subcomponents even before they have callers; the file audit still

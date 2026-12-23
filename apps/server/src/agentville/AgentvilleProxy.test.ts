@@ -1,8 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- a real fake engine (node:http) and a source scan of this folder.
 import { expect, it } from "@effect/vitest";
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
   AuthPreviewOperateScope,
@@ -14,27 +11,17 @@ import {
   AuthTerminalReadScope,
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 
-import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
-import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import * as SessionStore from "../auth/SessionStore.ts";
-import * as ServerConfig from "../config.ts";
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
-import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import * as AgentvilleEngine from "./AgentvilleEngine.ts";
 import * as AgentvilleProxy from "./AgentvilleProxy.ts";
 import { parseEngineBaseUrl } from "./config.ts";
+import { ALL_SCOPES, makeProxyFixture } from "../../testkit/AgentvilleProxyFixture.ts";
 
 interface SeenRequest {
   readonly method: string;
@@ -118,7 +105,14 @@ const startFakeEngine = (options: FakeEngineOptions = {}) =>
             upgrades.push({ method: req.method!, url: req.url!, headers: req.headers, body: "" });
             wss.handleUpgrade(req, socket, head, (ws) => {
               ws.send("hello");
-              ws.on("message", (data, binary) => ws.send(data, { binary }));
+              ws.on("message", (data, binary) => {
+                if (String(data) === "restart") return ws.close(1012);
+                if (String(data) === "crash") return ws.terminate();
+                if (String(data) !== "exit") return ws.send(data, { binary });
+                for (let sent = 0; sent < 128; sent++) ws.send(Buffer.alloc(65_536, 46));
+                ws.send('{"type":"exit","code":7}');
+                ws.close(1000, "exited");
+              });
             });
           });
           server.listen(0, "127.0.0.1", () => {
@@ -159,117 +153,12 @@ const isListening = (port: number) =>
     socket.once("error", () => resolve(false));
   });
 
-const layerAuth = EnvironmentAuth.layer.pipe(
-  Layer.provide(ManagedPolicy.layerTest()),
-  Layer.provide(SqlitePersistence.layerMemory),
-  Layer.provide(ServerSecretStore.layer),
-  Layer.provide(ServerEnvironment.layerIdentity),
-  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "agentville-proxy-" })),
-  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-);
-
-const TEST_ROUTES: ReadonlyArray<AgentvilleProxy.EngineRoute> = [...AgentvilleProxy.ENGINE_ROUTES];
-
 const makeFixture = Effect.fn("makeFixture")(function* (
   options: FakeEngineOptions & { readonly engineUrl?: string } = {},
 ) {
   const engine = yield* startFakeEngine(options);
-  const engineUrl = options.engineUrl ?? engine.origin;
-  const services = yield* Layer.build(
-    HttpRouter.serve(AgentvilleProxy.makeRoutesLayer(TEST_ROUTES), {
-      disableListenLog: true,
-      disableLogger: true,
-    }).pipe(
-      // Not NodeHttpServer.layerTest: its client prefixes every URL with the T3 server's.
-      Layer.provideMerge(
-        NodeHttpServer.layer(NodeHttp.createServer, { port: 0, host: "127.0.0.1" }),
-      ),
-      Layer.provideMerge(
-        AgentvilleEngine.layerWithBaseUrl(engineUrl).pipe(Layer.provide(FetchHttpClient.layer)),
-      ),
-      Layer.provideMerge(layerAuth),
-      // Handlers take HttpClient from the serving context; production provides fetch there too.
-      Layer.provideMerge(FetchHttpClient.layer),
-    ),
-  );
-  const auth = Context.get(services, EnvironmentAuth.EnvironmentAuth);
-  const sessions = Context.get(services, SessionStore.SessionStore);
-  const address = HttpServer.formatAddress(Context.get(services, HttpServer.HttpServer).address);
-  const port = Number(new URL(address).port);
-
-  const issue = (scopes: ReadonlyArray<AuthEnvironmentScope>, subject = "desktop-bootstrap") =>
-    auth.issueSession({ scopes, subject });
-
-  const send = (
-    path: string,
-    init: {
-      readonly method?: string;
-      readonly token?: string;
-      readonly headers?: Record<string, string>;
-      readonly body?: string;
-    } = {},
-  ) =>
-    Effect.promise(
-      () =>
-        new Promise<{
-          readonly status: number;
-          readonly headers: NodeHttp.IncomingHttpHeaders;
-          readonly body: string;
-        }>((resolve, reject) => {
-          const req = NodeHttp.request(
-            {
-              host: "127.0.0.1",
-              port,
-              path,
-              method: init.method ?? "GET",
-              headers: {
-                ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
-                ...init.headers,
-              },
-            },
-            (res) => {
-              const chunks: Array<Buffer> = [];
-              res.on("data", (chunk: Buffer) => chunks.push(chunk));
-              res.on("end", () =>
-                resolve({
-                  status: res.statusCode!,
-                  headers: res.headers,
-                  body: Buffer.concat(chunks).toString("utf8"),
-                }),
-              );
-            },
-          );
-          req.on("error", reject);
-          req.end(init.body);
-        }),
-    );
-
-  /** A session as the browser exchange records it: cookie method, client address at issue. */
-  const issueBrowser = (
-    scopes: ReadonlyArray<AuthEnvironmentScope>,
-    subject = "desktop-bootstrap",
-    ipAddress?: string,
-  ) =>
-    sessions.issue({
-      method: "browser-session-cookie",
-      subject,
-      scopes,
-      client: { deviceType: "desktop", ...(ipAddress ? { ipAddress } : {}) },
-    });
-  const cookie = (token: string) => `${sessions.cookieName}=${token}`;
-
-  return { engine, auth, sessions, issue, issueBrowser, cookie, send, port };
+  return { engine, ...(yield* makeProxyFixture(options.engineUrl ?? engine.origin)) };
 });
-
-const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
-  AuthOrchestrationOperateScope,
-  AuthOrchestrationReadScope,
-  AuthTerminalReadScope,
-  AuthPreviewOperateScope,
-  AuthTerminalOperateScope,
-  AuthSettingsWriteScope,
-  AuthProvidersManageScope,
-];
 
 it.live("strips client credentials and x-agentville-* headers and sets the engine's origin", () =>
   Effect.gen(function* () {
@@ -442,6 +331,7 @@ const MATRIX: ReadonlyArray<{
   { method: "POST", path: "/gateway/route/settings", scope: AuthSettingsWriteScope, ui: true },
   { method: "POST", path: "/gateway/route/decide", scope: AuthOrchestrationOperateScope, ui: true },
   { method: "POST", path: "/gateway/outbox/hold", scope: AuthOrchestrationOperateScope, ui: true },
+  { method: "POST", path: "/gateway/outbox/pause", scope: AuthOrchestrationOperateScope, ui: true },
   {
     method: "POST",
     path: "/gateway/outbox/decide",
@@ -462,6 +352,7 @@ const MATRIX: ReadonlyArray<{
   { method: "GET", path: "/accounts/usage", scope: AuthOrchestrationReadScope, ui: false },
   { method: "POST", path: "/accounts/capture", scope: AuthProvidersManageScope, ui: false },
   { method: "POST", path: "/accounts/free-reset", scope: AuthProvidersManageScope, ui: true },
+  { method: "POST", path: "/accounts/free-reset-web", scope: AuthProvidersManageScope, ui: true },
   { method: "DELETE", path: "/accounts/acct-1", scope: AuthProvidersManageScope, ui: false },
   { method: "POST", path: "/message/preview", scope: AuthOrchestrationOperateScope, ui: false },
   { method: "POST", path: "/message/send", scope: AuthOrchestrationOperateScope, ui: false },
@@ -669,9 +560,11 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
     "GET /gateway/outbox",
     "POST /accounts/add/start",
     "POST /accounts/free-reset",
+    "POST /accounts/free-reset-web",
     "POST /browser/open/ack",
     "POST /gateway/outbox/decide",
     "POST /gateway/outbox/hold",
+    "POST /gateway/outbox/pause",
     "POST /gateway/route/decide",
     "POST /gateway/route/settings",
     "POST /gateway/routes",
@@ -825,6 +718,7 @@ it.live("lets only a browser session with an Origin make human-only decisions", 
       "PATCH /accounts/:id",
       "POST /accounts/add/start",
       "POST /accounts/free-reset",
+      "POST /accounts/free-reset-web",
       "POST /gateway/outbox/decide",
       "POST /gateway/route/decide",
       "POST /gateway/route/settings",
@@ -1037,6 +931,36 @@ it.live("passes terminal sockets through with the engine's origin", () =>
     );
     yield* sessions.revoke(session.sessionId);
     yield* Effect.promise(() => closed);
+  }),
+);
+
+it.live("delivers everything a terminal sent, then closes the way the engine did", () =>
+  Effect.gen(function* () {
+    const { auth, issue, port } = yield* makeFixture();
+    const session = yield* issue([AuthTerminalOperateScope]);
+    const end = Effect.fn("end")(function* (command: string) {
+      const { ticket } = yield* auth.issueWebSocketTicket(session, { use: "media" });
+      const opened = yield* openSocket(
+        `ws://127.0.0.1:${port}/api/agentville/term/ws?ticket=t&wsTicket=${encodeURIComponent(Redacted.value(ticket))}`,
+      );
+      if (!("socket" in opened)) throw new Error("The proxy refused the socket");
+      yield* Effect.promise(() => opened.first);
+      let last: unknown;
+      opened.socket.addEventListener("message", ({ data }) => (last = data));
+      const closed = new Promise<CloseEvent>((resolve) =>
+        opened.socket.addEventListener("close", resolve, { once: true }),
+      );
+      opened.socket.send(command);
+      const { code, reason } = yield* Effect.promise(() => closed);
+      return { last, code, reason };
+    });
+    expect(yield* end("exit")).toEqual({
+      last: '{"type":"exit","code":7}',
+      code: 1000,
+      reason: "exited",
+    });
+    expect(yield* end("restart")).toMatchObject({ code: 1012 });
+    expect(yield* end("crash")).toMatchObject({ code: 1011 });
   }),
 );
 

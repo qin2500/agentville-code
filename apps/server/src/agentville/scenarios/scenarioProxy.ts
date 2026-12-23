@@ -52,7 +52,7 @@ const layerAuth = EnvironmentAuth.layer.pipe(
 
 const proxyCall = Effect.fn("proxyCall")(function* (engineUrl: string) {
   const services = yield* Layer.build(
-    HttpRouter.serve(AgentvilleProxy.makeRoutesLayer(), {
+    HttpRouter.serve(AgentvilleProxy.routesLayer, {
       disableListenLog: true,
       disableLogger: true,
     }).pipe(

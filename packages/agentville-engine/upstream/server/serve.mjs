@@ -24,7 +24,7 @@ import { createObservers, observerPrompt, observerMessage, recentContext, search
 import { createGateway, TOOL as GATEWAY_TOOL } from './gateway.mjs'
 import { createGatewayKeeper, CHECK_MS as GATEWAY_KEEP_MS } from './gateway-keeper.mjs'
 import { approvalNote, APPROVAL_NOTE_ERROR } from './approval-note.mjs'
-import { autoSendSeconds as autoSendOf, autoAt, dueNow, MAX_SECONDS as AUTO_SEND_MAX } from './auto-send.mjs'
+import { autoSendSeconds as autoSendOf, autoAt, createPauses, dueNow, MAX_SECONDS as AUTO_SEND_MAX } from './auto-send.mjs'
 import { createMailbox } from './gateway-mail.mjs'
 import { callTool } from './gateway-send.mjs'
 import { createRouter, decide } from './gateway-route.mjs'
@@ -42,6 +42,7 @@ import crypto from 'node:crypto'
 import { createProjectStore } from './projects.mjs'
 import { createAccount, claudeBin } from './account.mjs'
 import { spendReset } from './free-reset.mjs'
+import { createResetWeb, NOTICE_ID } from './free-reset-web.mjs'
 import { useLimitReset } from './limit-reset.mjs'
 import { createPermSwitch } from './permmode.mjs'
 import { createRestore, restoreBlocked, MESSAGE as RESTORE_MESSAGE } from './restore.mjs'
@@ -88,7 +89,7 @@ import { createT3Bridge, presentedToken, sameToken } from './t3-bridge.mjs'
 import { bridgeToken, bridgeTokenPath, engineInfo, headless } from './engine.mjs'
 
 /** /api/accounts/<action or saved account id> (ids may carry an organization suffix, account-seat.mjs). */
-const ACCOUNT_ROUTE_RE = new RegExp(`^/api/accounts/(capture|free-reset|add/start|add/finish|add/cancel|${ACCOUNT_ID_PATTERN})$`)
+const ACCOUNT_ROUTE_RE = new RegExp(`^/api/accounts/(capture|free-reset|free-reset-web|add/start|add/finish|add/cancel|${ACCOUNT_ID_PATTERN})$`)
 
 // The handoff engine (P12) is optional: a build without server/handoff.mjs runs with handoffs off.
 const handoffMod = await import('./handoff.mjs').catch((e) => {
@@ -372,6 +373,12 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
   }
   /** Outgoing requests the owner hasn't answered in autoSendSeconds() send by themselves (auto-send.mjs). */
   let autoSending = false
+  const pauses = createPauses() // countdowns stopped while the owner's pointer is over the pop-up
+  function pendingOut() {
+    const items = mailbox.outbox.list().filter((o) => o.status === 'pending')
+    pauses.keep(items.map((o) => o.id))
+    return items.map((o) => pauses.apply(o))
+  }
   async function autoSendOutbox() {
     if (autoSending) return
     autoSending = true
@@ -380,11 +387,13 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       if (!seconds) return
       const cfg = await gateway.load()
       if (!cfg) return
-      for (const { item, action, why } of dueNow(mailbox.outbox.list().filter((o) => o.status === 'pending'), seconds)) {
+      for (const { item, action, why } of dueNow(pendingOut(), seconds)) {
         if (action === 'hold') {
           if (await mailbox.outbox.hold(item.id, why)) await afterDecision(item, { status: 'held', detail: why }, { auto: true })
           continue
         }
+        // An earlier send in this loop can take seconds; the owner may have reached for the pop-up since.
+        if (pendingOut().find((o) => o.id === item.id)?.paused) continue
         const rec = await mailbox.outbox.decide(item.id, 'approved', { auto: true })
         if (!rec) continue // the owner decided meanwhile
         await afterDecision(rec, await sendApproved(rec, cfg), { auto: true })
@@ -406,8 +415,8 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
         decision: st.decision || (st.agentName ? 'send' : 'keep'), reason: st.reason || null })
     }
     const sendSecs = autoSendSeconds()
-    const outbox = mailbox.outbox.list().filter((o) => o.status === 'pending').map((o) => ({ id: o.id, kind: o.kind, agentName: o.agentName, to: o.to || null, key: o.key || null, subject: o.subject, body: o.body, createdAt: o.createdAt,
-      autoAt: autoAt(o, sendSecs), held: Boolean(o.held), heldWhy: o.held && o.heldWhy !== 'owner' ? o.heldWhy : null }))
+    const outbox = pendingOut().map((o) => ({ id: o.id, kind: o.kind, agentName: o.agentName, to: o.to || null, key: o.key || null, subject: o.subject, body: o.body, createdAt: o.createdAt,
+      autoAt: autoAt(o, sendSecs), paused: Boolean(o.paused), held: Boolean(o.held), heldWhy: o.held && o.heldWhy !== 'owner' ? o.heldWhy : null }))
     const recent = msgs.slice(0, 10).map((m) => {
       const st = router.state(m.key)
       return { key: m.key, from: m.from, subject: m.subject, receivedAt: m.receivedAt, routeStatus: st?.status || null,
@@ -503,11 +512,28 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     resetChain = run.catch(() => {})
     return run
   }
+  // Resets used on claude.ai (watched after the page opens it) and the notice before one ends (free-reset-web.mjs).
+  const resetWeb = createResetWeb({ dataDir, accounts: account.accounts, notifications, onNotice: () => { cached = null } })
   const sampler = createSampler({ dataDir, account, network, freeReset: { spend: spendFreeReset },
     // The scan's agents plus, privately, when each job's scheduler record last said the harness limit (claude-code.mjs).
     agents: async () => agentsOf('claude'),
     // A stale-login nudge skips agents in a non-terminal handoff (§3.6).
-    nudge: (ids, opts) => nudgeAgents(ids.filter((id) => !handoffs?.inFlight(id)), opts), holding: () => usagePause.holding() })
+    nudge: (ids, opts) => nudgeAgents(ids.filter((id) => !handoffs?.inFlight(id)), opts), holding: () => usagePause.holding(),
+    // The agent notice (notify.mjs) on these agents, e.g. "Login for … expired; switched to …" (a dead login, autoswitch.mjs).
+    notice: async (ids, input) => {
+      const done = []
+      for (const id of ids) if (notifications.allow(id)) { await notifications.add(id, input); done.push(id) }
+      if (done.length) cached = null // the next poll shows them
+      return done
+    },
+    // Cleared once the account is signed in again: only where that notice is still the one shown.
+    unnotice: async (ids, message) => {
+      const all = await notifications.load()
+      let n = 0
+      for (const id of ids) if (Object.hasOwn(all, id) && all[id]?.message === message && await notifications.clear(id)) n++
+      if (n) cached = null
+      return n
+    } })
   // ---- providers (docs/providers-design.md §2, §3, §5) ----
   const providerSettings = createProviderSettings({ dataDir }) // get() is synchronous
   const launches = createLaunches({ dataDir })
@@ -519,7 +545,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
   }
   const withPrivate = (a) => {
     const f = privateFacts.get(a.id) || {}
-    return { ...a, limitStopAt: limitStops.get(a.id)?.at || 0, limitText: limitStops.get(a.id)?.text || '',
+    return { ...a, limitStopAt: limitStops.get(a.id)?.at || 0, limitText: limitStops.get(a.id)?.text || '', authStopAt: authStops.get(a.id) || 0,
       ...(f.limitStop && !a.limitStop && { limitStop: f.limitStop }), ...(f.handoffId && { handoffId: f.handoffId }),
       ...(f.runId && { runId: f.runId }), ...(f.sessionId && { sessionId: f.sessionId }), ...(f.transcriptFile && { transcriptFile: f.transcriptFile }), ...(f.liveSince && { liveSince: f.liveSince }) }
   }
@@ -650,6 +676,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     try { const av = await a.available(); return av?.ok ? '' : av?.why || 'not available' } catch { return 'not available' }
   }
   let limitStops = new Map() // agent id -> { at: limitStopAt, text: the harness limit string }
+  let authStops = new Map() // agent id -> authStopAt: when it stopped because its login was refused (claude-code.mjs)
   // Update check against GitHub's main (update.mjs); restarting needs `server`, so it's looked up late.
   // A restart parks Claude's login off a company seat first (beforeExit, bounded), as a shutdown does: nothing watches it meanwhile.
   const updater = createUpdater({ restart: canRestartSelf() ? () => { Promise.resolve(server.beforeExit?.()).catch(() => {}).finally(() => restartSelf(server)); return true } : null, ...update })
@@ -791,6 +818,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     }))
     forks = new Map(facts.filter((f) => f.fork).map((f) => [f.id, f.fork]))
     limitStops = new Map(facts.filter((f) => f.limitStopAt).map((f) => [f.id, { at: f.limitStopAt, text: f.limitDetail || '' }]))
+    authStops = new Map(facts.filter((f) => f.authStopAt).map((f) => [f.id, f.authStopAt]))
     privateFacts = new Map(facts.map((f) => [f.id, { limitStop: f.limitStop && f.limitStopAt ? f.limitStop : null, handoffId: f.handoffId || null,
       runId: f.runId || null, sessionId: f.sessionId || null, transcriptFile: f.transcriptFile || null, liveSince: f.liveSince || 0 }]))
     const keptIds = new Set(facts.map((f) => f.id))
@@ -836,7 +864,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       const m = instructionSizes.get(a.cwd)
       if (m?.over) instructions[a.project] = m
     }
-    return { serverTime: now, build: await pageBuild(), counts, agents, sources, warnings, fleet, open, projects, instructions, dock: dockState, loops: await loops.load(), helper: { enabled: (await helper.status()).enabled }, gateway: gatewaySummary(agents), browsers: publicBrowsers(await browsersForSnapshot()), browserOpen: browserOpen.list() }
+    return { serverTime: now, build: await pageBuild(), counts, agents, sources, warnings, fleet, open, projects, instructions, dock: dockState, loops: await loops.load(), helper: { enabled: (await helper.status()).enabled }, gateway: gatewaySummary(agents), browsers: publicBrowsers(await browsersForSnapshot()), browserOpen: browserOpen.list(), accountNotice: Object.hasOwn(notices, NOTICE_ID) ? notices[NOTICE_ID] : null }
   }
 
   function messageProblem(a) {
@@ -865,7 +893,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       const snap = await snapshot()
       for (const id of ids) {
         if (sent.has(id)) continue
-        if (!limitStops.get(id) && !fresh.has(id)) continue // resumed since: its limit stop is gone from the fresh scan
+        if (!limitStops.get(id) && !authStops.get(id) && !fresh.has(id)) continue // resumed since: its limit (or login) stop is gone from the fresh scan
         // An owned agent's send can take a while (the fork answers): limit-resume is told first, so a tick in between
         // never sends a second "continue". Put back when it didn't go out.
         const prev = limitResume.info().told[id] || 0
@@ -1315,6 +1343,13 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
           const rec = await mailbox.outbox.hold(String(body?.id || ''), 'owner')
           return rec ? send(res, 200, { held: true }) : send(res, 409, { error: 'That request is not waiting for a decision' })
         }
+        if (verb === 'outbox/pause' && req.method === 'POST') {
+          if (!ui) return send(res, 403, { error: 'Only the owner can pause a message, in the Agentville page' })
+          if (!Array.isArray(body?.ids) || body.ids.length > 100 || typeof body.paused !== 'boolean') return send(res, 400, { error: 'ids must be a list and paused true or false' })
+          const waiting = new Set(pendingOut().map((o) => o.id))
+          for (const id of body.ids) if (waiting.has(id)) pauses[body.paused ? 'pause' : 'resume'](id)
+          return send(res, 200, { ok: true })
+        }
         if (verb === 'outbox/decide' && req.method === 'POST') {
           if (!ui) return send(res, 403, { error: 'Only the owner can approve a message, in the Agentville page' })
           const decision = body?.decision === 'approve' ? 'approved' : body?.decision === 'reject' ? 'rejected' : null
@@ -1505,7 +1540,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       }
       // Saved Claude accounts (server/accounts.mjs). No response ever carries a token.
       if (url.pathname === '/api/accounts' && req.method === 'GET') {
-        const top = { ...(await account.accounts.list()), network: await network.status(), vpn: await vpn.status(), autoSwitch: await sampler.info() }
+        const top = { ...(await account.accounts.list()), network: await network.status(), vpn: await vpn.status(), autoSwitch: await sampler.info(), resetWatch: resetWeb.status() }
         // byProvider (§5): every provider with accounts; the top level stays Claude's.
         const st = providerSwitch.status()
         const byProvider = { claude: { ...top, exhausted: st.claude?.exhausted || null } }
@@ -1575,6 +1610,11 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
           if (typeof body?.id !== 'string' || !body.id) return send(res, 400, { error: 'id is required' })
           const r = await spendFreeReset(body.id, typeof body.grant === 'string' ? body.grant : '')
           return send(res, 200, { outcome: r.outcome, message: r.message, ...(r.grant && { grant: { id: r.grant.id, label: r.grant.label } }) })
+        }
+        if (req.method === 'POST' && what === 'free-reset-web') { // reads that one account until the website's reset shows
+          if (req.headers['x-agentville-ui'] !== '1') return send(res, 403, { error: 'Only the Agentville page can watch a free reset' })
+          if (typeof body?.id !== 'string' || !(await accounts.load()).some((a) => a.id === body.id)) return send(res, 400, { error: 'No such saved account' })
+          return send(res, 200, await resetWeb.watch(body.id))
         }
         if (req.method === 'POST' && what === 'add/finish') return send(res, 200, await accounts.addFinish(body))
         if (req.method === 'POST' && what === 'add/cancel') return send(res, 200, await accounts.addCancel())
@@ -2124,6 +2164,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     aEvery.unref()
     server.on('close', () => clearInterval(aEvery))
   }
+  server.autoSendOutbox = autoSendOutbox // for tests; the timer below calls it every 2 s
   // Gateway routing: new messages are synced and routed every 10 s (never under test unless a sampler interval is set).
   if (sampleMs) {
     const gFirst = setTimeout(() => routeGatewayMail(), 8000)
@@ -2138,6 +2179,12 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     const kEvery = setInterval(() => { gatewayKeeper.tick().catch(logSafely) }, GATEWAY_KEEP_MS)
     kFirst.unref(); kEvery.unref()
     server.on('close', () => { clearTimeout(kFirst); clearInterval(kEvery) })
+    // A free reset about to end unused (free-reset-web.mjs): checked every 10 minutes.
+    const expiryTick = () => { if (!accountsBlocked()) resetWeb.checkExpiry().catch(logSafely) }
+    const xFirst = setTimeout(expiryTick, 20_000)
+    const xEvery = setInterval(expiryTick, 10 * 60_000)
+    xFirst.unref(); xEvery.unref()
+    server.on('close', () => { clearTimeout(xFirst); clearInterval(xEvery) })
     // DNS self-heal (dns-heal.mjs): once a minute, on a real server only (not tests).
     const dnsEvery = setInterval(() => { dnsHeal.check().catch(logSafely) }, 60_000)
     dnsEvery.unref()
@@ -2159,6 +2206,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
   const close = server.close.bind(server)
   server.close = (cb) => { terms.closeAll(); browserRelay.closeAll(); t3.closeAll(); return close(cb) }
   server.on('close', () => owners.close())
+  server.on('close', () => resetWeb.close())
   /**
    * Before the process exits (cli.mjs, on SIGINT/SIGTERM/SIGHUP): get Claude's login off a company seat, since nothing
    * watches it while the server is down. Bounded by `ms` so a slow network never holds the exit; never throws.

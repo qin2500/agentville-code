@@ -1,0 +1,53 @@
+{
+  "A1": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/AgentvilleRealEngine.test.ts"],
+    "note": "Real vendored engine behind the real proxy, on a fixture home: interactive sessions, background jobs, subagents, teammates, garbage files, reads that go on from where they stopped, and a transcript over 8 MB."
+  },
+  "A2": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/AgentvilleRealEngine.test.ts"],
+    "note": "Fixture Codex database and rollouts: threads, spawn edges, archived threads and resting imported mirrors, and the rollouts alone when the database can't be read."
+  },
+  "J3": {
+    "status": "done",
+    "evidence": [
+      "apps/server/src/agentville/AgentvilleRealEngine.test.ts",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ],
+    "note": "Loopback, Host and Origin, the page-only header, one-time confirm tokens and the rate limits are proven. The header stops other web pages only: any program running as the same user can send it and imitate the page. A per-start secret or pairing waits for an owner decision."
+  },
+  "J4": {
+    "status": "done",
+    "evidence": ["apps/server/src/agentville/AgentvilleRealEngine.test.ts"],
+    "note": "Fake secrets, prompts and message text are sent through the engine and never appear in the fleet or account log. The account-log case is skipped on Windows, which has no file modes."
+  },
+  "J5": {
+    "status": "done",
+    "evidence": [
+      "apps/web/test/agentville/e2e/README.md",
+      "apps/web/test/agentville/e2e/fixtures.ts",
+      "apps/web/test/agentville/e2e/accounts.e2e.ts",
+      "apps/web/test/agentville/e2e/fleet.e2e.ts",
+      "apps/web/test/agentville/e2e/launch.e2e.ts",
+      "apps/web/test/agentville/e2e/live.e2e.ts",
+      "apps/web/test/agentville/e2e/menu.e2e.ts",
+      "apps/web/test/agentville/e2e/panel.e2e.ts",
+      "apps/web/test/agentville/e2e/team.e2e.ts",
+      "apps/web/test/agentville/e2e/terminal.e2e.ts",
+      "apps/web/test/agentville/e2e/views.e2e.ts",
+      "apps/web/test/agentville/e2e/village.e2e.ts",
+      "packages/agentville-engine/testing/sandbox.ts"
+    ],
+    "note": "Real vendored engine on fixture homes, real server and page, headless Chromium: `vp run test:agentville` in apps/web. README.md maps each legacy spec. Four tests are marked as expected failures for product gaps other packages own: the town-sync choice stays up after \"Keep this town\" is saved, the account button after an automatic switch, Cmd+[ in split terminals, and focus after closing the agent menu."
+  },
+  "J6": {
+    "status": "done",
+    "evidence": [
+      "apps/web/test/agentville/e2e/perf.e2e.ts",
+      "apps/web/test/agentville/e2e/art.e2e.ts",
+      "apps/web/src/agentville/village/performance.md"
+    ],
+    "note": "Frame times on 400 agents, near and far, and captures at every zoom, by day and by night, that fail on undetailed tiles. The harnesses run the fork's own page. Time-lapse, walk-audit and GIF tools stay in the vendored engine's tools folder."
+  }
+}

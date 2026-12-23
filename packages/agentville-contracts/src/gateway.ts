@@ -1,5 +1,15 @@
-// Stub: only the counters in the agents snapshot. Extended by the work package that owns the gateway.
+// Mostly the counters in the agents snapshot; the page reads the messages themselves.
 import * as Schema from "effect/Schema";
+
+/** An outgoing message that waits for the owner. Fields not named here pass through unchanged. */
+export const GatewayOutboxItem = Schema.StructWithRest(
+  Schema.Struct({
+    /** The owner's pointer is over the pop-up, so the countdown stands still. Older engines leave it out. */
+    paused: Schema.optionalKey(Schema.Boolean),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+export type GatewayOutboxItem = typeof GatewayOutboxItem.Type;
 
 export const GatewaySummary = Schema.Struct({
   configured: Schema.Boolean,
@@ -7,7 +17,7 @@ export const GatewaySummary = Schema.Struct({
   unread: Schema.Number,
   pending: Schema.Number,
   awaiting: Schema.Array(Schema.Unknown),
-  outbox: Schema.Array(Schema.Unknown),
+  outbox: Schema.Array(GatewayOutboxItem),
   recent: Schema.Array(Schema.Unknown),
   agents: Schema.Array(Schema.Unknown),
 });

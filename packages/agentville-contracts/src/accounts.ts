@@ -1,7 +1,7 @@
 /**
  * Accounts menu and switching contracts (`/api/account*`, `/api/accounts*`, `/api/autoswitch`,
  * `/api/network/work`). Source of truth: `server/account.mjs`, `server/accounts.mjs`,
- * `server/free-reset.mjs`, `server/autoswitch.mjs`, and `server/network.mjs` in the Agentville
+ * `server/free-reset.mjs`, `server/free-reset-web.mjs`, `server/autoswitch.mjs`, and `server/network.mjs` in the Agentville
  * engine. Unknown fields are ignored so a newer engine never breaks decoding.
  */
 import * as Schema from "effect/Schema";
@@ -90,6 +90,11 @@ export const AccountUsageEntry = Schema.Struct({
   receivedAt: Schema.optionalKey(Schema.Number),
   note: Schema.optionalKey(Schema.String),
   error: Schema.optionalKey(Schema.String),
+  /**
+   * The saved login is confirmed dead (two refusals at least a minute apart): only signing in
+   * again fixes it. Any other `error` may pass on its own.
+   */
+  loginExpired: Schema.optionalKey(Schema.Boolean),
   provider: Schema.optionalKey(Schema.String),
 });
 export type AccountUsageEntry = typeof AccountUsageEntry.Type;
