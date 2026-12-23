@@ -8,17 +8,14 @@ import {
   BUCKET_LABEL,
   bucketIcon,
   changesLabel,
-  displayState,
   HARNESS_LABEL,
   isError,
   isPrompt,
-  noticeLine,
-  prTone,
   ROLE_LABEL,
-  safeHref,
   stoppedWhy,
   type PixelIconName,
 } from "./model";
+import { noticeRow } from "../notify/notice";
 import { PixelIcon } from "./PixelIcon";
 import { Tally } from "./Tally";
 import type { StatusTallies } from "./teamLayout";
@@ -72,8 +69,11 @@ export function AgentRow({
   const elapsed = serverTime - (agent.since || 0);
   const error = isError(agent);
   const prompt = isPrompt(agent);
-  const note = displayState(agent) === "notice" ? (agent.notice ?? null) : null;
-  const held = !note && selected ? heldNotice : null;
+  const note = agent.notice ?? null;
+  const notice = noticeRow(
+    agent,
+    selected && heldNotice ? { id: agent.id, notice: heldNotice } : null,
+  );
 
   const bucketName = m(BUCKET_LABEL[agent.bucket]);
   const roleName = m(ROLE_LABEL[agent.role]);
@@ -94,7 +94,7 @@ export function AgentRow({
       ]
     : [];
   const line2 = [
-    note ? `${noticeLine(note)}${note.count > 1 ? ` (×${note.count})` : ""}` : reason,
+    notice?.line ?? reason,
     project,
     crumb && parent && agent.role !== "boss" ? `↳ ${parent.name}` : "",
     ...extra,
@@ -113,7 +113,6 @@ export function AgentRow({
     .join(", ");
 
   const changesText = agent.changes && showChips ? changesLabel(agent.changes) : "";
-  const prs = showChips ? agent.prs : [];
   const color = agentColor(agent);
   const isOldStalled = agent.bucket === "stalled" && elapsed > STALLED_OLD_MS;
 
@@ -127,6 +126,7 @@ export function AgentRow({
     agent.hidden ? "opacity-50" : "",
     ctx ? "opacity-45" : "",
     agent.bucket === "resting" ? "text-muted-foreground" : "text-foreground",
+    notice?.className ?? "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -177,7 +177,7 @@ export function AgentRow({
       <span className="row-start-1 flex min-w-0 items-center gap-2">
         <span
           dir="auto"
-          className={`min-w-12 shrink truncate${
+          className={`min-w-[4em] shrink truncate${
             agent.role === "boss" || agent.role === "lead" ? " font-semibold" : ""
           }`}
         >
@@ -193,7 +193,7 @@ export function AgentRow({
           </span>
         )}
         {dup && (
-          <span className="min-w-0 shrink overflow-hidden font-mono text-2xs text-muted-foreground">
+          <span className="min-w-0 shrink-[1000] overflow-hidden whitespace-nowrap font-mono text-2xs text-muted-foreground">
             {dup}
           </span>
         )}
@@ -206,7 +206,7 @@ export function AgentRow({
           {changesText && (
             <span
               data-av-chip="changes"
-              className="min-w-0 shrink truncate rounded bg-muted px-1.5 font-mono text-2xs tabular-nums text-muted-foreground"
+              className="min-w-0 shrink-[6] truncate rounded bg-muted px-1.5 font-mono text-2xs tabular-nums text-muted-foreground"
             >
               <span className="sr-only">
                 <T>Changes: </T>
@@ -214,43 +214,6 @@ export function AgentRow({
               {changesText}
             </span>
           )}
-          {prs.map((pr) => {
-            const tone = prTone(pr);
-            const href = safeHref(pr.href);
-            const suffix = tone.words ? ` (${tone.words})` : "";
-            return (
-              <span
-                key={pr.id}
-                data-av-chip="pr"
-                data-av-pr-state={tone.state || undefined}
-                data-av-pr-failing={tone.failing ? "true" : undefined}
-                data-href={href ?? undefined}
-                className={`shrink-0 rounded bg-muted px-1.5 font-mono text-2xs no-underline ${
-                  tone.state ? "" : "text-muted-foreground"
-                } ${href ? "hover:underline" : ""}`}
-                onClick={
-                  href
-                    ? (event) => {
-                        event.stopPropagation();
-                        window.open(href, "_blank", "noopener,noreferrer");
-                      }
-                    : undefined
-                }
-              >
-                #{pr.id}
-                {suffix && (
-                  <span className="sr-only">
-                    {suffix}
-                    {href ? (
-                      <>
-                        , <T>opens in a new tab</T>
-                      </>
-                    ) : null}
-                  </span>
-                )}
-              </span>
-            );
-          })}
         </span>
       </span>
 
@@ -276,7 +239,7 @@ export function AgentRow({
           data-av-tone={prompt ? "prompt" : undefined}
           className={`col-span-2 col-start-2 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs ${
             prompt ? "" : "text-muted-foreground"
-          }`}
+          } ${notice?.lineClassName ?? ""}`}
         >
           <PixelIcon name={statusIconName} tone={statusTone} />
           <span dir="auto" className="truncate">
@@ -285,7 +248,7 @@ export function AgentRow({
         </span>
       )}
 
-      {held?.message && (
+      {notice?.body && (
         <span
           className="col-span-2 col-start-2 whitespace-pre-wrap text-xs text-foreground"
           role="note"
@@ -293,7 +256,7 @@ export function AgentRow({
           <span className="sr-only">
             <T>Notice: </T>
           </span>
-          {held.message}
+          {notice.body}
         </span>
       )}
 

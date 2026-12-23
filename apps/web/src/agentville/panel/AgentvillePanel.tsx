@@ -1,18 +1,21 @@
 import type { Agent } from "@t3tools/agentville-client";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { observeResize } from "~/lib/observeResize";
 import { clearAgentNotice, searchConversations, type ConversationSearchResult } from "./api";
 import {
   BUCKET_LABEL,
   clock,
   HARNESS_LABEL,
-  hasNotice,
   ROLE_LABEL,
   VIEWS,
   type Bucket,
   type PanelView,
 } from "./model";
+import { hasNotice, maskClearedNotices } from "../notify/notice";
+import { activateAgent, type BlockedReason } from "./activate";
+import { usePanelKeys } from "./usePanelKeys";
 import { createOrderTracker, mergeHeldOrder } from "./order";
 import { FiltersPopover, HiddenAgentsPopover } from "./PanelPopovers";
 import { activePanelView, useAgentsState, usePanelStore } from "./panelStore";
@@ -140,12 +143,9 @@ export function AgentvillePanel({
   const serverTime = snapshot?.serverTime ?? agentsState.updatedAt ?? 0;
 
   const rawAgents = snapshot?.agents ?? [];
-  const agentsWithNotices: Agent[] = rawAgents.map((agent) => {
-    if (agent.notice && noticeGone[agent.id] === agent.notice.at) {
-      return { ...agent, notice: null };
-    }
-    return agent;
-  });
+  const agentsWithNotices: ReadonlyArray<Agent> = snapshot
+    ? maskClearedNotices(snapshot, new Map(Object.entries(noticeGone))).agents
+    : rawAgents;
 
   if (agentsWithNotices.length > 0) {
     panelOrderTracker.observe(agentsWithNotices);
@@ -377,6 +377,97 @@ export function AgentvillePanel({
     syncRevealKey(currentRevealKey);
     collapseAllTeams([...revealedSet], filteringNow);
   };
+
+  const handleActivate = (agent: Agent) => {
+    if (selectedId !== agent.id) handleSelectById(agent.id);
+    activateAgent(agent, {
+      term: snapshot?.term,
+      byId: index.byId,
+      onThread: onActivateAgent,
+      confirmOlderCopy: (older, current) =>
+        window.confirm(
+          gt`This “${{ name: older.name }}” is an older copy. A newer “${{ newer: current.name }}” replaced it, and opening this one would restart the old copy. OK opens the current one. Cancel keeps this old copy closed.`,
+        ),
+      onBlocked: (target, reason) => {
+        const row = listRef.current?.querySelector<HTMLElement>(
+          `[data-av-row][data-id="${CSS.escape(target.id)}"]`,
+        );
+        if (onAgentMenu && row) onAgentMenu(target, row);
+        else showToast(blockedText(reason));
+      },
+    });
+  };
+
+  const blockedText = (reason: BlockedReason) =>
+    reason === "lead"
+      ? gt`Open its lead instead`
+      : reason === "never-started"
+        ? gt`This launch failed before it started, so there's no session to open`
+        : reason === "elsewhere"
+          ? gt`Already running in another terminal`
+          : gt`No supported terminal on this machine.`;
+
+  // J / K: the next or previous agent that needs you, in the order the list shows them.
+  const jumpStalled = (direction: 1 | -1) => {
+    const list = listRef.current;
+    const order = new Map(
+      [...(list?.querySelectorAll<HTMLElement>("[data-av-row][data-id]") ?? [])].map((row, i) => [
+        row.dataset.id!,
+        i,
+      ]),
+    );
+    const at = (agent: Agent) => {
+      let id: string | null | undefined = agent.id;
+      for (let guard = 0; id && guard < 50; guard++) {
+        const position = order.get(id);
+        if (position !== undefined) return position;
+        id = index.byId.get(id)?.parentId;
+      }
+      return Number.MAX_SAFE_INTEGER;
+    };
+    const ids = index.visible
+      .filter((agent) => agent.bucket === "stalled" && matchesFilters(agent, filters, query))
+      .toSorted((a, b) => at(a) - at(b) || panelOrderTracker.byRank(a, b))
+      .map((agent) => agent.id);
+    if (ids.length === 0) return;
+    const focused = list?.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id
+      : undefined;
+    const current = ids.indexOf(focused ?? selectedId ?? "");
+    const next =
+      ids[
+        current < 0
+          ? direction > 0
+            ? 0
+            : ids.length - 1
+          : (current + direction + ids.length) % ids.length
+      ]!;
+    flushSync(() => handleGoToAgent(next));
+    const row = listRef.current?.querySelector<HTMLElement>(
+      `[data-av-row][data-id="${CSS.escape(next)}"]`,
+    );
+    row?.scrollIntoView({ block: "nearest" });
+    row?.focus();
+  };
+
+  usePanelKeys({
+    popoverOpen: activePopover !== null,
+    onSearch: () => {
+      if (panelMode === "collapsed") flushSync(() => setPanelMode("docked"));
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    },
+    onCollapseKey: () => setPanelMode(panelMode === "docked" ? "collapsed" : "docked"),
+    onToggleFull: toggleFull,
+    onNextView: () => setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!),
+    onJump: jumpStalled,
+    onEscape: () => {
+      if (query) setQuery("");
+      else if (selectedId) selectAgent(null);
+      else if (filters.bucket) clearFilter("bucket");
+      else if (panelMode === "full") setPanelMode("docked");
+    },
+  });
 
   const trimmedQuery = query.trim().toLowerCase();
   const convHits =
@@ -1036,7 +1127,7 @@ export function AgentvillePanel({
                   wide={wide}
                   heldNotice={heldNotice}
                   onSelect={handleSelectAgent}
-                  onActivate={onActivateAgent}
+                  onActivate={handleActivate}
                   onMenu={onAgentMenu}
                   onGoToAgent={handleGoToAgent}
                 />
@@ -1051,7 +1142,7 @@ export function AgentvillePanel({
                   wide={wide}
                   heldNotice={heldNotice}
                   onSelect={handleSelectAgent}
-                  onActivate={onActivateAgent}
+                  onActivate={handleActivate}
                   onMenu={onAgentMenu}
                   onToggleOpen={handleToggleOpen}
                   onExpandAll={handleExpandAll}

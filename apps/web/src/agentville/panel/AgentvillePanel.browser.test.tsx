@@ -194,7 +194,7 @@ function buildFleetAgents(): Agent[] {
 }
 
 describe("AgentvillePanel and TopbarCounters", () => {
-  it("renders full-screen Team with crowns first, instruction/changes/PR chips, error details, and clears selection on empty click [parity:D1] [parity:A8] [parity:A9] [parity:A10] [parity:A11] [parity:A12]", async () => {
+  it("renders full-screen Team with crowns first, instruction/changes chips, error details, and clears selection on empty click [parity:D1] [parity:A8] [parity:A9] [parity:A10] [parity:A11] [parity:A12]", async () => {
     resetPanelState("full");
     const snapshot = makeSnapshot(buildFleetAgents(), {
       instructions: {
@@ -217,10 +217,14 @@ describe("AgentvillePanel and TopbarCounters", () => {
 
     const bossRow = screen.container.querySelector<HTMLElement>('[data-av-row][data-id="boss-0"]')!;
     expect(bossRow.textContent).toContain("+42 −7 · 4 files");
-    const prChip = bossRow.querySelector<HTMLElement>(
-      '[data-av-chip="pr"][data-av-pr-state="open"][data-av-pr-failing="true"]',
+    // Legacy `e2e/agents.spec.mjs`: the change chip only; PR state is never beside the name.
+    expect(bossRow.querySelector('[data-av-chip="changes"]')?.textContent).toBe(
+      "Changes: +42 −7 · 4 files",
     );
-    expect(prChip?.textContent).toContain("#101");
+    expect(bossRow.querySelectorAll('[data-av-chip]:not([data-av-chip="changes"])')).toHaveLength(
+      0,
+    );
+    expect(bossRow.textContent).not.toContain("#101");
 
     const alphaHeader = sections[1]!.querySelector("[data-av-projhead]")!;
     expect(alphaHeader.textContent).toContain("alpha-app");

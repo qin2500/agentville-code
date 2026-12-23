@@ -231,21 +231,3 @@
 [data-av-conn-dot="off"] {
   background: var(--av-error);
 }
-
-[data-av-pr-state="open"] {
-  color: var(--av-building);
-}
-[data-av-pr-state="draft"] {
-  color: var(--av-resting);
-}
-[data-av-pr-state="merged"] {
-  color: var(--av-waiting);
-}
-[data-av-pr-state="closed"] {
-  color: var(--av-resting);
-  text-decoration: line-through;
-}
-[data-av-pr-failing="true"] {
-  color: var(--av-stalled);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--av-stalled) 60%, transparent);
-}

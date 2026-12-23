@@ -2,8 +2,6 @@ import type { Agent, AgentsState } from "@t3tools/agentville-client";
 import { msg, type Msg } from "gt-react";
 
 export type AgentsSnapshot = NonNullable<AgentsState["snapshot"]>;
-export type AgentPullRequest = Agent["prs"][number];
-export type PullRequestChecks = NonNullable<AgentPullRequest["checks"]>;
 export type AgentChanges = NonNullable<NonNullable<Agent["changes"]>>;
 export type InstructionMap = NonNullable<AgentsSnapshot["instructions"]>;
 export type InstructionSize = InstructionMap[string];
@@ -48,16 +46,6 @@ export type PixelIconName =
 
 export const bucketIcon = (a: Agent): PixelIconName =>
   isError(a) ? "error" : isPrompt(a) ? "prompt" : a.bucket;
-
-export const hasNotice = (a: Agent | null | undefined): boolean => Boolean(a?.notice);
-
-export const noticeLine = (n: NonNullable<Agent["notice"]> | null | undefined): string =>
-  String(n?.title || n?.message || "")
-    .split("\n")
-    .find((l) => l.trim())
-    ?.trim() || "Notification";
-
-export const displayState = (a: Agent): "notice" | Bucket => (hasNotice(a) ? "notice" : a.bucket);
 
 export const pinned = (a: Agent | null | undefined): boolean =>
   Boolean(a && a.important && !a.hidden);
@@ -128,65 +116,13 @@ export function agoLong(ms: number): string {
 export const clock = (timestamp: number): string =>
   new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-export const safeHref = (href: string | null | undefined): string | null =>
-  href && /^https?:\/\//i.test(href) ? href : null;
-
 export const shortId = (id: string): string =>
   (id.includes(":sub:") ? id.split(":sub:").pop()! : id.slice(id.indexOf(":") + 1)).slice(0, 8);
-
-const PR_STATE: Readonly<Record<string, string>> = {
-  open: "Open",
-  draft: "Draft",
-  merged: "Merged",
-  closed: "Closed",
-};
-
-const PR_REVIEW: Readonly<Record<string, string>> = {
-  approved: "Approved",
-  changes: "Changes requested",
-  required: "Review required",
-};
 
 export function changesLabel(c: AgentChanges): string {
   const added = (c.added || 0).toLocaleString();
   const removed = (c.removed || 0).toLocaleString();
   return `+${added} −${removed} · ${c.files} file${c.files === 1 ? "" : "s"}`;
-}
-
-export function checksText(c: PullRequestChecks | null | undefined): string {
-  if (!c) return "";
-  const parts = [
-    c.failed ? `${c.failed} failed` : "",
-    c.pending ? `${c.pending} pending` : "",
-    c.passed ? `${c.passed} passed` : "",
-  ].filter(Boolean);
-  return parts.length ? parts.join(", ") : "no checks";
-}
-
-export interface PrTone {
-  readonly state: string;
-  readonly failing: boolean;
-  readonly words: string;
-}
-
-export function prTone(p: AgentPullRequest): PrTone {
-  if (!p.state) return { state: "", failing: false, words: "" };
-  const active = p.state === "open" || p.state === "draft";
-  const failed = p.checks?.failed ?? 0;
-  const pending = p.checks?.pending ?? 0;
-  const failing = failed > 0 && active;
-  const words = [
-    PR_STATE[p.state] ?? "",
-    failing
-      ? `${failed} check${failed === 1 ? "" : "s"} failing`
-      : pending > 0 && active
-        ? "checks running"
-        : "",
-    p.review ? (PR_REVIEW[p.review] ?? "") : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
-  return { state: p.state, failing, words };
 }
 
 export interface InstructionFileInfo {

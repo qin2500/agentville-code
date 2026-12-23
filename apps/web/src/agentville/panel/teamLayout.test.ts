@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { FIXTURE_NOW, makeAgent, MIN_MS } from "./fixtures";
-import {
-  ago,
-  agoLong,
-  changesLabel,
-  checksText,
-  instructionChipInfo,
-  prTone,
-  stoppedWhy,
-} from "./model";
+import { ago, agoLong, changesLabel, instructionChipInfo, stoppedWhy } from "./model";
 import { createOrderTracker, mergeHeldOrder, type StorageLike } from "./order";
 import {
   buildAgentIndex,
@@ -311,12 +303,6 @@ describe("team grouping and classification [parity:D1] [parity:A8] [parity:A9] [
     expect(matchesFilters(agent, { ...EMPTY_FILTERS, bucket: "error" }, "")).toBe(false);
 
     expect(changesLabel(agent.changes!)).toBe("+120 −14 · 3 files");
-    expect(checksText(agent.prs[0]!.checks)).toBe("2 failed, 1 pending, 5 passed");
-    expect(prTone(agent.prs[0]!)).toEqual({
-      state: "open",
-      failing: true,
-      words: "Open, 2 checks failing, Changes requested",
-    });
 
     const instr = instructionChipInfo({
       files: [{ path: "/work/alpha/CLAUDE.md", over: true, why: "40 KB exceeds 20 KB" }],
@@ -336,5 +322,31 @@ describe("team grouping and classification [parity:D1] [parity:A8] [parity:A9] [
     expect(ago(30_000)).toBe("<1m");
     expect(ago(45 * MIN_MS)).toBe("45m");
     expect(agoLong(120 * MIN_MS)).toBe("2 hours");
+  });
+});
+
+describe("docked pins", () => {
+  it("lists a crowned agent that reports to another crowned agent once, under Crowns", () => {
+    const agents = [
+      makeAgent({ id: "plans", role: "boss", important: true }),
+      makeAgent({ id: "bb", role: "boss", important: true, parentId: "plans" }),
+      makeAgent({ id: "helper", role: "sub", parentId: "plans", bucket: "resting" }),
+      makeAgent({ id: "identity", role: "lead", important: true, parentId: "plans" }),
+    ];
+    const index = buildAgentIndex(agents, false);
+    const model = buildDockedTeamModel({
+      agents: index.visible,
+      byId: index.byId,
+      kids: index.kids,
+      sets: computeTeamSets(index.visible, index.byId, EMPTY_FILTERS, ""),
+      teamOpen: new Set(),
+      revealed: new Set(),
+      unrevealed: new Set(),
+      restExpanded: new Set(),
+      rankOf: (agent) => agents.findIndex((item) => item.id === agent.id),
+      query: "",
+    });
+    expect(model.crowns.map((node) => node.agent.id)).toEqual(["plans", "bb"]);
+    expect(model.crowns[0]!.pins.map((pin) => pin.agent.id)).toEqual(["identity"]);
   });
 });

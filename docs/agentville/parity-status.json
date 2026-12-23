@@ -12,12 +12,16 @@
   "A3": {
     "status": "done",
     "wp": "PANEL-A",
-    "evidence": ["apps/web/src/agentville/panel/classifyMatrix.browser.test.tsx"]
+    "evidence": [
+      "packages/agentville-engine/test/classify-matrix.test.mjs",
+      "apps/web/src/agentville/panel/classifyMatrix.browser.test.tsx"
+    ]
   },
   "A4": {
     "status": "done",
     "wp": "PANEL-A",
     "evidence": [
+      "packages/agentville-engine/test/classify-matrix.test.mjs",
       "apps/web/src/agentville/panel/classifyMatrix.browser.test.tsx",
       "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
     ]
@@ -54,12 +58,9 @@
     ]
   },
   "A10": {
-    "status": "done",
+    "status": "todo",
     "wp": "PANEL-A",
-    "evidence": [
-      "apps/web/src/agentville/panel/teamLayout.test.ts",
-      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
-    ]
+    "evidence": []
   },
   "A11": {
     "status": "done",

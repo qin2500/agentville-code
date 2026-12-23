@@ -541,7 +541,8 @@ export function buildDockedTeamModel(input: {
         summary = { count: desc.length, tally: computeTallies(desc) };
       }
       for (const d of desc) {
-        if ((pinned(d) || (isPrompt(d) && !d.hidden)) && !seen.has(d.id)) {
+        // A crowned agent has its own row under Crowns, so it is never pinned a second time.
+        if (!isCrowned(d) && (pinned(d) || (isPrompt(d) && !d.hidden)) && !seen.has(d.id)) {
           seen.add(d.id);
           pins.push({ agent: d, ctx: !sets.match.has(d.id) });
         }
