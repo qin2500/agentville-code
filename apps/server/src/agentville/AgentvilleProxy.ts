@@ -4,6 +4,7 @@
  * only content headers, and adds the UI header only on routes that opt in.
  */
 import {
+  AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
@@ -82,6 +83,8 @@ const route = (
 export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/engine", AuthOrchestrationReadScope),
   route("GET", "/agents", AuthOrchestrationReadScope),
+  // Opening an agent clears the notice it pushed. Pushing one stays with local tools, off this proxy.
+  route("POST", "/notify/clear", AuthOrchestrationOperateScope),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
   route("GET", "/term/:id/job", AuthTerminalReadScope),

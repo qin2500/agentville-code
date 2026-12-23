@@ -1,0 +1,95 @@
+// The legacy `e2e/notify-ui.spec.mjs` on a fixture: title, dot, desktop notification, clear on open.
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { expect, it, vi } from "vite-plus/test";
+
+import { render, stubGlobal } from "../../../test/render";
+import { ToastProvider } from "../../components/ui/toast";
+import { replaySnapshot } from "../village/replay.fixture";
+import { AgentvilleNotifications } from "./AgentvilleNotifications";
+import { openAgentNotice, useNoticeStore } from "./noticeStore";
+import { useNotifyPrefs } from "./prefs";
+import { showAgentvilleToast } from "./toast";
+
+it("shows a pushed notice, clears it on open and raises a desktop notification", async () => {
+  const payload = replaySnapshot();
+  const agent = {
+    ...payload.agents[0]!,
+    id: "claude-code:n",
+    harness: "claude-code",
+    owner: undefined,
+    notice: { message: "Deploy finished", title: "Deploy finished", at: 1, count: 2 },
+  };
+  payload.agents = [agent] as unknown as typeof payload.agents;
+  const sent: { title: string; tag: string | undefined }[] = [];
+  class FakeNotification extends EventTarget {
+    static permission = "granted";
+    constructor(title: string, options?: NotificationOptions) {
+      super();
+      sent.push({ title, tag: options?.tag });
+    }
+    close() {}
+  }
+  using _notification = stubGlobal("Notification", FakeNotification);
+  useNotifyPrefs.getState().set({ click: true });
+  const clears: unknown[] = [];
+  const original = window.fetch.bind(window);
+  using _fetch = vi.spyOn(window, "fetch").mockImplementation((url, options) => {
+    if (String(url) === "/api/agentville/agents") return Promise.resolve(Response.json(payload));
+    if (String(url) === "/api/agentville/notify/clear") {
+      clears.push(JSON.parse(String(options?.body)));
+      return Promise.resolve(Response.json({ ok: true }));
+    }
+    return original(url, options);
+  });
+  const root = createRootRoute({ component: AgentvilleNotifications });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory() });
+  await router.load();
+  const title = document.title;
+  {
+    await using _screen = await render(<RouterProvider router={router} />, { router: false });
+    await vi.waitFor(() => expect(document.title).toBe(`(\u2709 1) ${title}`));
+    // A rewrite of the title, as T3 does when a thread opens, keeps the prefix.
+    document.title = "Other";
+    await vi.waitFor(() => expect(document.title).toBe("(\u2709 1) Other"));
+    expect(sent).toEqual([]);
+
+    payload.agents = [
+      { ...agent, bucket: "stalled", prompt: "permission" },
+    ] as unknown as typeof payload.agents;
+    payload.counts = { ...payload.counts, stalled: 1, prompts: 1 };
+    await vi.waitFor(
+      () =>
+        expect(sent).toEqual([{ title: "Replay needs a click", tag: "va-prompt:claude-code:n" }]),
+      { timeout: 5000 },
+    );
+    await vi.waitFor(() =>
+      expect(document.querySelector("link[data-agentville-dot=prompt]")).toBeTruthy(),
+    );
+
+    openAgentNotice(agent.id);
+    openAgentNotice(agent.id);
+    await vi.waitFor(() => expect(document.title).toBe("(1 to click) Other"));
+    expect(clears).toEqual([{ id: agent.id }]);
+    expect(useNoticeStore.getState().held?.notice.message).toBe("Deploy finished");
+  }
+  expect(document.title).toBe("Other");
+  expect(document.querySelector("link[data-agentville-dot]")).toBeNull();
+  document.title = title;
+});
+
+it("runs a toast's action once", async () => {
+  const run = vi.fn();
+  await using screen = await render(
+    <ToastProvider>
+      <span />
+    </ToastProvider>,
+  );
+  showAgentvilleToast("Agent hidden", { label: "Undo", run });
+  await screen.getByRole("button", { name: "Undo" }).click();
+  expect(run).toHaveBeenCalledOnce();
+});

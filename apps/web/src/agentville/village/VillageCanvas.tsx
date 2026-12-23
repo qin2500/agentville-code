@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 import mods from "virtual:village-mods";
+import { openAgentNotice, useNoticeStore, visibleSnapshot } from "../notify/noticeStore";
 import { stillVillage } from "../prefs";
 import { villageStore } from "./store";
 import { villageFps, watchVisibility } from "./visibility";
@@ -34,6 +35,7 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
         select(id, options) {
           selected = id;
           village.setSelected(id, options);
+          if (id) openAgentNotice(id);
         },
         showQuiet() {
           hideQuiet = false;
@@ -70,7 +72,13 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
       const { snapshot, error } = villageStore.getState();
       setUnavailable(error !== null);
       if (snapshot)
-        village.update(toSnapshot(snapshot, { selected, hideQuiet, reduceMotion: fps() === 0 }));
+        village.update(
+          toSnapshot(visibleSnapshot(snapshot), {
+            selected,
+            hideQuiet,
+            reduceMotion: fps() === 0,
+          }),
+        );
     };
     function changeMotion() {
       village.setFps(fps());
@@ -78,11 +86,13 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
     }
     motion.addEventListener("change", changeMotion);
     const unsubscribe = villageStore.subscribe(update);
+    const unsubscribeNotices = useNoticeStore.subscribe(update);
     update();
     // `describe()` is read-only; browser tests and acceptance runs use it.
     if (import.meta.env.DEV) Object.assign(canvas, { describe: village.describe });
     return () => {
       unsubscribe();
+      unsubscribeNotices();
       stop();
       motion.removeEventListener("change", changeMotion);
       village.destroy();

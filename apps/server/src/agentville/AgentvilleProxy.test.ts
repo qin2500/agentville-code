@@ -5,6 +5,7 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
+  AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
@@ -266,6 +267,7 @@ const makeFixture = Effect.fn("makeFixture")(function* (
 
 const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
   AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
   AuthSettingsWriteScope,
@@ -354,6 +356,7 @@ const MATRIX: ReadonlyArray<{
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
+  { method: "POST", path: "/notify/clear", scope: AuthOrchestrationOperateScope, ui: false },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
   { method: "POST", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
   { method: "DELETE", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },

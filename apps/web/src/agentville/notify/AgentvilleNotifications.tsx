@@ -1,0 +1,97 @@
+/**
+ * Mounted once by the app shell. Reads the shared agents poll, so notices reach the user on any
+ * page. Draws nothing but a screen-reader status line.
+ */
+import { useNavigate } from "@tanstack/react-router";
+import { getMessages, useGT } from "gt-react";
+import { useEffect, useState } from "react";
+
+import { getClientSettings } from "../../hooks/useSettings";
+import { hasDesktopNotifications } from "../../threadNotifications";
+import { villageStore } from "../village/store";
+import { badgeOf, createAlerts, titlePrefix, type AlertStep } from "./alerts";
+import { chime } from "./chime";
+import { alertText } from "./copy";
+import { openAgentNotice, useNoticeStore, visibleSnapshot } from "./noticeStore";
+import { useNotifyPrefs } from "./prefs";
+import { setFaviconDot, setTitlePrefix } from "./windowBadge";
+
+export function AgentvilleNotifications() {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const [announcement, setAnnouncement] = useState("");
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Subscribes to the engine poll and drives the window title, tab icon, sound and OS notifications.
+  useEffect(() => {
+    const step = createAlerts();
+    const clickWord = gt`to click`;
+    let last: unknown;
+
+    async function show(alerts: AlertStep["notify"]) {
+      if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+      const m = await getMessages();
+      for (const alert of alerts) {
+        const { title, body } = alertText(m, alert);
+        try {
+          const notification = new Notification(title, { body, tag: alert.tag });
+          notification.addEventListener("click", () => {
+            notification.close();
+            window.focus();
+            void window.desktopBridge?.revealWindow().catch(() => undefined);
+            openAgentNotice(alert.id);
+            void navigate({ to: "/village", hash: `agent=${encodeURIComponent(alert.id)}` });
+          });
+        } catch {
+          // Some browsers expose Notification but reject desktop presentation.
+        }
+      }
+    }
+
+    const update = () => {
+      const { snapshot } = villageStore.getState();
+      if (!snapshot) return;
+      const visible = visibleSnapshot(snapshot);
+      const prefs = useNotifyPrefs.getState();
+      // A clear only changes the badge: the same poll is not compared with itself.
+      const fresh = snapshot !== last;
+      last = snapshot;
+      const result = fresh ? step(visible, prefs) : null;
+      const badge = result?.badge ?? badgeOf(visible);
+      setTitlePrefix(titlePrefix(badge, clickWord));
+      setFaviconDot(badge.dot);
+      if (!result) return;
+
+      const { newClicks, stalledChanged } = result;
+      const [first] = newClicks;
+      const count = newClicks.length;
+      if (count === 1) setAnnouncement(gt`${{ name: first }} needs a click`);
+      else if (count) setAnnouncement(gt`${{ count }} agents need a click`);
+      else if (stalledChanged !== null)
+        setAnnouncement(gt`Stalled: ${{ stalled: stalledChanged }}`);
+      if (result.chime && prefs.sound) chime();
+
+      // T3 already notifies for its own threads when its desktop notifications are on.
+      const t3Notifies = hasDesktopNotifications(getClientSettings().notificationMode);
+      const owned = new Set(
+        t3Notifies ? visible.agents.filter((a) => a.owner === "t3").map((a) => a.id) : [],
+      );
+      void show(result.notify.filter((a) => a.kind === "checks" || !owned.has(a.id)));
+    };
+
+    const stopSnapshots = villageStore.subscribe(update);
+    const stopCleared = useNoticeStore.subscribe(update);
+    update();
+    return () => {
+      stopSnapshots();
+      stopCleared();
+      setTitlePrefix("");
+      setFaviconDot(null);
+    };
+  }, [gt, navigate]);
+
+  return (
+    <span role="status" aria-live="polite" className="sr-only">
+      {announcement}
+    </span>
+  );
+}
