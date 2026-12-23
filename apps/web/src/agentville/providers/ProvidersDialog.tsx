@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogTrigger,
   DialogPopup,
+  DialogHeader,
   DialogTitle,
   DialogPanel,
 } from "../../components/ui/dialog";
@@ -17,13 +18,15 @@ import { request } from "./api";
 export default function ProvidersDialog() {
   return (
     <Dialog>
-      <DialogTrigger className="cursor-pointer hover:underline">
+      <DialogTrigger render={<Button size="xs" variant="ghost" />}>
         <T>Providers</T>
       </DialogTrigger>
       <DialogPopup>
-        <DialogTitle className="px-5 pt-5">
-          <T>Providers and handoffs</T>
-        </DialogTitle>
+        <DialogHeader>
+          <DialogTitle>
+            <T>Providers and handoffs</T>
+          </DialogTitle>
+        </DialogHeader>
         <DialogPanel>
           <Panel />
         </DialogPanel>
@@ -38,34 +41,34 @@ function Panel() {
   const [providers, setProviders] = useState<typeof Providers.Type>();
   const [accounts, setAccounts] = useState<typeof Accounts.Type>();
   const [history, setHistory] = useState<typeof Handoffs.Type>();
-  const [refresh, reload] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const adding = accounts?.byProvider.gemini?.adding;
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
+  function load(signal?: AbortSignal) {
     function failed(e: unknown) {
-      if (!signal.aborted) setError(e instanceof Error ? e.message : String(e));
+      if (!signal?.aborted) setError(e instanceof Error ? e.message : String(e));
     }
     void request("providers", Providers, signal).then(setProviders, failed);
     void request("accounts", Accounts, signal).then(setAccounts, failed);
     void request("handoffs", Handoffs, signal).then(setHistory, failed);
+  }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reads the engine while the dialog is open and aborts on close.
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal);
     return () => controller.abort();
-  }, [refresh]);
+  }, [load]);
   async function run(path: string, body: object) {
     setBusy(true);
     setError("");
     try {
       const result = await request(path, AddResult, undefined, body);
-
       if (result.error) setError(result.error);
-      reload((n) => n + 1);
+      load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   const save = (patch: object) => run("providers/settings", patch);
   const gemini = { provider: "gemini" };
@@ -81,7 +84,7 @@ function Panel() {
         variant="outline"
         onClick={() => {
           setError("");
-          reload((n) => n + 1);
+          load();
         }}
       >
         <T>Refresh</T>
@@ -93,7 +96,7 @@ function Panel() {
           <section key={p.id} className="space-y-1 border-t pt-3">
             <h3 className="font-medium">
               {p.id === "gemini" ? (
-                <span className="text-violet-500">
+                <span className="text-gemini">
                   <T>✦ Gemini · Antigravity (agy)</T>
                 </span>
               ) : (
@@ -132,7 +135,7 @@ function Panel() {
                   .filter((a) => a.provider === "gemini")
                   .map((a) => (
                     <p key={a.id}>
-                      <span className="text-violet-500">✦</span> {a.name || a.title || a.id}
+                      <span className="text-gemini">✦</span> {a.name || a.title || a.id}
                     </p>
                   ))}
                 {adding ? (
@@ -190,8 +193,13 @@ function Panel() {
               value={providers.defaultProvider}
               onChange={(e) => save(pinDefault(providers.providerOrder, e.target.value))}
             >
-              <option value="claude">Claude</option>
-              <option value="gemini">Gemini</option>
+              {providers.providers
+                .filter((p) => p.id !== "codex")
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
             </select>
           </label>
           <p>
