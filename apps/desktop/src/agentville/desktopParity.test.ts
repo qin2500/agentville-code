@@ -267,7 +267,7 @@ describe("Agentville desktop shell parity", () => {
       false,
     );
     assert.strictEqual(
-      Option.isSome(ElectronShell.parseWebExternalUrl("https://github.com/example/repo")),
+      Option.isSome(ElectronShell.parseSafeExternalUrl("https://github.com/example/repo")),
       true,
     );
     for (const unsafeUrl of [

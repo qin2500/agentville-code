@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 
 import * as Electron from "electron";
 
+import { headlessWindowOptions } from "../agentville/headless.ts";
 import {
   activateWindowsForeground,
   isWindowsShellHostedForeground,
@@ -243,7 +244,7 @@ export const make = Effect.gen(function* () {
 
       return Effect.try({
         try: () => {
-          const window = new Electron.BrowserWindow(options);
+          const window = new Electron.BrowserWindow(headlessWindowOptions(options));
           if (behavior?.auxiliary === true) auxiliaryWindows.add(window);
           if (options.titleBarOverlay !== undefined && options.titleBarOverlay !== false) {
             titleBarOverlayWindows.add(window);
