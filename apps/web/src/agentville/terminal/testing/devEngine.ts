@@ -51,6 +51,8 @@ export interface DevEngine {
   readonly port: number;
   /** Fixture session ids (`leadBlocked` is a background job: `claude attach <short>`). */
   readonly ids: Record<string, string>;
+  /** The engine's environment (its temp folders). A change applies at the next `restart`. */
+  readonly env: Record<string, string>;
   /** What the fake CLI did, in order. */
   readonly events: () => FakeClaudeEvent[];
   /** What the fake terminal app (`kitty`) was asked to open: pop-outs never reach a real one. */
@@ -63,7 +65,10 @@ export interface DevEngine {
   readonly dispose: () => Promise<void>;
 }
 
-export async function startDevEngine(): Promise<DevEngine> {
+export async function startDevEngine(
+  /** Extra environment: more fakes for the engine to use. */
+  extra: Record<string, string> = {},
+): Promise<DevEngine> {
   const fixtures = (await import(
     /* @vite-ignore */ NodeURL.pathToFileURL(NodePath.join(upstream, "test/fixtures/make-home.mjs"))
       .href
@@ -98,6 +103,7 @@ export async function startDevEngine(): Promise<DevEngine> {
     ),
     TMPDIR: NodeOS.tmpdir(),
     LANG: "en_US.UTF-8",
+    ...extra,
   };
 
   let child: NodeChildProcess.ChildProcess | null = null;
@@ -134,6 +140,7 @@ export async function startDevEngine(): Promise<DevEngine> {
     url,
     port,
     ids: fixtures.IDS,
+    env,
     events: () =>
       NodeFS.existsSync(log)
         ? NodeFS.readFileSync(log, "utf8")

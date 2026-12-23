@@ -70,6 +70,7 @@ function PageView({ tab, update }: { tab: Page; update: (url: string) => void })
   const [history, setHistory] = useState(tab.url ? [tab.url] : []);
   const [index, setIndex] = useState(tab.url ? 0 : -1);
   const [generation, reload] = useState(0);
+  const [invalid, setInvalid] = useState(false);
   function navigate(url: string) {
     if (url === tab.url) return;
     setHistory([...history.slice(0, index + 1), url]);
@@ -88,6 +89,7 @@ function PageView({ tab, update }: { tab: Page; update: (url: string) => void })
         onSubmit={(e) => {
           e.preventDefault();
           const url = normalizeUrl(String(new FormData(e.currentTarget).get("address")));
+          setInvalid(!url);
           if (url) navigate(url);
         }}
       >
@@ -122,6 +124,11 @@ function PageView({ tab, update }: { tab: Page; update: (url: string) => void })
           <T>Go</T>
         </button>
       </form>
+      {invalid && (
+        <p role="alert" className="px-2 py-1">
+          <T>Enter a web address or search term.</T>
+        </p>
+      )}
       {tab.url &&
         (isElectron ? (
           environmentId && (
@@ -151,6 +158,26 @@ function subscribeVisibility(listener: () => void) {
   return () => document.removeEventListener("visibilitychange", listener);
 }
 
+const WIDTH_KEY = "agentville.browser.width";
+const EXPANDED_KEY = "agentville.browser.expanded";
+const DEFAULT_WIDTH = 520;
+
+function remember(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* Still works for this visit. */
+  }
+}
+
+function recall(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export function BrowserPanel({ covered }: { covered: boolean }) {
   const gt = useGT();
   const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden);
@@ -159,8 +186,8 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [selected, select] = useState("");
   const [shown, show] = useState(false);
-  const [expanded, expand] = useState(false);
-  const [width, resize] = useState(520);
+  const [expanded, setExpanded] = useState(() => recall(EXPANDED_KEY) === "1");
+  const [width, setWidth] = useState(() => Number(recall(WIDTH_KEY)) || DEFAULT_WIDTH);
   const [ackError, setAckError] = useState(false);
   const handled = useRef(new Set<string>());
   const live: LiveTab[] = (snapshot?.browsers ?? []).flatMap((b) =>
@@ -256,7 +283,10 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
           data-browser-expanded={expanded}
           aria-label={gt`Browser`}
           className="fixed right-0 bottom-0 z-40 flex max-w-full flex-col border-l bg-background text-sm shadow-xl [&_button]:rounded [&_button]:px-2 [&_button:hover]:bg-muted [&_button:disabled]:opacity-40"
-          style={{ top: expanded ? 0 : 44, width: expanded ? "100%" : width }}
+          style={{
+            top: expanded ? 0 : 44,
+            width: expanded ? "100%" : `max(300px, min(${width}px, 60vw, 100vw - 360px))`,
+          }}
         >
           {!expanded && (
             <input
@@ -265,7 +295,10 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
               max={1400}
               value={width}
               aria-label={gt`Resize browser`}
-              onChange={(e) => resize(e.target.valueAsNumber)}
+              onChange={(e) => {
+                setWidth(e.target.valueAsNumber);
+                remember(WIDTH_KEY, e.target.value);
+              }}
               className="h-1 w-full"
             />
           )}
@@ -301,7 +334,10 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
             <button
               aria-label={gt`Expand browser`}
               aria-pressed={expanded}
-              onClick={() => expand(!expanded)}
+              onClick={() => {
+                setExpanded(!expanded);
+                remember(EXPANDED_KEY, expanded ? "" : "1");
+              }}
             >
               ⤢
             </button>

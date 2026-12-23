@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
+import { replaySnapshot } from "../village/replay.fixture";
+import { GatewaySettings } from "./Settings";
 import { Card } from "./Card";
 import type { Outgoing } from "./mail";
 
@@ -90,4 +92,35 @@ it("[parity:H6] sends an override with the selected agent and owner note", async
       }),
     }),
   );
+});
+
+it("[parity:H1] shows the gateway's state and routing, and says what a route still needs", async () => {
+  const gateway = {
+    name: "Example gateway",
+    agents: [{ id: "a", name: "Sample", live: true, important: false, talk: 1 }],
+    awaiting: [],
+    outbox: [],
+  };
+  using request = vi.spyOn(window, "fetch").mockImplementation(async (url) => {
+    const path = String(url).replace("/api/agentville/", "");
+    if (path === "agents") return Response.json({ ...replaySnapshot(), gateway });
+    if (path === "gateway/status")
+      return Response.json({ live: false, unread: 2, autoMinutes: 5, autoSendSeconds: 15 });
+    if (path === "gateway/routes") return Response.json({ routes: [] });
+    if (path === "gateway/outbox") return Response.json({ items: [] });
+    throw new Error("Unexpected request " + path);
+  });
+  await using screen = await render(<GatewaySettings />);
+  await expect
+    .element(screen.getByText("Example gateway · not running · 2 unread · receives only"))
+    .toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Open terminal" })).toBeVisible();
+  await expect
+    .element(screen.getByText("No routes yet: messages still pop up, and you choose the agent."))
+    .toBeVisible();
+  await screen.getByRole("button", { name: "Add" }).click();
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("Choose an agent and say what it handles.");
+  expect(request.mock.calls.every(([, init]) => init?.method !== "POST")).toBe(true);
 });

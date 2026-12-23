@@ -8,6 +8,7 @@ import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 
 import { terminalThemeFromApp } from "../../components/ThreadTerminalDrawer";
+import { isElectron } from "../../env";
 import { ensureLocalApi } from "../../localApi";
 import { webGhosttyHost } from "../../terminal/ghostty/host";
 import { CLEAR_VIEW, NEWLINE_INPUT, terminalKeyAction } from "./keys";
@@ -37,7 +38,9 @@ export interface TerminalHandleOptions {
 
 const DOUBLE_CLICK_MS = 500;
 const isWebLink = (text: string) => /^https?:\/\//i.test(text);
-const defaultOpenLink = (url: string) => {
+/** In the desktop app a terminal link opens in the browser panel; in a web page, in a new tab. */
+export const openTerminalLink = (url: string, desktop: boolean = isElectron) => {
+  if (desktop && window.vaBrowser?.open(url, { from: "terminal" })) return;
   void ensureLocalApi()
     .shell.openExternal(url)
     .catch(() => {});
@@ -62,7 +65,7 @@ export class TerminalHandle {
 
   constructor(options: TerminalHandleOptions) {
     this.agentId = options.agentId;
-    this.openLink = options.openLink ?? defaultOpenLink;
+    this.openLink = options.openLink ?? openTerminalLink;
     this.fontSize = options.fontSize ?? 13;
     this.session = new TerminalSession({ agentId: options.agentId, transport: options.transport });
     this.element = document.createElement("div");

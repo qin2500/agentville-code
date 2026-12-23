@@ -4,8 +4,10 @@ import { EngineRequestError } from "@t3tools/agentville-client";
 import { api, type Recipient, type Result } from "./api";
 import { Copy, Outcome, toggle } from "./shared";
 
-type Job = Recipient & { project: string; important: boolean; crown: boolean };
+type Job = Recipient & { project: string; important: boolean; crown: boolean; seen?: number };
 type Lost = {
+  crashBoot?: number | null;
+  boot?: number;
   blocked: string;
   jobs: Job[];
   sessions: (Job & { command: string })[];
@@ -164,11 +166,38 @@ function Review() {
     }
     setBusy(false);
   }
+  function ago(time: number) {
+    const minutes = Math.floor(Math.max(0, Date.now() - time) / 60_000);
+    if (minutes < 1) return gt`moments ago`;
+    if (minutes < 60) return gt`${{ minutes }} min ago`;
+    if (minutes < 2880) return gt`${{ hours: Math.floor(minutes / 60) }} hr ago`;
+    return gt`${{ days: Math.floor(minutes / 1440) }} days ago`;
+  }
+  const seen = (time?: number) => {
+    if (!time) return "";
+    const clock = new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return gt`last seen ${{ clock }} · ${{ ago: ago(time) }}`;
+  };
+  const excluded: Record<string, string> = {
+    running: gt`still running`,
+    stopped: gt`stopped on purpose`,
+    removed: gt`removed`,
+    "no-transcript": gt`without a saved conversation`,
+    "not-chosen": gt`a terminal session not marked Important`,
+  };
   const name = (j: Job) => (
     <>
-      {j.name} · {j.project} {j.crown && gt`Boss`} {j.important && gt`★ Important`}
+      {j.name} · {j.project} {j.crown && gt`Boss`} {j.important && gt`★ Important`}{" "}
+      <small>{seen(j.seen)}</small>
     </>
   );
+  function lede(data: Lost) {
+    if (!data.crashBoot) return gt`No restart since the agents were last seen running.`;
+    const when = ago(data.boot ?? data.crashBoot);
+    return data.jobs.length || data.sessions.length || data.codex.length
+      ? gt`Your Mac restarted ${{ when }}. These were running before it: every background agent, plus terminal sessions you marked Important.`
+      : gt`Your Mac restarted ${{ when }}. No background agent needs restoring.`;
+  }
   if (unconfirmed)
     return (
       <Unconfirmed
@@ -184,7 +213,7 @@ function Review() {
       {lost && !preview && (
         <>
           <p>
-            {gt`Select the background jobs to restart.`} {lost.blocked}
+            {lede(lost)} {lost.blocked}
           </p>
           {lost.jobs.map((j) => (
             <label key={j.id}>
@@ -197,11 +226,16 @@ function Review() {
               {name(j)}
             </label>
           ))}
-          {Object.entries(lost.excluded).map(([why, n]) => (
-            <small key={why}>
-              {why} · {n}{" "}
+          {Object.values(lost.excluded).some(Boolean) && (
+            <small>
+              {gt`Not listed:`}{" "}
+              {Object.entries(lost.excluded)
+                .filter(([, n]) => n)
+                .map(([why, n]) => `${n} ${excluded[why] ?? why}`)
+                .join(", ")}
+              .
             </small>
-          ))}
+          )}
           {!!lost.jobs.length && (
             <button
               data-primary=""
