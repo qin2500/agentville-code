@@ -6,6 +6,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
   AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
@@ -266,6 +267,7 @@ const makeFixture = Effect.fn("makeFixture")(function* (
 
 const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
   AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
   AuthSettingsWriteScope,
@@ -370,6 +372,20 @@ const MATRIX: ReadonlyArray<{
   { method: "POST", path: "/sub-limit", scope: AuthSettingsWriteScope, ui: false },
   { method: "POST", path: "/switch-compact", scope: AuthSettingsWriteScope, ui: false },
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/gateway/status", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/gateway/routes", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/gateway/outbox", scope: AuthOrchestrationOperateScope, ui: true },
+  { method: "POST", path: "/gateway/terminal", scope: AuthTerminalOperateScope, ui: true },
+  { method: "POST", path: "/gateway/routes", scope: AuthSettingsWriteScope, ui: true },
+  { method: "POST", path: "/gateway/route/settings", scope: AuthSettingsWriteScope, ui: true },
+  { method: "POST", path: "/gateway/route/decide", scope: AuthOrchestrationOperateScope, ui: true },
+  { method: "POST", path: "/gateway/outbox/hold", scope: AuthOrchestrationOperateScope, ui: true },
+  {
+    method: "POST",
+    path: "/gateway/outbox/decide",
+    scope: AuthOrchestrationOperateScope,
+    ui: true,
+  },
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
@@ -380,7 +396,7 @@ const MATRIX: ReadonlyArray<{
 
 it.live("each route needs exactly its own scope; only opted-in routes get the UI header", () =>
   Effect.gen(function* () {
-    const { engine, issue, send } = yield* makeFixture();
+    const { engine, issue, issueBrowser, cookie, send, port } = yield* makeFixture();
     for (const entry of MATRIX) {
       const others = yield* issue(ALL_SCOPES.filter((scope) => scope !== entry.scope));
       const before = engine.seen.length;
@@ -391,10 +407,19 @@ it.live("each route needs exactly its own scope; only opted-in routes get the UI
       expect(denied.status, `${entry.method} ${entry.path} without ${entry.scope}`).toBe(403);
       expect(engine.seen.length, "a refused request never reaches the engine").toBe(before);
 
-      const only = yield* issue([entry.scope]);
+      const humanOnly = AgentvilleProxy.ENGINE_ROUTES.some(
+        (route) => route.humanOnly && route.path === entry.path,
+      );
       const allowed = yield* send(`/api/agentville${entry.path}`, {
         method: entry.method,
-        token: only.token,
+        ...(humanOnly
+          ? {
+              headers: {
+                cookie: cookie((yield* issueBrowser([entry.scope])).token),
+                origin: `http://127.0.0.1:${port}`,
+              },
+            }
+          : { token: (yield* issue([entry.scope])).token }),
       });
       expect(allowed.status, `${entry.method} ${entry.path} with ${entry.scope}`).toBe(200);
       const seen = engine.seen.at(-1)!;
@@ -461,8 +486,13 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
       '  // The engine opens observers only for its page.\n  route("POST", "/observer", AuthTerminalOperateScope, { ui: true }),',
     ),
   ).toEqual([]);
-  // No production route opts in today: none of the engine handlers behind them reads the header.
-  expect(AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui)).toEqual([]);
+  expect(
+    AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui).map((entry) => entry.path),
+  ).toEqual(
+    MATRIX.filter((entry) => entry.ui && entry.path !== "/account/switch").map(
+      (entry) => entry.path,
+    ),
+  );
 });
 
 it("rejects a table entry that changes state with a read scope", () => {
@@ -583,6 +613,46 @@ it.live("checks Origin on writes and sockets, since the engine only sees the pro
     expect(engine.seen.at(-1)!.headers.origin).toBe(engine.origin);
   }),
 );
+
+it.live("lets only a browser session with an Origin make human-only decisions", () =>
+  Effect.gen(function* () {
+    const { engine, issue, issueBrowser, cookie, send, port } = yield* makeFixture();
+    const scopes = [AuthOrchestrationOperateScope, AuthSettingsWriteScope];
+    const browser = yield* issueBrowser(scopes);
+    const bearer = yield* issue(scopes);
+    const own = `http://127.0.0.1:${port}`;
+    const humanOnly = AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.humanOnly);
+    expect(humanOnly.map((entry) => entry.path)).toEqual([
+      "/gateway/route/settings",
+      "/gateway/route/decide",
+      "/gateway/outbox/decide",
+    ]);
+    for (const { path } of humanOnly) {
+      const post = (headers: Record<string, string>, token?: string) =>
+        send(`/api/agentville${path}`, {
+          method: "POST",
+          ...(token ? { token } : {}),
+          headers,
+        });
+      const before = engine.seen.length;
+      expect((yield* post({}, bearer.token)).status, `${path} bearer`).toBe(403);
+      expect((yield* post({ origin: own }, bearer.token)).status, `${path} bearer`).toBe(403);
+      expect((yield* post({ cookie: cookie(browser.token) })).status, `${path} no Origin`).toBe(
+        403,
+      );
+      expect(engine.seen.length, "a refused decision never reaches the engine").toBe(before);
+      expect((yield* post({ cookie: cookie(browser.token), origin: own })).status, path).toBe(200);
+    }
+  }),
+);
+
+it("rejects a human-only read", () => {
+  expect(() =>
+    AgentvilleProxy.compileRoutes([
+      { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, humanOnly: true },
+    ]),
+  ).toThrow(/human-only/);
+});
 
 const openNodeSocket = (url: string, headers: Record<string, string>) =>
   Effect.promise(
