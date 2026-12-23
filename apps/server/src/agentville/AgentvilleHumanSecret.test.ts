@@ -1,7 +1,7 @@
 /**
  * The desktop app's per-launch secret in the real server: it arrives on fd 3 as the app sends it,
  * opens the person-only routes, and reaches no agent's environment or arguments, no output and no
- * file. The fake `codex` and `claude` stand in for the agents this server starts.
+ * file, a heap snapshot included. The fake `codex` and `claude` stand in for the agents it starts.
  */
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch -- starts the real server as a child process and talks to it over HTTP.
 import { expect, it } from "@effect/vitest";
@@ -55,8 +55,13 @@ it.skipIf(!symlinksSupported || NodePath.sep === "\\")(
       NodeFS.writeFileSync(NodePath.join(bin, name), script, { mode: 0o755 });
     }
     const seen: Array<NodeHttp.IncomingHttpHeaders> = [];
-    const engine = await listen((request, response) => {
-      if (request.url === "/api/gateway/outbox/decide") seen.push(request.headers);
+    // The engine answers a decision late, so its request is still open for the heap snapshot.
+    const snapshotWritten = Promise.withResolvers<void>();
+    const engine = await listen(async (request, response) => {
+      if (request.url === "/api/gateway/outbox/decide") {
+        seen.push(request.headers);
+        await snapshotWritten.promise;
+      }
       response.setHeader("content-type", "application/json");
       response.end("{}");
     });
@@ -122,9 +127,19 @@ it.skipIf(!symlinksSupported || NodePath.sep === "\\")(
       expect((await decide({})).status).toBe(403);
       expect((await decide({ "x-agentville-human": "0".repeat(64) })).status).toBe(403);
       expect(seen).toEqual([]);
-      expect((await decide({ "x-agentville-human": SECRET })).status).toBe(200);
-      expect(seen).toHaveLength(1);
+      const decided = decide({ "x-agentville-human": SECRET });
+      await vi.waitFor(() => expect(seen).toHaveLength(1), { timeout: 10_000 });
       expect(seen[0]!["x-agentville-human"]).toBeUndefined();
+
+      // The server writes its whole memory to a file on this signal.
+      server.kill("SIGUSR2");
+      await vi.waitFor(() => expect(output).toContain("Wrote heap snapshot."), {
+        timeout: 60_000,
+        interval: 250,
+      });
+      expect(filesUnder(dir).some((file) => file.endsWith(".heapsnapshot"))).toBe(true);
+      snapshotWritten.resolve();
+      await decided;
 
       await vi.waitFor(
         () =>

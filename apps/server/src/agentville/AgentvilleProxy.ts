@@ -14,17 +14,13 @@ import {
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
 import type { ServerAuthSessionMethod } from "@t3tools/contracts";
-import {
-  AGENTVILLE_API_PREFIX,
-  AGENTVILLE_HUMAN_HEADER,
-} from "@t3tools/shared/agentvilleHumanActions";
+import { AGENTVILLE_API_PREFIX } from "@t3tools/shared/agentvilleHumanActions";
 import * as Mac from "effect/crypto/Mac";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as NodeNet from "node:net";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import {
   FetchHttpClient,
   HttpClient,
@@ -51,6 +47,7 @@ import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
 import { requestUrl } from "../requestUrl.ts";
 import * as AgentvilleEngine from "./AgentvilleEngine.ts";
 import { AGENTVILLE_VIA, AGENTVILLE_VIA_HEADER } from "./config.ts";
+import { takeHumanSecretHash } from "./humanSecret.ts";
 
 const AGENTVILLE_ROUTE_PREFIX = AGENTVILLE_API_PREFIX;
 const AGENTVILLE_STATUS_PATH = `${AGENTVILLE_ROUTE_PREFIX}/_status`;
@@ -360,17 +357,13 @@ const mayOmitOrigin = (method: ServerAuthSessionMethod) => method !== "browser-s
  */
 const isDesktopHuman = (
   session: { readonly subject: string; readonly method: ServerAuthSessionMethod },
-  presented: string,
-  secret: Redacted.Redacted<string> | undefined,
-) => {
-  const utf8 = new TextEncoder();
-  return (
-    secret !== undefined &&
-    session.subject === DESKTOP_SESSION_SUBJECT &&
-    session.method === "bearer-access-token" &&
-    Mac.timingSafeEqual(utf8.encode(presented), utf8.encode(Redacted.value(secret)))
-  );
-};
+  presentedHash: Uint8Array,
+  secretHash: Uint8Array | undefined,
+) =>
+  secretHash !== undefined &&
+  session.subject === DESKTOP_SESSION_SUBJECT &&
+  session.method === "bearer-access-token" &&
+  Mac.timingSafeEqual(presentedHash, secretHash);
 
 /**
  * The only client headers the engine sees. Cookies, Authorization, DPoP, `x-agentville-*`,
@@ -535,11 +528,12 @@ const ARTIFACT_CSP = "sandbox allow-scripts";
 
 const makeProxyHandler = (
   routes: ReadonlyArray<EngineRoute>,
-  humanSecret: Redacted.Redacted<string> | undefined,
+  humanSecretHash: Uint8Array | undefined,
 ) => {
   const compiled = compileRoutes(routes);
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
+    const presentedHash = takeHumanSecretHash(request);
     const url = requestUrl(request);
     if (Option.isNone(url) || !url.value.pathname.startsWith(`${AGENTVILLE_ROUTE_PREFIX}/`)) {
       return refuse(400, "Bad request");
@@ -568,10 +562,9 @@ const makeProxyHandler = (
     if (writes && request.headers.origin === undefined && !mayOmitOrigin(session.value.method)) {
       return refuse(403, "Cross-origin request refused.");
     }
-    const presented = request.headers[AGENTVILLE_HUMAN_HEADER];
     const desktopHuman =
-      presented !== undefined && isDesktopHuman(session.value, presented, humanSecret);
-    if (presented !== undefined && !desktopHuman) return refuse(403, "Not the desktop app.");
+      presentedHash !== undefined && isDesktopHuman(session.value, presentedHash, humanSecretHash);
+    if (presentedHash !== undefined && !desktopHuman) return refuse(403, "Not the desktop app.");
     if (
       match.route.humanOnly &&
       !desktopHuman &&
@@ -641,14 +634,14 @@ const artifactHandler = Effect.gen(function* () {
 export const routesLayer = Layer.unwrap(
   Effect.gen(function* () {
     const engine = yield* AgentvilleEngine.AgentvilleEngine;
-    const { desktopHumanSecret } = yield* ServerConfig.ServerConfig;
+    const { desktopHumanSecretHash } = yield* ServerConfig.ServerConfig;
     const withEngine = Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine);
     return Layer.mergeAll(
       HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler)),
       HttpRouter.add(
         "*",
         `${AGENTVILLE_ROUTE_PREFIX}/*`,
-        withEngine(makeProxyHandler(ENGINE_ROUTES, desktopHumanSecret)),
+        withEngine(makeProxyHandler(ENGINE_ROUTES, desktopHumanSecretHash)),
       ),
       HttpRouter.add("*", `${ARTIFACT_VIEW_PREFIX}/*`, withEngine(artifactHandler)),
     );

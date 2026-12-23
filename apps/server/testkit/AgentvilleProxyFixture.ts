@@ -16,12 +16,12 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
 import * as NodeHttp from "node:http";
 
 import * as AgentvilleEngine from "../src/agentville/AgentvilleEngine.ts";
 import * as AgentvilleProxy from "../src/agentville/AgentvilleProxy.ts";
+import { hashHumanSecret } from "../src/agentville/humanSecret.ts";
 import * as EnvironmentAuth from "../src/auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../src/auth/ServerSecretStore.ts";
 import * as SessionStore from "../src/auth/SessionStore.ts";
@@ -75,7 +75,7 @@ export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
             ...config,
             ...(options.humanSecret === undefined
               ? {}
-              : { desktopHumanSecret: Redacted.make(options.humanSecret) }),
+              : { desktopHumanSecretHash: hashHumanSecret(options.humanSecret) }),
           })),
         ).pipe(
           Layer.provide(layerConfig),

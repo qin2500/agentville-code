@@ -19,13 +19,13 @@ import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-import * as DesktopCustomFrontend from "../app/DesktopCustomFrontend.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopLocalEnvironmentAuth from "../backend/DesktopLocalEnvironmentAuth.ts";
 import { getDesktopUrl } from "../electron/ElectronProtocol.ts";
 import * as IpcChannels from "../ipc/channels.ts";
 import { type DesktopIpcInvokeEvent, makeIpcMethod } from "../ipc/DesktopIpc.ts";
+import * as AgentvilleOwnPage from "./ownPage.ts";
 import { sameOrigin } from "./permissionGuards.ts";
 
 export class AgentvilleHumanActionRefusedError extends Schema.TaggedError<AgentvilleHumanActionRefusedError>()(
@@ -54,8 +54,8 @@ export class AgentvilleHumanActionFailedError extends Schema.TaggedError<Agentvi
   }
 }
 
-const isTopFrameOf = (event: DesktopIpcInvokeEvent | undefined, applicationUrl: string) => {
-  const frame = event?.senderFrame as
+const isTopFrameOf = (event: DesktopIpcInvokeEvent, applicationUrl: string) => {
+  const frame = event.senderFrame as
     | { readonly url?: unknown; readonly parent?: unknown }
     | null
     | undefined;
@@ -74,10 +74,11 @@ export const humanAction = makeIpcMethod({
   result: AgentvilleHumanActionResponse,
   handler: Effect.fn("desktop.agentville.humanAction")(function* (request, event) {
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
-    const customFrontend = yield* DesktopCustomFrontend.DesktopCustomFrontend;
+    const ownPage = yield* AgentvilleOwnPage.AgentvilleOwnPage;
     // A custom frontend is served from the app's origin, but it is not the app's own page.
     if (
-      customFrontend.current() !== undefined ||
+      event === undefined ||
+      !ownPage.isShownIn(event.sender) ||
       !isTopFrameOf(event, getDesktopUrl(environment.isDevelopment))
     ) {
       return yield* new AgentvilleHumanActionRefusedError({ reason: "sender" });

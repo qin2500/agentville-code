@@ -23,6 +23,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as CliError from "effect/cli/CliError";
 
 import { isRemoteReachableHost } from "../auth/utils.ts";
+import { hashHumanSecret } from "../agentville/humanSecret.ts";
 import { readBootstrapEnvelope } from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
@@ -500,7 +501,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     ...(desktopReadinessSecret === undefined ? {} : { desktopReadinessSecret }),
     ...(desktopHumanSecret === undefined
       ? {}
-      : { desktopHumanSecret: Redacted.make(desktopHumanSecret) }),
+      : { desktopHumanSecretHash: hashHumanSecret(desktopHumanSecret) }),
     ...(shellEnvironmentPrepared === undefined ? {} : { shellEnvironmentPrepared }),
     desktopTelemetryFd,
     desktopTelemetryControlFd,

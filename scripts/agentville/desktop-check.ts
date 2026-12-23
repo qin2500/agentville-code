@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-fetch -- standalone script with no Effect runtime: spawns the built app and reads its DevTools port
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-fetch -- standalone script with no Effect runtime: spawns the built app and reads its DevTools port
 /**
  * Runs the built app off screen with an isolated engine and temporary homes, and checks its links,
- * browser tabs, menus and person-only decisions (parity I5, I6, I8). The app prints what it would show or open elsewhere:
- * see apps/desktop/src/agentville/headless.ts.
+ * browser tabs, menus, person-only decisions and hover pause (parity H4, I5, I6, I8). The app prints
+ * what it would show or open elsewhere: see apps/desktop/src/agentville/headless.ts.
  */
 import * as NodeAssert from "node:assert/strict";
 import * as NodeChildProcess from "node:child_process";
@@ -118,7 +118,9 @@ async function attach(target: Target) {
       await send("Input.dispatchMouseEvent", { type, ...point, button: "right", clickCount: 1 });
     }
   };
-  return { evaluate, rightClick };
+  const movePointer = (x: number, y: number) =>
+    send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  return { evaluate, rightClick, movePointer };
 }
 
 // The app's agents: each writes down the environment and arguments it was started with.
@@ -129,6 +131,58 @@ NodeFS.mkdirSync(agentDumps);
 for (const name of ["codex", "claude"]) {
   const script = `#!/bin/sh\n{ echo "$0 $*"; env; } > "${agentDumps}/${name}-$$"\necho 1.0.0\n`;
   NodeFS.writeFileSync(NodePath.join(agentBin, name), script, { mode: 0o755 });
+}
+
+async function stop(child: NodeChildProcess.ChildProcess) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  child.kill();
+  await Promise.race([exited, NodeTimersPromises.setTimeout(10_000)]);
+  if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+}
+
+const base = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: home, TMPDIR: NodeOS.tmpdir() };
+
+/** Starts the app with its own data folders, in this folder's `name`. */
+async function launch(name: string, settings: object) {
+  const t3Home = NodePath.join(home, name, "t3");
+  NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
+  // An install that already ran, so the app does not add its command to a folder on PATH.
+  NodeFS.writeFileSync(
+    NodePath.join(t3Home, "userdata/desktop-settings.json"),
+    `${JSON.stringify(settings)}\n`,
+  );
+  const app = start(
+    executable!,
+    [
+      "--remote-debugging-port=0",
+      "--use-mock-keychain",
+      `--user-data-dir=${NodePath.join(home, name, "electron")}`,
+    ],
+    {
+      ...base,
+      PATH: `${agentBin}:${base.PATH}`,
+      // macOS finds ~/Library through this, not HOME.
+      CFFIXED_USER_HOME: home,
+      SHELL: "/bin/sh",
+      T3CODE_HOME: t3Home,
+      T3CODE_TELEMETRY_ENABLED: "false",
+      T3CODE_DISABLE_AUTO_UPDATE: "true",
+      AGENTVILLE_HEADLESS_TEST: "1",
+      AGENTVILLE_ENGINE_URL: relayUrl,
+    },
+  );
+  const devTools = await until("DevTools", () => {
+    if (app.child.exitCode !== null) throw new Error(`The app exited:\n${app.output}`);
+    return /DevTools listening on ws:\/\/([^/]+)/.exec(app.output)?.[1];
+  });
+  const targets = async () =>
+    (await (await fetch(`http://${devTools}/json/list`)).json()) as ReadonlyArray<Target>;
+  const target = (type: string, url: string) =>
+    until(`${type} ${url}`, async () =>
+      (await targets()).find((item) => item.type === type && item.url.startsWith(url)),
+    );
+  return { app, targets, target };
 }
 
 const site = await listen((_request, response) => {
@@ -184,8 +238,46 @@ const enginePort = freePort.port;
 await new Promise((resolve) => freePort.server.close(resolve));
 const engineUrl = `http://127.0.0.1:${enginePort}`;
 
+/** Gives the engine a gateway with one message that sends itself later. Nothing can send it. */
+function addWaitingMessage(dataDir: string) {
+  const gateway = NodePath.join(home, "gateway");
+  const workdir = NodePath.join(gateway, "work");
+  const sessions = NodePath.join(
+    gateway,
+    ".claude/projects",
+    workdir.replaceAll(/[^a-zA-Z0-9]/g, "-"),
+  );
+  for (const folder of [dataDir, workdir, sessions]) NodeFS.mkdirSync(folder, { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(sessions, "11111111-1111-4111-8111-111111111111.jsonl"), "");
+  const put = (file: string, value: unknown) =>
+    NodeFS.writeFileSync(NodePath.join(dataDir, file), JSON.stringify(value));
+  put("gateway.json", {
+    home: gateway,
+    name: "Gateway",
+    workdir,
+    keepAlive: false,
+    sender: { command: "/usr/bin/false", args: [], askTool: "ask", replyTool: "reply" },
+  });
+  put("gateway-route-settings.json", { autoSendSeconds: 3_600 });
+  put("gateway-outbox.json", [
+    {
+      id: "o-1",
+      kind: "ask",
+      agentId: "a",
+      agentName: "Lead",
+      to: "robin",
+      key: "",
+      subject: "Late invoices",
+      body: "Which invoices are late?",
+      tier: "fyi",
+      createdAt: Date.now(),
+      status: "pending",
+    },
+  ]);
+}
+
 try {
-  const base = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: home, TMPDIR: NodeOS.tmpdir() };
+  addWaitingMessage(NodePath.join(home, "engine"));
   const engine = start(
     process.execPath,
     [NodePath.join(ROOT, "packages/agentville-engine/bin/engine.mjs")],
@@ -197,40 +289,7 @@ try {
   );
   await until("the engine", () => engine.output.includes("Agentville running at") || undefined);
 
-  const t3Home = NodePath.join(home, "t3");
-  NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
-  // An install that already ran, so the app does not add its command to a folder on PATH.
-  NodeFS.writeFileSync(NodePath.join(t3Home, "userdata/desktop-settings.json"), "{}\n");
-  const app = start(
-    executable,
-    [
-      "--remote-debugging-port=0",
-      "--use-mock-keychain",
-      `--user-data-dir=${NodePath.join(home, "electron")}`,
-    ],
-    {
-      ...base,
-      PATH: `${agentBin}:${base.PATH}`,
-      // macOS finds ~/Library through this, not HOME.
-      CFFIXED_USER_HOME: home,
-      SHELL: "/bin/sh",
-      T3CODE_HOME: t3Home,
-      T3CODE_TELEMETRY_ENABLED: "false",
-      T3CODE_DISABLE_AUTO_UPDATE: "true",
-      AGENTVILLE_HEADLESS_TEST: "1",
-      AGENTVILLE_ENGINE_URL: relayUrl,
-    },
-  );
-  const devTools = await until("DevTools", () => {
-    if (app.child.exitCode !== null) throw new Error(`The app exited:\n${app.output}`);
-    return /DevTools listening on ws:\/\/([^/]+)/.exec(app.output)?.[1];
-  });
-  const targets = async () =>
-    (await (await fetch(`http://${devTools}/json/list`)).json()) as ReadonlyArray<Target>;
-  const target = (type: string, url: string) =>
-    until(`${type} ${url}`, async () =>
-      (await targets()).find((item) => item.type === type && item.url.startsWith(url)),
-    );
+  const { app, targets, target } = await launch("first", {});
   /** What the app printed instead of showing or opening it. */
   const printed = (event: string) =>
     app.output
@@ -320,8 +379,8 @@ try {
     "/observer": { id: "none" },
   };
   const bridge = "window.desktopBridge.agentville.humanAction";
-  const settled = (call: string) =>
-    village.evaluate(`${call}.then((value) => ({ value }), (error) => ({ error: String(error) }))`);
+  const settled = (call: string, page = village) =>
+    page.evaluate(`${call}.then((value) => ({ value }), (error) => ({ error: String(error) }))`);
   for (const { method, path: pattern } of AGENTVILLE_HUMAN_ACTIONS) {
     const path = pattern.replace(":id", ids[":id"]);
     const name = `${method} ${path}`;
@@ -414,6 +473,44 @@ try {
     })()`),
   );
 
+  // The pointer over a waiting message stops its countdown until it leaves.
+  await fetch(`${engineUrl}/api/gateway/status`);
+  const enginePaused = async () => {
+    const { gateway } = (await (await fetch(`${engineUrl}/api/agents`)).json()) as {
+      readonly gateway: { readonly outbox: ReadonlyArray<{ readonly paused: boolean }> };
+    };
+    return gateway.outbox.map((item) => item.paused).join();
+  };
+  const card = await until("the waiting message", () =>
+    village.evaluate(`(() => {
+      const card = document.querySelector('[role=dialog][aria-label="Lead wants to send to robin"]');
+      const box = card?.querySelector("pre").getBoundingClientRect();
+      return box?.width ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : undefined;
+    })()`),
+  );
+  const countdown = (text: string) =>
+    until(`the message to say "${text}"`, () =>
+      village.evaluate(
+        `document.querySelector('[role=dialog][aria-label="Lead wants to send to robin"]')
+          .textContent.includes(${JSON.stringify(text)})`,
+      ),
+    );
+  await countdown("Sends by itself in");
+  NodeAssert.equal(await enginePaused(), "false");
+  const earlier = relayed.length;
+  await village.movePointer(card.x, card.y);
+  await countdown("Paused while you're here");
+  await until("the engine's pause", async () => (await enginePaused()) === "true");
+  await village.movePointer(5, 5);
+  await countdown("Sends by itself in");
+  await until("the end of the engine's pause", async () => (await enginePaused()) === "false");
+  const pauses = relayed.slice(earlier).filter((item) => item.path === "/gateway/outbox/pause");
+  NodeAssert.ok(pauses.length >= 2, "the page sent the pause and its end");
+  for (const { status, headers } of pauses) {
+    NodeAssert.equal(status, 200);
+    NodeAssert.equal(headers[AGENTVILLE_HUMAN_HEADER], undefined);
+  }
+
   // The secret is 64 hex digits this script cannot know, so no agent may hold any such value.
   await until("an agent's environment", () => NodeFS.readdirSync(agentDumps).length > 0);
   for (const file of NodeFS.readdirSync(agentDumps)) {
@@ -421,9 +518,46 @@ try {
     NodeAssert.match(dump, /T3CODE_HOME=/, "the agent was started by the app's server");
     NodeAssert.doesNotMatch(dump, /[0-9a-f]{64}|human/i, file);
   }
-  for (const { output } of runs) NodeAssert.doesNotMatch(output, /[0-9a-f]{64}/i);
-
   NodeAssert.deepEqual(printed("dialog"), []);
+  await stop(app.child);
+
+  // A custom frontend's page decides nothing, not even when it refuses to make way.
+  const custom = NodePath.join(home, "custom-frontend");
+  NodeFS.mkdirSync(custom);
+  NodeFS.writeFileSync(NodePath.join(custom, "index.html"), "<title>custom</title><p>custom</p>");
+  const second = await launch("second", { customFrontend: { directory: custom } });
+  const page = await attach(await second.target("page", "agentville-code://app/"));
+  const title = () => page.evaluate("document.title").catch(() => undefined);
+  await until("the custom frontend", async () => (await title()) === "custom" || undefined);
+  const decide = `${bridge}({ method: "POST", path: "/gateway/outbox/decide", body: "{}" })`;
+  const decided = () => relayed.filter((item) => item.path === "/gateway/outbox/decide").length;
+  const before = decided();
+  const ownPageOnly = /Only Agentville Code's own page may do this/;
+  NodeAssert.match((await settled(decide, page)).error, ownPageOnly);
+  await page.evaluate(`window.stay = (event) => event.preventDefault();
+    window.addEventListener("beforeunload", window.stay);
+    void window.desktopBridge.restoreBundledFrontend()`);
+  // The refused reload can drop a call too.
+  await until("the bundled frontend's return", async () => {
+    const custom = await page.evaluate("window.desktopBridge.isCustomFrontend()").catch(() => true);
+    return custom ? undefined : true;
+  });
+  await NodeTimersPromises.setTimeout(1_000);
+  NodeAssert.equal(await title(), "custom", "the custom page is still there");
+  NodeAssert.match((await settled(decide, page)).error, ownPageOnly);
+  NodeAssert.equal(decided(), before);
+  await page
+    .evaluate(`window.removeEventListener("beforeunload", window.stay); location.reload()`)
+    .catch(() => undefined);
+  await until("the app's own page to decide", async () => {
+    if ((await title()) === "custom") return undefined;
+    const answer = await settled(decide, page).catch(() => undefined);
+    return answer?.value?.status === undefined ? undefined : true;
+  });
+  // On a busy machine the answer can come after the deadline, and the loop asks again.
+  NodeAssert.ok(decided() > before, "the app's own page reached the engine");
+
+  for (const { output } of runs) NodeAssert.doesNotMatch(output, /[0-9a-f]{64}/i);
   console.log("Desktop check passed.");
 } catch (error) {
   for (const { output } of runs) console.error(output.slice(-4_000));
@@ -431,11 +565,7 @@ try {
 } finally {
   for (const socket of sockets) socket.close();
   for (const child of children.toReversed()) {
-    if (child.exitCode !== null) continue;
-    const exited = new Promise((resolve) => child.once("exit", resolve));
-    child.kill();
-    await Promise.race([exited, NodeTimersPromises.setTimeout(10_000)]);
-    if (child.exitCode === null) child.kill("SIGKILL");
+    await stop(child);
   }
   site.server.close();
   relay.server.close();

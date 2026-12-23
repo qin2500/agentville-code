@@ -8,13 +8,16 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as NodeEvents from "node:events";
 
 import * as DesktopCustomFrontend from "../app/DesktopCustomFrontend.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopLocalEnvironmentAuth from "../backend/DesktopLocalEnvironmentAuth.ts";
+import * as ElectronApp from "../electron/ElectronApp.ts";
 import type { DesktopIpcInvokeEvent } from "../ipc/DesktopIpc.ts";
 import { humanAction } from "./humanAction.ts";
+import * as AgentvilleOwnPage from "./ownPage.ts";
 
 const SECRET = "a1".repeat(32);
 const APP_PAGE = "agentville-code://app/#/village";
@@ -24,13 +27,47 @@ const frame = (url: string, parent: unknown = null): DesktopIpcInvokeEvent => ({
 });
 const DECIDE = { method: "POST", path: "/gateway/outbox/decide", body: '{"id":"m1"}' };
 
+type Step = "request" | "load" | "custom frontend" | "bundled frontend";
+
+/** The app window, as the page tracker sees it from Electron's events. */
+const layerWindow = (history: ReadonlyArray<Step>) => {
+  let current: DesktopCustomFrontend.CustomFrontendSource | undefined;
+  const contents = Object.assign(new NodeEvents.EventEmitter(), { id: 1 });
+  const take: Record<Step, () => void> = {
+    request: () =>
+      contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false }),
+    load: () => contents.emit("did-navigate"),
+    "custom frontend": () => (current = { assetDirectory: "/custom" }),
+    "bundled frontend": () => (current = undefined),
+  };
+  return AgentvilleOwnPage.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(DesktopCustomFrontend.DesktopCustomFrontend, {
+          current: () => current,
+        } as DesktopCustomFrontend.DesktopCustomFrontend["Service"]),
+        Layer.succeed(ElectronApp.ElectronApp, {
+          on: (_event: string, created: (event: unknown, opened: unknown) => void) =>
+            Effect.sync(() => {
+              created({}, contents);
+              for (const step of history) take[step]();
+            }),
+        } as unknown as ElectronApp.ElectronApp["Service"]),
+      ),
+    ),
+  );
+};
+
+const CUSTOM: ReadonlyArray<Step> = ["request", "load", "custom frontend", "request", "load"];
+
 const run = (
   request: unknown,
   event: DesktopIpcInvokeEvent | undefined,
   options: {
     readonly secret?: string | null;
     readonly httpBaseUrl?: string;
-    readonly customFrontend?: boolean;
+    /** What the window went through before the page asked. */
+    readonly history?: ReadonlyArray<Step>;
     readonly offline?: boolean;
   } = {},
 ) => {
@@ -40,9 +77,7 @@ const run = (
     Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
       isDevelopment: false,
     } as DesktopEnvironment.DesktopEnvironment["Service"]),
-    Layer.succeed(DesktopCustomFrontend.DesktopCustomFrontend, {
-      current: () => (options.customFrontend ? { assetDirectory: "/custom" } : undefined),
-    } as DesktopCustomFrontend.DesktopCustomFrontend["Service"]),
+    layerWindow(options.history ?? ["request", "load"]),
     Layer.succeed(DesktopLocalEnvironmentAuth.DesktopLocalEnvironmentAuth, {
       getBearerToken: Effect.succeed("bearer"),
     }),
@@ -120,7 +155,27 @@ describe("the page's person-only decisions", () => {
     ["another host of the app's scheme", DECIDE, frame("agentville-code://other/")],
     ["a frame that is gone", DECIDE, { sender: { id: 1 }, senderFrame: null }],
     ["no event", DECIDE, undefined],
-    ["a custom frontend", DECIDE, frame(APP_PAGE), { customFrontend: true }],
+    ["another window", DECIDE, { ...frame(APP_PAGE), sender: { id: 2 } }],
+    ["a window that loaded nothing", DECIDE, frame(APP_PAGE), { history: [] }],
+    ["a custom frontend", DECIDE, frame(APP_PAGE), { history: CUSTOM }],
+    [
+      "a custom frontend's page that stays when the bundled frontend is restored",
+      DECIDE,
+      frame(APP_PAGE),
+      { history: [...CUSTOM, "bundled frontend", "request"] },
+    ],
+    [
+      "a custom frontend's page that arrives after the bundled frontend is restored",
+      DECIDE,
+      frame(APP_PAGE),
+      { history: [...CUSTOM, "request", "bundled frontend", "load"] },
+    ],
+    [
+      "a custom frontend's page that was asked for as the bundled one",
+      DECIDE,
+      frame(APP_PAGE),
+      { history: ["request", "custom frontend", "load", "bundled frontend"] },
+    ],
     ["a route for any client", { method: "POST", path: "/gateway/outbox/hold" }, frame(APP_PAGE)],
     ["a terminal", { method: "POST", path: "/term/a1" }, frame(APP_PAGE)],
     ["a path that leaves the list", { method: "DELETE", path: "/accounts/.." }, frame(APP_PAGE)],
@@ -133,6 +188,16 @@ describe("the page's person-only decisions", () => {
       const { exit, sent } = yield* run(request, event, options);
       assert.isTrue(Exit.isFailure(exit));
       assert.lengthOf(sent, 0);
+    }),
+  );
+
+  it.effect("sends again once the bundled page has replaced a custom frontend's", () =>
+    Effect.gen(function* () {
+      const { exit, sent } = yield* run(DECIDE, frame(APP_PAGE), {
+        history: [...CUSTOM, "bundled frontend", "request", "load"],
+      });
+      assert.isTrue(Exit.isSuccess(exit));
+      assert.lengthOf(sent, 1);
     }),
   );
 

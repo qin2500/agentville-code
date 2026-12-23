@@ -41,12 +41,16 @@ export class CallError extends Schema.TaggedError<CallError>()("CallError", {
   }
 }
 
+const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "agentville-scenario-" }).pipe(
+  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+);
+
 const layerAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(ManagedPolicy.layerTest()),
   Layer.provide(SqlitePersistence.layerMemory),
   Layer.provide(ServerSecretStore.layer),
   Layer.provide(ServerEnvironment.layerIdentity),
-  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "agentville-scenario-" })),
+  Layer.provide(layerConfig),
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
@@ -63,6 +67,7 @@ const proxyCall = Effect.fn("proxyCall")(function* (engineUrl: string) {
         AgentvilleEngine.layerWithBaseUrl(engineUrl).pipe(Layer.provide(FetchHttpClient.layer)),
       ),
       Layer.provideMerge(layerAuth),
+      Layer.provide(layerConfig),
       Layer.provideMerge(FetchHttpClient.layer),
     ),
   );
