@@ -1105,7 +1105,7 @@ describe("account rows and the switch preview", () => {
     expect(dotBox.bottom).toBeLessThan(nameBox.bottom);
     expect(dotBox.right).toBeLessThanOrEqual(nameBox.left);
     const pills = row.getByCss("[data-acct-pills]").element().getBoundingClientRect();
-    expect(nameBox.right).toBeLessThanOrEqual(pills.right);
+    expect(nameBox.right).toBeLessThanOrEqual(pills.right + 0.5); // sub-pixel rounding
   });
 
   it("asks for a name when a rename is empty, without calling the engine [parity:F3]", async () => {

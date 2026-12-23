@@ -56,14 +56,12 @@ async function renderPanel(list: ReadonlyArray<Agent> = agents, { keepHash = fal
   const store = createMockAgentsStore({ snapshot, error: null, updatedAt: FIXTURE_NOW });
   const spy = vi.spyOn(villageStore, "getState").mockReturnValue(store.getState());
   const screen = await render(
-    <ToastProvider>
-      <AgentsStoreContext value={store}>
-        <div className="flex h-screen">
-          <AgentvillePanel />
-          <AgentMenu />
-        </div>
-      </AgentsStoreContext>
-    </ToastProvider>,
+    <AgentsStoreContext value={store}>
+      <div className="flex h-screen">
+        <AgentvillePanel />
+        <AgentMenu />
+      </div>
+    </AgentsStoreContext>,
     { router: false },
   );
   return {
@@ -218,21 +216,25 @@ describe("the row's own menu button [parity:D5]", () => {
       if (init?.method === "PATCH") bodies.push(JSON.parse(String(init.body)));
       return Response.json({});
     });
+    // The app's own toasts, which show wherever the menu was opened.
+    await using _toasts = await render(
+      <ToastProvider>
+        <span />
+      </ToastProvider>,
+    );
     await using screen = await renderPanel();
     await userEvent.click(row(screen.container, "prs")!);
     openAgentMenu("prs", { x: 10, y: 10 });
     await vi.waitFor(() => expect(menu()?.querySelector('[data-cm="hide"]')).toBeTruthy());
     menu().querySelector<HTMLElement>('[data-cm="hide"]')!.click();
-    const toast = () => document.querySelector<HTMLElement>("[data-slot=toast-popup]");
-    await vi.waitFor(() =>
-      expect(toast()?.textContent).toContain(
-        "Reviewer hidden. Find it under “1 hidden” at the top of the list.",
-      ),
+    const toast = page.getByText(
+      "Reviewer hidden. Find it under “1 hidden” at the top of the list.",
     );
+    await expect.element(toast).toBeVisible();
     expect(usePanelStore.getState().selectedId).toBeNull();
-    [...toast()!.querySelectorAll("button")].find((b) => b.textContent === "Undo")!.click();
+    await page.getByRole("button", { name: "Undo" }).click();
     await vi.waitFor(() => expect(bodies).toEqual([{ hidden: true }, { hidden: null }]));
-    await vi.waitFor(() => expect(toast()).toBeNull());
+    await expect.element(toast).not.toBeInTheDocument();
   });
 });
 

@@ -27,7 +27,7 @@ const switchedTo = (s: Scenario, key: string) =>
   );
 
 describe.skipIf(isWindows)("running out of usage, through the proxy", () => {
-  it("tells a stopped agent to continue after a switch, and restarts it if it keeps stopping [parity:F17]", () =>
+  it("tells a stopped agent to continue after a switch, and restarts it if it stops again [parity:F17]", () =>
     withScenario({ accounts: { A: {}, B: {} }, jobs: [ONE, TWO] }, async (s) => {
       await s.saveAccounts("A", "B");
       s.job(ONE).hitLimit();
@@ -41,12 +41,8 @@ describe.skipIf(isWindows)("running out of usage, through the proxy", () => {
       expect(s.claudeRuns("respawn")).toEqual([]);
       expect(texts(s, TWO)).toEqual([]); // it never stopped
 
-      // It stops on the limit again although B has room: it still holds the old login. One more
-      // "continue", and when that does not help either, a restart.
-      await s.advance(20_000);
-      s.job(ONE).hitLimit();
-      await s.until("the second continue", () => texts(s, ONE).length === 2);
-      expect(s.claudeRuns("respawn")).toEqual([]);
+      // It stops on the limit again although B has room: it still holds the old login. That switch's
+      // one "continue" is spent, so it is restarted.
       await s.advance(20_000);
       s.job(ONE).hitLimit();
       await s.until("the restart", () => s.claudeRuns("respawn").length === 1);
