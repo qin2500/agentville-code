@@ -7,12 +7,24 @@ import { engine } from "./engine";
 
 const reasons: Record<string, string> = {
   five_hour: "5-hour limit reached",
-  weekly: "Weekly limit reached",
-  limit: "Agents hit a usage limit",
-  quarantine: "Quarantine account on work Wi-Fi",
-  prefer: "Away from work Wi-Fi",
-  company: "Company seat unavailable",
+  weekly: "weekly limit reached",
+  projected: "the 5-hour limit was about to be reached",
+  limit: "agents hit a usage limit",
+  login_expired: "its login expired",
+  rebalance: "usage here expires sooner",
+  off_pool: "an account has room again",
+  quarantine: "quarantine account on the work Wi-Fi",
+  prefer: "off the work Wi-Fi, quarantine accounts come first",
+  company: "left the company seat (it may not be used now)",
 };
+type Last = NonNullable<(typeof SpendReport.Type)["autoSwitch"]["last"]>;
+/** "Main: 5-hour limit reached. 2 jobs restarted." */
+export function switchReason(last: Last) {
+  const jobs = last.respawned ?? 0;
+  return `${last.to && last.fromLabel ? `${last.fromLabel}: ` : ""}${
+    reasons[last.why] ?? "out of usage"
+  }. ${jobs} job${jobs === 1 ? "" : "s"} restarted.`;
+}
 async function undo() {
   try {
     await engine.post("account/undo", {}, S.Unknown);
@@ -29,9 +41,7 @@ async function undo() {
     });
   }
 }
-export function useSwitchAnnouncement(
-  last: (typeof SpendReport.Type)["autoSwitch"]["last"] | undefined,
-) {
+export function useSwitchAnnouncement(last: Last | null | undefined) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Announce only new engine events across village remounts.
   useEffect(() => {
     if (!last || last.at <= Number(localStorage.getItem("va.autoswitch.seen"))) return;
@@ -40,11 +50,13 @@ export function useSwitchAnnouncement(
     if (Date.now() - last.at > 3600000 || last.why === "free_reset" || last.why === "stale_login")
       return;
     const to = last.to === "pool" ? "the pool" : last.toLabel || "another account";
-    const failure = last.error || (last.restored ? "The switch was rolled back" : "");
+    const failure =
+      last.error ||
+      (last.restored ? "The switch was rolled back: the new login couldn't be confirmed" : "");
     const id = toastManager.add({
       timeout: 30000,
       title: failure ? "Auto-switch to " + to + " failed" : "Switched automatically to " + to,
-      description: failure || last.note || reasons[last.why] || last.why,
+      description: failure || switchReason(last),
       ...(failure
         ? { type: "error" as const }
         : {
