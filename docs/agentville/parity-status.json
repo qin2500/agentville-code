@@ -375,34 +375,40 @@
     "evidence": []
   },
   "E6": {
-    "status": "todo",
+    "status": "wip",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
   },
   "E7": {
-    "status": "todo",
+    "status": "done",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/browser/model.test.ts",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ]
   },
   "E8": {
-    "status": "todo",
+    "status": "done",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
   },
   "E9": {
-    "status": "todo",
+    "status": "wip",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
   },
   "E10": {
-    "status": "todo",
+    "status": "done",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/artifacts/ArtifactFrame.test.tsx",
+      "apps/web/src/agentville/artifacts/inline.browser.test.ts"
+    ]
   },
   "E11": {
-    "status": "todo",
+    "status": "done",
     "wp": "BROWSE",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/artifacts/ArtifactFrame.test.tsx"]
   },
   "F1": {
     "status": "todo",

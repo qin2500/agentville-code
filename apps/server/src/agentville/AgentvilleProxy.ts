@@ -4,6 +4,7 @@
  * only content headers, and adds the UI header only on routes that opt in.
  */
 import {
+  AuthPreviewOperateScope,
   AuthOrchestrationReadScope,
   AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
@@ -88,6 +89,10 @@ const route = (
 export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/engine", AuthOrchestrationReadScope),
   route("GET", "/agents", AuthOrchestrationReadScope),
+  route("GET", "/artifacts", AuthOrchestrationReadScope),
+  route("WS", "/browsers/live", AuthPreviewOperateScope),
+  // The engine only accepts browser-open acknowledgements from its own page.
+  route("POST", "/browser/open/ack", AuthPreviewOperateScope, { ui: true }),
   route("GET", "/gateway/status", AuthOrchestrationReadScope),
   route("GET", "/gateway/routes", AuthOrchestrationReadScope),
   // The engine checks the UI header to list the owner’s complete outbox.
