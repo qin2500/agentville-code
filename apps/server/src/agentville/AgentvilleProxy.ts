@@ -145,6 +145,7 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
     ui: true, // The engine check named above.
     humanOnly: true,
   }),
+  route("GET", "/models", AuthOrchestrationReadScope),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
   route("PATCH", "/overrides/:id", AuthSettingsWriteScope),

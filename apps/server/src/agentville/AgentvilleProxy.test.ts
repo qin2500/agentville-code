@@ -357,6 +357,7 @@ const MATRIX: ReadonlyArray<{
   { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/artifacts", scope: AuthOrchestrationReadScope, ui: false },
   { method: "POST", path: "/browser/open/ack", scope: AuthPreviewOperateScope, ui: true },
+  { method: "GET", path: "/models", scope: AuthOrchestrationReadScope, ui: false },
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/providers", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/providers/settings", scope: AuthSettingsWriteScope, ui: true },
