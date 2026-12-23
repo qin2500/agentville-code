@@ -235,6 +235,10 @@ export function startMenuShortcutScript(exe: string): string {
   ].join("; ");
 }
 
+/** Rust builds only the optional resource monitor, so a machine without it still gets the app. */
+export const buildEnv = (hasRust: boolean): Record<string, string> =>
+  hasRust ? {} : { T3CODE_DESKTOP_SKIP_RESOURCE_MONITOR: "true" };
+
 /** Copies the unpacked app to the per-user Programs folder and adds it to the Start Menu. */
 export function installWindowsApp(
   options: {
@@ -247,13 +251,17 @@ export function installWindowsApp(
 ): { readonly source: string; readonly destination: string } {
   const destination = NodePath.resolve(options.installDir ?? defaultWindowsInstallDir(host));
   if (options.build && !options.dryRun) {
-    const built = host.run(process.execPath, [
-      NodePath.join(host.repoRoot, "scripts", "build-desktop-artifact.ts"),
-      "--platform",
-      "win",
-      "--target",
-      "dir",
-    ]);
+    const built = host.run(
+      process.execPath,
+      [
+        NodePath.join(host.repoRoot, "scripts", "build-desktop-artifact.ts"),
+        "--platform",
+        "win",
+        "--target",
+        "dir",
+      ],
+      { ...host.env, ...buildEnv(host.run("cargo", ["--version"]).ok) },
+    );
     if (!built.ok) throw new Error(`The build failed: ${built.output.trim().slice(-600)}`);
   }
   const source = options.appPath ? NodePath.resolve(options.appPath) : findBuiltWindowsApp(host);

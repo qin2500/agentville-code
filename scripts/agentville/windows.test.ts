@@ -226,9 +226,10 @@ describe("Agentville Code on Windows", () => {
       NodeFS.readFileSync(NodePath.join(installDir, "resources/agentville-repo-path"), "utf8"),
       `${host.repoRoot}\n`,
     );
+    assert.strictEqual(ran[0], "cargo --version");
     assert.deepStrictEqual(NodeFS.readdirSync(NodePath.dirname(installDir)), ["Agentville Code"]);
-    assert.match(ran[0]!, /build-desktop-artifact\.ts --platform win --target dir$/);
-    assert.match(ran[1]!, /^powershell\.exe .*CreateShortcut/);
+    assert.match(ran[1]!, /build-desktop-artifact\.ts --platform win --target dir$/);
+    assert.match(ran[2]!, /^powershell\.exe .*CreateShortcut/);
   });
 
   it("[parity:I12] quotes the install folder for PowerShell", () => {

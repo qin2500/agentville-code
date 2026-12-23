@@ -174,7 +174,7 @@ function tokenPath() {
   );
 }
 
-async function readToken(path: string) {
+export async function readToken(path: string) {
   const file = await NodeFSP.open(
     path,
     NodeFS.constants.O_RDONLY | NodeFS.constants.O_NOFOLLOW | NodeFS.constants.O_NONBLOCK,

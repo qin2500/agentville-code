@@ -224,8 +224,13 @@ describe("install-desktop", () => {
           arch: "arm64",
           repoRoot,
           homeDir: tmp,
-          runCommand: (command) => {
-            if (command === "node") createFakeMacApp(built);
+          runCommand: (command, _args, options) => {
+            if (command === "cargo") return { ok: false, status: null, stdout: "", stderr: "" };
+            if (command === "node") {
+              // A Mac without Rust still gets the app, without the optional resource monitor.
+              assert.strictEqual(options?.env?.T3CODE_DESKTOP_SKIP_RESOURCE_MONITOR, "true");
+              createFakeMacApp(built);
+            }
             return { ok: true, status: 0, stdout: "", stderr: "" };
           },
         },

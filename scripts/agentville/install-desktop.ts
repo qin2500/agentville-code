@@ -13,7 +13,7 @@ import * as NodeURL from "node:url";
 
 import { AGENTVILLE_CODE_PRODUCT_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
 
-import { installWindowsApp } from "./windows.ts";
+import { buildEnv, installWindowsApp } from "./windows.ts";
 
 export const DEFAULT_APP_BUNDLE_NAME = `${AGENTVILLE_CODE_PRODUCT_NAME}.app`;
 const REPO_ROOT = NodePath.resolve(NodeURL.fileURLToPath(import.meta.url), "../../..");
@@ -59,7 +59,7 @@ export interface CommandRunnerResult {
 export type CommandRunner = (
   command: string,
   args: ReadonlyArray<string>,
-  options?: { readonly cwd?: string },
+  options?: { readonly cwd?: string; readonly env?: Record<string, string> },
 ) => CommandRunnerResult;
 
 export interface RunDesktopInstallResult {
@@ -253,7 +253,9 @@ function writeRepoPath(plan: DesktopInstallPlan): void {
 const defaultCommandRunner: CommandRunner = (command, args, options) => {
   const result = NodeChildProcess.spawnSync(command, [...args], {
     cwd: options?.cwd,
+    env: { ...process.env, ...options?.env },
     encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
   });
   return {
     ok: result.status === 0,
@@ -311,7 +313,9 @@ export function runDesktopInstall(
     const result = runCommand(
       step.command,
       step.args,
-      step.cwd !== undefined ? { cwd: step.cwd } : undefined,
+      step.cwd !== undefined
+        ? { cwd: step.cwd, env: buildEnv(runCommand("cargo", ["--version"]).ok) }
+        : undefined,
     );
     executed.push(step);
     if (!result.ok) {
