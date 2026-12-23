@@ -216,6 +216,7 @@ export function AccountRow({
   const rowRef = useRef<HTMLLIElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+  const [nameMissing, setNameMissing] = useState(false);
   const reserveInputRef = useRef<HTMLInputElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -324,6 +325,7 @@ export function AccountRow({
   const lastResort = company && account ? lastResortNote(account, usage, m) : null;
   const reserveCheck = editMode === "reserve" ? reserveValidation(edit?.value ?? "", m) : null;
   const reloginDisabled = busy || adding;
+  const renameEmpty = nameMissing && !edit?.value.trim();
 
   return (
     <li
@@ -605,7 +607,9 @@ export function AccountRow({
           className="mt-1 flex flex-wrap items-center gap-1.5 pl-3.5"
           onSubmit={(event) => {
             event.preventDefault();
-            onRenameSubmit?.(id, edit?.value ?? "");
+            const value = edit?.value ?? "";
+            if (value.trim()) onRenameSubmit?.(id, value);
+            else setNameMissing(true);
           }}
         >
           <label className="sr-only" htmlFor="acct-rename">
@@ -616,11 +620,16 @@ export function AccountRow({
           <div className="min-w-0 flex-1">
             <Input
               ref={renameInputRef}
+              aria-describedby={renameEmpty ? "acct-rename-error" : undefined}
+              aria-invalid={renameEmpty || undefined}
               autoComplete="off"
               id="acct-rename"
               maxLength={60}
               nativeInput
-              onChange={(event) => onEditChange?.(event.target.value)}
+              onChange={(event) => {
+                setNameMissing(false);
+                onEditChange?.(event.target.value);
+              }}
               size="compact"
               spellCheck={false}
               value={edit?.value ?? ""}
@@ -632,6 +641,11 @@ export function AccountRow({
           <Button onClick={() => onEditCancel?.(id)} size="xs" variant="ghost">
             <T>Cancel</T>
           </Button>
+          {renameEmpty ? (
+            <p className="basis-full text-destructive" id="acct-rename-error" role="alert">
+              {gt`Enter a name.`}
+            </p>
+          ) : null}
         </form>
       ) : null}
 

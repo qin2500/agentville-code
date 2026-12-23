@@ -1026,6 +1026,14 @@ describe("account rows and the switch preview", () => {
       { id: "B", label: long, email: "side@example.com", signedIn: false },
     ],
   };
+  const openRename = async () => {
+    await page.getByCss("[data-acct-trigger]").click();
+    const row = page.getByCss('[data-acct-menu-pop] [data-row="B"]');
+    await row.click({ button: "right" });
+    await page.getByCss("[data-acct-ctx]").getByRole("menuitem", { name: "Rename" }).click();
+    return row;
+  };
+
   it("keeps the status dot beside a long account name [parity:F3]", async () => {
     const { api } = createMockBackend({ list });
     await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
@@ -1040,5 +1048,22 @@ describe("account rows and the switch preview", () => {
     expect(dotBox.right).toBeLessThanOrEqual(nameBox.left);
     const pills = row.getByCss("[data-acct-pills]").element().getBoundingClientRect();
     expect(nameBox.right).toBeLessThanOrEqual(pills.right);
+  });
+
+  it("asks for a name when a rename is empty, without calling the engine [parity:F3]", async () => {
+    const { state, api } = createMockBackend({ list });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    const row = await openRename();
+    const name = row.getByRole("textbox", { name: `New name for ${long}` });
+    await name.fill("   ");
+    await row.getByRole("button", { name: "Save" }).click();
+    await expect.element(row.getByRole("alert")).toHaveTextContent("Enter a name.");
+    await expect.element(name).toHaveAccessibleDescription("Enter a name.");
+    expect(state.patches).toEqual([]);
+
+    await name.fill("Side");
+    await expect.element(row.getByRole("alert")).not.toBeInTheDocument();
+    await row.getByRole("button", { name: "Save" }).click();
+    await vi.waitFor(() => expect(state.patches).toEqual([{ id: "B", body: { label: "Side" } }]));
   });
 });
