@@ -344,13 +344,16 @@ it.live("forwards the body of an operate route without X-Agentville-UI", () =>
 
 it.live("sends X-Agentville-UI to the observer route but not to a layout popout", () =>
   Effect.gen(function* () {
-    const { engine, issue, send } = yield* makeFixture();
-    const session = yield* issue([AuthTerminalOperateScope]);
+    const { engine, issueBrowser, cookie, send, port } = yield* makeFixture();
+    const session = yield* issueBrowser([AuthTerminalOperateScope]);
     const post = (path: string, body: unknown) =>
       send(path, {
         method: "POST",
-        token: session.token,
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          cookie: cookie(session.token),
+          origin: `http://127.0.0.1:${port}`,
+        },
         body: JSON.stringify(body),
       });
 
@@ -390,9 +393,9 @@ const MATRIX: ReadonlyArray<{
   { method: "GET", path: "/switch-compact", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/pool-pressure", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/acted-stops", scope: AuthOrchestrationReadScope, ui: false },
-  { method: "POST", path: "/autoswitch", scope: AuthSettingsWriteScope, ui: false },
+  { method: "POST", path: "/autoswitch", scope: AuthProvidersManageScope, ui: false },
   { method: "POST", path: "/usage-pause", scope: AuthSettingsWriteScope, ui: false },
-  { method: "POST", path: "/network/work", scope: AuthSettingsWriteScope, ui: false },
+  { method: "POST", path: "/network/work", scope: AuthProvidersManageScope, ui: false },
   { method: "POST", path: "/vpn/setup", scope: AuthSettingsWriteScope, ui: false },
   { method: "POST", path: "/vpn/enabled", scope: AuthSettingsWriteScope, ui: false },
   { method: "POST", path: "/sub-limit", scope: AuthSettingsWriteScope, ui: false },
@@ -402,7 +405,7 @@ const MATRIX: ReadonlyArray<{
   { method: "GET", path: "/providers", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/providers/settings", scope: AuthSettingsWriteScope, ui: true },
   { method: "GET", path: "/accounts", scope: AuthProvidersManageScope, ui: false },
-  { method: "POST", path: "/accounts/add/start", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/accounts/add/start", scope: AuthProvidersManageScope, ui: true },
   { method: "POST", path: "/accounts/add/finish", scope: AuthProvidersManageScope, ui: false },
   { method: "POST", path: "/accounts/add/cancel", scope: AuthProvidersManageScope, ui: false },
   { method: "GET", path: "/handoffs", scope: AuthOrchestrationReadScope, ui: false },
@@ -459,8 +462,8 @@ const MATRIX: ReadonlyArray<{
   { method: "POST", path: "/accounts/capture", scope: AuthProvidersManageScope, ui: false },
   { method: "POST", path: "/accounts/free-reset", scope: AuthProvidersManageScope, ui: true },
   { method: "DELETE", path: "/accounts/acct-1", scope: AuthProvidersManageScope, ui: false },
-  { method: "POST", path: "/message/preview", scope: AuthTerminalOperateScope, ui: false },
-  { method: "POST", path: "/message/send", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/message/preview", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/message/send", scope: AuthOrchestrationOperateScope, ui: false },
   { method: "POST", path: "/notify/clear", scope: AuthOrchestrationOperateScope, ui: false },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
   { method: "POST", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
@@ -489,7 +492,56 @@ const MATRIX: ReadonlyArray<{
     ui: false,
   },
   { method: "POST", path: "/restore/dismiss", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "GET", path: "/skills", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/helper", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/helper", scope: AuthSettingsWriteScope, ui: false },
 ];
+
+/** The socket routes, which `MATRIX` cannot send as plain requests. */
+const SOCKET_MATRIX: ReadonlyArray<{
+  readonly method: "WS";
+  readonly path: string;
+  readonly query: string;
+  readonly scope: AuthEnvironmentScope;
+}> = [
+  {
+    method: "WS",
+    path: "/browsers/live",
+    query: "?browser=a&target=b",
+    scope: AuthPreviewOperateScope,
+  },
+  { method: "WS", path: "/term/ws", query: "?ticket=t", scope: AuthTerminalOperateScope },
+];
+
+it("has a scope case for every route", () => {
+  const cases = [...MATRIX, ...SOCKET_MATRIX];
+  const uncovered = AgentvilleProxy.compileRoutes(AgentvilleProxy.ENGINE_ROUTES).filter(
+    (route) =>
+      !cases.some((entry) => entry.method === route.method && route.pattern.test(entry.path)),
+  );
+  expect(uncovered.map((route) => `${route.method} ${route.path}`)).toEqual([]);
+});
+
+it.live("opens each socket route only with its own scope", () =>
+  Effect.gen(function* () {
+    const { engine, issueBrowser, cookie, port } = yield* makeFixture();
+    for (const { path, query, scope } of SOCKET_MATRIX) {
+      const open = (scopes: ReadonlyArray<AuthEnvironmentScope>) =>
+        Effect.gen(function* () {
+          const session = yield* issueBrowser(scopes);
+          return yield* openNodeSocket(`ws://127.0.0.1:${port}/api/agentville${path}${query}`, {
+            cookie: cookie(session.token),
+            origin: `http://127.0.0.1:${port}`,
+          });
+        });
+      const before = engine.upgrades.length;
+      const denied = yield* open(ALL_SCOPES.filter((other) => other !== scope));
+      expect(denied, `${path} without ${scope}`).toEqual({ opened: false, status: 403 });
+      expect(engine.upgrades.length, "a refused socket never reaches the engine").toBe(before);
+      expect(yield* open([scope]), `${path} with ${scope}`).toEqual({ opened: true });
+    }
+  }),
+);
 
 it.live("each route needs exactly its own scope; only opted-in routes get the UI header", () =>
   Effect.gen(function* () {
@@ -504,8 +556,9 @@ it.live("each route needs exactly its own scope; only opted-in routes get the UI
       expect(denied.status, `${entry.method} ${entry.path} without ${entry.scope}`).toBe(403);
       expect(engine.seen.length, "a refused request never reaches the engine").toBe(before);
 
-      const humanOnly = AgentvilleProxy.ENGINE_ROUTES.some(
-        (route) => route.humanOnly && route.path === entry.path,
+      const humanOnly = AgentvilleProxy.compileRoutes(AgentvilleProxy.ENGINE_ROUTES).some(
+        (route) =>
+          route.humanOnly && route.method === entry.method && route.pattern.test(entry.path),
       );
       const scopes = [entry.scope, ...(entry.alsoScope ? [entry.alsoScope] : [])];
       const allowed = yield* send(`/api/agentville${entry.path}`, {
@@ -613,6 +666,7 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
       .toSorted(),
   ).toEqual([
     "GET /gateway/outbox",
+    "POST /accounts/add/start",
     "POST /accounts/free-reset",
     "POST /browser/open/ack",
     "POST /gateway/outbox/decide",
@@ -759,17 +813,23 @@ it.live("lets only a browser session with an Origin make human-only decisions", 
       AuthOrchestrationOperateScope,
       AuthSettingsWriteScope,
       AuthProvidersManageScope,
+      AuthTerminalOperateScope,
     ];
     const browser = yield* issueBrowser(scopes);
     const bearer = yield* issue(scopes);
     const own = `http://127.0.0.1:${port}`;
     const humanOnly = AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.humanOnly);
-    expect(humanOnly.map((entry) => entry.path)).toEqual([
-      "/providers/settings",
-      "/gateway/route/settings",
-      "/gateway/route/decide",
-      "/gateway/outbox/decide",
-      "/accounts/free-reset",
+    expect(humanOnly.map((entry) => `${entry.method} ${entry.path}`).toSorted()).toEqual([
+      "DELETE /accounts/:id",
+      "PATCH /accounts/:id",
+      "POST /accounts/add/start",
+      "POST /accounts/free-reset",
+      "POST /gateway/outbox/decide",
+      "POST /gateway/route/decide",
+      "POST /gateway/route/settings",
+      "POST /observer",
+      "POST /pick-folder",
+      "PUT /providers/settings",
     ]);
     for (const { path, method } of humanOnly) {
       const post = (headers: Record<string, string>, token?: string) =>
@@ -789,6 +849,11 @@ it.live("lets only a browser session with an Origin make human-only decisions", 
     }
   }),
 );
+
+it("lists each method and path once", () => {
+  const entries = AgentvilleProxy.ENGINE_ROUTES.map((entry) => `${entry.method} ${entry.path}`);
+  expect(entries.filter((entry, index) => entries.indexOf(entry) !== index)).toEqual([]);
+});
 
 it("rejects a human-only read", () => {
   expect(() =>
@@ -1110,3 +1175,41 @@ it("accepts only plain loopback http origins for AGENTVILLE_ENGINE_URL", () => {
     expect(parseEngineBaseUrl(bad), bad).toBeUndefined();
   }
 });
+
+it.live(
+  "[parity:J1] [parity:J2] proxies /skills (read) and /helper (read + settings:write) without x-agentville-ui",
+  () =>
+    Effect.gen(function* () {
+      const { engine, issue, send } = yield* makeFixture();
+      const readSession = yield* issue([AuthOrchestrationReadScope]);
+      const writeSession = yield* issue([AuthOrchestrationReadScope, AuthSettingsWriteScope]);
+
+      const skillsRes = yield* send("/api/agentville/skills", { token: readSession.token });
+      expect(skillsRes.status).toBe(200);
+      expect(engine.seen.at(-1)?.url).toBe("/api/skills");
+      expect(engine.seen.at(-1)?.headers["x-agentville-ui"]).toBeUndefined();
+
+      const helperGetRes = yield* send("/api/agentville/helper", { token: readSession.token });
+      expect(helperGetRes.status).toBe(200);
+      expect(engine.seen.at(-1)?.url).toBe("/api/helper");
+
+      const helperPostDenied = yield* send("/api/agentville/helper", {
+        method: "POST",
+        token: readSession.token,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: true }),
+      });
+      expect(helperPostDenied.status).toBe(403);
+
+      const helperPostAllowed = yield* send("/api/agentville/helper", {
+        method: "POST",
+        token: writeSession.token,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: true }),
+      });
+      expect(helperPostAllowed.status).toBe(200);
+      expect(engine.seen.at(-1)?.method).toBe("POST");
+      expect(engine.seen.at(-1)?.url).toBe("/api/helper");
+      expect(engine.seen.at(-1)?.headers["x-agentville-ui"]).toBeUndefined();
+    }),
+);
