@@ -433,6 +433,7 @@ const MATRIX: ReadonlyArray<{
   { method: "DELETE", path: "/accounts/acct-1", scope: AuthProvidersManageScope, ui: false },
   { method: "POST", path: "/message/preview", scope: AuthTerminalOperateScope, ui: false },
   { method: "POST", path: "/message/send", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/notify/clear", scope: AuthOrchestrationOperateScope, ui: false },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
   { method: "POST", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
   { method: "DELETE", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },

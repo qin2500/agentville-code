@@ -382,29 +382,43 @@
     "evidence": []
   },
   "E1": {
-    "status": "todo",
+    "status": "done",
     "wp": "NOTIF",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/notify/transitions.test.ts",
+      "apps/web/src/agentville/notify/alerts.test.ts",
+      "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx"
+    ]
   },
   "E2": {
-    "status": "todo",
+    "status": "done",
     "wp": "NOTIF",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/notify/alerts.test.ts",
+      "apps/web/src/agentville/notify/chime.ts"
+    ]
   },
   "E3": {
-    "status": "todo",
+    "status": "done",
     "wp": "NOTIF",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/notify/alerts.test.ts",
+      "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx"
+    ]
   },
   "E4": {
-    "status": "todo",
+    "status": "wip",
     "wp": "NOTIF",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx",
+      "apps/web/src/agentville/notify/alerts.test.ts",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ]
   },
   "E5": {
-    "status": "todo",
+    "status": "wip",
     "wp": "NOTIF",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx"]
   },
   "E6": {
     "status": "wip",

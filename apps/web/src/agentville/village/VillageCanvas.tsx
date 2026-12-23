@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 import mods from "virtual:village-mods";
 import { openAgentMenu, openAgentSheet, readAgentHash, selectAgent } from "../menu/events";
+import { openAgentNotice, useNoticeStore, visibleSnapshot } from "../notify/noticeStore";
 import { stillVillage } from "../prefs";
 import { villageStore } from "./store";
 import { villageFps, watchVisibility } from "./visibility";
@@ -39,6 +40,7 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
           selectAgent(id);
           selected = id;
           village.setSelected(id, options);
+          if (id) openAgentNotice(id);
         },
         showQuiet() {
           hideQuiet = false;
@@ -77,7 +79,13 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
       const { snapshot, error } = villageStore.getState();
       setUnavailable(error !== null);
       if (!snapshot) return;
-      village.update(toSnapshot(snapshot, { selected, hideQuiet, reduceMotion: fps() === 0 }));
+      village.update(
+        toSnapshot(visibleSnapshot(snapshot), {
+          selected,
+          hideQuiet,
+          reduceMotion: fps() === 0,
+        }),
+      );
       if (pendingReveal && snapshot.agents.some((item) => item.id === selected)) {
         village.setSelected(selected, { pan: true });
         pendingReveal = false;
@@ -89,6 +97,7 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
     }
     motion.addEventListener("change", changeMotion);
     const unsubscribe = villageStore.subscribe(update);
+    const unsubscribeNotices = useNoticeStore.subscribe(update);
     update();
     const reveal = () => {
       selected = readAgentHash();
@@ -104,6 +113,7 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
       window.removeEventListener("hashchange", reveal);
       window.removeEventListener("agentville:reveal", reveal);
       unsubscribe();
+      unsubscribeNotices();
       stop();
       motion.removeEventListener("change", changeMotion);
       village.destroy();
