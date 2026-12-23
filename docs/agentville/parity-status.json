@@ -473,44 +473,53 @@
     "evidence": []
   },
   "F8": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/account.test.mjs"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F9": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F10": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/autoswitch-rebalance.test.mjs"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F11": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/pool-gap.test.mjs",
+      "packages/agentville-engine/upstream/test/pool-leave-threshold.test.mjs"
+    ],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F12": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F13": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F14": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "needs manual real-account check (PLAN §4)"
   },
   "F15": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "needs manual real-account check (PLAN §4)"
   },
   "F16": {
     "status": "todo",
@@ -523,14 +532,16 @@
     "evidence": []
   },
   "F18": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/limit-resume.test.mjs"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F19": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F20": {
     "status": "todo",
@@ -543,39 +554,51 @@
     "evidence": []
   },
   "F22": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F23": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F24": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/pool-pressure.test.mjs",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F25": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/acted-stops.test.mjs",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F26": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/research.test.mjs"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F27": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"],
+    "note": "needs manual real-account check (PLAN §4)"
   },
   "F28": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/account-fixes.test.mjs"],
+    "note": "only unit evidence so far; not observed end to end"
   },
   "F29": {
     "status": "todo",

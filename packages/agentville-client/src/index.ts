@@ -5,5 +5,10 @@ export {
   ActionSuccess,
   FolderChoice,
   LaunchOptions,
+  SpendReport,
+  UsageAccounts,
+  UsagePause,
+  VpnStatus,
+  WorkNetwork,
 } from "@t3tools/agentville-contracts";
 export type { Agent } from "@t3tools/agentville-contracts";

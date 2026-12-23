@@ -461,7 +461,8 @@ it.live("refuses unlisted routes, wrong methods and missing credentials before t
     const before = engine.seen.length;
     for (const path of [
       "/api/agentville/engine/release",
-      "/api/agentville/accounts/unknown",
+      "/api/agentville/unlisted",
+      "/api/agentville/accounts/unknown/extra",
       "/api/agentville/term/a1/popout",
       "/api/agentville/../agents",
       "/api/agentville/%2e%2e/engine",
