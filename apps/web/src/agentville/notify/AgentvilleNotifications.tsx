@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 
 import { getClientSettings } from "../../hooks/useSettings";
 import { hasDesktopNotifications } from "../../threadNotifications";
+import { useTerminalStage } from "../terminal/store";
 import { villageStore } from "../village/store";
 import { badgeOf, createAlerts, titlePrefix, type AlertStep } from "./alerts";
 import { chime } from "./chime";
@@ -70,7 +71,8 @@ export function AgentvilleNotifications() {
         setAnnouncement(gt`Stalled: ${{ stalled: stalledChanged }}`);
       if (result.chime && prefs.sound) chime();
 
-      // T3 already notifies for its own threads when its desktop notifications are on.
+      // T3 already notifies for its own threads when its desktop notifications are on. Only the OS
+      // notification is skipped: the title, tab dot, villager badge and row colour still apply.
       const t3Notifies = hasDesktopNotifications(getClientSettings().notificationMode);
       const owned = new Set(
         t3Notifies ? visible.agents.filter((a) => a.owner === "t3").map((a) => a.id) : [],
@@ -80,10 +82,15 @@ export function AgentvilleNotifications() {
 
     const stopSnapshots = villageStore.subscribe(update);
     const stopCleared = useNoticeStore.subscribe(update);
+    // Opening an agent's terminal is opening the agent, as in legacy.
+    const stopTerminals = useTerminalStage.subscribe(({ agentId }) => {
+      if (agentId) openAgentNotice(agentId);
+    });
     update();
     return () => {
       stopSnapshots();
       stopCleared();
+      stopTerminals();
       setTitlePrefix("");
       setFaviconDot(null);
     };

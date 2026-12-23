@@ -91,4 +91,13 @@ describe("notices", () => {
     expect(read?.body).toBe(notice.message);
     expect(noticeRow(agent({ id: "other", notice: null }), { id: "n", notice })).toBeNull();
   });
+
+  it("colour the row and count in the title for T3-owned agents too", () => {
+    const owned = agent({ id: "t", owner: "t3", bucket: "stalled", severity: "error", notice });
+    expect(noticeRow(owned, null)?.className).toContain("bg-[#0b2e31]!");
+    expect(displayState(owned)).toBe("notice");
+    const result = createAlerts()(snap([owned], { stalled: 1, errors: 1 }), off);
+    expect(result.badge.notes).toBe(1);
+    expect(titlePrefix(result.badge, "to click")).toBe("(\u2709 1) ");
+  });
 });

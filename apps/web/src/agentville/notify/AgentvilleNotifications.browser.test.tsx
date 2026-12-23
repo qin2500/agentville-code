@@ -9,6 +9,8 @@ import { expect, it, vi } from "vite-plus/test";
 
 import { render, stubGlobal } from "../../../test/render";
 import { ToastProvider } from "../../components/ui/toast";
+import { getClientSettings, updateClientSettings } from "../../hooks/useSettings";
+import { closeAgentTerminal, openAgentTerminal } from "../terminal/store";
 import { replaySnapshot } from "../village/replay.fixture";
 import { AgentvilleNotifications } from "./AgentvilleNotifications";
 import { openAgentNotice, useNoticeStore } from "./noticeStore";
@@ -80,6 +82,56 @@ it("shows a pushed notice, clears it on open and raises a desktop notification",
   expect(document.title).toBe("Other");
   expect(document.querySelector("link[data-agentville-dot]")).toBeNull();
   document.title = title;
+});
+
+it("keeps the in-app notice for a T3 thread and skips only its OS notification", async () => {
+  const payload = replaySnapshot();
+  const agent = {
+    ...payload.agents[0]!,
+    notice: { message: "Review ready", title: "", at: 2, count: 1 },
+  };
+  payload.agents = [agent] as unknown as typeof payload.agents;
+  const sent: string[] = [];
+  class FakeNotification extends EventTarget {
+    static permission = "granted";
+    constructor(title: string) {
+      super();
+      sent.push(title);
+    }
+    close() {}
+  }
+  using _notification = stubGlobal("Notification", FakeNotification);
+  const before = getClientSettings().notificationMode;
+  await updateClientSettings({ notificationMode: "notifications" });
+  useNotifyPrefs.getState().set({ click: true });
+  const original = window.fetch.bind(window);
+  using _fetch = vi.spyOn(window, "fetch").mockImplementation((url, options) => {
+    if (String(url) === "/api/agentville/agents") return Promise.resolve(Response.json(payload));
+    if (String(url) === "/api/agentville/notify/clear")
+      return Promise.resolve(Response.json({ ok: true }));
+    return original(url, options);
+  });
+  const root = createRootRoute({ component: AgentvilleNotifications });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory() });
+  await router.load();
+  await using _screen = await render(<RouterProvider router={router} />, { router: false });
+  await vi.waitFor(() => expect(document.title).toMatch(/^\(\u2709 1\) /), { timeout: 5000 });
+
+  payload.agents = [
+    { ...agent, bucket: "stalled", prompt: "permission" },
+  ] as unknown as typeof payload.agents;
+  payload.counts = { ...payload.counts, stalled: 1, prompts: 1 };
+  await vi.waitFor(
+    () => expect(document.querySelector("link[data-agentville-dot=prompt]")).toBeTruthy(),
+    { timeout: 5000 },
+  );
+  expect(sent).toEqual([]);
+
+  // Opening its terminal opens the agent, which clears the notice.
+  openAgentTerminal(agent.id);
+  await vi.waitFor(() => expect(useNoticeStore.getState().held?.id).toBe(agent.id));
+  closeAgentTerminal();
+  await updateClientSettings({ notificationMode: before });
 });
 
 it("runs a toast's action once", async () => {
