@@ -402,6 +402,7 @@ const MATRIX: ReadonlyArray<{
   { method: "POST", path: "/switch-compact", scope: AuthSettingsWriteScope, ui: false },
   { method: "GET", path: "/models", scope: AuthOrchestrationReadScope, ui: false },
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/search", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/providers", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/providers/settings", scope: AuthSettingsWriteScope, ui: true },
   { method: "GET", path: "/accounts", scope: AuthProvidersManageScope, ui: false },

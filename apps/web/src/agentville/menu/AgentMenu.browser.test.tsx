@@ -3,10 +3,12 @@ import { VillagePage } from "../shell/VillagePage";
 import { agentActions } from "../registry";
 import core from "../registry/agentActions/core";
 import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { replaySnapshot } from "../village/replay.fixture";
 import { AgentMenu } from "./AgentMenu";
 import { openAgentSheet, readAgentHash, selectAgent } from "./events";
+import { usePanelStore } from "../panel/panelStore";
 import "../../index.css";
 
 const payload = replaySnapshot();
@@ -179,6 +181,9 @@ it("[parity:D13] selects the initial deep link, follows hash changes and opens t
         : original(path, init),
     );
   try {
+    // The Team panel opens full, as in legacy; dock it so the village is on screen.
+    await page.viewport(1440, 900);
+    usePanelStore.getState().setPanelMode("docked");
     selectAgent(lead.id);
     await using screen = await render(<VillagePage />);
     const canvas = screen.container.querySelector("canvas") as HTMLCanvasElement &
@@ -203,6 +208,7 @@ it("[parity:D13] selects the initial deep link, follows hash changes and opens t
     expect(document.querySelector("dialog[open]")?.textContent).toContain(lead.name);
     expect(request).toHaveBeenCalled();
   } finally {
+    usePanelStore.getState().setPanelMode("full");
     history.replaceState(history.state, "", url);
   }
 });

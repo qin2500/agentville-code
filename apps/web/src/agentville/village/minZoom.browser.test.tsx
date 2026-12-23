@@ -9,6 +9,7 @@ import type { createVillage } from "@matthxie/switchboard-city";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { usePanelStore } from "../panel/panelStore";
 import { VillagePage } from "../shell/VillagePage";
 import { replaySnapshot } from "./replay.fixture";
 import "../../index.css";
@@ -48,6 +49,8 @@ async function islandExtent(canvas: HTMLCanvasElement) {
 
 it("[parity:C14] keeps legacy's minimum zoom, where the island stays visible", async () => {
   await page.viewport(1440, 900);
+  // The Team panel opens full, as in legacy; collapse it so the village has the whole page.
+  usePanelStore.getState().setPanelMode("collapsed");
   const payload = replaySnapshot();
   const agents = Array.from({ length: 48 }, (_, i) => ({
     ...payload.agents[0]!,

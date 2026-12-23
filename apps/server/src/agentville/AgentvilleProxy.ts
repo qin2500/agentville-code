@@ -101,6 +101,7 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/agents", AuthOrchestrationReadScope),
   // Opening an agent clears the notice it pushed. Pushing one stays with local tools, off this proxy.
   route("POST", "/notify/clear", AuthOrchestrationOperateScope),
+  route("GET", "/search", AuthOrchestrationReadScope),
   route("GET", "/artifacts", AuthOrchestrationReadScope),
   route("WS", "/browsers/live", AuthPreviewOperateScope),
   // The engine only accepts browser-open acknowledgements from its own page.

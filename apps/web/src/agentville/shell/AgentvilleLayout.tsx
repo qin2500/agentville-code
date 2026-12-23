@@ -16,7 +16,7 @@ export function AgentvilleLayout({
 }) {
   return (
     <SidebarInset className="h-dvh min-w-0 overflow-hidden">
-      <header className="flex h-11 shrink-0 items-center gap-4 border-b px-4 text-sm">
+      <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-1 text-sm">
         <strong>
           <T>Village</T>
         </strong>

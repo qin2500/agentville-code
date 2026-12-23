@@ -1,0 +1,42 @@
+/** The legacy panel keys: `/`, `\`, F, V, J/K and Esc. Text fields and the terminal keep theirs. */
+import { useEffect, useEffectEvent } from "react";
+
+interface PanelKeys {
+  readonly popoverOpen: boolean;
+  readonly onSearch: () => void;
+  readonly onCollapseKey: () => void;
+  readonly onToggleFull: () => void;
+  readonly onNextView: () => void;
+  readonly onJump: (direction: 1 | -1) => void;
+  readonly onEscape: () => void;
+}
+
+const OWNS_KEYS =
+  "input, textarea, select, [contenteditable=true], [data-agentville-terminal-pane], [role=dialog], [role=menu], [role=listbox]";
+
+export function usePanelKeys(keys: PanelKeys): void {
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    // An open popover closes itself on Esc and keeps every other key.
+    if (keys.popoverOpen || document.querySelector("dialog[open], [role=dialog]")) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(OWNS_KEYS)) return;
+    const key = event.key.toLowerCase();
+    if (key === "/") keys.onSearch();
+    else if (key === "\\") keys.onCollapseKey();
+    else if (key === "f") keys.onToggleFull();
+    else if (key === "v") keys.onNextView();
+    else if (key === "j") keys.onJump(1);
+    else if (key === "k") keys.onJump(-1);
+    else if (key === "escape") keys.onEscape();
+    else return;
+    event.preventDefault();
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- One document listener for the panel's keys.
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKeyDown(event);
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }, []);
+}
