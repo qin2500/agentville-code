@@ -6,8 +6,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
   AuthPreviewOperateScope,
-  AuthOrchestrationReadScope,
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
@@ -267,8 +267,8 @@ const makeFixture = Effect.fn("makeFixture")(function* (
 });
 
 const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
-  AuthOrchestrationReadScope,
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   AuthTerminalReadScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
@@ -358,6 +358,37 @@ const MATRIX: ReadonlyArray<{
   { method: "GET", path: "/artifacts", scope: AuthOrchestrationReadScope, ui: false },
   { method: "POST", path: "/browser/open/ack", scope: AuthPreviewOperateScope, ui: true },
   { method: "HEAD", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/providers", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "PUT", path: "/providers/settings", scope: AuthSettingsWriteScope, ui: true },
+  { method: "GET", path: "/accounts", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/accounts/add/start", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/accounts/add/finish", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/accounts/add/cancel", scope: AuthProvidersManageScope, ui: false },
+  { method: "GET", path: "/handoffs", scope: AuthOrchestrationReadScope, ui: false },
+  {
+    method: "POST",
+    path: "/handoffs/0123456789abcdef/approve",
+    scope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
+  {
+    method: "POST",
+    path: "/handoffs/0123456789abcdef/retry",
+    scope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
+  {
+    method: "POST",
+    path: "/handoffs/0123456789abcdef/dismiss",
+    scope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
+  {
+    method: "POST",
+    path: "/handoffs/0123456789abcdef/undo",
+    scope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
   { method: "GET", path: "/gateway/status", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/gateway/routes", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/gateway/outbox", scope: AuthOrchestrationOperateScope, ui: true },
@@ -423,7 +454,7 @@ it.live("refuses unlisted routes, wrong methods and missing credentials before t
     const before = engine.seen.length;
     for (const path of [
       "/api/agentville/engine/release",
-      "/api/agentville/accounts",
+      "/api/agentville/accounts/unknown",
       "/api/agentville/term/a1/popout",
       "/api/agentville/../agents",
       "/api/agentville/%2e%2e/engine",
@@ -486,6 +517,7 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
     "POST /gateway/route/settings",
     "POST /gateway/routes",
     "POST /gateway/terminal",
+    "PUT /providers/settings",
   ]);
 });
 
@@ -617,14 +649,15 @@ it.live("lets only a browser session with an Origin make human-only decisions", 
     const own = `http://127.0.0.1:${port}`;
     const humanOnly = AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.humanOnly);
     expect(humanOnly.map((entry) => entry.path)).toEqual([
+      "/providers/settings",
       "/gateway/route/settings",
       "/gateway/route/decide",
       "/gateway/outbox/decide",
     ]);
-    for (const { path } of humanOnly) {
+    for (const { path, method } of humanOnly) {
       const post = (headers: Record<string, string>, token?: string) =>
         send(`/api/agentville${path}`, {
-          method: "POST",
+          method,
           ...(token ? { token } : {}),
           headers,
         });

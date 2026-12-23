@@ -5,8 +5,9 @@
  */
 import {
   AuthPreviewOperateScope,
-  AuthOrchestrationReadScope,
   AuthOrchestrationOperateScope,
+  AuthProvidersManageScope,
+  AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
@@ -93,6 +94,18 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("WS", "/browsers/live", AuthPreviewOperateScope),
   // The engine only accepts browser-open acknowledgements from its own page.
   route("POST", "/browser/open/ack", AuthPreviewOperateScope, { ui: true }),
+  route("GET", "/providers", AuthOrchestrationReadScope),
+  // The engine requires the page header to enable agent starts, which only a person may do.
+  route("PUT", "/providers/settings", AuthSettingsWriteScope, { ui: true, humanOnly: true }),
+  route("GET", "/accounts", AuthProvidersManageScope),
+  route("POST", "/accounts/add/start", AuthProvidersManageScope),
+  route("POST", "/accounts/add/finish", AuthProvidersManageScope),
+  route("POST", "/accounts/add/cancel", AuthProvidersManageScope),
+  route("GET", "/handoffs", AuthOrchestrationReadScope),
+  route("POST", "/handoffs/:id/approve", AuthOrchestrationOperateScope),
+  route("POST", "/handoffs/:id/retry", AuthOrchestrationOperateScope),
+  route("POST", "/handoffs/:id/dismiss", AuthOrchestrationOperateScope),
+  route("POST", "/handoffs/:id/undo", AuthOrchestrationOperateScope),
   route("GET", "/gateway/status", AuthOrchestrationReadScope),
   route("GET", "/gateway/routes", AuthOrchestrationReadScope),
   // The engine checks the UI header to list the owner’s complete outbox.
