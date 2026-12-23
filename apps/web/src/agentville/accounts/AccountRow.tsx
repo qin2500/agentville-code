@@ -356,20 +356,23 @@ export function AccountRow({
       tabIndex={hasMenu || canSwitch ? 0 : undefined}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-acct-pills="">
-        <span
-          aria-label={active ? gt`Active` : gt`Not active`}
-          className={cn(
-            "size-2 shrink-0 rounded-full border",
-            active ? "border-success bg-success" : "border-border bg-muted",
-          )}
-          role="img"
-        />
-        <SharedTooltipTrigger
-          label={tip || name}
-          render={<b className="min-w-0 max-w-full truncate text-sm font-semibold" dir="auto" />}
-        >
-          {name}
-        </SharedTooltipTrigger>
+        {/* Together, so a long name is cut short instead of wrapping below its dot. */}
+        <span className="flex min-w-0 max-w-full items-center gap-x-1.5">
+          <span
+            aria-label={active ? gt`Active` : gt`Not active`}
+            className={cn(
+              "size-2 shrink-0 rounded-full border",
+              active ? "border-success bg-success" : "border-border bg-muted",
+            )}
+            role="img"
+          />
+          <SharedTooltipTrigger
+            label={tip || name}
+            render={<b className="min-w-0 truncate text-sm font-semibold" dir="auto" />}
+          >
+            {name}
+          </SharedTooltipTrigger>
+        </span>
         {plan ? (
           <span
             className="shrink-0 whitespace-nowrap rounded-full bg-muted px-1.5 py-0.5 text-2xs font-semibold leading-none text-muted-foreground"

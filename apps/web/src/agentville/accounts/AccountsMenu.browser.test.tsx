@@ -1014,3 +1014,31 @@ describe("adding accounts of two providers", () => {
     expect(state.addStarts).toEqual([{ provider: "gemini" }]);
   });
 });
+
+describe("account rows and the switch preview", () => {
+  const long = "A very long account name that fills nearly all sixty letters";
+  const list: AccountsListResponse = {
+    active: "A",
+    pool: { available: true },
+    login: { present: true, id: "A" },
+    accounts: [
+      { id: "A", label: "Work", email: "work@example.com", signedIn: true },
+      { id: "B", label: long, email: "side@example.com", signedIn: false },
+    ],
+  };
+  it("keeps the status dot beside a long account name [parity:F3]", async () => {
+    const { api } = createMockBackend({ list });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const row = page.getByCss('[data-acct-menu-pop] [data-row="B"]');
+    const dot = row.getByRole("img", { name: "Not active" });
+    await expect.element(dot).toBeVisible();
+    const dotBox = dot.element().getBoundingClientRect();
+    const nameBox = row.getByText(long).element().getBoundingClientRect();
+    expect(dotBox.top).toBeGreaterThan(nameBox.top);
+    expect(dotBox.bottom).toBeLessThan(nameBox.bottom);
+    expect(dotBox.right).toBeLessThanOrEqual(nameBox.left);
+    const pills = row.getByCss("[data-acct-pills]").element().getBoundingClientRect();
+    expect(nameBox.right).toBeLessThanOrEqual(pills.right);
+  });
+});
