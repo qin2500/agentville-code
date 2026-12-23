@@ -1433,6 +1433,9 @@ importers:
       '@t3tools/agentville-client':
         specifier: workspace:*
         version: link:../../packages/agentville-client
+      '@t3tools/agentville-contracts':
+        specifier: workspace:*
+        version: link:../../packages/agentville-contracts
       '@t3tools/client-runtime':
         specifier: workspace:*
         version: link:../../packages/client-runtime
