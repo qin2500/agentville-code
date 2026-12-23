@@ -153,6 +153,27 @@ function Chat(props: {
 // router: false because the chat shortcuts and the launcher stand-in never navigate.
 const options = { router: false } as const;
 
+it("runs no command for a key pressed in an engine terminal, unlike in the thread's own", async () => {
+  const ran: string[] = [];
+  const scriptKeybindings = compileResolvedKeybindingsConfig([
+    { key: "ctrl+d", command: "script.dev.run" },
+  ]);
+  await using _screen = await render(
+    <Chat composerKeys={[]} scriptKeybindings={scriptKeybindings} scriptsRan={ran} />,
+    options,
+  );
+  const terminal = document.createElement("textarea");
+  document.body.append(terminal);
+  using _terminal = { [Symbol.dispose]: () => terminal.remove() };
+  terminal.focus();
+  terminal.dataset.terminalOwner = "agentville";
+  await userEvent.keyboard("{Control>}d{/Control}");
+  expect(ran).toEqual([]);
+  terminal.dataset.terminalOwner = "drawer";
+  await userEvent.keyboard("{Control>}d{/Control}");
+  expect(ran).toEqual(["script.dev.run"]);
+});
+
 it("leaves the launcher's letters to the launcher, in either case", async () => {
   const composerKeys: string[] = [];
   const received: string[] = [];
@@ -634,6 +655,8 @@ it("runs a custom Cmd+E binding in the composer when Find is closed", async () =
 });
 
 it("steps an open find before the branch picker even after focus leaves the input", async () => {
+  // Ctrl+G steps the find only outside macOS.
+  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
   const branchOpens: string[] = [];
   const steps: number[] = [];
   await using screen = await render(
