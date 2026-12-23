@@ -125,6 +125,8 @@ describe("agent menu", () => {
       "Purple",
       "Pink",
     ]);
+    // The actions load after the swatches, and then take the focus.
+    await vi.waitFor(() => expect((document.activeElement as HTMLElement).dataset.cm).toBe("term"));
     radios()[0]!.focus();
     await userEvent.keyboard("{ArrowRight}{ArrowRight}");
     expect(document.activeElement).toBe(radios()[2]);
