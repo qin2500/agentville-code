@@ -4,7 +4,13 @@
  */
 const AGENT_DRAG_TYPE = "application/x-agentville-agent";
 
+let dragged: string | null = null;
+
+/** The agent last dragged on this page. A drag's own data is readable only at its drop. */
+export const draggedAgentId = (): string | null => dragged;
+
 export function setAgentDragData(data: DataTransfer, agentId: string): void {
+  dragged = agentId;
   data.setData(AGENT_DRAG_TYPE, agentId);
   data.effectAllowed = "copyMove";
 }

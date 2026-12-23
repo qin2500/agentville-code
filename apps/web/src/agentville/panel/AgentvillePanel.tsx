@@ -6,11 +6,12 @@ import { observeResize } from "~/lib/observeResize";
 import { searchConversations, type ConversationSearchResult } from "./api";
 import { BUCKET_LABEL, clock, HARNESS_LABEL, ROLE_LABEL, VIEWS, type Bucket } from "./model";
 import { maskClearedNotices } from "../notify/notice";
-import { activateAgent } from "../menu/activate";
+import { activateAgent, openInTerminalApp, switchOpenTerminal } from "../menu/activate";
 import { openAgentMenu } from "../menu/events";
 import { ModelsView } from "../models/ModelsView";
 import { openAgentNotice, useNoticeStore } from "../notify/noticeStore";
 import { AgentTree } from "../tree/AgentTree";
+import { useAgentHash } from "./useAgentHash";
 import { usePanelKeys } from "./usePanelKeys";
 import { createOrderTracker, mergeHeldOrder } from "./order";
 import { FiltersPopover, HiddenAgentsPopover } from "./PanelPopovers";
@@ -255,6 +256,13 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     };
   }, [query]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A toast goes away by itself; one with an action stays longer.
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(dismissToast, toast.onAction ? 8000 : 6000);
+    return () => window.clearTimeout(timer);
+  }, [toast, dismissToast]);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Dismiss open popovers on outside document clicks or Escape.
   useEffect(() => {
     if (!activePopover) return;
@@ -300,10 +308,13 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   const clampPanelWidth = (w: number): number =>
     Math.round(Math.max(MIN_PANEL_W, Math.min(maxPanelW, w)));
 
-  const select = (id: string | null) => {
+  const select = (id: string | null, open = true) => {
     setEngaged(false);
     selectAgent(id);
-    if (id) openAgentNotice(id);
+    if (!id || !open) return;
+    openAgentNotice(id);
+    const agent = index.byId.get(id);
+    if (agent) switchOpenTerminal(agent);
   };
 
   const handleSelectAgent = (agent: Agent) => select(selectedId === agent.id ? null : agent.id);
@@ -318,7 +329,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     activateAgent(agent, at, onOpenThread);
   };
 
-  const handleGoToAgent = (id: string) => {
+  const handleGoToAgent = (id: string, open = true) => {
     const agent = index.byId.get(id);
     if (!agent) return;
     if (filters.bucket && filters.bucket !== agent.bucket) {
@@ -330,7 +341,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     if (agent.bucket === "resting" && agent.parentId && index.byId.has(agent.parentId)) {
       expandResting(agent.parentId);
     }
-    handleSelectById(id);
+    select(id, open);
   };
 
   const handleConversationSelect = (id: string) => {
@@ -409,6 +420,32 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     row?.focus();
   };
 
+  // `#agent=` deep links: the row is selected, unfolded and scrolled to.
+  useAgentHash(snapshot !== null, (id, changed) => {
+    if (!id) return selectAgent(null);
+    // Reloading the page selects the agent again but doesn't count as reading its notice.
+    handleGoToAgent(id, changed);
+    requestAnimationFrame(() =>
+      listRef.current
+        ?.querySelector(`[data-id="${CSS.escape(id)}"], [data-agent-id="${CSS.escape(id)}"]`)
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+  });
+
+  // O: the focused row's agent, else the selected one, in the machine's terminal app.
+  const openFocused = () => {
+    const active = document.activeElement;
+    const descendant = active?.getAttribute("aria-activedescendant");
+    const row = descendant
+      ? document.getElementById(descendant)
+      : active?.closest<HTMLElement>("[data-agent-id], [data-id]");
+    const id = row?.dataset.agentId ?? row?.dataset.id ?? selectedId;
+    const agent = id ? index.byId.get(id) : undefined;
+    if (!agent) return;
+    if (agent.owner === "t3") return handleActivate(agent, { x: 0, y: 0 });
+    void openInTerminalApp(agent).then((text) => text && showToast(text));
+  };
+
   usePanelKeys({
     popoverOpen: activePopover !== null,
     onSearch: () => {
@@ -418,6 +455,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     },
     onCollapseKey: () => setPanelMode(panelMode === "docked" ? "collapsed" : "docked"),
     onToggleFull: toggleFull,
+    onOpen: openFocused,
     onNextView: () => setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!),
     onJump: jumpStalled,
     onEscape: () => {
@@ -445,6 +483,37 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
 
   const counts = snapshot?.counts;
   const railBuckets: ReadonlyArray<Bucket> = ["stalled", "waiting", "building"];
+
+  const toastView = toast && (
+    <div
+      id="toast"
+      role="status"
+      className="fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-md border border-border bg-card px-3 py-2 text-xs text-foreground shadow-lg"
+    >
+      <span>{toast.text}</span>
+      {toast.actionLabel && toast.onAction && (
+        <button
+          type="button"
+          className="cursor-pointer border-0 bg-transparent p-0 text-foreground underline"
+          onClick={() => {
+            const fn = toast.onAction;
+            dismissToast();
+            fn?.();
+          }}
+        >
+          {toast.actionLabel}
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label={gt`Dismiss notification`}
+        className="cursor-pointer border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
+        onClick={dismissToast}
+      >
+        ×
+      </button>
+    </div>
+  );
 
   if (panelMode === "collapsed") {
     return (
@@ -483,6 +552,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
             );
           })}
         </div>
+        {toastView}
         <div className="sr-only" id="live" aria-live="polite">
           {liveAnnouncement}
         </div>
@@ -1121,36 +1191,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
         </div>
       </div>
 
-      {toast && (
-        <div
-          id="toast"
-          role="status"
-          className="fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-md border border-border bg-card px-3 py-2 text-xs text-foreground shadow-lg"
-        >
-          <span>{toast.text}</span>
-          {toast.actionLabel && toast.onAction && (
-            <button
-              type="button"
-              className="cursor-pointer border-0 bg-transparent p-0 text-foreground underline"
-              onClick={() => {
-                const fn = toast.onAction;
-                dismissToast();
-                fn?.();
-              }}
-            >
-              {toast.actionLabel}
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label={gt`Dismiss notification`}
-            className="cursor-pointer border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
-            onClick={dismissToast}
-          >
-            ×
-          </button>
-        </div>
-      )}
+      {toastView}
 
       <div className="sr-only" id="live" aria-live="polite">
         {liveAnnouncement}

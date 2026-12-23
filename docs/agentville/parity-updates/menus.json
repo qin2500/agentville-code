@@ -1,0 +1,58 @@
+{
+  "A10": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/menu/menu.engine.test.ts",
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx"
+    ],
+    "note": "Chips show state, checks and review, from the Claude Code cache and the engine's live gh polling (fake gh in the test)."
+  },
+  "B2": {
+    "status": "wip",
+    "evidence": [
+      "apps/web/src/agentville/launch/LaunchDialog.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/pick-folder.test.mjs"
+    ],
+    "note": "Manual check on the owner's Mac: New agent, Browse…. The macOS folder dialog comes to the front, choosing a folder fills the folder field, Cancel changes nothing."
+  },
+  "D6": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/menu/menu.engine.test.ts",
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx"
+    ]
+  },
+  "D7": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx",
+      "apps/web/src/agentville/menu/menu.engine.test.ts"
+    ]
+  },
+  "D13": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx",
+      "apps/web/src/agentville/menu/AgentMenu.browser.test.tsx",
+      "apps/web/src/agentville/panel/panelKeys.browser.test.tsx",
+      "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"
+    ],
+    "note": "O opens the machine's terminal app, as in legacy. One deliberate difference: ⌘K/Ctrl+K stays the T3 Code command palette; / focuses agent search."
+  },
+  "B12": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/panel/terminals.browser.test.tsx",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ],
+    "note": "List rows and Tree nodes drag onto a pane while the terminal is open. A pane refuses an agent that can't open there and says why, as legacy does."
+  },
+  "D5": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/panel/terminals.browser.test.tsx",
+      "apps/web/src/agentville/menu/AgentMenu.browser.test.tsx",
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx"
+    ]
+  }
+}

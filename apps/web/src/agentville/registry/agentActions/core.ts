@@ -1,11 +1,33 @@
 import { msg, type Msg } from "gt-react";
+import { openInTerminal, terminalBlock } from "../../menu/activate";
 import { openAgentSheet, patchAgent, selectAgent } from "../../menu/events";
+import { useMux } from "../../mux/store";
 import { hideAgent } from "../../notify/hideUndo";
+import { villageStore } from "../../village/store";
 import type { AgentAction } from "./types";
 
 // Providing context makes gt-react return a Msg even for labels without substitutions.
 const always = () => true;
+
 export default [
+  {
+    // Listed first in the menu (AgentMenu), as legacy does.
+    id: "term",
+    group: "open",
+    label: ({ agent }) => {
+      const mux = useMux.getState();
+      const there =
+        (mux.open && mux.focus === agent.id) ||
+        villageStore.getState().snapshot?.term?.running.includes(agent.id);
+      return there
+        ? (msg({ context: "Agent menu" })`In the terminal` as Msg)
+        : (msg({ context: "Agent menu" })`Open in terminal` as Msg);
+    },
+    when: ({ agent }) =>
+      agent.owner !== "t3" && Boolean(villageStore.getState().snapshot?.term?.available),
+    blocked: ({ agent }) => terminalBlock(agent),
+    run: ({ agent }) => openInTerminal(agent),
+  },
   {
     id: "open",
     group: "open",
@@ -37,6 +59,9 @@ export default [
       agent.important
         ? (msg({ context: "Agent menu" })`Unmark important` as Msg)
         : (msg({ context: "Agent menu" })`Mark important` as Msg),
+    title: msg({
+      context: "Agent menu",
+    })`Important agents are never folded away or tidied out of view (only Hide removes them), and come back with Restore after crash` as Msg,
     when: ({ agent }) => !["subagent", "teammate", "thread"].includes(agent.kind),
     run: ({ agent }) => patchAgent(agent.id, { important: agent.important ? null : true }),
   },

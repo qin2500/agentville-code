@@ -1,5 +1,5 @@
 import type { Agent } from "@t3tools/agentville-client";
-import { Plural, T, useGT, Var } from "gt-react";
+import { Plural, T, useGT, useMessages, Var } from "gt-react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import { AgentRow } from "./AgentRow";
 import type { ConversationSearchHit } from "./api";
@@ -48,6 +48,7 @@ export function FullTeamView({
   onGoToAgent,
 }: FullTeamViewProps) {
   const gt = useGT();
+  const m = useMessages();
 
   const renderCard = (card: FullCard) => {
     if (card.kind === "solo") {
@@ -170,7 +171,8 @@ export function FullTeamView({
   return (
     <>
       {sections.map((section) => {
-        const instr = section.kind === "project" ? instructionChipInfo(section.instructions) : null;
+        const instr =
+          section.kind === "project" ? instructionChipInfo(section.instructions, m) : null;
         return (
           <section key={section.key} data-av-proj={section.kind} className="px-3 pt-3">
             <h2
@@ -287,7 +289,7 @@ export function DockedTeamView({
           ) : (
             <span className="w-5 shrink-0" aria-hidden="true" />
           )}
-          <div className="min-w-0 flex-1">
+          <div className="relative min-w-0 flex-1">
             <AgentRow
               agent={agent}
               parent={agent.parentId ? (byId.get(agent.parentId) ?? null) : null}

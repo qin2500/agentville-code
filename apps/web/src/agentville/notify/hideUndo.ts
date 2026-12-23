@@ -1,12 +1,15 @@
 /** Hiding an agent says where it went and offers to take it back, as legacy did. */
 import { getMessages, msg } from "gt-react";
 
-import { patchAgent } from "../menu/events";
+import { failureReason, patchAgent } from "../menu/events";
+import { usePanelStore } from "../panel/panelStore";
 import { villageStore } from "../village/store";
 import { showAgentvilleToast } from "./toast";
 
 export async function hideAgent(agent: { readonly id: string; readonly name: string }) {
   await patchAgent(agent.id, { hidden: true });
+  const panel = usePanelStore.getState();
+  if (panel.selectedId === agent.id && !panel.filters.showHidden) panel.selectAgent(null);
   const m = await getMessages();
   const agents = villageStore.getState().snapshot?.agents ?? [];
   // The poll may not show this one as hidden yet.
@@ -19,7 +22,7 @@ export async function hideAgent(agent: { readonly id: string; readonly name: str
       label: m(msg`Undo`),
       run: () =>
         void patchAgent(agent.id, { hidden: null }).catch((cause: unknown) => {
-          const reason = cause instanceof Error ? cause.message : String(cause);
+          const reason = failureReason(cause);
           showAgentvilleToast(m(msg`Couldn't unhide: ${{ reason }}`));
         }),
     },
