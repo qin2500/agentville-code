@@ -31,12 +31,15 @@ export default function TopbarCounters() {
   const stalledActive = !loading && stalled > 0;
 
   return (
-    <div data-av-topbar="" className="relative flex flex-1 items-center gap-3">
+    <div
+      data-av-topbar=""
+      className="relative flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"
+    >
       <div
         id="counters"
         role="group"
         aria-label={gt`Agent counts`}
-        className={`flex items-center gap-3${offline ? " opacity-50" : ""}`}
+        className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1${offline ? " opacity-50" : ""}`}
       >
         <span data-av-pillgroup={split ? "split" : "single"} className="inline-flex">
           <button

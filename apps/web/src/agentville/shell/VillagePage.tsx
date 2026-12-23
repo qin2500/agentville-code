@@ -19,7 +19,8 @@ export function VillagePage() {
       }
       terminal={<MuxStage />}
     >
-      <div className={panelMode === "full" ? "hidden" : "flex min-w-0 flex-1"}>
+      {/* Full panel: no box of its own, so the peek column can sit beside the panel. */}
+      <div className={panelMode === "full" ? "contents" : "flex min-w-0 flex-1"}>
         <VillageCanvas covered={panelMode === "full"} />
       </div>
       <AgentMenu />
