@@ -5,6 +5,8 @@
  */
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 
+import { eventDocument } from "../../lib/ownerWindow";
+import { getTerminalFocusOwner } from "../../lib/terminalFocus";
 import type { MuxDirection } from "./model";
 
 export type MuxKeyAction =
@@ -51,4 +53,14 @@ export function muxKeyAction(
   if (bracket) return { kind: "cycle", step };
   if (code === "KeyW") return { kind: "close" };
   return null;
+}
+
+/**
+ * Whether a focused engine terminal keeps this key from the app: a split key, with one pane (the
+ * PTY gets it) or more. The app's thread keys use the same Ctrl+Shift+[ ] outside macOS.
+ */
+export function engineTerminalKeeps(event: KeyboardEvent): boolean {
+  return (
+    getTerminalFocusOwner(eventDocument(event)) === "agentville" && muxKeyAction(event, 2) !== null
+  );
 }

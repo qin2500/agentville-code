@@ -208,7 +208,9 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
           {error ?? status?.detail}
         </p>
       ) : null}
-      <div ref={grid} className="flex min-h-0 flex-1">
+      {/* Above the sidebar's resize rail (z-10), which reaches 8 px in here and would take a
+          selection that starts at the edge. The rail keeps its half inside the sidebar. */}
+      <div ref={grid} className="relative z-10 flex min-h-0 flex-1">
         <MuxGrid
           layout={layout}
           focus={focus}

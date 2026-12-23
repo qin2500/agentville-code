@@ -41,7 +41,7 @@ it("keeps custom thread shortcuts working after the composer takes focus", async
   const third = threadWithHistory("thread-c", 1);
   const threads = [first, second, third];
   using _environment = installFakeEnvironment(threads);
-  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  using platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
   await page.viewport(1400, 900);
   const path = (id: string) => `/${ENVIRONMENT_ID}/${id}`;
   await using app = await openApp(path(first.id));
@@ -72,4 +72,13 @@ it("keeps custom thread shortcuts working after the composer takes focus", async
   input.focus();
   await userEvent.keyboard("{Meta>}1{/Meta}");
   expect(app.router.history.location.pathname).toBe(path(second.id));
+
+  // Outside macOS an engine terminal cycles its panes with the thread keys; a thread's does not.
+  platform.mockReturnValue("Linux x86_64");
+  input.dataset.terminalOwner = "agentville";
+  await userEvent.keyboard("{Control>}{Shift>}]{/Shift}{/Control}");
+  expect(app.router.history.location.pathname).toBe(path(second.id));
+  input.dataset.terminalOwner = "drawer";
+  await userEvent.keyboard("{Control>}{Shift>}]{/Shift}{/Control}");
+  await vi.waitFor(() => expect(app.router.history.location.pathname).toBe(path(third.id)));
 });
