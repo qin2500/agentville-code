@@ -12,7 +12,7 @@ const frame = (text: string) =>
   `<cross-session-message from-name="Agentville">\n${text}\n</cross-session-message>`;
 
 // No passthrough. Even unexpected requests can only reach this in-memory fixture.
-function fixture() {
+function fixture(restoreRun?: () => Response) {
   const base = replaySnapshot();
   const agents = ["Orchid", "Willow", "Cedar", "Self", "Closed"].map((name, i) => ({
     ...base.agents[0]!,
@@ -34,13 +34,14 @@ function fixture() {
     restore: { lost: 1, sessions: 0, boot: 10, at: 1, dismissed: false },
   };
   const writes: { path: string; body: unknown }[] = [];
+  const engine = { restored: false };
   const request = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
     const path = String(url).replace("/api/agentville/", "");
     const body = JSON.parse(String(init?.body ?? "{}"));
     if (path === "agents") return Response.json({ ...base, agents, fleet });
     if (path === "restore")
       return Response.json({
-        jobs: [{ id: "lost", name: "Lost job", crown: true }],
+        jobs: engine.restored ? [] : [{ id: "lost", name: "Lost job", crown: true }],
         sessions: [],
         codex: [],
         excluded: {},
@@ -81,6 +82,8 @@ function fixture() {
           relayed: [],
           commands: [],
         });
+      case "restore/run":
+        return restoreRun!();
       case "restore/preview":
         return Response.json({
           confirm: "restart",
@@ -98,7 +101,7 @@ function fixture() {
         throw new Error("Unexpected request " + path);
     }
   });
-  return { agents, writes, [Symbol.dispose]: () => request.mockRestore() };
+  return { agents, writes, engine, [Symbol.dispose]: () => request.mockRestore() };
 }
 async function menu(name: string) {
   await button(/^Fleet/).click();
@@ -186,4 +189,22 @@ it("[parity:B19] reviews restart commands and crown message before running", asy
   await expect.element(page.getByText("example restart")).toBeVisible();
   await expect.element(page.getByText("Example recovery message")).toBeVisible();
   expect(engine.writes).toEqual([{ path: "restore/preview", body: { ids: ["lost"] } }]);
+});
+it("[parity:B19] a restore that times out stays pending until the jobs are back", async () => {
+  using engine = fixture(() => Response.json({ health: "down" }, { status: 503 }));
+  await using _screen = await render(<Fleet />);
+  await menu("Restore after crash (1)");
+  await button(/^Review/).click();
+  await button("Restart (1)").click();
+  await expect.element(page.getByText(/Still restoring/)).toBeVisible();
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  await button("Close").click();
+  await menu("Restore after crash (1)");
+  await expect.element(page.getByText(/Still restoring/)).toBeVisible();
+  await expect.element(button(/^(Review|Restart)/)).not.toBeInTheDocument();
+  engine.engine.restored = true;
+  await expect
+    .element(page.getByText("Every chosen job is running again."), { timeout: 10000 })
+    .toBeVisible();
+  expect(engine.writes.filter((w) => w.path === "restore/run")).toHaveLength(1);
 });

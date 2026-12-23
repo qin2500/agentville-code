@@ -55,6 +55,12 @@ export default function Fleet() {
       >
         {gt`Fleet`} {pending && gt`· Paused`} ▾
       </button>
+      <button
+        className="shrink-0 rounded-md border px-3 py-1 hover:bg-muted"
+        onClick={() => open("many")}
+      >
+        {gt`Message agents…`}
+      </button>
       {resume ? (
         <div className="flex items-center gap-2">
           {gt`Agents paused`} ({pending.ids.length}){" "}

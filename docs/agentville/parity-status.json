@@ -100,24 +100,33 @@
     "evidence": []
   },
   "B8": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/terminal/session.engine.test.ts",
+      "apps/web/src/agentville/terminal/EngineTerminalPane.browser.test.tsx"
+    ]
   },
   "B9": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/terminal/session.engine.test.ts"]
   },
   "B10": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/terminal/session.engine.test.ts",
+      "apps/web/src/agentville/terminal/reattach.test.ts"
+    ]
   },
   "B11": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/terminal/EngineTerminalPane.browser.test.tsx",
+      "apps/web/src/agentville/terminal/keys.test.ts"
+    ]
   },
   "B12": {
     "status": "todo",
@@ -170,9 +179,9 @@
     "evidence": []
   },
   "B22": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/terminal/session.engine.test.ts"]
   },
   "C1": {
     "status": "todo",
@@ -591,19 +600,26 @@
     "evidence": []
   },
   "H2": {
-    "status": "todo",
+    "status": "done",
     "wp": "GATE",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/test/gateway-mail.test.mjs"]
   },
   "H3": {
-    "status": "todo",
+    "status": "done",
     "wp": "GATE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/gateway/Gateway.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/gateway-mail.test.mjs"
+    ]
   },
   "H4": {
-    "status": "todo",
+    "status": "done",
     "wp": "GATE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/gateway/mail.test.ts",
+      "apps/web/src/agentville/gateway/Gateway.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/auto-send.test.mjs"
+    ]
   },
   "H5": {
     "status": "todo",
@@ -611,19 +627,26 @@
     "evidence": []
   },
   "H6": {
-    "status": "todo",
+    "status": "done",
     "wp": "GATE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/gateway/Gateway.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/gateway-decide.test.mjs",
+      "packages/agentville-engine/upstream/test/gateway-route.test.mjs"
+    ]
   },
   "H7": {
-    "status": "todo",
+    "status": "done",
     "wp": "GATE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/gateway/mail.test.ts",
+      "packages/agentville-engine/upstream/test/owner-talk.test.mjs"
+    ]
   },
   "H8": {
-    "status": "todo",
+    "status": "done",
     "wp": "GATE",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/upstream/tools/gateway.mjs"]
   },
   "I1": {
     "status": "todo",

@@ -16,8 +16,8 @@ export const villageFetch: typeof fetch = async (path, init) => {
   if (token) headers.set("Authorization", `Bearer ${token}`);
   return fetch(url, { ...init, headers, redirect: "error" });
 };
-export const villageStore = isElectron
-  ? createAgentsStore({
-      client: createEngineClient({ baseUrl: "/api/agentville", fetch: villageFetch }),
-    })
-  : agentsStore;
+export const villageClient = isElectron
+  ? createEngineClient({ baseUrl: "/api/agentville", fetch: villageFetch })
+  : createEngineClient({ baseUrl: "/api/agentville" });
+
+export const villageStore = isElectron ? createAgentsStore({ client: villageClient }) : agentsStore;

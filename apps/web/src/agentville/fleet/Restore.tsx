@@ -1,5 +1,6 @@
 import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
+import { EngineRequestError } from "@t3tools/agentville-client";
 import { api, type Recipient, type Result } from "./api";
 import { Copy, Outcome, toggle } from "./shared";
 
@@ -22,12 +23,91 @@ type Preview = {
   message: { to: string[]; text: string } | null;
 };
 
+/**
+ * A run that has no answer yet. It lives outside the dialog so that reopening it can't start the
+ * same restore twice. The engine answers only when every job is done, so without an answer the
+ * jobs that leave the lost list are the only progress there is.
+ */
+let pending: { jobs: (Recipient & Job)[]; until: number; crown: boolean } | undefined;
+/** The engine gives one job two start attempts and two waits: about six minutes. */
+const PER_JOB_MS = 7 * 60_000;
+const POLL_MS = 3000;
+/** The engine said no, so nothing started. Anything else may have. */
+const refused = (e: unknown) =>
+  e instanceof EngineRequestError && (e.status < 500 || e.status === 501);
+
+function Unconfirmed({ onStop }: { onStop: () => void }) {
+  const gt = useGT();
+  const [run] = useState(() => pending!);
+  const [lost, setLost] = useState(() => run.jobs.map((j) => j.id));
+  const [late, setLate] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Poll the engine only while this view is open.
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const data = await api<Lost>("restore");
+        if (!active) return;
+        const ids = data.jobs.map((j) => j.id);
+        const left = run.jobs.map((j) => j.id).filter((id) => ids.includes(id));
+        setLost(left);
+        if (!left.length) {
+          pending = undefined;
+          return;
+        }
+      } catch {
+        /* Keep asking: the engine may be busy or away. */
+      }
+      if (!active) return;
+      setLate(Date.now() > run.until);
+      timer = setTimeout(poll, POLL_MS);
+    }
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [run]);
+  return (
+    <div role="status">
+      <p>
+        {!lost.length
+          ? gt`Every chosen job is running again.`
+          : late
+            ? gt`The engine never confirmed this restore. Check these agents before you try again.`
+            : gt`Still restoring. No answer from the engine yet, so don't start it again.`}
+      </p>
+      {run.crown && <p>{gt`Check that the restarted boss received its message.`}</p>}
+      {run.jobs.map((j) => (
+        <p key={j.id}>
+          {j.name} · {lost.includes(j.id) ? gt`Waiting` : gt`Running`}
+        </p>
+      ))}
+      {late && !!lost.length && (
+        <button
+          onClick={() => {
+            pending = undefined;
+            onStop();
+          }}
+        >{gt`Back to the list`}</button>
+      )}
+    </div>
+  );
+}
+
 export function Restore() {
+  const [waiting, setWaiting] = useState(() => !!pending);
+  return waiting ? <Unconfirmed onStop={() => setWaiting(false)} /> : <Review />;
+}
+
+function Review() {
   const gt = useGT();
   const [lost, setLost] = useState<Lost>();
   const [checked, setChecked] = useState<string[]>([]);
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [error, setError] = useState("");
   const [out, setOut] = useState<{ results: Result[]; messages: Result[] }>();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the lost-job request scoped to the open restore dialog and discard late responses.
@@ -62,15 +142,25 @@ export function Restore() {
     if (!preview?.confirm || preview.blocked || !preview.jobs.length || busy || out) return;
     setBusy(true);
     setError("");
+    // Set before the request: closing the dialog mid-run must not offer the same jobs again.
+    const run = {
+      jobs: preview.jobs,
+      until: Date.now() + preview.jobs.length * PER_JOB_MS,
+      crown: !!preview.message,
+    };
+    pending = run;
     try {
-      setOut(
-        await api<{ results: Result[]; messages: Result[] }>("restore/run", {
-          confirm: preview.confirm,
-        }),
-      );
+      const done = await api<{ results: Result[]; messages: Result[] }>("restore/run", {
+        confirm: preview.confirm,
+      });
+      pending = undefined;
+      setOut(done);
     } catch (e) {
-      setError(String(e));
-      setPreview(undefined);
+      if (refused(e)) {
+        pending = undefined;
+        setError(String(e));
+        setPreview(undefined);
+      } else setUnconfirmed(true);
     }
     setBusy(false);
   }
@@ -79,6 +169,15 @@ export function Restore() {
       {j.name} · {j.project} {j.crown && gt`Boss`} {j.important && gt`★ Important`}
     </>
   );
+  if (unconfirmed)
+    return (
+      <Unconfirmed
+        onStop={() => {
+          setPreview(undefined);
+          setUnconfirmed(false);
+        }}
+      />
+    );
   return (
     <>
       {error && <p role="alert">{error}</p>}
