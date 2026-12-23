@@ -187,7 +187,7 @@ it("[parity:B18] excludes unreachable targets and retires the preview on edit", 
 it("[parity:B19] reviews restart commands and crown message before running", async () => {
   using engine = fixture();
   await using _screen = await render(<Fleet />);
-  await expect.element(page.getByText("Your Mac restarted — 1 agent was running.")).toBeVisible();
+  await expect.element(page.getByText(/Your Mac restarted: 1 agent was running\./)).toBeVisible();
   await menu("Restore after crash (1)");
   await expect
     .element(page.getByText(/Your Mac restarted moments ago. These were running before it/))

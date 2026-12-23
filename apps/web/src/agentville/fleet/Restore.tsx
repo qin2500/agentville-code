@@ -105,6 +105,7 @@ export function Restore() {
 
 function Review() {
   const gt = useGT();
+  const [now] = useState(Date.now);
   const [lost, setLost] = useState<Lost>();
   const [checked, setChecked] = useState<string[]>([]);
   const [preview, setPreview] = useState<Preview>();
@@ -167,7 +168,7 @@ function Review() {
     setBusy(false);
   }
   function ago(time: number) {
-    const minutes = Math.floor(Math.max(0, Date.now() - time) / 60_000);
+    const minutes = Math.floor(Math.max(0, now - time) / 60_000);
     if (minutes < 1) return gt`moments ago`;
     if (minutes < 60) return gt`${{ minutes }} min ago`;
     if (minutes < 2880) return gt`${{ hours: Math.floor(minutes / 60) }} hr ago`;

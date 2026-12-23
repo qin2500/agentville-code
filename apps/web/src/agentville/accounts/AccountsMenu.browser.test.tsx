@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { locators, page, userEvent, type Locator } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { ToastProvider } from "../../components/ui/toast";
 import { AccountsTopbarItem } from "./AccountsTopbarItem";
 import "../../index.css";
 
@@ -25,7 +26,7 @@ interface MockBackendState {
   list: AccountsListResponse;
   usage: Array<AccountUsageEntry>;
   status: AccountStatusResponse;
-  switchHandler?: ((to: string, confirm: string) => Response) | undefined;
+  switchHandler?: ((to: string, confirm: string) => Response | Promise<Response>) | undefined;
   undoHandler?: (() => Response) | undefined;
   patches: Array<{ id: string; body: Record<string, unknown> }>;
   addStarts: Array<Record<string, unknown>>;
@@ -313,6 +314,44 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
       .toMatchTextContent("Not attempted after the first respawn failed");
     await expect.element(dialog.getByRole("button", { name: "Undo" })).not.toBeInTheDocument();
     await expect.element(page.getByCss("[data-acct-trigger]")).toMatchTextContent(/Pool/);
+  });
+
+  it("a rollback behind a closed sheet shows a toast whose Details reopens the result [parity:E5]", async () => {
+    const answer = Promise.withResolvers<Response>();
+    const { api } = createMockBackend({ switchHandler: () => answer.promise });
+    await using _screen = await render(
+      <ToastProvider>
+        <AccountsTopbarItem api={api} now={FIXED_NOW} />
+      </ToastProvider>,
+    );
+    await page.getByCss("[data-acct-trigger]").click();
+    // Hover first: the floating controls only take clicks once the row is hovered or focused.
+    await page.getByCss('[data-row="personal"]').hover();
+    await page
+      .getByCss("[data-acct-menu-pop]")
+      .getByRole("button", { name: "Switch to your personal account" })
+      .click();
+    const dialog = page.getByCss("[data-acct-dialog]");
+    await dialog.hover();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog).not.toBeInTheDocument();
+    answer.resolve(
+      Response.json({
+        to: "personal",
+        restored: true,
+        reason: "first respawn failed",
+        results: [{ id: "aaaa0001", status: "failed", detail: "Respawn failed (exit 7)" }],
+        sessions: [],
+      }),
+    );
+    await expect
+      .element(page.getByText("Account switch rolled back: the first job failed"))
+      .toBeVisible();
+    await page.getByRole("button", { name: "Details" }).click();
+    await expect
+      .element(dialog.getByRole("heading", { level: 2 }))
+      .toMatchTextContent("Nothing changed: the switch was rolled back");
   });
 
   it("shows unknown personal login tip with Copy and recovers from 409 expired preview [parity:F6]", async () => {

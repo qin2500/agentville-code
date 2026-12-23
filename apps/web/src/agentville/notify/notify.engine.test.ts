@@ -1,12 +1,14 @@
 /** Agent-pushed notices on a throwaway engine (never port 5275), sent as agents send them. */
 // oxlint-disable effecttsgo/node-builtin-import -- a Node test beside a non-Effect engine.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeOS from "node:os";
 import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 
 import { startDevEngine, type DevEngine } from "../terminal/testing/devEngine";
 
+const isWindows = NodeOS.type() === "Windows_NT";
 const tools = NodeURL.fileURLToPath(
   new URL("../../../../../packages/agentville-engine/upstream/tools/", import.meta.url),
 );
@@ -17,7 +19,7 @@ beforeAll(async () => {
 });
 afterAll(() => engine?.dispose());
 
-it.skipIf(process.platform === "win32")(
+it.skipIf(isWindows)(
   "[parity:E4] notify.mjs and `agentville notify` put a notice on the agent until it is opened",
   async () => {
     const id = `claude-code:${engine.ids.boss}`;

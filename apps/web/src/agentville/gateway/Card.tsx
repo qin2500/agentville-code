@@ -36,10 +36,11 @@ async function submit(item: Item, decision: Decision, agentId: string | null, no
       );
 }
 
-function Clock({ item, active }: { item: Item; active: boolean }) {
+function Clock({ item, active, left }: { item: Item; active: boolean; left?: number | undefined }) {
   const m = useMessages();
   const [now, setNow] = useState(Date.now);
   const timed = "id" in item ? !item.held && item.autoAt : item.deadline;
+  const paused = left !== undefined;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps a one-second countdown timer in step with the page being visible
   useEffect(() => {
     if (!active || !timed) return;
@@ -50,7 +51,7 @@ function Clock({ item, active }: { item: Item; active: boolean }) {
       const tick = () => {
         const time = Date.now();
         setNow(time);
-        if (time >= Number(timed)) window.clearInterval(timer);
+        if (!paused && time >= Number(timed)) window.clearInterval(timer);
       };
       timer = window.setInterval(tick, 1000);
       tick();
@@ -61,19 +62,22 @@ function Clock({ item, active }: { item: Item; active: boolean }) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [active, timed]);
-  return <small className="tabular-nums text-muted-foreground">{clock(item, now, m)}</small>;
+  }, [active, timed, paused]);
+  return <small className="tabular-nums text-muted-foreground">{clock(item, now, m, left)}</small>;
 }
 
 export function Card({
   item,
   agents,
   active,
+  left,
   onDone,
 }: {
   item: Item;
   agents: readonly Agent[];
   active: boolean;
+  /** Milliseconds left on a countdown stopped by the pointer. */
+  left?: number | undefined;
   onDone: () => void;
 }) {
   const gt = useGT();
@@ -153,7 +157,7 @@ export function Card({
             />
           </>
         )}
-        <Clock item={current} active={active} />
+        <Clock item={current} active={active} left={left} />
         {error && (
           <p role="alert" className="text-destructive">
             {error}

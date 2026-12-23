@@ -98,6 +98,10 @@ it("[parity:H1] shows the gateway's state and routing, and says what a route sti
   const gateway = {
     name: "Example gateway",
     agents: [{ id: "a", name: "Sample", live: true, important: false, talk: 1 }],
+    configured: true,
+    unread: 2,
+    pending: 0,
+    recent: [],
     awaiting: [],
     outbox: [],
   };

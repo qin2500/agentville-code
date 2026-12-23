@@ -18,6 +18,10 @@ it("[parity:H4] counts down to the server deadline and gives holds priority", ()
     "Waiting for you: sensitive content",
   );
   expect(clock({ ...outgoing, autoAt: null }, 0)).toBe("Waiting for you");
+  expect(clock(outgoing, 90000, undefined, 11500)).toBe("Paused while you're here: 12 s left");
+  expect(clock({ ...outgoing, paused: true }, 3000)).toBe("Paused while you're here: 12 s left");
+  expect(clock({ ...outgoing, paused: true }, 90000)).toBe("Paused while you're here: 0 s left");
+  expect(clock({ ...outgoing, held: true }, 0, undefined, 11500)).toBe("Held: waits for you");
 });
 it("[parity:H6] describes each judge decision and never invents a deadline", () => {
   const item = {

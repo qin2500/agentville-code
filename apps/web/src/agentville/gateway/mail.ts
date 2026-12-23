@@ -40,6 +40,7 @@ export const Mail = S.Struct({
       held: S.Boolean,
       heldWhy: text,
       autoAt: time,
+      paused: S.optionalKey(S.Boolean),
     }),
   ),
 });
@@ -47,14 +48,17 @@ export type Agent = (typeof Mail.Type.agents)[number];
 export type Incoming = (typeof Mail.Type.awaiting)[number];
 export type Outgoing = (typeof Mail.Type.outbox)[number];
 export type Item = Incoming | Outgoing;
-export function clock(item: Item, now: number, resolve: MessageResolver = mSource) {
+/** `left` is a countdown this page has stopped, in milliseconds. */
+export function clock(item: Item, now: number, resolve: MessageResolver = mSource, left?: number) {
   if ("id" in item && item.held)
     return item.heldWhy
       ? resolve(msg`Waiting for you: ${{ reason: item.heldWhy }}`)
       : resolve(msg("Held: waits for you"));
   const at = "id" in item ? item.autoAt : item.deadline;
   if (!at) return resolve(msg("Waiting for you"));
-  const seconds = Math.ceil((at - now) / 1000);
+  const seconds = Math.ceil((left ?? at - now) / 1000);
+  if ("id" in item && (item.paused || left !== undefined))
+    return resolve(msg`Paused while you're here: ${{ seconds: Math.max(0, seconds) }} s left`);
   if ("id" in item)
     return seconds > 0
       ? resolve(msg`Sends by itself in ${{ seconds }} s unless you choose`)

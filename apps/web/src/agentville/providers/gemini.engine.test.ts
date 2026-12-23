@@ -10,6 +10,7 @@ import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 
 import { startDevEngine, type DevEngine } from "../terminal/testing/devEngine";
 
+const isWindows = NodeOS.type() === "Windows_NT";
 const RESET = "2099-01-01T00:00:00Z";
 const usage = {
   command: {
@@ -41,7 +42,7 @@ afterAll(async () => {
   NodeFS.rmSync(dir, { recursive: true, force: true });
 });
 
-it.skipIf(process.platform === "win32")(
+it.skipIf(isWindows)(
   "[parity:G4] signs in one Gemini account through agy and reports its quota stop",
   async () => {
     const post = async (path: string) =>

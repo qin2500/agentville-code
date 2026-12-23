@@ -5,6 +5,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- a Node test beside a non-Effect engine.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
@@ -13,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { TerminalSession } from "../terminal/session";
 import { devEngineTransport, startDevEngine, type DevEngine } from "../terminal/testing/devEngine";
 
+const isWindows = NodeOS.type() === "Windows_NT";
 const tool = NodeURL.fileURLToPath(
   new URL("../../../../../packages/agentville-engine/upstream/tools/gateway.mjs", import.meta.url),
 );
@@ -50,7 +52,7 @@ const post = (path: string, body: unknown, ui = false) =>
     body: JSON.stringify(body),
   });
 
-describe.skipIf(process.platform === "win32")("gateway", () => {
+describe.skipIf(isWindows)("gateway", () => {
   it("[parity:H1] opens its terminal with its own HOME and folder, only for the page", async () => {
     expect(await (await engine.request("/gateway/status")).json()).toMatchObject({
       configured: true,

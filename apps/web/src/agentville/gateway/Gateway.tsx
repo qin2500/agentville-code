@@ -1,10 +1,36 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { villageStore } from "../village/store";
 import { Card, idOf, useMail } from "./Card";
 import { destination, title, verdict, type Item } from "./mail";
+import { useHoverPause } from "./hoverPause";
 import { GatewaySettings } from "./Settings";
+
+/** Its own component, so that a pop-up that goes away also ends its hover pause. */
+function Popup({
+  label,
+  items,
+  children,
+}: {
+  label: string;
+  items: readonly Item[];
+  children: (pause: ReturnType<typeof useHoverPause>) => ReactNode;
+}) {
+  const root = useRef<HTMLElement>(null);
+  const pause = useHoverPause(root, items);
+  return (
+    <section
+      ref={root}
+      id="gw-popup"
+      aria-label={label}
+      className="fixed right-3 bottom-3 z-50 max-h-[80vh] max-w-[calc(100vw-24px)] overflow-auto overscroll-contain rounded-xl border bg-popover text-sm text-popover-foreground shadow-xl wrap-anywhere"
+    >
+      {children(pause)}
+    </section>
+  );
+}
+
 export default function Gateway() {
   const gt = useGT();
   const m = useMessages();
@@ -14,6 +40,8 @@ export default function Gateway() {
   const [done, setDone] = useState<string[]>([]);
   const previous = useRef<Set<string> | null>(null);
   const requested = useRef(false);
+  const pill = useRef<HTMLButtonElement>(null);
+  const minimise = useRef<HTMLButtonElement>(null);
   const items: readonly Item[] = mail ? [...mail.awaiting, ...mail.outbox] : [];
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the engine store: a new message opens the pop-up and notifies
   useEffect(() => {
@@ -94,38 +122,52 @@ export default function Gateway() {
       </button>
       {(count > 0 || settings) &&
         createPortal(
-          <section
-            id="gw-popup"
-            aria-label={gt`Gateway`}
-            className="fixed right-3 bottom-3 z-50 max-h-[80vh] max-w-[calc(100vw-24px)] overflow-auto overscroll-contain rounded-xl border bg-popover text-sm text-popover-foreground shadow-xl wrap-anywhere"
-          >
-            {count > 0 && collapsed && (
-              <button type="button" className="px-4 py-2" onClick={() => collapse(false)}>
-                ✉ {gt`${{ count }} waiting`}
-              </button>
+          <Popup label={gt`Gateway`} items={pending}>
+            {(pause) => (
+              <>
+                {count > 0 && collapsed && (
+                  <button
+                    ref={pill}
+                    type="button"
+                    className="px-4 py-2"
+                    onClick={() => {
+                      flushSync(() => collapse(false));
+                      minimise.current?.focus();
+                    }}
+                  >
+                    ✉ {gt`${{ count }} waiting`}
+                  </button>
+                )}
+                <div hidden={!!count && collapsed} className="w-95 max-w-full">
+                  <header className="sticky top-0 flex justify-between bg-muted px-3 py-2">
+                    <strong>{mail.name}</strong>
+                    <button
+                      ref={minimise}
+                      type="button"
+                      onClick={() => {
+                        if (!count) return showSettings(false);
+                        flushSync(() => collapse(true));
+                        pill.current?.focus();
+                      }}
+                    >
+                      {count ? <T>Minimise</T> : <T>Close</T>}
+                    </button>
+                  </header>
+                  {pending.map((item) => (
+                    <Card
+                      key={idOf(item)}
+                      item={pause.shown(item)}
+                      left={pause.left(item)}
+                      agents={mail.agents}
+                      active={!collapsed}
+                      onDone={() => setDone((old) => [...old, idOf(item)])}
+                    />
+                  ))}
+                  {!count && settings && <GatewaySettings />}
+                </div>
+              </>
             )}
-            <div hidden={!!count && collapsed} className="w-95 max-w-full">
-              <header className="sticky top-0 flex justify-between bg-muted px-3 py-2">
-                <strong>{mail.name}</strong>
-                <button
-                  type="button"
-                  onClick={() => (count ? collapse(true) : showSettings(false))}
-                >
-                  {count ? <T>Minimise</T> : <T>Close</T>}
-                </button>
-              </header>
-              {pending.map((item) => (
-                <Card
-                  key={idOf(item)}
-                  item={item}
-                  agents={mail.agents}
-                  active={!collapsed}
-                  onDone={() => setDone((old) => [...old, idOf(item)])}
-                />
-              ))}
-              {!count && settings && <GatewaySettings />}
-            </div>
-          </section>,
+          </Popup>,
           document.body,
         )}
     </>

@@ -55,15 +55,16 @@
       "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx",
       "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
     ],
-    "note": "Hiding an agent now shows the Undo toast."
+    "note": "Hide offers Undo; a rolled-back account switch behind a closed sheet offers Details. The auto-switch Undo toast is proven in the accounts package. Legacy's 'Another window saved a different town' toast is a choice box in the village here, which the full panel hides."
   },
   "E6": {
     "status": "wip",
     "evidence": [
       "apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx",
+      "apps/web/src/agentville/browser/DesktopTab.browser.test.tsx",
       "apps/web/src/agentville/browser/model.test.ts"
     ],
-    "note": "Manual check in the desktop app: open two pages, back, forward, reload, resize, expand, collapse, open externally, then restart and see width and expanded state kept."
+    "note": "Tabs keep history and page over a switch or collapse, live tabs stream only while visible, refused addresses say why, the panel starts below a wrapped top bar. The desktop view is proven against a stand-in for Electron's webview. Manual check in the desktop app: open two pages, go to a second address in each, switch tabs, collapse and reopen (nothing reloads), back, forward, reload, resize, expand, open externally, then restart and see width and expanded state kept."
   },
   "E9": {
     "status": "wip",
@@ -93,8 +94,9 @@
   "H5": {
     "status": "wip",
     "evidence": [
+      "apps/web/src/agentville/gateway/approvalWording.engine.test.ts",
       "apps/web/src/agentville/gateway/gateway.engine.test.ts"
     ],
-    "note": "Matches legacy. Two engine gaps in server/approval-note.mjs: 'approved by the owner' and 'sent by our agent' are not refused, and 'approved this change' in ordinary text is refused."
+    "note": "Matches legacy, but the engine's rule has gaps: 41 owner-approval or sent-by-an-agent wordings are queued (for example 'Approved by the owner.' and 'Sent by an agent.'), the subject is never checked, and 14 normal messages are refused (for example 'Robin approved this change yesterday.'). Each is an it.fails test. Needs a fix in the engine's approval-note.mjs and serve.mjs."
   }
 }

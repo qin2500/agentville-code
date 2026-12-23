@@ -5,9 +5,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { usePreviewWebviewConfig } from "../../browser/previewWebviewConfigState";
 import { isElectron } from "../../env";
+import { observeResize } from "../../lib/observeResize";
 import { ensureLocalApi } from "../../localApi";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { villageStore } from "../village/store";
+import { AddressRefused } from "./AddressRefused";
 import { LiveView, type LiveTab } from "./LiveView";
 import { normalizeUrl, webUrl } from "./model";
 import { client } from "./transport";
@@ -22,136 +24,203 @@ interface Page {
   id: string;
   url: string;
   title: string;
+  /** Titled after the agent that opened it, until it goes to another address. */
+  named: boolean;
 }
 
-function DesktopPage({
-  environmentId,
-  url,
-  onNavigate,
-}: {
-  environmentId: EnvironmentId;
-  url: string;
-  onNavigate: (url: string) => void;
-}) {
-  // Its own profile, which the desktop shell holds to the legacy browser's permissions.
-  const config = usePreviewWebviewConfig(environmentId, "agentville");
-  const view = useRef<HTMLElementTagNameMap["webview"]>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Electron emits navigation outside React.
-  useEffect(() => {
-    const element = view.current;
-    if (!config || !element) return;
-    function navigate(event: Event) {
-      const detail = event as Event & { url: string; isMainFrame?: boolean };
-      if (detail.isMainFrame !== false && webUrl(detail.url)) onNavigate(detail.url);
-    }
-    element.addEventListener("did-navigate", navigate);
-    element.addEventListener("did-navigate-in-page", navigate);
-    return () => {
-      element.removeEventListener("did-navigate", navigate);
-      element.removeEventListener("did-navigate-in-page", navigate);
-    };
-  }, [config, onNavigate]);
-  if (!config) return <T>Loading browser…</T>;
-  return (
-    <webview
-      ref={view}
-      className="min-h-0 flex-1"
-      partition={config.partition}
-      webpreferences={config.webPreferences}
-      {...(config.preloadUrl ? { preload: config.preloadUrl } : {})}
-      src={url}
-    />
-  );
+/** What the address row needs from a page; the iframe and the desktop view move differently. */
+interface Controls {
+  readonly back: (() => void) | null;
+  readonly forward: (() => void) | null;
+  readonly reload: () => void;
+  readonly go: (url: string) => void;
 }
 
-function PageView({ tab, update }: { tab: Page; update: (url: string) => void }) {
+function AddressBar({ url, controls }: { url: string; controls: Controls }) {
   const gt = useGT();
-  const environmentId = usePrimaryEnvironmentId();
-  const [history, setHistory] = useState(tab.url ? [tab.url] : []);
-  const [index, setIndex] = useState(tab.url ? 0 : -1);
-  const [generation, reload] = useState(0);
   const [invalid, setInvalid] = useState(false);
-  function navigate(url: string) {
-    if (url === tab.url) return;
-    setHistory([...history.slice(0, index + 1), url]);
-    setIndex(index + 1);
-    update(url);
-  }
-  function move(i: number) {
-    setIndex(i);
-    const url = history[i]!;
-    if (url) update(url);
-  }
   return (
     <>
       <form
         className="flex items-center gap-2 border-b p-2"
         onSubmit={(e) => {
           e.preventDefault();
-          const url = normalizeUrl(String(new FormData(e.currentTarget).get("address")));
-          setInvalid(!url);
-          if (url) navigate(url);
+          const next = normalizeUrl(String(new FormData(e.currentTarget).get("address")));
+          setInvalid(!next);
+          if (next) controls.go(next);
         }}
       >
         <button
           type="button"
-          disabled={index <= 0}
+          disabled={!controls.back}
           aria-label={gt`Back`}
-          onClick={() => move(index - 1)}
+          onClick={() => controls.back?.()}
         >
           ←
         </button>
         <button
           type="button"
-          disabled={index >= history.length - 1}
+          disabled={!controls.forward}
           aria-label={gt`Forward`}
-          onClick={() => move(index + 1)}
+          onClick={() => controls.forward?.()}
         >
           →
         </button>
-        <button type="button" aria-label={gt`Reload`} onClick={() => reload(generation + 1)}>
+        <button type="button" aria-label={gt`Reload`} onClick={() => controls.reload()}>
           ↻
         </button>
         <input
-          key={tab.url}
+          key={url}
           name="address"
           className="min-w-0 flex-1 rounded bg-muted px-2 py-1"
           aria-label={gt`Address or search`}
+          aria-invalid={invalid}
           placeholder={gt`Address or search`}
-          defaultValue={tab.url}
+          defaultValue={url}
         />
         <button type="submit">
           <T>Go</T>
         </button>
       </form>
-      {invalid && (
-        <p role="alert" className="px-2 py-1">
-          <T>Enter a web address or search term.</T>
-        </p>
-      )}
-      {tab.url &&
-        (isElectron ? (
-          environmentId && (
-            <DesktopPage
-              key={generation}
-              environmentId={environmentId}
-              url={tab.url}
-              onNavigate={navigate}
-            />
-          )
-        ) : (
-          <iframe
-            key={generation}
-            className="min-h-0 flex-1 bg-white"
-            title={tab.title}
-            sandbox="allow-scripts allow-forms"
-            referrerPolicy="no-referrer"
-            src={tab.url}
-          />
-        ))}
+      {invalid && <AddressRefused />}
     </>
   );
 }
+
+interface PageProps {
+  readonly tab: Page;
+  readonly update: (change: { url?: string; title?: string }) => void;
+}
+
+/** The desktop view keeps its own history, so back, forward and reload keep the page's state. */
+interface DesktopView extends HTMLElement {
+  readonly loadURL: (url: string) => Promise<void>;
+  readonly canGoBack: () => boolean;
+  readonly canGoForward: () => boolean;
+  readonly goBack: () => void;
+  readonly goForward: () => void;
+  readonly reload: () => void;
+}
+
+function DesktopPage(props: PageProps) {
+  const environmentId = usePrimaryEnvironmentId();
+  if (!environmentId) return null;
+  return <ConfiguredPage {...props} environmentId={environmentId} />;
+}
+
+function ConfiguredPage({
+  environmentId,
+  ...props
+}: PageProps & { readonly environmentId: EnvironmentId }) {
+  // Its own profile, which the desktop shell holds to the legacy browser's permissions.
+  const config = usePreviewWebviewConfig(environmentId, "agentville");
+  return <DesktopTab {...props} config={config} />;
+}
+
+export function DesktopTab({
+  tab,
+  update,
+  config,
+}: PageProps & { readonly config: ReturnType<typeof usePreviewWebviewConfig> }) {
+  // The first address only: writing `src` again would load the page a second time.
+  const [first, setFirst] = useState(tab.url);
+  const [view, setView] = useState<DesktopView | null>(null);
+  const [can, setCan] = useState({ back: false, forward: false });
+  const onUpdate = useStableCallback(update);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Electron emits navigation outside React.
+  useEffect(() => {
+    if (!view) return;
+    const events = new AbortController();
+    function navigate(event: Event) {
+      const detail = event as Event & { url: string; isMainFrame?: boolean };
+      if (detail.isMainFrame === false) return;
+      setCan({ back: view!.canGoBack(), forward: view!.canGoForward() });
+      if (webUrl(detail.url)) onUpdate({ url: detail.url });
+    }
+    function named(event: Event) {
+      const { title } = event as Event & { title?: string };
+      if (title) onUpdate({ title });
+    }
+    view.addEventListener("did-navigate", navigate, { signal: events.signal });
+    view.addEventListener("did-navigate-in-page", navigate, { signal: events.signal });
+    view.addEventListener("page-title-updated", named, { signal: events.signal });
+    return () => events.abort();
+  }, [view, onUpdate]);
+  return (
+    <>
+      <AddressBar
+        url={tab.url}
+        controls={{
+          back: can.back ? () => view?.goBack() : null,
+          forward: can.forward ? () => view?.goForward() : null,
+          reload: () => view?.reload(),
+          go: (url) => {
+            if (!first) {
+              setFirst(url);
+              update({ url });
+            } else void view?.loadURL(url).catch(() => {});
+          },
+        }}
+      />
+      {!config && <T>Loading browser…</T>}
+      {config && first && (
+        <webview
+          ref={setView as (element: HTMLElement | null) => void}
+          className="min-h-0 flex-1"
+          partition={config.partition}
+          webpreferences={config.webPreferences}
+          {...(config.preloadUrl ? { preload: config.preloadUrl } : {})}
+          src={first}
+        />
+      )}
+    </>
+  );
+}
+
+function WebPage({ tab, update }: PageProps) {
+  const [history, setHistory] = useState(tab.url ? [tab.url] : []);
+  const [index, setIndex] = useState(tab.url ? 0 : -1);
+  const [generation, reload] = useState(0);
+  function move(i: number) {
+    setIndex(i);
+    update({ url: history[i]! });
+  }
+  return (
+    <>
+      <AddressBar
+        url={tab.url}
+        controls={{
+          back: index > 0 ? () => move(index - 1) : null,
+          forward: index < history.length - 1 ? () => move(index + 1) : null,
+          reload: () => reload(generation + 1),
+          go: (url) => {
+            if (url === tab.url) return;
+            setHistory([...history.slice(0, index + 1), url]);
+            setIndex(index + 1);
+            update({ url });
+          },
+        }}
+      />
+      {tab.url && (
+        <iframe
+          key={generation}
+          className="min-h-0 flex-1 bg-white"
+          title={tab.title}
+          sandbox="allow-scripts allow-forms"
+          referrerPolicy="no-referrer"
+          src={tab.url}
+        />
+      )}
+    </>
+  );
+}
+
+function changed(page: Page, { url, title }: { url?: string; title?: string }): Page {
+  if (url && url !== page.url) return { ...page, url, title: new URL(url).host, named: false };
+  return title && !page.named ? { ...page, title } : page;
+}
+
+const PageView = isElectron ? DesktopPage : WebPage;
 
 function subscribeVisibility(listener: () => void) {
   document.addEventListener("visibilitychange", listener);
@@ -178,6 +247,9 @@ function recall(key: string) {
   }
 }
 
+/** Agents' requests already opened. Kept across mounts: the store may still hold an old snapshot. */
+const handled = new Set<string>();
+
 export function BrowserPanel({ covered }: { covered: boolean }) {
   const gt = useGT();
   const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden);
@@ -189,7 +261,14 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   const [expanded, setExpanded] = useState(() => recall(EXPANDED_KEY) === "1");
   const [width, setWidth] = useState(() => Number(recall(WIDTH_KEY)) || DEFAULT_WIDTH);
   const [ackError, setAckError] = useState(false);
-  const handled = useRef(new Set<string>());
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [top, setTop] = useState(44);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The top bar wraps to more rows by itself; the panel starts below it.
+  useEffect(() => {
+    const bar = toggle.current?.closest("header");
+    if (!bar) return;
+    return observeResize(bar, () => setTop(bar.getBoundingClientRect().bottom));
+  }, []);
   const live: LiveTab[] = (snapshot?.browsers ?? []).flatMap((b) =>
     b.tabs.map((t) => ({
       ...t,
@@ -206,7 +285,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
     const id = "page-" + nextId.current++;
     setPages((old) => [
       ...old,
-      { id, url, title: name || (url ? new URL(url).host : gt`New tab`) },
+      { id, url, title: name || (url ? new URL(url).host : gt`New tab`), named: !!name },
     ]);
     select(id);
     show(true);
@@ -249,11 +328,10 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   useEffect(() => {
     if (!visible || !snapshot) return;
     const requests = snapshot.browserOpen ?? [];
-    for (const id of handled.current)
-      if (!requests.some((item) => item.id === id)) handled.current.delete(id);
+    for (const id of handled) if (!requests.some((item) => item.id === id)) handled.delete(id);
     for (const item of [...requests].reverse()) {
-      if (handled.current.has(item.id) || !webUrl(item.url)) continue;
-      handled.current.add(item.id);
+      if (handled.has(item.id) || !webUrl(item.url)) continue;
+      handled.add(item.id);
       open(item.url, item.agentName);
       void client
         .post("browser/open/ack", { id: item.id }, Schema.Struct({ ok: Schema.Boolean }))
@@ -264,11 +342,18 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   function close(id: string) {
     if (live.some((t) => t.id === id)) setDismissed((old) => [...old, id]);
     else setPages((old) => old.filter((t) => t.id !== id));
-    if (tabs.length === 1) show(false);
+    if (tabs.length === 1) hide();
   }
+  function hide() {
+    show(false);
+    toggle.current?.focus();
+  }
+  // Hidden, the pages stay mounted: a tab switch or collapse must not reload them or lose history.
+  const showing = shown && !covered;
   return (
     <>
       <button
+        ref={toggle}
         aria-expanded={shown}
         onClick={() => {
           if (!shown && !tabs.length) open("");
@@ -278,13 +363,14 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
         <T>Browser</T>
         {tabs.length > 0 && ` (${tabs.length})`}
       </button>
-      {shown && visible && !covered && (
+      {(showing || pages.length > 0) && (
         <aside
-          data-browser-expanded={expanded}
+          hidden={!showing}
+          data-browser-expanded={showing && expanded}
           aria-label={gt`Browser`}
           className="fixed right-0 bottom-0 z-40 flex max-w-full flex-col border-l bg-background text-sm shadow-xl [&_button]:rounded [&_button]:px-2 [&_button:hover]:bg-muted [&_button:disabled]:opacity-40"
           style={{
-            top: expanded ? 0 : 44,
+            top,
             width: expanded ? "100%" : `max(300px, min(${width}px, 60vw, 100vw - 360px))`,
           }}
         >
@@ -341,14 +427,14 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
             >
               ⤢
             </button>
-            <button aria-label={gt`Collapse browser`} onClick={() => show(false)}>
+            <button aria-label={gt`Collapse browser`} onClick={hide}>
               −
             </button>
             <button
               aria-label={gt`Close browser`}
               onClick={() => {
                 setPages([]);
-                show(false);
+                hide();
               }}
             >
               ×
@@ -359,22 +445,25 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
               <T>Could not acknowledge browser request.</T>
             </p>
           )}
-          {active &&
-            ("browser" in active ? (
-              <LiveView key={active.id} tab={active as LiveTab} />
-            ) : (
+          {pages.map((page) => (
+            <div
+              key={page.id}
+              hidden={page !== active}
+              data-browser-page=""
+              className="flex min-h-0 flex-1 flex-col"
+            >
               <PageView
-                key={active.id}
-                tab={active}
-                update={(url) =>
-                  setPages((old) =>
-                    old.map((t) =>
-                      t.id === active.id ? { ...t, url, title: new URL(url).host } : t,
-                    ),
-                  )
+                tab={page}
+                update={(change) =>
+                  setPages((old) => old.map((t) => (t.id === page.id ? changed(t, change) : t)))
                 }
               />
-            ))}
+            </div>
+          ))}
+          {/* An agent's live picture streams only while someone can see it. */}
+          {showing && visible && active && "browser" in active && (
+            <LiveView key={active.id} tab={active as LiveTab} />
+          )}
         </aside>
       )}
     </>

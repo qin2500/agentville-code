@@ -6,12 +6,14 @@
 // oxlint-disable effecttsgo/node-builtin-import -- a Node test beside a non-Effect engine.
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
 import { startDevEngine, type DevEngine } from "../terminal/testing/devEngine";
 
+const isWindows = NodeOS.type() === "Windows_NT";
 const fakeRestartable = NodeURL.fileURLToPath(
   new URL(
     "../../../../../packages/agentville-engine/upstream/test/fixtures/bin/claude-bg",
@@ -68,7 +70,7 @@ async function rig(extra: Record<string, string> = {}): Promise<Rig> {
             if (ack)
               NodeFS.appendFileSync(
                 transcript(sid),
-                `${JSON.stringify({ type: "user", timestamp: new Date().toISOString(), origin: { kind: "peer", msg_id: frame.msg_id } })}\n`,
+                `${JSON.stringify({ type: "user", timestamp: "2026-11-01T09:00:00.000Z", origin: { kind: "peer", msg_id: frame.msg_id } })}\n`,
               );
           }
         });
@@ -100,13 +102,20 @@ const agent = (r: Rig, key: string) => `claude-code:${r.engine.ids[key]}`;
 const framed = (text: string) =>
   `<cross-session-message from-name="Agentville">\n${text}\n</cross-session-message>`;
 
-describe.skipIf(process.platform === "win32")("messages", () => {
+describe.skipIf(isWindows)("messages", () => {
   let r: Rig;
   beforeAll(async () => {
     r = await rig();
     await r.inbox("soloTurn", true);
     await r.inbox("boss", false);
     await r.inbox("soloError", true);
+    // The engine lists sessions on its own schedule: wait until it has seen all three inboxes.
+    const ids = ["soloTurn", "boss", "soloError"].map((key) => agent(r, key));
+    await vi.waitFor(
+      async () =>
+        expect((await r.post("/broadcast/preview", { ids, text: "Ready?" })).status).toBe(200),
+      { timeout: 20_000, interval: 500 },
+    );
   });
   afterAll(() => r?.dispose());
 
@@ -210,7 +219,7 @@ describe.skipIf(process.platform === "win32")("messages", () => {
   });
 });
 
-describe.skipIf(process.platform === "win32")("restore after a crash", () => {
+describe.skipIf(isWindows)("restore after a crash", () => {
   let r: Rig;
   beforeAll(async () => {
     r = await rig({ AGENTVILLE_BOOT_TIME: String(BOOT), AGENTVILLE_RESTORE_WAIT_MS: "5000" });

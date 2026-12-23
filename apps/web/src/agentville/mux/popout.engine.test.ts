@@ -7,11 +7,11 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import * as NodeURL from "node:url";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 
 import * as Mux from "./model";
 
+const isWindows = NodeOS.type() === "Windows_NT";
 const server = new URL(
   "../../../../../packages/agentville-engine/upstream/server/",
   import.meta.url,
@@ -86,7 +86,7 @@ async function popOutSplitLayout() {
   return outcome;
 }
 
-it.skipIf(process.platform === "win32")(
+it.skipIf(isWindows)(
   "[parity:B13] the page's split layout becomes one Ghostty script; session data stays in arguments",
   async () => {
     await popOutSplitLayout();
@@ -96,9 +96,6 @@ it.skipIf(process.platform === "win32")(
 // Known engine bug: the layout script returns "village-ai-window-created", and the runner only
 // accepts "agentville-window-created", so an opened window is reported as a failure. This starts
 // failing once the vendored engine is fixed: make it a plain `it` then.
-it.skipIf(process.platform === "win32").fails(
-  "[parity:B13] a split pop-out reports success",
-  async () => {
-    expect(await popOutSplitLayout()).toEqual({ ok: true });
-  },
-);
+it.skipIf(isWindows).fails("[parity:B13] a split pop-out reports success", async () => {
+  expect(await popOutSplitLayout()).toEqual({ ok: true });
+});
