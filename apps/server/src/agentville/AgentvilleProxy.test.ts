@@ -385,6 +385,20 @@ const MATRIX: ReadonlyArray<{
     scope: AuthOrchestrationOperateScope,
     ui: false,
   },
+  { method: "GET", path: "/gateway/status", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/gateway/routes", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/gateway/outbox", scope: AuthOrchestrationOperateScope, ui: true },
+  { method: "POST", path: "/gateway/terminal", scope: AuthTerminalOperateScope, ui: true },
+  { method: "POST", path: "/gateway/routes", scope: AuthSettingsWriteScope, ui: true },
+  { method: "POST", path: "/gateway/route/settings", scope: AuthSettingsWriteScope, ui: true },
+  { method: "POST", path: "/gateway/route/decide", scope: AuthOrchestrationOperateScope, ui: true },
+  { method: "POST", path: "/gateway/outbox/hold", scope: AuthOrchestrationOperateScope, ui: true },
+  {
+    method: "POST",
+    path: "/gateway/outbox/decide",
+    scope: AuthOrchestrationOperateScope,
+    ui: true,
+  },
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
@@ -487,7 +501,11 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
   ).toEqual([]);
   expect(
     AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui).map((entry) => entry.path),
-  ).toEqual(["/providers/settings"]);
+  ).toEqual(
+    MATRIX.filter((entry) => entry.ui && entry.path !== "/account/switch").map(
+      (entry) => entry.path,
+    ),
+  );
 });
 
 it("rejects a table entry that changes state with a read scope", () => {
@@ -609,26 +627,35 @@ it.live("checks Origin on writes and sockets, since the engine only sees the pro
   }),
 );
 
-it.live("lets only a signed-in browser page make a human-only decision", () =>
+it.live("lets only a browser session with an Origin make human-only decisions", () =>
   Effect.gen(function* () {
     const { engine, issue, issueBrowser, cookie, send, port } = yield* makeFixture();
-    const scopes = [AuthSettingsWriteScope];
+    const scopes = [AuthOrchestrationOperateScope, AuthSettingsWriteScope];
     const browser = yield* issueBrowser(scopes);
     const bearer = yield* issue(scopes);
     const own = `http://127.0.0.1:${port}`;
     const humanOnly = AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.humanOnly);
-    expect(humanOnly.map((entry) => entry.path)).toEqual(["/providers/settings"]);
+    expect(humanOnly.map((entry) => entry.path)).toEqual([
+      "/providers/settings",
+      "/gateway/route/settings",
+      "/gateway/route/decide",
+      "/gateway/outbox/decide",
+    ]);
     for (const { path, method } of humanOnly) {
-      const write = (headers: Record<string, string>, token?: string) =>
-        send(`/api/agentville${path}`, { method, ...(token ? { token } : {}), headers });
+      const post = (headers: Record<string, string>, token?: string) =>
+        send(`/api/agentville${path}`, {
+          method,
+          ...(token ? { token } : {}),
+          headers,
+        });
       const before = engine.seen.length;
-      expect((yield* write({}, bearer.token)).status, `${path} bearer`).toBe(403);
-      expect((yield* write({ origin: own }, bearer.token)).status, `${path} bearer`).toBe(403);
-      expect((yield* write({ cookie: cookie(browser.token) })).status, `${path} no Origin`).toBe(
+      expect((yield* post({}, bearer.token)).status, `${path} bearer`).toBe(403);
+      expect((yield* post({ origin: own }, bearer.token)).status, `${path} bearer`).toBe(403);
+      expect((yield* post({ cookie: cookie(browser.token) })).status, `${path} no Origin`).toBe(
         403,
       );
       expect(engine.seen.length, "a refused decision never reaches the engine").toBe(before);
-      expect((yield* write({ cookie: cookie(browser.token), origin: own })).status, path).toBe(200);
+      expect((yield* post({ cookie: cookie(browser.token), origin: own })).status, path).toBe(200);
     }
   }),
 );
