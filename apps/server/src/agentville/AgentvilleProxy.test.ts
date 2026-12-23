@@ -374,6 +374,7 @@ const MATRIX: ReadonlyArray<{
   readonly path: string;
   readonly scope: AuthEnvironmentScope;
   readonly ui: boolean;
+  readonly alsoScope?: AuthEnvironmentScope;
 }> = [
   { method: "GET", path: "/engine", scope: AuthOrchestrationReadScope, ui: false },
   { method: "GET", path: "/agents", scope: AuthOrchestrationReadScope, ui: false },
@@ -468,6 +469,26 @@ const MATRIX: ReadonlyArray<{
   { method: "POST", path: "/termlayout/popout", scope: AuthTerminalOperateScope, ui: false },
   { method: "POST", path: "/term-plain", scope: AuthTerminalOperateScope, ui: false },
   { method: "POST", path: "/observer", scope: AuthTerminalOperateScope, ui: true },
+  { method: "POST", path: "/broadcast/preview", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/broadcast/send", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/fleet/preview", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/fleet/send", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "GET", path: "/restore", scope: AuthOrchestrationReadScope, ui: false },
+  {
+    method: "POST",
+    path: "/restore/preview",
+    scope: AuthTerminalOperateScope,
+    alsoScope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
+  {
+    method: "POST",
+    path: "/restore/run",
+    scope: AuthTerminalOperateScope,
+    alsoScope: AuthOrchestrationOperateScope,
+    ui: false,
+  },
+  { method: "POST", path: "/restore/dismiss", scope: AuthOrchestrationOperateScope, ui: false },
 ];
 
 it.live("each route needs exactly its own scope; only opted-in routes get the UI header", () =>
@@ -486,16 +507,17 @@ it.live("each route needs exactly its own scope; only opted-in routes get the UI
       const humanOnly = AgentvilleProxy.ENGINE_ROUTES.some(
         (route) => route.humanOnly && route.path === entry.path,
       );
+      const scopes = [entry.scope, ...(entry.alsoScope ? [entry.alsoScope] : [])];
       const allowed = yield* send(`/api/agentville${entry.path}`, {
         method: entry.method,
         ...(humanOnly
           ? {
               headers: {
-                cookie: cookie((yield* issueBrowser([entry.scope])).token),
+                cookie: cookie((yield* issueBrowser(scopes)).token),
                 origin: `http://127.0.0.1:${port}`,
               },
             }
-          : { token: (yield* issue([entry.scope])).token }),
+          : { token: (yield* issue(scopes)).token }),
       });
       expect(allowed.status, `${entry.method} ${entry.path} with ${entry.scope}`).toBe(200);
       const seen = engine.seen.at(-1)!;
@@ -503,6 +525,20 @@ it.live("each route needs exactly its own scope; only opted-in routes get the UI
         entry.ui ? "1" : undefined,
       );
     }
+  }),
+);
+
+it.live("refuses a restore to a session that may run terminals but not message agents", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    for (const scope of [AuthTerminalOperateScope, AuthOrchestrationOperateScope]) {
+      const session = yield* issue([scope]);
+      for (const path of ["/api/agentville/restore/preview", "/api/agentville/restore/run"]) {
+        const response = yield* send(path, { method: "POST", token: session.token });
+        expect(response.status, `${path} with only ${scope}`).toBe(403);
+      }
+    }
+    expect(engine.seen.length).toBe(0);
   }),
 );
 
@@ -589,6 +625,12 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
     "POST /pick-folder",
     "PUT /providers/settings",
   ]);
+});
+
+it("waits out a restore, which restarts jobs one at a time", () => {
+  expect(
+    AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.timeout).map((entry) => entry.path),
+  ).toEqual(["/restore/run"]);
 });
 
 it("rejects a table entry that changes state with a read scope", () => {

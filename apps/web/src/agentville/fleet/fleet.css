@@ -1,0 +1,57 @@
+[data-fleet] {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  & h2 {
+    margin-bottom: 1rem;
+  }
+  & :is(p, label, summary, h3, pre) {
+    margin-block: 0.55rem;
+  }
+  & label {
+    display: block;
+  }
+  & input {
+    margin-right: 0.5rem;
+  }
+  & :is(textarea, input[type="search"], pre, button:not([aria-label])) {
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 0.4rem 0.65rem;
+  }
+  & :is(textarea, pre) {
+    display: block;
+    width: 100%;
+    margin-top: 0.35rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  & button:not([aria-label]) {
+    margin: 0.125rem;
+    text-align: left;
+  }
+  & :is(button:enabled, summary) {
+    cursor: pointer;
+  }
+  & button:disabled {
+    opacity: 0.55;
+  }
+  & :is(button:hover, pre, button[aria-pressed="true"]) {
+    background: var(--muted);
+  }
+  & button[aria-pressed="true"] {
+    border-color: currentColor;
+  }
+  & button[data-primary] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  & small {
+    color: var(--muted-foreground);
+  }
+  & button small {
+    display: block;
+  }
+  & [role="alert"] {
+    color: var(--destructive);
+  }
+}

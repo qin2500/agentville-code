@@ -14,6 +14,7 @@ import {
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
 import type { ServerAuthSessionMethod } from "@t3tools/contracts";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as NodeNet from "node:net";
@@ -30,7 +31,11 @@ import {
 import * as Socket from "effect/socket/Socket";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 
-import { authenticateMediaRequest, failEnvironmentInternal } from "../auth/http.ts";
+import {
+  authenticateMediaRequest,
+  failEnvironmentInternal,
+  failEnvironmentScopeRequired,
+} from "../auth/http.ts";
 import { INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT } from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import { deriveAuthClientMetadata } from "../auth/utils.ts";
@@ -56,11 +61,15 @@ export interface EngineRoute {
    * route that reads the header, with a comment on the entry saying which check it unlocks.
    */
   readonly ui?: true;
+  /** How long to wait for the engine's answer, for a route that outlasts the default. */
+  readonly timeout?: Duration.Input;
   /**
    * A decision only the person at the page may make: the request needs a browser session cookie
    * and an Origin, so bearer and DPoP clients are refused. Writes only.
    */
   readonly humanOnly?: true;
+  /** A second scope the session needs, for a route that acts in two domains. */
+  readonly alsoScope?: AuthEnvironmentScope;
 }
 
 const READ_SCOPES: ReadonlySet<AuthEnvironmentScope> = new Set([
@@ -78,7 +87,7 @@ const route = (
   method: EngineRouteMethod,
   path: string,
   scope: AuthEnvironmentScope,
-  options: { readonly ui?: true; readonly humanOnly?: true } = {},
+  options: Pick<EngineRoute, "ui" | "humanOnly" | "timeout" | "alsoScope"> = {},
 ): EngineRoute => ({ method, path, scope, ...options });
 
 /**
@@ -125,6 +134,21 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/vpn/enabled", AuthSettingsWriteScope),
   route("POST", "/sub-limit", AuthSettingsWriteScope),
   route("POST", "/switch-compact", AuthSettingsWriteScope),
+  route("POST", "/broadcast/preview", AuthOrchestrationOperateScope),
+  route("POST", "/broadcast/send", AuthOrchestrationOperateScope),
+  route("POST", "/fleet/preview", AuthOrchestrationOperateScope),
+  route("POST", "/fleet/send", AuthOrchestrationOperateScope),
+  route("GET", "/restore", AuthOrchestrationReadScope),
+  // A restore starts terminals and messages the restarted agents, so it needs both scopes.
+  route("POST", "/restore/preview", AuthTerminalOperateScope, {
+    alsoScope: AuthOrchestrationOperateScope,
+  }),
+  // The engine restarts jobs one at a time and waits for each to come back before it answers.
+  route("POST", "/restore/run", AuthTerminalOperateScope, {
+    alsoScope: AuthOrchestrationOperateScope,
+    timeout: "15 minutes",
+  }),
+  route("POST", "/restore/dismiss", AuthOrchestrationOperateScope),
   route("GET", "/gateway/status", AuthOrchestrationReadScope),
   route("GET", "/gateway/routes", AuthOrchestrationReadScope),
   // The engine checks the UI header to list the owner’s complete outbox.
@@ -372,6 +396,7 @@ const proxyHttp = Effect.fn("AgentvilleProxy.proxyHttp")(function* (
   upstreamUrl: string,
   headers: Record<string, string>,
   contentSecurityPolicy: string,
+  timeout: Duration.Input = UPSTREAM_TIMEOUT,
 ) {
   const method = request.method;
   if (!HttpMethod.isHttpMethod(method)) {
@@ -390,7 +415,7 @@ const proxyHttp = Effect.fn("AgentvilleProxy.proxyHttp")(function* (
     .execute(upstreamRequest)
     .pipe(
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-      Effect.timeout(UPSTREAM_TIMEOUT),
+      Effect.timeout(timeout),
       Effect.option,
     );
   if (Option.isNone(response)) return engineDown();
@@ -476,6 +501,10 @@ const makeProxyHandler = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) =>
     if (writes && !isAllowedOrigin(request)) return refuse(403, "Cross-origin request refused.");
     const session = yield* authenticateLocal(match.route.scope);
     if (Option.isNone(session)) return refuseRemote();
+    const also = match.route.alsoScope;
+    if (also && !session.value.scopes.includes(also)) {
+      return yield* failEnvironmentScopeRequired(also);
+    }
     if (writes && request.headers.origin === undefined && !mayOmitOrigin(session.value.method)) {
       return refuse(403, "Cross-origin request refused.");
     }
@@ -489,7 +518,9 @@ const makeProxyHandler = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) =>
     const engine = yield* AgentvilleEngine.AgentvilleEngine;
     const headers = engineRequestHeaders(request, engine.baseUrl, match.route.ui === true);
     const upstreamUrl = `${engine.baseUrl}/api${enginePath}${engineSearch(url.value)}`;
-    if (!upgrade) return yield* proxyHttp(request, upstreamUrl, headers, API_CSP);
+    if (!upgrade) {
+      return yield* proxyHttp(request, upstreamUrl, headers, API_CSP, match.route.timeout);
+    }
 
     // A revoked session closes its engine terminal too.
     const sessions = yield* SessionStore.SessionStore;

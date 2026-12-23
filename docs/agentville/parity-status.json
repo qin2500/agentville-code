@@ -188,24 +188,24 @@
     ]
   },
   "B16": {
-    "status": "todo",
+    "status": "wip",
     "wp": "FLEET",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
   },
   "B17": {
-    "status": "todo",
+    "status": "wip",
     "wp": "FLEET",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
   },
   "B18": {
-    "status": "todo",
+    "status": "wip",
     "wp": "FLEET",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
   },
   "B19": {
-    "status": "todo",
+    "status": "wip",
     "wp": "FLEET",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
   },
   "B20": {
     "status": "done",
