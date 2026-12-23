@@ -11,6 +11,7 @@ import { openAgentMenu } from "../menu/events";
 import { ModelsView } from "../models/ModelsView";
 import { openAgentNotice, useNoticeStore } from "../notify/noticeStore";
 import { AgentTree } from "../tree/AgentTree";
+import { useAgentHash } from "./useAgentHash";
 import { usePanelKeys } from "./usePanelKeys";
 import { createOrderTracker, mergeHeldOrder } from "./order";
 import { FiltersPopover, HiddenAgentsPopover } from "./PanelPopovers";
@@ -409,6 +410,31 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     row?.focus();
   };
 
+  // `#agent=` deep links: the row is selected, unfolded and scrolled to.
+  useAgentHash(snapshot !== null, (id) => {
+    if (!id) return selectAgent(null);
+    handleGoToAgent(id);
+    requestAnimationFrame(() =>
+      listRef.current
+        ?.querySelector(`[data-id="${CSS.escape(id)}"], [data-agent-id="${CSS.escape(id)}"]`)
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+  });
+
+  // O: the focused row's agent, else the selected one.
+  const openFocused = () => {
+    const active = document.activeElement;
+    const descendant = active?.getAttribute("aria-activedescendant");
+    const row = descendant
+      ? document.getElementById(descendant)
+      : active?.closest<HTMLElement>("[data-agent-id], [data-id]");
+    const id = row?.dataset.agentId ?? row?.dataset.id ?? selectedId;
+    const agent = id ? index.byId.get(id) : undefined;
+    if (!agent) return;
+    const bounds = (row ?? panelRef.current)?.getBoundingClientRect();
+    handleActivate(agent, { x: bounds?.left ?? 0, y: bounds?.bottom ?? 0 });
+  };
+
   usePanelKeys({
     popoverOpen: activePopover !== null,
     onSearch: () => {
@@ -418,6 +444,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     },
     onCollapseKey: () => setPanelMode(panelMode === "docked" ? "collapsed" : "docked"),
     onToggleFull: toggleFull,
+    onOpen: openFocused,
     onNextView: () => setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!),
     onJump: jumpStalled,
     onEscape: () => {

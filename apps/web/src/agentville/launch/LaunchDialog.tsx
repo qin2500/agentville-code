@@ -60,6 +60,7 @@ function LaunchForm({ request }: { request: Request }) {
   const [preview, setPreview] = useState<ActionPreview>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const choices = options?.providers[provider];
   const title =
     request.kind === "start"
@@ -177,6 +178,12 @@ function LaunchForm({ request }: { request: Request }) {
         <DialogPanel>
           <form
             className="grid gap-4 text-sm"
+            onKeyDown={(e) => {
+              // ⌘/Ctrl+Enter reviews from any field, as in the legacy New agent sheet.
+              if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || preview) return;
+              e.preventDefault();
+              e.currentTarget.requestSubmit();
+            }}
             onSubmit={(e) => {
               e.preventDefault();
               const data = new FormData(e.currentTarget);
@@ -235,18 +242,27 @@ function LaunchForm({ request }: { request: Request }) {
                         </label>
                         <Button
                           variant="outline"
+                          title={gt`Pick the folder in a file browser`}
                           onClick={() =>
                             void perform(async () => {
-                              const result = await villageClient.post(
-                                "pick-folder",
-                                { start: folder.trim() || project },
-                                FolderChoice,
-                              );
-                              if ("path" in result) setFolder(result.path);
+                              setPicking(true);
+                              try {
+                                const result = await villageClient.post(
+                                  "pick-folder",
+                                  { start: folder.trim() || project },
+                                  FolderChoice,
+                                );
+                                if ("path" in result) setFolder(result.path);
+                              } catch (e) {
+                                const reason = e instanceof Error ? e.message : String(e);
+                                throw new Error(gt`Couldn't pick a folder: ${{ reason }}`);
+                              } finally {
+                                setPicking(false);
+                              }
                             })
                           }
                         >
-                          <T>Browse…</T>
+                          {picking ? gt`Choosing…` : gt`Browse…`}
                         </Button>
                         {choices && (
                           <div key={provider} className="grid grid-cols-3 gap-2">

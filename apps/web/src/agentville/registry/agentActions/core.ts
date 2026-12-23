@@ -36,6 +36,9 @@ export default [
       agent.important
         ? (msg({ context: "Agent menu" })`Unmark important` as Msg)
         : (msg({ context: "Agent menu" })`Mark important` as Msg),
+    title: msg({
+      context: "Agent menu",
+    })`Important agents are never folded away or tidied out of view (only Hide removes them), and come back with Restore after crash` as Msg,
     when: ({ agent }) => !["subagent", "teammate", "thread"].includes(agent.kind),
     run: ({ agent }) => patchAgent(agent.id, { important: agent.important ? null : true }),
   },

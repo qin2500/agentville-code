@@ -81,7 +81,7 @@ export const HARNESS_LABEL: Readonly<Record<string, string>> = {
   t3: "Agentville Code",
 };
 
-const AGENT_COLOR: Readonly<Record<string, string>> = {
+export const AGENT_COLOR: Readonly<Record<string, string>> = {
   red: "#ef5350",
   orange: "#f5873a",
   yellow: "#e8b931",
@@ -90,6 +90,18 @@ const AGENT_COLOR: Readonly<Record<string, string>> = {
   blue: "#4c8df6",
   purple: "#a873f0",
   pink: "#ec5f9e",
+};
+
+export const COLOR_LABEL: Readonly<Record<string, string | Msg>> = {
+  "": msg({ context: "Agent colour" })`None` as Msg,
+  red: msg({ context: "Agent colour" })`Red` as Msg,
+  orange: msg({ context: "Agent colour" })`Orange` as Msg,
+  yellow: msg({ context: "Agent colour" })`Yellow` as Msg,
+  green: msg({ context: "Agent colour" })`Green` as Msg,
+  cyan: msg({ context: "Agent colour" })`Cyan` as Msg,
+  blue: msg({ context: "Agent colour" })`Blue` as Msg,
+  purple: msg({ context: "Agent colour" })`Purple` as Msg,
+  pink: msg({ context: "Agent colour" })`Pink` as Msg,
 };
 
 export const agentColor = (a: Agent | null | undefined): string =>

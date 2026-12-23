@@ -1,23 +1,22 @@
 import type { Agent } from "@t3tools/agentville-client";
-import { T, useGT, useMessages, type Msg } from "gt-react";
+import { T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { agentActions } from "../registry";
 import type { AgentAction, AgentActionContext } from "../registry/agentActions/types";
+import {
+  AGENT_COLOR,
+  BUCKET_LABEL,
+  COLOR_LABEL,
+  HARNESS_LABEL,
+  ROLE_LABEL,
+  stoppedWhy,
+} from "../panel/model";
 import { villageStore } from "../village/store";
 import { openAgentMenu, patchAgent, type Offer } from "./events";
+import { PrChips } from "./PrChips";
+import "../panel/panel.css";
 
 const groups = ["open", "launch", "manage", "account", "danger"] as const;
-const colors = {
-  red: "#ef5350",
-  orange: "#f5873a",
-  yellow: "#e8b931",
-  green: "#3fbf6f",
-  cyan: "#22b8cf",
-  blue: "#4c8df6",
-  purple: "#a873f0",
-  pink: "#ec5f9e",
-};
-
 /** AgentAction, widened to the `string | Msg` gt-react gives for labels without substitutions. */
 type MenuAction = Omit<AgentAction, "label" | "confirm"> & {
   readonly label: string | Msg | ((ctx: AgentActionContext) => string | Msg);
@@ -123,6 +122,8 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   const [actions, setActions] = useState<MenuAction[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // The colour just picked, shown before the engine's next snapshot carries it.
+  const [picked, setPicked] = useState<string>();
   const dialog = useRef<HTMLDialogElement>(null);
   const messages = useMessages();
   const gt = useGT();
@@ -169,10 +170,26 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       setBusy(false);
     }
   }
-  const color = colors[agent.color as keyof typeof colors];
+  const current = picked ?? agent.color ?? "";
+  const color = AGENT_COLOR[current];
+  const stopped = stoppedWhy(agent);
+  const agentId = agent.id;
+  async function pickColor(name: string) {
+    if (name === current) return;
+    setPicked(name);
+    setError("");
+    try {
+      await patchAgent(agentId, { color: name || null });
+    } catch (err) {
+      setPicked(undefined);
+      const reason = err instanceof Error ? err.message : String(err);
+      setError(gt`Couldn't save: ${{ reason }}`);
+    }
+  }
   return (
     <dialog
       ref={dialog}
+      data-av-menu=""
       aria-label={agent.name}
       className="fixed m-auto max-h-[calc(100dvh-1rem)] w-96 max-w-[calc(100vw-1rem)] overflow-auto rounded-xl border bg-popover p-3 text-sm text-popover-foreground shadow-xl backdrop:bg-black/20"
       style={{
@@ -207,32 +224,31 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
           {offer.edit && <T>Edit</T>} {agent.name} {agent.important && "★"}{" "}
           {agent.hidden && <T>Hidden</T>}
         </h2>
-        <p className="capitalize">
-          {agent.severity === "error" ? <T>Error</T> : agent.bucket} · {agent.reason}
+        <p>
+          {agent.severity === "error" ? <T>Error</T> : messages(BUCKET_LABEL[agent.bucket])} ·{" "}
+          {agent.reason}
         </p>
         <p className="text-xs text-muted-foreground">
-          {agent.project} · {agent.role} ·{" "}
-          {agent.harness === "claude-code" ? "Claude Code" : agent.harness}
+          {agent.project} · {messages(ROLE_LABEL[agent.role])} ·{" "}
+          {HARNESS_LABEL[agent.harness] ?? agent.harness}
         </p>
         {agent.permissionMode !== undefined && (
           <p>
             <T>Mode</T> · {agent.permissionMode || <T>Default</T>}
           </p>
         )}
-        {agent.prs.map(
-          (pr) =>
-            /^https?:\/\//i.test(pr.href) && (
-              <a
-                key={pr.href}
-                href={pr.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={pr.checks?.failed ? "mr-2 text-destructive underline" : "mr-2 underline"}
-              >
-                #{pr.id}
-              </a>
-            ),
+        {stopped !== null && (
+          <p className="text-xs">
+            <T>
+              <b>
+                <Var>{stopped ? gt`Stopped · ${{ why: stopped }}` : gt`Stopped`}</Var>
+              </b>
+              . It isn't running; it stays in view because it's Important.
+            </T>{" "}
+            {snapshot.term?.available && <T>Open it in the terminal to resume it.</T>}
+          </p>
         )}
+        <PrChips prs={agent.prs} />
       </header>
       {offer.edit ? (
         <EditAgent agent={agent} agents={snapshot.agents} busy={busy} run={run} />
@@ -248,8 +264,11 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
               event.altKey
             )
               return;
+            // The colour row is one stop: its current swatch.
             const items = Array.from(
-              event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+              event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                '[role="menuitem"], [role="radio"][tabindex="0"]',
+              ),
             );
             if (event.key.length === 1 && event.key !== " ") {
               items
@@ -281,33 +300,14 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
                 data-group={group}
                 className="border-t py-1 first:border-0"
               >
-                {group === "manage" && (
-                  <fieldset disabled={busy} className="flex items-center gap-2 px-2 py-1">
-                    <legend className="sr-only">
-                      <T>Colour</T>
-                    </legend>
-                    {["", ...Object.keys(colors)].map((name) => (
-                      <input
-                        type="radio"
-                        name="color"
-                        key={name}
-                        aria-label={name || gt`None`}
-                        checked={(agent.color ?? "") === name}
-                        className="size-5 cursor-pointer appearance-none rounded-full border checked:ring-2 checked:ring-inset checked:ring-ring"
-                        style={{ backgroundColor: colors[name as keyof typeof colors] }}
-                        onChange={() =>
-                          void run(() => patchAgent(agent.id, { color: name || null }))
-                        }
-                      />
-                    ))}
-                  </fieldset>
-                )}
+                {group === "manage" && <Swatches current={current} busy={busy} pick={pickColor} />}
                 {entries.map((action) => (
                   <button
                     type="button"
                     role="menuitem"
                     data-cm={action.id}
                     key={action.id}
+                    title={action.title && messages(action.title)}
                     className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50"
                     disabled={busy}
                     onClick={() => {
@@ -334,6 +334,61 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   );
 }
 
+/** "Colour": arrows move between the swatches, Enter or Space picks; "None" clears the override. */
+function Swatches({
+  current,
+  busy,
+  pick,
+}: {
+  current: string;
+  busy: boolean;
+  pick: (name: string) => void;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  return (
+    <div className="flex items-center justify-between gap-2 px-2 py-1">
+      <span aria-hidden="true">
+        <T>Colour</T>
+      </span>
+      <div
+        role="radiogroup"
+        aria-label={gt`Colour`}
+        className="flex gap-1.5"
+        onKeyDown={(event) => {
+          const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+          if (!step) return;
+          event.preventDefault();
+          const all = [...event.currentTarget.querySelectorAll("button")];
+          const at = all.indexOf(event.target as HTMLButtonElement);
+          all[(at + step + all.length) % all.length]?.focus();
+        }}
+      >
+        {["", ...Object.keys(AGENT_COLOR)].map((name) => (
+          <button
+            type="button"
+            role="radio"
+            key={name}
+            data-color={name}
+            aria-checked={current === name}
+            aria-label={messages(COLOR_LABEL[name]!)}
+            title={messages(COLOR_LABEL[name]!)}
+            tabIndex={current === name ? 0 : -1}
+            disabled={busy}
+            className="size-4 cursor-pointer rounded-full border aria-checked:ring-2 aria-checked:ring-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            style={{
+              background:
+                AGENT_COLOR[name] ??
+                "linear-gradient(135deg, transparent 45%, var(--muted-foreground) 45% 55%, transparent 55%)",
+            }}
+            onClick={() => pick(name)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function EditAgent({
   agent,
   agents,
@@ -345,6 +400,7 @@ function EditAgent({
   busy: boolean;
   run: (action: () => Promise<void>) => Promise<void>;
 }) {
+  const messages = useMessages();
   const current = agent.overrides;
   const parents = new Map(agents.map((item) => [item.id, item.parentId]));
   const options = agents
@@ -392,9 +448,9 @@ function EditAgent({
           <option value="">
             <T>Auto (detected)</T>
           </option>
-          {["boss", "lead", "sub", "solo"].map((role) => (
+          {(["boss", "lead", "sub", "solo"] as const).map((role) => (
             <option key={role} value={role}>
-              {role}
+              {messages(ROLE_LABEL[role])}
             </option>
           ))}
         </select>

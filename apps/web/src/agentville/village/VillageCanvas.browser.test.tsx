@@ -8,6 +8,7 @@ import {
 import { replaySnapshot } from "./replay.fixture";
 import type { createVillage } from "@matthxie/switchboard-city";
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 import { fakeTimers, render } from "../../../test/render";
 import { usePanelStore } from "../panel/panelStore";
 import { VillagePage } from "../shell/VillagePage";
@@ -72,8 +73,17 @@ it("[parity:C14] [parity:C15] renders visible Replay agents on /village, pauses 
   const zen = labels.nextElementSibling as HTMLButtonElement;
   zen.click();
   await vi.waitFor(() => expect(zen.getAttribute("aria-pressed")).toBe("true"));
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  // [parity:D13] Real keys, with the panel mounted: under Village only its keys are quiet and Esc
+  // brings everything back; a dialog keeps the village's keys too.
+  await userEvent.keyboard("f");
+  expect(usePanelStore.getState().panelMode).toBe("docked");
+  await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => expect(zen.getAttribute("aria-pressed")).toBe("false"));
+  const dialog = document.body.appendChild(document.createElement("div"));
+  dialog.setAttribute("role", "dialog");
+  await userEvent.keyboard("b");
+  expect(labels.getAttribute("aria-pressed")).toBe(previous);
+  dialog.remove();
   expect(canvas.describe().loop.fps).toBeLessThanOrEqual(8);
   using visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
   document.dispatchEvent(new Event("visibilitychange"));
