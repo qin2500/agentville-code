@@ -236,6 +236,7 @@ try {
   NodeAssert.equal(restore.status(), 200);
   NodeAssert.equal(total(), before);
   step("no confirm -> 409, foreign Origin -> 403, no session -> 401, GET restore 200; no frames");
+  await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 390, height: 844 });
   await btn("Message agents…").click();
   await heading("Message agents").waitFor();
