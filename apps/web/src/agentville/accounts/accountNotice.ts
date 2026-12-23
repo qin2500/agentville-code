@@ -12,7 +12,7 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { villageClient, villageStore } from "../village/store";
 
 /** The notification id the engine keeps the notice under: no agent has it. */
-export const ACCOUNT_NOTICE_ID = "agentville:free-reset";
+const ACCOUNT_NOTICE_ID = "agentville:free-reset";
 
 const ClearReply = Schema.Struct({ ok: Schema.Boolean });
 

@@ -269,10 +269,8 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     }).then(() => loadUsage(false, false));
   };
 
-  const setAddStep = (provider: AddProvider, step: AddStepState | null) =>
-    setAddSteps(({ [provider]: _old, ...others }) =>
-      step ? { ...others, [provider]: step } : others,
-    );
+  const setAddStep = (provider: AddProvider, step: AddStepState | undefined) =>
+    setAddSteps((prev) => ({ ...prev, [provider]: step }));
 
   const handleAddStart = (provider: AddProvider) => {
     setAddProvider(provider);
@@ -336,7 +334,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
       const wasRelogin = provider === "claude" && reloginId === res.data.account.id;
       const savedLabel = res.data.account.label;
-      setAddStep(provider, null);
+      setAddStep(provider, undefined);
       if (provider === "claude") setReloginId("");
       return {
         ok: true,
@@ -351,7 +349,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     void runMenuAction("add-cancel", async () => {
       const res = await api.addCancel(provider);
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
-      setAddStep(provider, null);
+      setAddStep(provider, undefined);
       if (provider === "claude") setReloginId("");
       return { ok: true, announcement: gt`Adding cancelled` };
     });

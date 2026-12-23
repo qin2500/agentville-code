@@ -19,7 +19,7 @@ const reasons: Record<string, string> = {
 };
 type Last = NonNullable<(typeof SpendReport.Type)["autoSwitch"]["last"]>;
 /** "Main: 5-hour limit reached. 2 jobs restarted." */
-export function switchReason(last: Last) {
+function switchReason(last: Last) {
   const jobs = last.respawned ?? 0;
   return `${last.to && last.fromLabel ? `${last.fromLabel}: ` : ""}${
     reasons[last.why] ?? "out of usage"

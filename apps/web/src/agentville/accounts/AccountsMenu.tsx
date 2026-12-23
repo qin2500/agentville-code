@@ -65,7 +65,7 @@ export interface AddStepState {
   readonly info?: AccountAddStartResponse;
   readonly label: string;
 }
-export type AddSteps = Partial<Record<AddProvider, AddStepState>>;
+export type AddSteps = Readonly<Partial<Record<AddProvider, AddStepState | undefined>>>;
 
 /** Takes the focus when its step appears. */
 function AddLabelField({
