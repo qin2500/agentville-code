@@ -852,6 +852,26 @@ describe("claude.ai free reset and account notice", () => {
     },
   );
 
+  it("says so when the server cannot watch for the reset, and shows no watch [parity:F16]", async () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const { api } = createMockBackend({ list, usage: usage(40) });
+    // What the proxy answers for a route it does not have.
+    const { watchFreeReset } = createAccountsApi({
+      fetch: async () => Response.json({ error: "Not found" }, { status: 404 }),
+    });
+    await using _screen = await render(
+      <AccountsTopbarItem api={{ ...api, watchFreeReset }} now={FIXED_NOW} />,
+    );
+
+    const row = await openConfirm();
+    await row.getByRole("button", { name: "Open claude.ai" }).click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toMatchTextContent("Couldn't check the free reset: Not found");
+    await expect.element(page.getByCss("[data-acct-watch]")).not.toBeInTheDocument();
+    opened.mockRestore();
+  });
+
   it("keeps Claude Code's confirm at a usage limit [parity:F16]", async () => {
     const { state, api } = createMockBackend({ list, usage: usage(100) });
     await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
