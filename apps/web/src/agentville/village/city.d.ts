@@ -33,6 +33,7 @@ declare module "@matthxie/switchboard-city" {
     key(key: string): void;
     setBubbles(on: boolean): void;
     showAllTags(on: boolean): void;
+    saveLayout(): void;
     setActive(active: boolean): void;
     setFps(fps: number): void;
     setSelected(id: string | null, options?: { pan?: boolean }): void;

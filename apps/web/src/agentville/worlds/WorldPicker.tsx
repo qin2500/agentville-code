@@ -28,11 +28,11 @@ export function WorldPicker({ world, change }: { world: string; change: (id: str
     return () => window.removeEventListener("agentville:hide-quiet", changed);
   }, []);
   return (
-    <details className="relative rounded-md border bg-background px-3 py-2 text-xs">
+    <details className="rounded-md border bg-background px-3 py-2 text-xs">
       <summary className="cursor-pointer">
         {worlds.find((w) => w.id === world)?.name ?? world}
       </summary>
-      <div className="absolute right-0 top-full mt-1 grid w-64 gap-3 rounded-md border bg-background p-3 shadow">
+      <div className="absolute right-0 top-full mt-1 grid w-64 max-w-full gap-3 rounded-md border bg-background p-3 shadow">
         <label className="flex justify-between">
           <T>World</T>
           <select

@@ -173,26 +173,42 @@
   background: var(--av-waiting);
 }
 
+/* Agentville drew these tones for a dark panel. As text on the light theme they fall as low as
+   1.6:1, so light gets deeper shades of the same hues. A row with a notice is dark in both themes. */
 [data-av-tone="stalled"] {
-  color: var(--av-stalled);
+  color: #8a5a00;
 }
 [data-av-tone="error"] {
-  color: var(--av-error);
+  color: #b42318;
 }
 [data-av-tone="waiting"] {
-  color: var(--av-waiting);
+  color: #3f5b96;
 }
 [data-av-tone="building"] {
-  color: var(--av-building);
+  color: #1f7a3d;
 }
 [data-av-tone="resting"] {
-  color: var(--av-resting);
+  color: #5f6470;
 }
-/* The pale prompt purple is unreadable as text on the light theme's tint (1.93:1). */
 [data-av-tone="prompt"] {
   color: #6d28d9;
 }
-.dark [data-av-tone="prompt"] {
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="stalled"] {
+  color: var(--av-stalled);
+}
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="error"] {
+  color: var(--av-error);
+}
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="waiting"] {
+  color: var(--av-waiting);
+}
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="building"] {
+  color: var(--av-building);
+}
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="resting"] {
+  color: var(--av-resting);
+}
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="prompt"] {
   color: var(--av-prompt);
 }
 [data-av-tone="notice"] {
