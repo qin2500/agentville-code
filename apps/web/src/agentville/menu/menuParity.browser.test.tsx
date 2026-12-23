@@ -57,12 +57,10 @@ async function renderPanel(list: ReadonlyArray<Agent> = agents, { keepHash = fal
   const spy = vi.spyOn(villageStore, "getState").mockReturnValue(store.getState());
   const screen = await render(
     <AgentsStoreContext value={store}>
-      <ToastProvider>
-        <div className="flex h-screen">
-          <AgentvillePanel />
-          <AgentMenu />
-        </div>
-      </ToastProvider>
+      <div className="flex h-screen">
+        <AgentvillePanel />
+        <AgentMenu />
+      </div>
     </AgentsStoreContext>,
     { router: false },
   );
@@ -218,18 +216,25 @@ describe("the row's own menu button [parity:D5]", () => {
       if (init?.method === "PATCH") bodies.push(JSON.parse(String(init.body)));
       return Response.json({});
     });
+    // The app's own toasts, which show wherever the menu was opened.
+    await using _toasts = await render(
+      <ToastProvider>
+        <span />
+      </ToastProvider>,
+    );
     await using screen = await renderPanel();
     await userEvent.click(row(screen.container, "prs")!);
     openAgentMenu("prs", { x: 10, y: 10 });
     await vi.waitFor(() => expect(menu()?.querySelector('[data-cm="hide"]')).toBeTruthy());
     menu().querySelector<HTMLElement>('[data-cm="hide"]')!.click();
-    await expect
-      .element(page.getByText("Reviewer hidden. Find it under “1 hidden” at the top of the list."))
-      .toBeVisible();
+    const toast = page.getByText(
+      "Reviewer hidden. Find it under “1 hidden” at the top of the list.",
+    );
+    await expect.element(toast).toBeVisible();
     expect(usePanelStore.getState().selectedId).toBeNull();
     await page.getByRole("button", { name: "Undo" }).click();
     await vi.waitFor(() => expect(bodies).toEqual([{ hidden: true }, { hidden: null }]));
-    await expect.element(page.getByText(/^Reviewer hidden/)).not.toBeInTheDocument();
+    await expect.element(toast).not.toBeInTheDocument();
   });
 });
 
