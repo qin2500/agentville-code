@@ -277,16 +277,31 @@ function plainWhy(why) {
  * (short -> when the job stopped, as jobStoppedAt: 0 = not stopped).
  * `compactor`: createSwitchCompact() (switch-compact.mjs), or null for none; by default one on `dataDir` and
  * `claudeHome` (it finds nothing to do without a recompact binary under the Claude home).
+ * `onSwitched(info)`: told after a switch or an undo changed the login (t3-bridge.mjs: account.switched). After a
+ * switch its answer, an array of `{ id, name, status, detail }` (Agentville Code's threads), is the result's `t3`.
+ * `t3Plan()`: those threads before a switch, `[{ id, name, busy }]` (the plan's `t3`).
+ * `onLoginChanged(info)`: told the moment a switch or an undo has put the new login in place, before anything slow; it
+ * records the change (t3-bridge.mjs noteSwitch, so a crash before `onSwitched` still reaches the fork) and returns
+ * `{ seq }`, passed on to `onSwitched`.
  */
 export function createAccount({
   dataDir, claudeHome, onReading, network,
   accounts: injectedAccounts, run: runCmd = run, bin: findBin = claudeBin, blocked: isBlocked = switchingBlocked,
   activity, now: clock = Date.now, sleep: nap = sleep, idleMs = idleMaxMs, everyMs = pollMs,
   permBusy = () => false, permBusyJob = () => false, companyBlock = defaultCompanyBlock,
-  compactor: injectedCompactor, onProfile = async () => null, stopped, onSwitched = () => {},
+  compactor: injectedCompactor, onProfile = async () => null, stopped, onSwitched = () => {}, t3Plan = () => [],
+  onLoginChanged = () => null,
 }) {
-  // Told after a switch or an undo changed the login (t3-bridge.mjs: account.switched). Never waits, never throws.
-  const switched = (info) => { try { Promise.resolve(onSwitched({ at: clock(), ...info })).catch(() => {}) } catch { /* a listener's problem */ } }
+  const loginChanged = (info) => { try { return onLoginChanged({ at: clock(), ...info }) || null } catch { return null } }
+  // Told after a switch or an undo changed the login (t3-bridge.mjs: account.switched). Never throws; resolves the
+  // listener's list (bounded by the bridge's own wait), or [] for anything else.
+  const switched = async (info) => {
+    try {
+      const out = await onSwitched({ at: clock(), ...info })
+      return Array.isArray(out) ? out : []
+    } catch { return [] }
+  }
+  const plannedT3 = () => { try { const out = t3Plan(); return Array.isArray(out) ? out : [] } catch { return [] } }
   const stashFile = path.join(dataDir, 'pool-profile.json')
   const backupRoot = path.join(dataDir, 'account-backups')
   const plans = new Map()
@@ -411,6 +426,8 @@ export function createAccount({
       jobs: jobs.map((j) => ({ id: j.short, name: byJob.get(j.short)?.name || j.state.name || j.short, live: Boolean(byJob.get(j.short)?.live), model: modelOf(j.state.respawnFlags) })),
       sessions,
       managed: managedJobs(agents).map(({ id, name, detail }) => ({ id, name, detail })),
+      // Agentville Code's Claude threads on this login: released by the fork, busy ones when their turn ends.
+      t3: plannedT3(),
     }
     const confirm = crypto.randomUUID()
     for (const [k, v] of plans) if (Date.now() > v.expires) plans.delete(k)
@@ -1072,6 +1089,9 @@ export function createAccount({
           return { to: body.to, restored: back.ok, reason, results: [], sessions: [] }
         }
       }
+      // The new login is in place and confirmed: recorded at once, so the fork hears of it even if Agentville stops
+      // before the restarts below finish (t3-bridge.mjs sends it again when the fork next connects).
+      const note = loginChanged({ profile: toProfile, reason: 'switch' })
 
       // A new login (another saved account): its organization can't use the old prompt cache, so each large idle agent is
       // first moved onto a compacted copy of its session (switch-compact.mjs). Bounded in time; never fails the switch.
@@ -1113,8 +1133,9 @@ export function createAccount({
       lastSwitch = { at: clock(), kind: toProfile === from ? 'account' : 'profile', target: expected, respawned: new Set(restartedHere), drift: null }
       busy = false
       drain(bin)
-      switched({ profile: toProfile, reason: 'switch' })
-      return { to: body.to, restored: false, results, sessions, ...verified, compaction, ...(vpn && { vpn }) }
+      // Agentville Code's threads next to the terminal sessions (F6): what the fork did with each.
+      const t3 = await switched({ profile: toProfile, reason: 'switch', seq: note?.seq })
+      return { to: body.to, restored: false, results, sessions, t3, ...verified, compaction, ...(vpn && { vpn }) }
     } finally { busy = false }
   }
 
@@ -1153,7 +1174,8 @@ export function createAccount({
       const meta = await restore(path.join(backupRoot, sets.at(-1)))
       const profile = profileOf(await readSettings())
       await audit({ action: 'undo', backup: sets.at(-1), profile })
-      switched({ profile, reason: 'undo' })
+      const note = loginChanged({ profile, reason: 'undo' })
+      switched({ profile, reason: 'undo', seq: note?.seq }) // not waited for: an Undo returns at once
       return { profile, restoredFrom: meta.reason }
     } finally { busy = false }
   }
