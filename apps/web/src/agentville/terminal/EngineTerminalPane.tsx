@@ -136,6 +136,7 @@ export function EngineTerminalPane({
     <div
       className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col bg-background", className)}
       data-agentville-terminal-pane={agentId}
+      data-terminal-owner="agentville"
       onPointerDownCapture={() => onFocus?.()}
       onFocusCapture={() => onFocus?.()}
     >

@@ -201,16 +201,16 @@ describe("Agentville settings page", () => {
       await button("Mark this network as work Wi-Fi").click();
       await expect.element(button("Unmark this network")).toBeVisible();
       fake.failing.add("vpn/enabled");
-      await button("Turn automation on").click();
+      await button("Turn on").click();
       await expect.element(page.getByRole("alert").first()).toBeVisible();
       fake.failing.clear();
-      await button("Turn automation on").click();
-      await expect.element(button("Turn automation off")).toBeVisible();
+      await button("Turn on").click();
+      await expect.element(button("Turn off")).toBeVisible();
     }
     await using _reloaded = await render(settings());
     await expect.element(page.getByRole("switch", { name: "Auto-switch" })).not.toBeChecked();
     await expect.element(button("Unmark this network")).toBeVisible();
-    await expect.element(button("Turn automation off")).toBeVisible();
+    await expect.element(button("Turn off")).toBeVisible();
   });
 
   it("saves the account limits and reloads them", async () => {
@@ -273,26 +273,23 @@ describe("Agentville settings page", () => {
       "…when an agent finishes (its turn or its job)",
       "…when a PR's checks start failing",
       "Still village",
+      "Hide quiet projects",
     ];
     const read = () => names.map((name) => (box(name).element() as HTMLInputElement).checked);
     let changed: boolean[];
     {
-      await using screen = await render(settings());
+      await using _screen = await render(settings());
       await expect.element(box("Still village")).toBeVisible();
       const before = read();
       for (const name of names) await box(name).click();
       changed = read();
       expect(changed).toEqual(before.map((on) => !on));
-      await screen
-        .getByText("agentville.fantasy")
-        .or(screen.getByText(/fantasy/i))
-        .first()
-        .click();
       await page.getByRole("spinbutton", { name: /Homes per city/ }).fill("12");
     }
     await useNotifyPrefs.persist.rehydrate();
     expect(localStorage.getItem("agentville.still")).toBe("true");
     expect(localStorage.getItem("va.cityCap")).toBe("12");
+    expect(localStorage.getItem("va.hideQuiet")).toBe("false");
     expect(JSON.parse(localStorage.getItem("agentville.notify")!).state.sound).toBe(changed[0]);
     await using _reloaded = await render(settings());
     await expect.element(box("Still village")).toBeVisible();
@@ -307,7 +304,7 @@ describe("Agentville settings page", () => {
     for (const name of ["Helper (Haiku)", "Low priority", "Pause agents when all accounts are out"])
       await expect.element(box(name)).toBeDisabled();
     await expect.element(button("Providers")).toBeDisabled();
-    await expect.element(button("Turn automation on")).toBeDisabled();
+    await expect.element(button("Turn on")).toBeDisabled();
     await expect.element(button("Remove")).toBeDisabled();
     await expect.element(page.getByText(/doesn't have permission/).first()).toBeVisible();
     await expect.element(box("Chime when an agent stalls")).toBeEnabled();

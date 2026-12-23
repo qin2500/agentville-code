@@ -6,6 +6,7 @@ import { openCommandPalette } from "../../commandPaletteBus";
 import { useCommandPaletteStore } from "../../commandPaletteStore";
 import { CommandPalette } from "../../components/CommandPalette";
 import { SidebarProvider } from "../../components/ui/sidebar";
+import { openAgentTerminal, resetMux, useMux } from "../mux/store";
 import { AgentvillePanel } from "../panel/AgentvillePanel";
 import { makeAgent, makeSnapshot } from "../panel/fixtures";
 import { usePanelStore } from "../panel/panelStore";
@@ -30,7 +31,7 @@ const engine = (list = agents) =>
     .spyOn(window, "fetch")
     .mockImplementation(async (url) =>
       String(url).endsWith("/agents")
-        ? Response.json(makeSnapshot(list))
+        ? Response.json(makeSnapshot(list, { term: { available: true, running: [], plain: [] } }))
         : Response.json({ error: "Not in this fixture" }, { status: 404 }),
     );
 
@@ -77,6 +78,18 @@ describe("Agentville agents in the command palette", () => {
     },
   );
 
+  it("shows the agent in the terminal view too when that is open", async () => {
+    using _engine = engine();
+    await using screen = await open("/village");
+    await expect.element(screen.getByRole("treeitem", { name: /Baker/ })).toBeVisible();
+    openAgentTerminal("codex:solo", "Baker");
+    openCommandPalette({ query: "quarry lead" });
+    await expect.element(option("Quarry Lead")).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(useMux.getState().focus).toBe(LEAD));
+    resetMux();
+  });
+
   it("shows the best eight of 1,000 agents", async () => {
     using _engine = engine(
       Array.from({ length: 1000 }, (_, i) =>
@@ -85,7 +98,7 @@ describe("Agentville agents in the command palette", () => {
     );
     await using _screen = await open();
     openCommandPalette({ query: "quarry" });
-    await expect.element(option("Quarry 0 ").or(option("Quarry 0")).first()).toBeVisible();
+    await expect.element(option("Quarry").first()).toBeVisible();
     expect(option("Quarry").elements()).toHaveLength(8);
   });
 

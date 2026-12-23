@@ -1,5 +1,6 @@
 [data-av-panel],
-[data-av-topbar] {
+[data-av-topbar],
+[data-av-menu] {
   --av-stalled: #f2b84b;
   --av-stalled-bg: color-mix(in srgb, #f2b84b 15%, var(--background));
   --av-error: #ff7262;
@@ -85,7 +86,12 @@
   margin-left: calc(18px + var(--depth, 0) * 16px);
 }
 
-[data-av-row]::after {
+[data-av-tnode] {
+  isolation: isolate;
+}
+
+[data-av-row]::after,
+[data-av-tnode]::after {
   content: "";
   position: absolute;
   inset: 0 0 0 auto;
@@ -173,22 +179,42 @@
   background: var(--av-waiting);
 }
 
+/* Agentville drew these tones for a dark panel. As text on the light theme they fall as low as
+   1.6:1, so light gets deeper shades of the same hues. A row with a notice is dark in both themes. */
 [data-av-tone="stalled"] {
-  color: var(--av-stalled);
+  color: #8a5a00;
 }
 [data-av-tone="error"] {
-  color: var(--av-error);
+  color: #b42318;
 }
 [data-av-tone="waiting"] {
-  color: var(--av-waiting);
+  color: #3f5b96;
 }
 [data-av-tone="building"] {
-  color: var(--av-building);
+  color: #1f7a3d;
 }
 [data-av-tone="resting"] {
-  color: var(--av-resting);
+  color: #5f6470;
 }
 [data-av-tone="prompt"] {
+  color: #6d28d9;
+}
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="stalled"] {
+  color: var(--av-stalled);
+}
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="error"] {
+  color: var(--av-error);
+}
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="waiting"] {
+  color: var(--av-waiting);
+}
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="building"] {
+  color: var(--av-building);
+}
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="resting"] {
+  color: var(--av-resting);
+}
+:is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="prompt"] {
   color: var(--av-prompt);
 }
 [data-av-tone="notice"] {
@@ -230,4 +256,72 @@
 
 [data-av-conn-dot="off"] {
   background: var(--av-error);
+}
+
+/* "⋯" on a row: on hover or keyboard focus with a mouse, always there on a touch screen. */
+[data-av-more] {
+  position: absolute;
+  top: 50%;
+  right: 64px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  cursor: pointer;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+[data-av-row]:hover + [data-av-more],
+[data-av-row]:focus-visible + [data-av-more],
+[data-av-more]:hover,
+[data-av-more]:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+[data-av-more]:hover {
+  background: var(--accent);
+}
+[data-av-more]:focus-visible {
+  outline: 2px solid var(--av-focus);
+}
+@media (hover: none) {
+  [data-av-more] {
+    right: 4px;
+    width: 30px;
+    height: 30px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-size: 18px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  [data-av-row] {
+    padding-right: 36px;
+  }
+}
+
+/* PR chips in the agent menu; failing checks are amber (needs attention), never red. */
+[data-av-pr="open"] {
+  color: var(--av-building);
+}
+[data-av-pr="merged"] {
+  color: var(--av-waiting);
+}
+[data-av-pr="draft"],
+[data-av-pr="closed"] {
+  color: var(--av-resting);
+}
+[data-av-pr="closed"] {
+  text-decoration: line-through;
+}
+[data-av-pr][data-failing="true"] {
+  color: var(--av-stalled);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--av-stalled) 60%, transparent);
 }

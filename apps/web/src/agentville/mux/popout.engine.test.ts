@@ -93,9 +93,6 @@ it.skipIf(isWindows)(
   },
 );
 
-// Known engine bug: the layout script returns "village-ai-window-created", and the runner only
-// accepts "agentville-window-created", so an opened window is reported as a failure. This starts
-// failing once the vendored engine is fixed: make it a plain `it` then.
-it.skipIf(isWindows).fails("[parity:B13] a split pop-out reports success", async () => {
+it.skipIf(isWindows)("[parity:B13] a split pop-out reports success", async () => {
   expect(await popOutSplitLayout()).toEqual({ ok: true });
 });

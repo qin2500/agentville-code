@@ -23,7 +23,7 @@ import Pool from "../registry/settingsSections/pool";
 import Vpn from "../registry/settingsSections/vpn";
 import { useReading } from "../usage/engine";
 import { villageStore } from "../village/store";
-import { initialWorld, WorldPicker } from "../worlds/WorldPicker";
+import { initialWorld, WorldOptions } from "../worlds/WorldPicker";
 import { useSettingsAccess, type SettingsAccess } from "./access";
 import { Locked } from "./Locked";
 
@@ -154,7 +154,9 @@ function VillageOptions() {
           <T>Your system asks for reduced motion, so the village stays still either way.</T>
         </p>
       )}
-      <WorldPicker world={world} change={setWorld} />
+      <div className="grid max-w-sm gap-3">
+        <WorldOptions world={world} change={setWorld} />
+      </div>
     </>
   );
 }

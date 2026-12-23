@@ -168,6 +168,12 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   }),
   // The engine checks the UI header to hold a pending message.
   route("POST", "/gateway/outbox/hold", AuthOrchestrationOperateScope, { ui: true }),
+  // The engine checks the UI header to stop a countdown while the pointer is over the pop-up. It
+  // can also end that pause, which no other program may do for the person at the page.
+  route("POST", "/gateway/outbox/pause", AuthOrchestrationOperateScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+  }),
   // The engine checks the UI header to approve or reject a message.
   route("POST", "/gateway/outbox/decide", AuthOrchestrationOperateScope, {
     ui: true, // The engine check named above.
@@ -190,6 +196,11 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/accounts/capture", AuthProvidersManageScope),
   // The engine refuses a free reset without the UI header: spending one is the person's choice.
   route("POST", "/accounts/free-reset", AuthProvidersManageScope, { ui: true, humanOnly: true }),
+  // The engine watches a claude.ai reset only for its page: the person was just sent there to spend it.
+  route("POST", "/accounts/free-reset-web", AuthProvidersManageScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+  }),
   route("DELETE", "/accounts/:id", AuthProvidersManageScope, { humanOnly: true }),
   route("POST", "/message/preview", AuthOrchestrationOperateScope),
   route("POST", "/message/send", AuthOrchestrationOperateScope),
@@ -448,6 +459,13 @@ const pumpFrames =
     }
   });
 
+/** The page reads the engine's close code: 1012 is a restart, 1000 "exited" an ended process. */
+const closeLike = ({ reason }: Socket.SocketError) =>
+  // A lost connection has no code of its own that may be sent on (1005, 1006).
+  reason._tag === "SocketCloseError" && reason.code !== 1005 && reason.code !== 1006
+    ? new Socket.CloseEvent(reason.code, reason.closeReason)
+    : new Socket.CloseEvent(1011);
+
 const proxyWebSocket = Effect.fn("AgentvilleProxy.proxyWebSocket")(function* (
   request: HttpServerRequest.HttpServerRequest,
   upstreamUrl: string,
@@ -464,12 +482,18 @@ const proxyWebSocket = Effect.fn("AgentvilleProxy.proxyWebSocket")(function* (
     Effect.gen(function* () {
       const writeToClient = yield* client.writer;
       const writeToUpstream = yield* upstream.writer;
-      return yield* Effect.raceFirst(
+      yield* Effect.raceFirst(
         pumpFrames(upstream, writeToClient),
         pumpFrames(client, writeToUpstream),
+      ).pipe(
+        // Closing keeps what is still on its way to the page, such as a terminal's exit code.
+        Effect.catchTags({ SocketError: (error) => writeToClient.write(closeLike(error)) }),
       );
     }),
-  ).pipe(Effect.ensuring(Effect.sync(() => transport.destroy())), Effect.ignoreCause);
+  ).pipe(
+    Effect.onInterrupt(() => Effect.sync(() => transport.destroy())),
+    Effect.ignoreCause,
+  );
   return HttpServerResponse.empty();
 });
 
@@ -578,17 +602,18 @@ const artifactHandler = Effect.gen(function* () {
  * Handlers take their services from the serving context, so the engine is captured when the layer
  * is built and provided to each handler; the server root never has to provide it.
  */
-export const makeRoutesLayer = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) =>
-  Layer.unwrap(
-    Effect.gen(function* () {
-      const engine = yield* AgentvilleEngine.AgentvilleEngine;
-      const withEngine = Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine);
-      return Layer.mergeAll(
-        HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler)),
-        HttpRouter.add("*", `${AGENTVILLE_ROUTE_PREFIX}/*`, withEngine(makeProxyHandler(routes))),
-        HttpRouter.add("*", `${ARTIFACT_VIEW_PREFIX}/*`, withEngine(artifactHandler)),
-      );
-    }),
-  );
-
-export const routesLayer = makeRoutesLayer();
+export const routesLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const engine = yield* AgentvilleEngine.AgentvilleEngine;
+    const withEngine = Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine);
+    return Layer.mergeAll(
+      HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler)),
+      HttpRouter.add(
+        "*",
+        `${AGENTVILLE_ROUTE_PREFIX}/*`,
+        withEngine(makeProxyHandler(ENGINE_ROUTES)),
+      ),
+      HttpRouter.add("*", `${ARTIFACT_VIEW_PREFIX}/*`, withEngine(artifactHandler)),
+    );
+  }),
+);

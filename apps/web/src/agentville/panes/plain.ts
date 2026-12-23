@@ -41,6 +41,12 @@ export function isObservable(snapshot: AgentsSnapshot | null, id: string): boole
   return agent?.harness === "claude-code" && (agent.kind === "job" || agent.kind === "session");
 }
 
-/** Whether a pane's id still means something: a known agent or a plain pane the engine lists. */
+/**
+ * Whether a pane's id still means something: a known agent, one the engine listed that this build
+ * can't read, or a plain pane.
+ */
 export const isKnownPane = (snapshot: AgentsSnapshot | null, id: string): boolean =>
-  !snapshot || !!entry(snapshot, id) || snapshot.agents.some((item) => item.id === id);
+  !snapshot ||
+  !!entry(snapshot, id) ||
+  snapshot.agents.some((item) => item.id === id) ||
+  !!snapshot.unreadAgentIds?.includes(id);

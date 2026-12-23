@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { terminalKeyAction } from "./keys";
+import { isTypedInput, terminalKeyAction } from "./keys";
 
 const key = (
   key: string,
@@ -47,5 +47,26 @@ describe("terminalKeyAction (B11)", () => {
     expect(
       terminalKeyAction({ ...key("Escape", { shift: true }), type: "keyup" }, "MacIntel"),
     ).toBeNull();
+  });
+});
+
+describe("isTypedInput (B11)", () => {
+  it("keys, pastes and text are typed", () => {
+    for (const data of ["a", "\r", "\x1b", "\x1b\r", "\x1b[A", "\x1bOA", "\x1b[1;5C", "\x1b[13;2u"])
+      expect(isTypedInput(data), JSON.stringify(data)).toBe(true);
+    expect(isTypedInput("\x1b[200~\x1b[201~")).toBe(true);
+  });
+
+  it("mouse and focus reports are not", () => {
+    for (const data of [
+      "\x1b[<64;10;5M",
+      "\x1b[<0;10;5m",
+      "\x1b[<64;10;5M\x1b[<64;10;5M",
+      "\x1b[32;10;5M",
+      "\x1b[M !!",
+      "\x1b[I",
+      "\x1b[O",
+    ])
+      expect(isTypedInput(data), JSON.stringify(data)).toBe(false);
   });
 });

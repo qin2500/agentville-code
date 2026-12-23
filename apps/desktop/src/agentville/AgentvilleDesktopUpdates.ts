@@ -1,7 +1,8 @@
 /**
  * The desktop app's "Update now" prompt for the fork's own origin (parity I10). Every 6 hours it
  * runs `scripts/agentville/update.ts` in the checkout the app was installed from; on "Update now"
- * it applies the update, reinstalls the app and relaunches.
+ * it applies the update, reinstalls the app and relaunches. On Windows, which locks the files of a
+ * running app, `Update.cmd` does that after the app has closed.
  */
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
@@ -84,15 +85,17 @@ const make = Effect.gen(function* () {
   /** Runs a fork script under Node 26 in the checkout. A failure to run at all is exit code -1. */
   const runScript = (checkout: string, args: ReadonlyArray<string>, timeout: Duration.Duration) => {
     const vpDir = environment.path.join(environment.homeDirectory, ".local/share/vite-plus/bin");
+    // Apps on macOS start without the shell's PATH; on Windows the user's PATH has vp.
+    const onWindows = environment.platform === "win32";
     return Effect.scoped(
       Effect.gen(function* () {
         const handle = yield* spawner.spawn(
           ChildProcess.make(
-            environment.path.join(vpDir, "vp"),
+            onWindows ? "vp" : environment.path.join(vpDir, "vp"),
             ["env", "exec", "--node", NODE_VERSION, "--", "node", ...args],
             {
               cwd: checkout,
-              env: { PATH: `${vpDir}:${env.PATH ?? "/usr/bin:/bin"}` },
+              ...(onWindows ? {} : { env: { PATH: `${vpDir}:${env.PATH ?? "/usr/bin:/bin"}` } }),
               extendEnv: true,
               stdin: "ignore",
               stdout: "pipe",
@@ -115,6 +118,20 @@ const make = Effect.gen(function* () {
       Effect.catch((error) => Effect.succeed({ exitCode: -1, stdout: "", stderr: String(error) })),
     );
   };
+
+  /** `start` gives the updater its own window, so it outlives this app. */
+  const startWindowsUpdate = (checkout: string) =>
+    Effect.scoped(
+      spawner
+        .spawn(
+          ChildProcess.make(
+            "cmd.exe",
+            ["/d", "/c", "start", "Agentville Code update", "scripts\\agentville\\Update.cmd"],
+            { cwd: checkout, stdin: "ignore", stdout: "ignore", stderr: "ignore" },
+          ),
+        )
+        .pipe(Effect.flatMap((handle) => handle.exitCode)),
+    ).pipe(Effect.ignore);
 
   const notice = (message: string, detail: string) =>
     electronDialog
@@ -156,6 +173,11 @@ const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => 1),
       );
     if (answer !== 0) return "later";
+    if (environment.platform === "win32") {
+      yield* startWindowsUpdate(checkout);
+      yield* electronApp.quit;
+      return "relaunching";
+    }
     for (const args of [
       ["scripts/agentville/update.ts", "apply", "--json"],
       ["scripts/agentville/install-desktop.ts", "--build"],
@@ -175,8 +197,12 @@ const make = Effect.gen(function* () {
   });
 
   const start: Effect.Effect<void, never, Scope.Scope> = Effect.gen(function* () {
-    // The installer is macOS-only, and a development build has no installed copy to replace.
-    if (isHeadlessTestEnv(env) || environment.isDevelopment || environment.platform !== "darwin") {
+    // The installer knows macOS and Windows; a development build has no installed copy to replace.
+    if (
+      isHeadlessTestEnv(env) ||
+      environment.isDevelopment ||
+      (environment.platform !== "darwin" && environment.platform !== "win32")
+    ) {
       return;
     }
     yield* checkNow.pipe(

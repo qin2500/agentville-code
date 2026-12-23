@@ -11,7 +11,14 @@ import { expect } from "vite-plus/test";
 import { BridgeThread } from "@t3tools/agentville-contracts";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { connect, engineProvider, fact, publisher, readMetadata } from "./AgentvilleBridge.ts";
+import {
+  connect,
+  engineProvider,
+  fact,
+  publisher,
+  readMetadata,
+  readToken,
+} from "./AgentvilleBridge.ts";
 
 const thread = {
   lineage: {
@@ -171,6 +178,25 @@ it.live("stays idle with the flag off or the token missing", () =>
       const status = Effect.succeed({ health: "ok", engine: { bridge: { enabled } } });
       expect(yield* connect({ status, baseUrl: "http://127.0.0.1:1" }, path)).toBeUndefined();
     }
+  }),
+);
+
+it.live("[parity:I12] reads the token on Windows, whose files have no owner or mode bits", () =>
+  Effect.gen(function* () {
+    const dir = yield* Effect.acquireRelease(
+      Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "bridge-token-"))),
+      (path) => Effect.promise(() => NodeFSP.rm(path, { recursive: true, force: true })),
+    );
+    const path = NodePath.join(dir, "engine-bridge.token");
+    const token = "x".repeat(43);
+    yield* Effect.promise(() => NodeFSP.writeFile(path, token, { mode: 0o644 }));
+    expect(yield* Effect.promise(() => readToken(path))).toBeUndefined();
+    const getuid = process.getuid;
+    yield* Effect.acquireRelease(
+      Effect.sync(() => Object.assign(process, { getuid: undefined })),
+      () => Effect.sync(() => Object.assign(process, { getuid })),
+    );
+    expect(yield* Effect.promise(() => readToken(path))).toBe(token);
   }),
 );
 

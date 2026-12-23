@@ -1,14 +1,13 @@
 /** Agentville's agents in the command palette, in their own group below T3's results. */
-import type { Agent } from "@t3tools/agentville-client";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT, useMessages } from "gt-react";
+import { useGT } from "gt-react";
 import { BotIcon } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 import { type CommandPaletteGroup, ITEM_ICON_CLASS } from "../../components/CommandPalette.logic";
 import { openAgentNotice } from "../notify/noticeStore";
-import { BUCKET_LABEL, isError, isPrompt, stoppedWhy } from "../panel/model";
 import { usePanelStore } from "../panel/panelStore";
+import { useAgentStatus } from "../panel/useAgentStatus";
 import { villageAvailable } from "../prefs";
 import { villageStore } from "../village/store";
 import { searchAgents } from "./agentSearch";
@@ -21,7 +20,7 @@ export function useAgentGroup(
   available = villageAvailable(),
 ): ReadonlyArray<CommandPaletteGroup> {
   const gt = useGT();
-  const messages = useMessages();
+  const status = useAgentStatus();
   const navigate = useNavigate();
   const searching = query.trim() !== "" && available;
   // The app's notifier already keeps this store polling, so searching asks the engine for nothing.
@@ -32,14 +31,6 @@ export function useAgentGroup(
   const showHidden = usePanelStore((state) => state.filters.showHidden);
   const agents = searchAgents(snapshot?.agents ?? [], query, showHidden);
   if (agents.length === 0) return [];
-
-  const status = (agent: Agent) => {
-    const why = stoppedWhy(agent);
-    if (why !== null) return why ? gt`Stopped · ${{ why }}` : gt`Stopped`;
-    if (isError(agent)) return gt`Error`;
-    if (isPrompt(agent)) return gt`Needs a click`;
-    return agent.bucket === "stalled" ? gt`Needs you` : messages(BUCKET_LABEL[agent.bucket]);
-  };
 
   // The same selection as a click in the tree, wherever the palette was opened.
   const select = async (id: string) => {

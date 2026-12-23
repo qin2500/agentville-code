@@ -18,10 +18,13 @@ function refuse(message) {
   process.exit(1);
 }
 
-const missing = ["AGENTVILLE_PORT", "AGENTVILLE_DATA_DIR"].filter((name) => !process.env[name]);
+const realHome = process.env.AGENTVILLE_ENGINE_REAL_HOME === "1";
+// Without a data dir, a real-home engine uses the default one and first moves the data over from
+// the folder it had before the rename (`village-ai`). The engine skips that for an explicit dir.
+const needed = realHome ? ["AGENTVILLE_PORT"] : ["AGENTVILLE_PORT", "AGENTVILLE_DATA_DIR"];
+const missing = needed.filter((name) => !process.env[name]);
 if (missing.length > 0) refuse(`set ${missing.join(" and ")}.`);
 
-const realHome = process.env.AGENTVILLE_ENGINE_REAL_HOME === "1";
 const problem = realHome
   ? await realHomeProblem(process.env.AGENTVILLE_PORT)
   : dataDirProblem(process.env.AGENTVILLE_DATA_DIR);

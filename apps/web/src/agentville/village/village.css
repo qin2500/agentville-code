@@ -1,4 +1,18 @@
-[data-village-labels] > div {
+/*
+ * The village's own look, as Agentville draws it: the wooden town signs and Map plates are world art
+ * and keep fixed colours in every theme; name tags and notes follow the app theme.
+ */
+[data-village] canvas {
+  image-rendering: pixelated;
+}
+[data-village].hovering {
+  cursor: pointer;
+}
+[data-village].dragging {
+  cursor: grabbing;
+}
+
+[data-village-labels] .tag {
   position: absolute;
   transform: translate(-50%, -100%);
   max-width: 220px;
@@ -6,18 +20,96 @@
   padding: 1px 6px;
   border: 1px solid var(--border);
   border-radius: 4px;
-  background: var(--background);
+  background: var(--card);
   color: var(--foreground);
   font-size: 11px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-[data-village-labels] .sign {
-  transform: translate(-50%, -50%);
-  padding: 3px 10px;
-  border-color: var(--accent);
+[data-village-labels] .tag.st {
+  border-color: #f2b84b;
 }
-[data-village-labels] .cnt {
+[data-village-labels] .tag.er {
+  border-color: #ff7262;
+}
+[data-village-labels] .tag.pr {
+  border-color: #c39bff;
+}
+[data-village-labels] .tag.sel {
+  z-index: 1;
+  border-color: var(--ring);
+  color: var(--ring);
+}
+[data-village-labels] .tag.prt {
+  padding: 0 4px;
+  border-color: #1b1424;
+  background: #3b2617;
+  color: #f6e7c8;
+  font:
+    600 10px ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+}
+[data-village-labels] .sign {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  max-width: 240px;
+  overflow: hidden;
+  padding: 3px 12px 4px;
+  border: 2px solid #140f1c;
+  border-top: 5px solid var(--accent, #c96442);
+  background: #4a2f1c;
+  box-shadow: 0 2px 0 #140f1c;
+  color: #fff3d6;
+  font:
+    800 14px ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+[data-village-labels] .sign.plate {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 3px 10px 5px;
+}
+[data-village-labels] .sign.plate b {
+  max-width: 220px;
+  overflow: hidden;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+[data-village-labels] .sign.plate .cnt {
   display: flex;
-  justify-content: space-evenly;
+  gap: 10px;
+  color: #fff;
+  font-size: 13px;
+}
+[data-village-labels] .sign.plate .cnt i {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-style: normal;
+}
+[data-village-labels] .sign.plate .px {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  shape-rendering: crispEdges;
+}
+[data-village-labels] .sign.plate .k-error .px {
+  color: #ff7262;
+}
+[data-village-labels] .sign.plate .k-stalled .px {
+  color: #f2b84b;
+}
+[data-village-labels] .sign.plate .k-waiting .px {
+  color: #8ec5ff;
+}
+[data-village-labels] .sign.plate .k-prompt .px {
+  color: #c39bff;
 }

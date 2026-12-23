@@ -152,7 +152,7 @@ it("[parity:D6] [parity:D7] persists important and colour overrides", async () =
   await vi.waitFor(() => expect(item("important")).toBeNull());
   openAgentSheet(lead.id);
   await ready();
-  screen.container.querySelector<HTMLInputElement>('[aria-label="blue"]')!.click();
+  screen.container.querySelector<HTMLButtonElement>('[role="radio"][aria-label="Blue"]')!.click();
   await vi.waitFor(() => expect(writes).toEqual([{ important: true }, { color: "blue" }]));
   expect(request).toHaveBeenCalled();
 });

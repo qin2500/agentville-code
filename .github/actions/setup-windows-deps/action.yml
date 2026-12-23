@@ -1,0 +1,24 @@
+name: Setup Windows dependencies
+description: Install Vite+ and the workspace dependencies on Windows. setup-ci-deps assumes a POSIX runner.
+runs:
+  using: composite
+  steps:
+    # setup-vp's own cache restores a Linux-shaped store on Windows, so cache pnpm's store directly.
+    - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+      with:
+        node-version-file: package.json
+        cache: false
+        run-install: false
+    - name: Resolve package cache path
+      id: package_cache_path
+      shell: pwsh
+      run: '"path=$(vp pm cache dir)" >> $env:GITHUB_OUTPUT'
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.package_cache_path.outputs.path }}
+        key: windows-tests-packages-v1-${{ hashFiles('pnpm-lock.yaml') }}
+    # Install scripts stay on: node-pty needs its ConPTY module.
+    - shell: pwsh
+      run: vp install
+    - shell: pwsh
+      run: vp run --filter "@t3tools/desktop" ensure:electron

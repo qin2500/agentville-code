@@ -6,8 +6,8 @@ import Gateway from "./Gateway";
 
 const START = Date.UTC(2030, 0, 1);
 
-// The engine here is a mocked fetch: the server's proxy does not have gateway/outbox/pause yet, so
-// these tests prove the page's half of the pause only.
+// The engine here is a mocked fetch, so these prove the page's half of the pause; the e2e suite
+// (test/agentville/e2e/gateway.e2e.ts) proves the rest.
 function mockEngine(mail: { outbox?: object[]; awaiting?: object[] }, pauseStatus = 200) {
   const timers = fakeTimers({ now: START });
   const pauses: { ids: string[]; paused: boolean }[] = [];
@@ -125,8 +125,9 @@ it("[parity:H4] the pointer over the pop-up stops the countdown and renews the p
   expect(pauses).toHaveLength(total);
 });
 
-it("[parity:H4] a pause the engine refuses is not shown as one", async () => {
-  using engine = mockEngine({ outbox: [outgoing("refused", 600)] }, 404);
+// 403 is what the desktop app gets: only a browser session may pause, so its message still sends itself.
+it.each([403, 404])("[parity:H4] a refused pause (%i) keeps the real countdown", async (status) => {
+  using engine = mockEngine({ outbox: [outgoing("refused", 600)] }, status);
   await using _screen = await render(view);
   await userEvent.hover(elsewhere);
   const before = await settled("refused", false);

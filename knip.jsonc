@@ -35,7 +35,9 @@
       "entry": [
         // These fixture scripts are injected into a browser page by path.
         "fixtures/*/*.js",
-        // Run by hand to regenerate the fork's app icons.
+        // Run by hand: the check of a built app, and the fork's icon generator with its types.
+        "agentville/desktop-check.ts",
+        "agentville/icon/build.d.mts",
         "agentville/icon/build.mjs",
         "agentville/install-desktop.ts",
         "agentville/update.ts",
@@ -122,7 +124,8 @@
         "src/epubPreviewMain.tsx!",
         "scripts/warm-dep-cache.ts",
         "test/fixtures/**/*.mjs",
-        "test/agentville/e2e/*.e2e.mjs",
+        "test/agentville/e2e/*.e2e.ts",
+        "test/agentville/e2e/{playwright.config,start-fork}.ts",
       ],
       // UI component modules are copied and adapted as cohesive sets. Keep their
       // named subcomponents even before they have callers; the file audit still

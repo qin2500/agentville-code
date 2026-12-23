@@ -5,7 +5,8 @@ export function replaySnapshot() {
     id: "t3:local:replay-1",
     harness: "t3",
     owner: "t3",
-    provider: "replay",
+    // What the engine sends for a thread whose provider it does not know.
+    provider: null,
     t3: { environmentId: "local", threadId: "replay-1" },
     name,
     safeName: "Replay",

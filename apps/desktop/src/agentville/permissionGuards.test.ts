@@ -6,6 +6,7 @@ import {
   installAppPermissionHandlers,
   installBrowserPermissionHandlers,
   isAllowedBrowserUrl,
+  lockDownGuestPreferences,
 } from "./permissionGuards.ts";
 
 const APP_URL = "agentville-code://app/";
@@ -116,6 +117,7 @@ describe("Agentville permission guards", () => {
         setWindowOpenHandler: () => {},
       },
       own,
+      () => {},
     );
     for (const url of ["http://localhost:5275/api", `${APP_URL}x`, "file:///etc/hosts"]) {
       for (const name of ["will-navigate", "will-redirect"]) {
@@ -124,5 +126,53 @@ describe("Agentville permission guards", () => {
         assert.strictEqual(denied, true, `${name} ${url}`);
       }
     }
+  });
+
+  it("[parity:I6] turns a browser tab's new window into a panel tab, never a window", () => {
+    let open: Parameters<Electron.WebContents["setWindowOpenHandler"]>[0] | undefined;
+    const tabs: string[] = [];
+    guardBrowserGuest(
+      {
+        on: (() => {}) as never,
+        setWindowOpenHandler: (handler) => {
+          open = handler;
+        },
+      },
+      [APP_URL, "http://127.0.0.1:5275"],
+      (url) => tabs.push(url),
+    );
+    for (const url of [
+      "https://example.com/next",
+      "http://127.0.0.1:5275/",
+      "file:///etc/hosts",
+      "javascript:alert(1)",
+    ]) {
+      assert.deepStrictEqual(open?.({ url } as Electron.HandlerDetails), { action: "deny" }, url);
+    }
+    assert.deepStrictEqual(tabs, ["https://example.com/next"]);
+  });
+
+  it("[parity:I6] locks a webview down whatever its element asked for", () => {
+    const preferences: Electron.WebPreferences = {
+      nodeIntegration: true,
+      nodeIntegrationInSubFrames: true,
+      nodeIntegrationInWorker: true,
+      contextIsolation: false,
+      sandbox: false,
+      webSecurity: false,
+      allowRunningInsecureContent: true,
+      webviewTag: true,
+    };
+    lockDownGuestPreferences(preferences);
+    assert.deepStrictEqual(preferences, {
+      nodeIntegration: false,
+      nodeIntegrationInSubFrames: false,
+      nodeIntegrationInWorker: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+    });
   });
 });
