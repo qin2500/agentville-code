@@ -95,7 +95,7 @@ export function AgentvilleSettingsPage({ access }: { access: SettingsAccess }) {
                 agents.
               </T>
             </p>
-            <ProvidersDialog />
+            <ProvidersDialog variant="outline" />
           </Locked>,
         )}
       </Section>
@@ -173,9 +173,7 @@ function Usage({ locks }: { locks: Locks }) {
         )}
         <Autoswitch reading={spend} />
         <Network />
-      </Locked>
-      <Locked reason={locks.accounts ?? locks.browserOnly}>
-        <Pool />
+        <Pool locked={locks.accounts ? null : locks.browserOnly} />
       </Locked>
       <Locked reason={locks.settings}>
         <Pause reading={pause} />

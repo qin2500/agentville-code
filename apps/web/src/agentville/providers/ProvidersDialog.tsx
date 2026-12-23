@@ -15,10 +15,10 @@ import { Handoffs } from "../handoffs/model";
 import { Accounts, AddResult, Providers, pinDefault } from "./model";
 import { request } from "./api";
 
-export default function ProvidersDialog() {
+export default function ProvidersDialog({ variant = "ghost" }: { variant?: "ghost" | "outline" }) {
   return (
     <Dialog>
-      <DialogTrigger render={<Button size="xs" variant="ghost" />}>
+      <DialogTrigger render={<Button size="xs" variant={variant} />}>
         <T>Providers</T>
       </DialogTrigger>
       <DialogPopup>

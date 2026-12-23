@@ -1,0 +1,28 @@
+{
+  "G6": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/settings/settings.engine.test.ts",
+      "apps/web/src/agentville/settings/AgentvilleSettings.browser.test.tsx",
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx"
+    ],
+    "note": "Real engine: default, order, handoff mode and wait survive a restart; with starts off an agent is refused, and the hourly limit stops the second start. Changing these needs a browser session: in the desktop app the section is locked and says so."
+  },
+  "H1": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/settings/settings.engine.test.ts",
+      "apps/web/src/agentville/settings/AgentvilleSettings.browser.test.tsx"
+    ],
+    "note": "Settings section only; the gateway's terminal is in the comms update. Real engine: routes and both deadlines survive a restart, and a new outgoing message gets the new deadline."
+  },
+  "J2": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/settings/settings.engine.test.ts",
+      "apps/web/src/agentville/settings/AgentvilleSettings.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/helper.test.mjs"
+    ],
+    "note": "Real engine: off by default, and the choice survives a restart. The call count is tested with a fake claude; no real Haiku call was made."
+  }
+}
