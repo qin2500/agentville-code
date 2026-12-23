@@ -12,6 +12,7 @@ import {
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
 import type { ServerAuthSessionMethod } from "@t3tools/contracts";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as NodeNet from "node:net";
@@ -54,6 +55,8 @@ export interface EngineRoute {
    * route that reads the header, with a comment on the entry saying which check it unlocks.
    */
   readonly ui?: true;
+  /** How long to wait for the engine's answer, for a route that outlasts the default. */
+  readonly timeout?: Duration.Input;
 }
 
 const READ_SCOPES: ReadonlySet<AuthEnvironmentScope> = new Set([
@@ -71,7 +74,7 @@ const route = (
   method: EngineRouteMethod,
   path: string,
   scope: AuthEnvironmentScope,
-  options: { readonly ui?: true } = {},
+  options: Pick<EngineRoute, "ui" | "timeout"> = {},
 ): EngineRoute => ({ method, path, scope, ...options });
 
 /**
@@ -91,7 +94,8 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/fleet/send", AuthOrchestrationOperateScope),
   route("GET", "/restore", AuthOrchestrationReadScope),
   route("POST", "/restore/preview", AuthTerminalOperateScope),
-  route("POST", "/restore/run", AuthTerminalOperateScope),
+  // The engine restarts jobs one at a time and waits for each to come back before it answers.
+  route("POST", "/restore/run", AuthTerminalOperateScope, { timeout: "15 minutes" }),
   route("POST", "/restore/dismiss", AuthOrchestrationOperateScope),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
@@ -291,6 +295,7 @@ const proxyHttp = Effect.fn("AgentvilleProxy.proxyHttp")(function* (
   upstreamUrl: string,
   headers: Record<string, string>,
   contentSecurityPolicy: string,
+  timeout: Duration.Input = UPSTREAM_TIMEOUT,
 ) {
   const method = request.method;
   if (!HttpMethod.isHttpMethod(method)) {
@@ -309,7 +314,7 @@ const proxyHttp = Effect.fn("AgentvilleProxy.proxyHttp")(function* (
     .execute(upstreamRequest)
     .pipe(
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-      Effect.timeout(UPSTREAM_TIMEOUT),
+      Effect.timeout(timeout),
       Effect.option,
     );
   if (Option.isNone(response)) return engineDown();
@@ -402,7 +407,9 @@ const makeProxyHandler = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) =>
     const engine = yield* AgentvilleEngine.AgentvilleEngine;
     const headers = engineRequestHeaders(request, engine.baseUrl, match.route.ui === true);
     const upstreamUrl = `${engine.baseUrl}/api${enginePath}${engineSearch(url.value)}`;
-    if (!upgrade) return yield* proxyHttp(request, upstreamUrl, headers, API_CSP);
+    if (!upgrade) {
+      return yield* proxyHttp(request, upstreamUrl, headers, API_CSP, match.route.timeout);
+    }
 
     // A revoked session closes its engine terminal too.
     const sessions = yield* SessionStore.SessionStore;

@@ -3,6 +3,8 @@ import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { replaySnapshot } from "../village/replay.fixture";
 import Fleet from "./Fleet";
+// The dialog is only clickable above its backdrop when the app styles are loaded.
+import "../../index.css";
 
 const button = (name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });

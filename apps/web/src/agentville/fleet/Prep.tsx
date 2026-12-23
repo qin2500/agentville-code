@@ -106,9 +106,8 @@ export function Prep({ kind, fleet }: { kind: Action; fleet: NonNullable<Snapsho
         setDraft({ text });
         setError(gt`Preview expired. Check the refreshed messages before sending again.`);
       } else setError(String(e));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   const pending = fleet.pending;
   const commands = plan?.commands ?? [];

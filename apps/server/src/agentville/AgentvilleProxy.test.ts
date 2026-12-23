@@ -459,6 +459,12 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
   expect(AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui)).toEqual([]);
 });
 
+it("waits out a restore, which restarts jobs one at a time", () => {
+  expect(
+    AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.timeout).map((entry) => entry.path),
+  ).toEqual(["/restore/run"]);
+});
+
 it("rejects a table entry that changes state with a read scope", () => {
   expect(() =>
     AgentvilleProxy.compileRoutes([

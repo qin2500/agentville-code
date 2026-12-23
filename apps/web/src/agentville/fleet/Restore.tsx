@@ -55,9 +55,8 @@ export function Restore() {
       setPreview(await api<Preview>("restore/preview", { ids: checked }));
     } catch (e) {
       setError(String(e));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   async function run() {
     if (!preview?.confirm || preview.blocked || !preview.jobs.length || busy || out) return;
@@ -72,9 +71,8 @@ export function Restore() {
     } catch (e) {
       setError(String(e));
       setPreview(undefined);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   const name = (j: Job) => (
     <>

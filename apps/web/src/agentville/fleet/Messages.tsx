@@ -91,9 +91,8 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
       } else setPreview(await api<Preview>("broadcast/preview", { ids, text }));
     } catch (e) {
       setError(String(e));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   async function send() {
     if (
@@ -124,9 +123,8 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
         setResults(undefined);
         if (e.status === 409) setPreview(undefined);
       }
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   const n = ids.length;
   const delivered = Object.values(results ?? {}).filter((r) => r.status === "delivered").length;
