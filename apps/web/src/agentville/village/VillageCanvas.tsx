@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 import mods from "virtual:village-mods";
 import { stillVillage } from "../prefs";
+import { openAgentTerminal } from "../terminal/store";
 import { villageStore } from "./store";
 import { villageFps, watchVisibility } from "./visibility";
 import "./village.css";
@@ -48,7 +49,7 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
               to: "/$environmentId/$threadId",
               params: { environmentId: target.environmentId, threadId: target.threadId },
             });
-          }
+          } else if (agent) openAgentTerminal(agent.id, agent.name);
         },
       },
       {

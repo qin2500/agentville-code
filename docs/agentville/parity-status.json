@@ -129,24 +129,40 @@
     ]
   },
   "B12": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-B",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/mux/model.test.ts",
+      "apps/web/src/agentville/mux/keys.test.ts",
+      "apps/web/src/agentville/mux/store.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ]
   },
   "B13": {
-    "status": "todo",
+    "status": "wip",
     "wp": "TERM-B",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/mux/actions.engine.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ]
   },
   "B14": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-B",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/mux/actions.engine.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx",
+      "apps/web/src/agentville/mux/store.test.ts"
+    ]
   },
   "B15": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-B",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/mux/actions.engine.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ]
   },
   "B16": {
     "status": "todo",

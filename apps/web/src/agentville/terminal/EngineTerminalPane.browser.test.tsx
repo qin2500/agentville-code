@@ -12,8 +12,9 @@ import { render } from "../../../test/render";
 import { EngineTerminalPane } from "./EngineTerminalPane";
 import type { TerminalHandle } from "./handle";
 import { configureTerminals, keptTerminals, resetTerminals } from "./registry";
-import { TerminalStage } from "./TerminalStage";
-import { openAgentTerminal, closeAgentTerminal } from "./store";
+import { MuxStage } from "../mux/MuxStage";
+import { resetMux } from "../mux/store";
+import { openAgentTerminal } from "./store";
 import { createFakeEngine, type FakeEngine } from "./testing/fakeEngine";
 import "../../index.css";
 
@@ -31,7 +32,7 @@ function engineFixture() {
     fake,
     opened,
     [Symbol.dispose]: () => {
-      closeAgentTerminal();
+      resetMux();
       resetTerminals();
     },
   };
@@ -144,11 +145,29 @@ it("copy a selection, and paste bracketed when the app asked for it", async () =
   const { fake } = engine;
   fake.snapshot = () => "copy me\r\n\x1b[?2004hfake-claude> ";
   await using pane = await mountPane(fake);
-  const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-  pane.handle.terminal!.selectAll();
-  await userEvent.keyboard(mac ? "{Meta>}c{/Meta}" : "{Control>}{Shift>}c{/Shift}{/Control}");
-  await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
-  expect(String(writeText.mock.calls[0]![0])).toContain("copy me");
+  // ⌘C goes through navigator.clipboard; Ctrl+Shift+C runs the copy command and fills the copy
+  // event's clipboardData. Each shortcut is checked on every host by setting the platform.
+  using writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  const copyEvents: string[] = [];
+  const onCopy = (event: ClipboardEvent) =>
+    copyEvents.push(event.clipboardData?.getData("text/plain") ?? "");
+  document.addEventListener("copy", onCopy);
+  const copied = () => [...writeText.mock.calls.map((call) => String(call[0])), ...copyEvents];
+  try {
+    for (const [platform, keys] of [
+      ["MacIntel", "{Meta>}c{/Meta}"],
+      ["Linux x86_64", "{Control>}{Shift>}c{/Shift}{/Control}"],
+    ] as const) {
+      using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+      writeText.mockClear();
+      copyEvents.length = 0;
+      pane.handle.terminal!.selectAll();
+      await userEvent.keyboard(keys);
+      await vi.waitFor(() => expect(copied().join("\n"), platform).toContain("copy me"));
+    }
+  } finally {
+    document.removeEventListener("copy", onCopy);
+  }
   expect(pane.socket().typed).toEqual([]); // with a selection the key copies, it is not sent
   const data = new DataTransfer();
   data.setData("text/plain", "pasted");
@@ -219,7 +238,7 @@ it("the stage shows the state: reconnecting, and that typed keys were not sent",
   const { fake } = engine;
   const container = document.createElement("div");
   container.style.cssText = "width: 900px; height: 600px; display: flex; flex-direction: column;";
-  await using screen = await render(<TerminalStage />, { container, router: false });
+  await using screen = await render(<MuxStage />, { container, router: false });
   openAgentTerminal("claude-code:job", "DB Lead");
   await vi.waitFor(() => expect(screen.container.textContent).toContain("Attached"), {
     timeout: 5000,

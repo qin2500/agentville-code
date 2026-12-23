@@ -2,7 +2,8 @@
  * One engine terminal's connection, ported from Agentville's `web/src/term.js`. Keys typed while
  * disconnected are dropped, never queued: replayed blind after a reconnect they could approve
  * something nobody saw. Terminal content is never logged.
- */ import {
+ */
+import {
   TERM_MAX_COLS,
   TERM_MAX_ROWS,
   TERM_MIN_COLS,

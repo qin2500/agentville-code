@@ -1,10 +1,10 @@
-import { TerminalStage } from "../terminal/TerminalStage";
+import { MuxStage } from "../mux/MuxStage";
 import { VillageCanvas } from "../village/VillageCanvas";
 import { AgentvilleLayout } from "./AgentvilleLayout";
 
 export function VillagePage() {
   return (
-    <AgentvilleLayout terminal={<TerminalStage />}>
+    <AgentvilleLayout terminal={<MuxStage />}>
       <VillageCanvas />
     </AgentvilleLayout>
   );

@@ -1,7 +1,8 @@
 /**
  * The engine's terminal routes and socket frames, from `server/pty.mjs` and `server/serve.mjs` in
  * the Agentville repository. Only control frames are decoded; terminal output never is.
- */ import * as Schema from "effect/Schema";
+ */
+import * as Schema from "effect/Schema";
 
 /** The terminal app "Open" would use; null hides the button. */
 export const OpenTarget = Schema.Struct({ terminal: Schema.NullOr(Schema.String) });
@@ -126,3 +127,75 @@ export const TermPingFrame = Schema.Struct({ type: Schema.Literal("ping") });
 
 export const TermClientFrame = Schema.Union([TermInputFrame, TermResizeFrame, TermPingFrame]);
 export type TermClientFrame = typeof TermClientFrame.Type;
+
+/** `POST /term/:id/popout`: the embedded PTY ended (`closed`) and the terminal app opened it. */
+export const TermPopoutResult = Schema.Struct({
+  ok: Schema.Literal(true),
+  terminal: Schema.String,
+  closed: Schema.Boolean,
+});
+export type TermPopoutResult = typeof TermPopoutResult.Type;
+
+/**
+ * A refused pop-out. `closed` says which embedded PTYs already ended before the failure: true or
+ * false for one terminal, the ids for a layout.
+ */
+export const TermPopoutRefusal = Schema.Struct({
+  error: Schema.String,
+  closed: Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Array(Schema.String)])),
+});
+export type TermPopoutRefusal = typeof TermPopoutRefusal.Type;
+
+/** A split layout as the engine reads it: leaves `{ id }`, splits `{ dir, ratio, a, b }`. */
+export interface TermLayoutLeaf {
+  readonly id: string;
+}
+export interface TermLayoutSplit {
+  readonly dir: "row" | "column";
+  readonly ratio: number;
+  readonly a: TermLayoutNode;
+  readonly b: TermLayoutNode;
+}
+export type TermLayoutNode = TermLayoutLeaf | TermLayoutSplit;
+
+/**
+ * `POST /termlayout/popout`: one Ghostty window with the same splits. `cell` is the page's cell
+ * size in points and `size` its terminal area, used to place the dividers.
+ */
+export interface TermLayoutPopoutRequest {
+  readonly layout: TermLayoutNode;
+  readonly focus?: string;
+  readonly cell?: { readonly w: number; readonly h: number };
+  readonly size?: { readonly w: number; readonly h: number };
+}
+
+export const TermLayoutPopoutResult = Schema.Struct({
+  ok: Schema.Literal(true),
+  terminal: Schema.String,
+  panes: Schema.Number,
+  closed: Schema.Array(Schema.String),
+});
+export type TermLayoutPopoutResult = typeof TermLayoutPopoutResult.Type;
+
+/** What `POST /term-plain` starts: the login shell or an interactive CLI, in a known folder. */
+export const PlainTermKind = Schema.Literals(["shell", "claude", "codex"]);
+export type PlainTermKind = typeof PlainTermKind.Type;
+
+/** Plain terminal ids start with this; they are not agents. */
+export const PLAIN_TERM_PREFIX = "shell:";
+
+export const PlainTermResult = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.String,
+  name: Schema.String,
+  cwd: Schema.NullOr(Schema.String),
+});
+export type PlainTermResult = typeof PlainTermResult.Type;
+
+/** `POST /observer`: a read-only side Claude in a plain pane, watching agent `target`. */
+export const ObserverResult = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  target: Schema.String,
+});
+export type ObserverResult = typeof ObserverResult.Type;
