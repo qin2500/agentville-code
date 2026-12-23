@@ -43,6 +43,8 @@ import * as DesktopClerk from "./app/DesktopClerk.ts";
 import * as DesktopCustomFrontend from "./app/DesktopCustomFrontend.ts";
 import * as DesktopCliCommand from "./app/DesktopCliCommand.ts";
 import * as DesktopApplicationMenu from "./window/DesktopApplicationMenu.ts";
+import * as AgentvilleDesktopEngine from "./agentville/AgentvilleDesktopEngine.ts";
+import * as AgentvilleDesktopUpdates from "./agentville/AgentvilleDesktopUpdates.ts";
 import * as DesktopAssets from "./app/DesktopAssets.ts";
 import * as DesktopClockFormat from "./app/DesktopClockFormat.ts";
 import * as DesktopNetworkCost from "./app/DesktopNetworkCost.ts";
@@ -252,6 +254,8 @@ const layerDesktopApplication = Layer.mergeAll(
     ),
   ),
 ).pipe(
+  Layer.provideMerge(AgentvilleDesktopEngine.layer),
+  Layer.provideMerge(AgentvilleDesktopUpdates.layer),
   Layer.provideMerge(DesktopCustomFrontend.layer),
   Layer.provideMerge(layerDesktopSnapShot),
   Layer.provideMerge(

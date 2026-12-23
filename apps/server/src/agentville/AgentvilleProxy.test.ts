@@ -960,3 +960,41 @@ it("accepts only plain loopback http origins for AGENTVILLE_ENGINE_URL", () => {
     expect(parseEngineBaseUrl(bad), bad).toBeUndefined();
   }
 });
+
+it.live(
+  "[parity:J1] [parity:J2] proxies /skills (read) and /helper (read + settings:write) without x-agentville-ui",
+  () =>
+    Effect.gen(function* () {
+      const { engine, issue, send } = yield* makeFixture();
+      const readSession = yield* issue([AuthOrchestrationReadScope]);
+      const writeSession = yield* issue([AuthOrchestrationReadScope, AuthSettingsWriteScope]);
+
+      const skillsRes = yield* send("/api/agentville/skills", { token: readSession.token });
+      expect(skillsRes.status).toBe(200);
+      expect(engine.seen.at(-1)?.url).toBe("/api/skills");
+      expect(engine.seen.at(-1)?.headers["x-agentville-ui"]).toBeUndefined();
+
+      const helperGetRes = yield* send("/api/agentville/helper", { token: readSession.token });
+      expect(helperGetRes.status).toBe(200);
+      expect(engine.seen.at(-1)?.url).toBe("/api/helper");
+
+      const helperPostDenied = yield* send("/api/agentville/helper", {
+        method: "POST",
+        token: readSession.token,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: true }),
+      });
+      expect(helperPostDenied.status).toBe(403);
+
+      const helperPostAllowed = yield* send("/api/agentville/helper", {
+        method: "POST",
+        token: writeSession.token,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: true }),
+      });
+      expect(helperPostAllowed.status).toBe(200);
+      expect(engine.seen.at(-1)?.method).toBe("POST");
+      expect(engine.seen.at(-1)?.url).toBe("/api/helper");
+      expect(engine.seen.at(-1)?.headers["x-agentville-ui"]).toBeUndefined();
+    }),
+);

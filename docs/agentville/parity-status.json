@@ -655,44 +655,64 @@
     "evidence": ["packages/agentville-engine/upstream/tools/gateway.mjs"]
   },
   "I1": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/desktop/src/agentville/AgentvilleDesktopConfig.test.ts",
+      "apps/desktop/src/agentville/AgentvilleDesktopEngine.test.ts"
+    ]
   },
   "I2": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/desktop/src/agentville/AgentvilleDesktopEngine.test.ts",
+      "apps/desktop/src/agentville/desktopParity.test.ts"
+    ]
   },
   "I3": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/desktop/src/agentville/closeToHide.test.ts",
+      "apps/desktop/src/agentville/desktopParity.test.ts"
+    ]
   },
   "I4": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/desktop/src/agentville/AgentvilleDesktopConfig.test.ts",
+      "apps/desktop/src/agentville/AgentvilleDesktopEngine.test.ts",
+      "apps/desktop/src/agentville/desktopParity.test.ts"
+    ]
   },
   "I5": {
-    "status": "todo",
+    "status": "wip",
     "wp": "DESK",
-    "evidence": []
+    "evidence": ["apps/desktop/src/window/DesktopWindow.ts"]
   },
   "I6": {
-    "status": "todo",
+    "status": "wip",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/desktop/src/window/DesktopWindow.test.ts",
+      "apps/desktop/src/preview/WebviewPreferences.test.ts",
+      "apps/desktop/src/preview/BrowserSession.test.ts"
+    ]
   },
   "I7": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": ["apps/desktop/src/agentville/AgentvilleDesktopEngine.test.ts"]
   },
   "I8": {
-    "status": "todo",
+    "status": "wip",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "scripts/build-desktop-artifact.test.ts",
+      "scripts/agentville/install-desktop.test.ts"
+    ]
   },
   "I9": {
     "status": "todo",
@@ -700,14 +720,20 @@
     "evidence": []
   },
   "I10": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "scripts/agentville/update.test.ts",
+      "apps/desktop/src/agentville/AgentvilleDesktopUpdates.test.ts"
+    ]
   },
   "I11": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/idleReload.test.ts",
+      "apps/web/src/agentville/pageReload.test.ts"
+    ]
   },
   "I12": {
     "status": "todo",
@@ -720,19 +746,27 @@
     "evidence": []
   },
   "I14": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": ["scripts/agentville/setup.test.ts"]
   },
   "J1": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/server/src/agentville/AgentvilleProxy.test.ts",
+      "scripts/build-desktop-artifact.test.ts",
+      "packages/agentville-engine/upstream/test/skills-install.test.mjs"
+    ]
   },
   "J2": {
-    "status": "todo",
+    "status": "done",
     "wp": "DESK",
-    "evidence": []
+    "evidence": [
+      "apps/server/src/agentville/AgentvilleProxy.test.ts",
+      "apps/web/src/agentville/registry/settingsSections/helper.test.ts",
+      "packages/agentville-engine/upstream/test/helper.test.mjs"
+    ]
   },
   "J3": {
     "status": "todo",

@@ -1022,6 +1022,8 @@ export const DESKTOP_FILE_EXCLUSIONS = [
   "!apps/desktop/prod-resources/browser-secret/**/*",
   "!apps/desktop/prod-resources/apple-speech",
   "!apps/desktop/prod-resources/apple-speech/**/*",
+  "!apps/desktop/prod-resources/agentville-engine",
+  "!apps/desktop/prod-resources/agentville-engine/**/*",
   "!apps/desktop/prod-resources/windows-server",
   "!apps/desktop/prod-resources/windows-server/**/*",
   "!apps/desktop/prod-resources/wsl-runtime.tar.gz",
@@ -1153,6 +1155,92 @@ export const LINUX_REQUIRED_RESOURCE_EXECUTABLES = [
 export const MAC_APPLE_SPEECH_EXTRA_RESOURCES = [
   { from: "apps/desktop/prod-resources/apple-speech", to: "apple-speech" },
 ] as const;
+export const AGENTVILLE_ENGINE_EXTRA_RESOURCES = [
+  { from: "apps/desktop/prod-resources/agentville-engine", to: "agentville-engine" },
+] as const;
+/**
+ * `node-pty` ships native addons + spawn-helper executables, and `.applescript` files are passed
+ * directly to `/usr/bin/osascript`, so neither can execute from inside `app.asar`.
+ */
+export const AGENTVILLE_ENGINE_ASAR_UNPACK_PATTERNS = [
+  "**/node_modules/node-pty/**/*",
+  "**/*.applescript",
+] as const;
+const AGENTVILLE_ENGINE_STAGE_ENTRIES = [
+  "package.json",
+  "UPSTREAM-PIN",
+  "bin",
+  "scripts/isolate.mjs",
+  "upstream/package.json",
+  "upstream/server",
+  "upstream/skills",
+  "upstream/tools",
+] as const;
+export const AGENTVILLE_ENGINE_REQUIRED_UNPACKED_FILES = [
+  "bin/engine.mjs",
+  "upstream/server/terminal-window.applescript",
+  "upstream/server/ghostty-window.applescript",
+  "upstream/skills/research/SKILL.md",
+  "node_modules/node-pty/package.json",
+] as const;
+
+class AgentvilleEnginePackagingError extends Schema.TaggedError<AgentvilleEnginePackagingError>()(
+  "AgentvilleEnginePackagingError",
+  {
+    missingFiles: Schema.Array(Schema.String),
+  },
+) {
+  override get message(): string {
+    return `Packaged Agentville engine is missing required unpacked files: ${this.missingFiles.join(", ")}`;
+  }
+}
+
+/**
+ * Stages the vendored Agentville engine into `apps/desktop/prod-resources/agentville-engine` so
+ * `.applescript` helpers, `bin/engine.mjs`, `server/*.mjs`, and bundled `/research` skill remain
+ * unpacked on disk inside `Resources/agentville-engine`.
+ */
+export const stageAgentvilleEngine = Effect.fn("stageAgentvilleEngine")(function* (input: {
+  readonly repoRoot: string;
+  readonly stageResourcesDir: string;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const sourceRoot = path.join(input.repoRoot, "packages/agentville-engine");
+  const destinationRoot = path.join(input.stageResourcesDir, "agentville-engine");
+  yield* fs.remove(destinationRoot, { recursive: true, force: true });
+  yield* fs.makeDirectory(destinationRoot, { recursive: true });
+
+  for (const relativeEntry of AGENTVILLE_ENGINE_STAGE_ENTRIES) {
+    const sourcePath = path.join(sourceRoot, relativeEntry);
+    if (!(yield* fs.exists(sourcePath))) continue;
+    const destinationPath = path.join(destinationRoot, relativeEntry);
+    yield* fs.makeDirectory(path.dirname(destinationPath), { recursive: true });
+    yield* fs.copy(sourcePath, destinationPath);
+  }
+
+  // The engine's one native dependency; it cannot resolve the app's own copy from Resources.
+  const nodePty = path.join(sourceRoot, "node_modules/node-pty");
+  if (yield* fs.exists(nodePty)) {
+    yield* fs.makeDirectory(path.join(destinationRoot, "node_modules"), { recursive: true });
+    yield* fs.copy(
+      yield* fs.realPath(nodePty),
+      path.join(destinationRoot, "node_modules/node-pty"),
+    );
+  }
+
+  const missingFiles: string[] = [];
+  for (const requiredFile of AGENTVILLE_ENGINE_REQUIRED_UNPACKED_FILES) {
+    const targetPath = path.join(destinationRoot, requiredFile);
+    if (!(yield* fs.exists(targetPath))) {
+      missingFiles.push(requiredFile);
+    }
+  }
+  if (missingFiles.length > 0) {
+    return yield* new AgentvilleEnginePackagingError({ missingFiles });
+  }
+  return destinationRoot;
+});
 
 export interface MacPasskeySigningConfiguration {
   readonly appId: string;
@@ -2957,6 +3045,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       : {
           asarUnpack: [
             "**/node_modules/@transcribe-cpp/**/*.{dylib,so,so.*}",
+            ...AGENTVILLE_ENGINE_ASAR_UNPACK_PATTERNS,
             // Independent ZIP entries let the Mac updater reuse these assets across ASAR changes.
             ...(platform === "mac"
               ? ["apps/server/dist/client/assets/*.{otf,ttf,woff,woff2,glb}", ...officeUnpack]
@@ -2965,6 +3054,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         }),
     extraResources: [
       ...DESKTOP_EXTRA_RESOURCES,
+      ...(platform !== "win" ? AGENTVILLE_ENGINE_EXTRA_RESOURCES : []),
       ...(platform === "linux" ? LINUX_CAPTURE_EXTRA_RESOURCES : []),
       ...(platform === "linux" ? LINUX_BROWSER_SECRET_EXTRA_RESOURCES : []),
       ...(platform === "mac" ? MAC_APPLE_SPEECH_EXTRA_RESOURCES : []),
@@ -4126,6 +4216,12 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     arch: options.arch,
     verbose: options.verbose,
   });
+  if (options.platform !== "win") {
+    yield* stageAgentvilleEngine({
+      repoRoot,
+      stageResourcesDir,
+    });
+  }
 
   yield* assertPlatformBuildResources(
     options.platform,
