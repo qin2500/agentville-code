@@ -32,7 +32,7 @@ export function paritySnapshot(now = Date.now()) {
     agent("waiting", "docs-site", { bucket: "waiting" }),
     agent("starred", "docs-site", { important: true }),
     agent("noticed", "docs-site", {
-      notice: { at: now, count: 1, title: "Look at this", message: "Look at this" },
+      notice: { at: now, count: 1, title: "look-here", message: "look-here" },
     }),
     agent("resting", "docs-site", { bucket: "resting", lastActivityAt: now - 2 * HOUR }),
     ...Array.from({ length: 14 }, (_, i) =>

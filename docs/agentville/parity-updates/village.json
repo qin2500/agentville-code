@@ -1,0 +1,53 @@
+{
+  "C1": {
+    "status": "done",
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "A town per project with agents, villagers, finished PR buildings, and the empty-state text."
+  },
+  "C3": {
+    "status": "done",
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "Badge kinds per status, resting indoors, a notice clears on click, Map signs with legacy icons and colours, readable needs-a-click text in the light theme."
+  },
+  "C4": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/village/parity.browser.test.tsx",
+      "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"
+    ],
+    "note": "Click and list selection both ways, right-click menu, Alt name tags, Show in village from the full panel. Double-click opening the terminal is covered by the existing canvas test."
+  },
+  "C5": {
+    "status": "done",
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "Zoom ladder, pan, recentre, keyboard, island fly-to, remembered camera."
+  },
+  "C6": {
+    "status": "done",
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "Night is darker than day, the loop paints, another world redraws and is remembered, reduced motion runs at 0 fps."
+  },
+  "C7": {
+    "status": "done",
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "A project that does more work moves up a tier and takes more ground. Per-project architecture style comes from the shared village package and was compared by screenshot, not asserted. The grown town matched Agentville on the same data by screenshot."
+  },
+  "C8": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/village/history.engine.test.ts",
+      "apps/web/src/agentville/village/parity.browser.test.tsx"
+    ],
+    "note": "Real vendored engine: PR history outlives the agent's files and a restart. The village draws shipped PRs as buildings."
+  },
+  "C10": {
+    "status": "done",
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "The cap set in the village menu retires the longest idle home past it, one a minute. Agentville on the same data retires the same home (read from its debug facts)."
+  },
+  "C16": {
+    "status": "done",
+    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
+    "note": "Resizable, remembered column beside the full panel, Esc and focus, no control covered at 1440, 1024 and 800 px. Beside a chat or terminal thread the existing right-panel village surface is unchanged and was not rechecked here."
+  }
+}

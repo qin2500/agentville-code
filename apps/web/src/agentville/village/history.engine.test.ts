@@ -27,13 +27,14 @@ it("[parity:C8] keeps a PR's building after the agent's files are gone and the e
   const agentId = "claude-code:" + engine.ids.leadDone;
   await expect.poll(async () => (await history(shipped))?.agentIds).toEqual([agentId]);
   const session = engine.ids.leadDone!;
+  const claudeHome = engine.env.AGENTVILLE_CLAUDE_HOME!;
   let removed = 0;
-  for (const entry of NodeFS.readdirSync(engine.claudeHome, { recursive: true })) {
+  for (const entry of NodeFS.readdirSync(claudeHome, { recursive: true })) {
     const path = String(entry);
     const name = NodePath.basename(path);
     // The transcript (or its folder) and the job folder of this one agent.
     if (name.startsWith(session) || name === session.slice(0, 8)) {
-      NodeFS.rmSync(NodePath.join(engine.claudeHome, path), { recursive: true, force: true });
+      NodeFS.rmSync(NodePath.join(claudeHome, path), { recursive: true, force: true });
       removed++;
     }
   }
@@ -42,4 +43,4 @@ it("[parity:C8] keeps a PR's building after the agent's files are gone and the e
   await engine.restart();
   expect((await snapshot()).agents.map((a) => a.id)).not.toContain(agentId);
   expect((await history(shipped))?.agentIds).toEqual([]);
-}, 60_000);
+});

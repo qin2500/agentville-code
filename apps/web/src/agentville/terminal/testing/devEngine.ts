@@ -51,8 +51,8 @@ export interface DevEngine {
   readonly port: number;
   /** Fixture session ids (`leadBlocked` is a background job: `claude attach <short>`). */
   readonly ids: Record<string, string>;
-  /** The fixture's Claude config folder, for tests that change what the engine finds. */
-  readonly claudeHome: string;
+  /** The engine's environment (its temp folders). A change applies at the next `restart`. */
+  readonly env: Record<string, string>;
   /** What the fake CLI did, in order. */
   readonly events: () => FakeClaudeEvent[];
   /** What the fake terminal app (`kitty`) was asked to open: pop-outs never reach a real one. */
@@ -136,7 +136,7 @@ export async function startDevEngine(): Promise<DevEngine> {
     url,
     port,
     ids: fixtures.IDS,
-    claudeHome: fixture.AGENTVILLE_CLAUDE_HOME!,
+    env,
     events: () =>
       NodeFS.existsSync(log)
         ? NodeFS.readFileSync(log, "utf8")

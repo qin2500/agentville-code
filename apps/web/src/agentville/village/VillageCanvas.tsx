@@ -191,7 +191,10 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       if (event.altKey || event.type !== "keydown") return;
       if (event.key.toLowerCase() === "b" && !event.repeat) setBubbles((on) => !on);
       else if (/^[0-9=+-]$/.test(event.key)) village.key(event.key);
-      else return;
+      else if (event.key === "Escape" && root?.dataset.dismissible === "true") {
+        setZen(false);
+        setColumn(false);
+      } else return;
       event.preventDefault();
     }
     const listeners = new AbortController();
@@ -219,7 +222,10 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     const unsubscribeNotices = useNoticeStore.subscribe(update);
     update();
     // `describe()` is read-only; browser tests and acceptance runs use it.
-    if (import.meta.env.DEV) Object.assign(canvas, { describe: village.describe });
+    if (import.meta.env.DEV) {
+      const { describe, debug } = village as typeof village & { debug?: () => unknown };
+      Object.assign(canvas, { describe, debug });
+    }
     return () => {
       pickFromDock.current = null;
       controls.current = null;
@@ -231,20 +237,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       motion.removeEventListener("change", changeMotion);
       village.destroy();
     };
-  }, [navigate, still, obscured, paused, isPeek, peek, root, town, world, ready]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Village only owns Esc before any panel or menu does.
-  useEffect(() => {
-    if (!zen) return;
-    function leave(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      setZen(false);
-    }
-    window.addEventListener("keydown", leave, true);
-    return () => window.removeEventListener("keydown", leave, true);
-  }, [zen]);
+  }, [navigate, still, obscured, paused, isPeek, peek, root, town, world, ready, setColumn]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the imperative overlay in sync with both the button and B.
   useEffect(() => {
@@ -252,104 +245,110 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     localStorage.setItem("va.bubbles", bubbles ? "1" : "0");
   }, [bubbles]);
 
-  const view = (
-    <div
-      ref={setRoot}
-      data-village=""
-      className={
-        zen
-          ? "fixed inset-0 z-50 overflow-hidden bg-background"
-          : paused
-            ? "hidden"
-            : "relative min-h-0 min-w-0 flex-1 overflow-hidden"
-      }
-    >
-      <canvas
-        tabIndex={0}
-        aria-label={gt`Village`}
-        className="absolute inset-0 size-full touch-none"
-      />
-      <div data-village-labels className="pointer-events-none absolute inset-0" />
+  const content = (
+    <>
       <div
-        hidden
-        data-village-quiet
-        className="absolute bottom-3 left-3 rounded bg-background p-2 text-xs [&_button]:ml-2 [&_button]:underline"
-      />
-      {!peek && (
-        <div className="absolute right-3 top-3 flex flex-wrap items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs [&_button]:px-1">
-          <button
-            type="button"
-            aria-label={gt`Zoom out`}
-            onClick={() => controls.current?.key("-")}
-          >
-            −
-          </button>
-          <button
-            type="button"
-            aria-label={gt`Recenter`}
-            onClick={() => controls.current?.key("0")}
-          >
-            ⌂
-          </button>
-          <button type="button" aria-label={gt`Zoom in`} onClick={() => controls.current?.key("+")}>
-            +
-          </button>
-          <button type="button" onClick={() => setDock(null)}>
-            <T>Dock</T>
-          </button>
-          <WorldPicker world={world} change={setWorld} />
-          <button type="button" aria-pressed={bubbles} onClick={() => setBubbles(!bubbles)}>
-            <T>Labels</T>
-          </button>
-          <button type="button" aria-pressed={zen} onClick={() => setZen(!zen)}>
-            {zen ? <T>Exit village only</T> : <T>Village only</T>}
-          </button>
-          {!isPeek && (
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={still}
-                onChange={(event) => {
-                  localStorage.setItem("agentville.still", String(event.target.checked));
-                  setStill(event.target.checked);
-                }}
-              />
-              <T>Still village</T>
-            </label>
-          )}
-        </div>
-      )}
-      {empty && (
-        <p className="pointer-events-none absolute top-1/2 left-1/2 w-[min(420px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 rounded-md border bg-card px-4 py-3 text-center text-muted-foreground text-sm">
-          <b className="block text-foreground">
-            <T>No agents found yet.</T>
-          </b>
-          <T>
-            Agentville reads Claude Code sessions from <code>~/.claude</code> and Codex sessions
-            from <code>~/.codex</code>. Start a session and its villager moves in within a few
-            seconds.
-          </T>
-        </p>
-      )}
-      {town?.sync?.conflicts() && <TownConflict sync={town.sync} />}
-      {dock !== undefined && (
-        <DockSheet
-          href={dock}
-          close={() => setDock(undefined)}
-          select={(id) => pickFromDock.current?.(id)}
+        ref={setRoot}
+        data-village=""
+        data-dismissible={zen || column}
+        className={
+          zen
+            ? "fixed inset-0 z-50 bg-background overflow-hidden"
+            : paused
+              ? "hidden"
+              : "relative min-h-0 min-w-0 flex-1 overflow-hidden"
+        }
+      >
+        <canvas
+          tabIndex={0}
+          aria-label={gt`Village`}
+          className="absolute inset-0 size-full touch-none"
         />
-      )}
-      {unavailable && (
-        <p role="status" className="absolute bottom-3 left-3 rounded bg-background p-2">
-          <T>Village unavailable. Retrying…</T>
-        </p>
-      )}
-    </div>
+        <div data-village-labels className="pointer-events-none absolute inset-0" />
+        <div
+          hidden
+          data-village-quiet
+          className="absolute bottom-3 left-3 rounded bg-background p-2 text-xs [&_button]:ml-2 [&_button]:underline"
+        />
+        {!peek && (
+          <div className="absolute right-3 top-3 flex flex-wrap items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs [&_button]:px-1">
+            <button
+              type="button"
+              aria-label={gt`Zoom out`}
+              onClick={() => controls.current?.key("-")}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              aria-label={gt`Recenter`}
+              onClick={() => controls.current?.key("0")}
+            >
+              ⌂
+            </button>
+            <button
+              type="button"
+              aria-label={gt`Zoom in`}
+              onClick={() => controls.current?.key("+")}
+            >
+              +
+            </button>
+            <button type="button" onClick={() => setDock(null)}>
+              <T>Dock</T>
+            </button>
+            <WorldPicker world={world} change={setWorld} />
+            <button type="button" aria-pressed={bubbles} onClick={() => setBubbles(!bubbles)}>
+              <T>Labels</T>
+            </button>
+            <button type="button" aria-pressed={zen} onClick={() => setZen(!zen)}>
+              {zen ? <T>Exit village only</T> : <T>Village only</T>}
+            </button>
+            {!isPeek && (
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={still}
+                  onChange={(event) => {
+                    localStorage.setItem("agentville.still", String(event.target.checked));
+                    setStill(event.target.checked);
+                  }}
+                />
+                <T>Still village</T>
+              </label>
+            )}
+          </div>
+        )}
+        {empty && (
+          <p className="pointer-events-none absolute top-1/2 left-1/2 w-[min(420px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 rounded-md border bg-card px-4 py-3 text-center text-muted-foreground text-sm">
+            <b className="block text-foreground">
+              <T>No agents found yet.</T>
+            </b>
+            <T>
+              Agentville reads Claude Code sessions from <code>~/.claude</code> and Codex sessions
+              from <code>~/.codex</code>. Start a session and its villager moves in within a few
+              seconds.
+            </T>
+          </p>
+        )}
+        {town?.sync?.conflicts() && <TownConflict sync={town.sync} />}
+        {dock !== undefined && (
+          <DockSheet
+            href={dock}
+            close={() => setDock(undefined)}
+            select={(id) => pickFromDock.current?.(id)}
+          />
+        )}
+        {unavailable && (
+          <p role="status" className="absolute bottom-3 left-3 rounded bg-background p-2">
+            <T>Village unavailable. Retrying…</T>
+          </p>
+        )}
+      </div>
+    </>
   );
-  // Village only covers the window from where it is, so the canvas is never rebuilt elsewhere.
-  if (!obscured || zen) return view;
-  // Closed, the village waits hidden; the top bar's toggle (registry/topbar) opens it.
-  if (!column) return view;
+  // The full panel hides the route's canvas wrapper: the peek column shows the village beside it.
+  // Closed, it waits hidden; the top bar's toggle (registry/topbar) opens it.
+  if (!obscured || !column) return content;
   return (
     <PeekColumn
       close={() => {
@@ -360,7 +359,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
           ?.focus({ preventScroll: true });
       }}
     >
-      {view}
+      {content}
     </PeekColumn>
   );
 }

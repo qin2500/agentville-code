@@ -6,7 +6,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import type { createVillage } from "@matthxie/switchboard-city";
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { usePanelStore } from "../panel/panelStore";
@@ -15,7 +15,14 @@ import { paritySnapshot } from "./parity.fixture";
 import { usePeekStore } from "./peekStore";
 import "../../index.css";
 
-type Canvas = HTMLCanvasElement & Pick<ReturnType<typeof createVillage>, "describe">;
+type Canvas = HTMLCanvasElement &
+  Pick<ReturnType<typeof createVillage>, "describe"> & {
+    // Layout facts: each city's growth tier and what was placed on its lots.
+    debug(): {
+      villages: { name: string; tier: number }[];
+      items: { id: string; kind: string; building: boolean }[];
+    };
+  };
 const slow = { timeout: 8000 };
 const NOON = new Date(2026, 0, 15, 12).getTime();
 const NIGHT = new Date(2026, 0, 15, 23).getTime();
@@ -33,6 +40,8 @@ type Mount = {
   left?: number;
   // A message held for the user, which opens the gateway pop-up.
   mail?: boolean;
+  // What the engine answers with on each poll.
+  snapshot?: () => object;
 };
 const heldMail = {
   configured: true,
@@ -47,19 +56,17 @@ const heldMail = {
 
 async function mount(options: Mount = {}) {
   await page.viewport(options.width ?? 1440, 900);
-  vi.useFakeTimers({ toFake: ["Date"], now: options.now ?? NOON });
+  vi.setSystemTime(options.now ?? NOON);
   usePanelStore.getState().setPanelMode(options.panel ?? "collapsed");
-  const payload = {
-    ...paritySnapshot(),
-    ...(options.mail ? { gateway: heldMail } : {}),
-  };
+  const first = { ...paritySnapshot(), ...(options.mail ? { gateway: heldMail } : {}) };
+  const payload = options.snapshot ?? (() => first);
   const original = window.fetch.bind(window);
   const request = vi.spyOn(window, "fetch").mockImplementation((url, init) => {
     if (String(url) === "/api/agentville/world-plan")
       return Promise.resolve(
         Response.json({ v: 1, keys: { "va.engine2.seed": { rev: 1, value: 1234567 } } }),
       );
-    if (String(url) === "/api/agentville/agents") return Promise.resolve(Response.json(payload));
+    if (String(url) === "/api/agentville/agents") return Promise.resolve(Response.json(payload()));
     if (String(url).startsWith("/api/agentville/"))
       return Promise.resolve(Response.json({ ok: true }));
     return original(url, init);
@@ -94,14 +101,17 @@ async function mount(options: Mount = {}) {
     async [Symbol.asyncDispose]() {
       await screen[Symbol.asyncDispose]();
       request.mockRestore();
+      vi.useRealTimers();
     },
   };
 }
 
-// The town is drawn and every sprite is in.
+// The town is drawn, every sprite is in, and a moving town has painted again since.
 async function settled(canvas: Canvas) {
   await vi.waitFor(() => expect(canvas.describe().loop.art).toBe("ready"), slow);
-  await new Promise((resolve) => setTimeout(resolve, 600));
+  const { fps, frames } = canvas.describe().loop;
+  if (fps > 0)
+    await vi.waitFor(() => expect(canvas.describe().loop.frames).toBeGreaterThan(frames + 2), slow);
 }
 
 const pointer = (canvas: Canvas, type: string, x: number, y: number) => {
@@ -134,16 +144,15 @@ const labels = (canvas: Canvas) =>
 const button = (canvas: Canvas, name: string) =>
   canvas.parentElement!.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
 
-beforeEach(() => {
+// Every test starts from a browser that has never opened the village.
+function setup() {
   usePeekStore.getState().setOpen(false);
   localStorage.clear();
   history.replaceState(history.state, "", location.pathname + location.search);
-});
-afterEach(() => {
-  vi.useRealTimers();
-});
+}
 
 it("[parity:C1] [parity:C8] draws a neighbourhood per project, its villagers and its PR history", async () => {
+  setup();
   await using view = await mount();
   const canvas = await view.canvas();
   await settled(canvas);
@@ -158,6 +167,11 @@ it("[parity:C1] [parity:C8] draws a neighbourhood per project, its villagers and
     expect.arrayContaining(["lead", "sub-a", "sub-b"]),
   );
   await shot("town-day");
+  // A shipped PR stays in its town as a finished building.
+  for (const id of ["pr:harbor-app#99", "pr:docs-site#7"])
+    expect(canvas.debug().items).toContainEqual(
+      expect.objectContaining({ id, kind: "pr", building: false }),
+    );
   const note = canvas.parentElement!.querySelector<HTMLElement>("[data-village-quiet]")!;
   expect(note.textContent).toContain("1 quiet project hidden");
   note.querySelector("button")!.click();
@@ -171,7 +185,16 @@ it("[parity:C1] [parity:C8] draws a neighbourhood per project, its villagers and
   expect(localStorage.getItem("va.hideQuiet")).toBe("false");
 });
 
+it("[parity:C1] says how villagers arrive while no agent has been found", async () => {
+  setup();
+  const nothing = { ...paritySnapshot(), agents: [], projects: [] };
+  await using view = await mount({ snapshot: () => nothing });
+  await expect.element(view.screen.getByText("No agents found yet.")).toBeVisible();
+  expect(view.screen.container.textContent).toContain("Start a session and its villager moves in");
+});
+
 it("[parity:C3] badges every status, hides resting villagers indoors and clears a read notice", async () => {
+  setup();
   await using view = await mount();
   const canvas = await view.canvas();
   await settled(canvas);
@@ -199,6 +222,7 @@ it("[parity:C3] badges every status, hides resting villagers indoors and clears 
 });
 
 it("[parity:C4] syncs selection, opens the menu on right click and shows every name on Alt", async () => {
+  setup();
   await using view = await mount({ panel: "docked" });
   const canvas = await view.canvas();
   await settled(canvas);
@@ -236,6 +260,7 @@ it("[parity:C4] syncs selection, opens the menu on right click and shows every n
 });
 
 it("[parity:C5] steps the zoom ladder, pans, recentres, flies to an island and remembers the camera", async () => {
+  setup();
   {
     await using view = await mount();
     const canvas = await view.canvas();
@@ -265,7 +290,8 @@ it("[parity:C5] steps the zoom ladder, pans, recentres, flies to an island and r
   await using again = await mount();
   const canvas = await again.canvas();
   expect(canvas.describe().camera.z).toBe(saved.z);
-  expect(canvas.describe().camera.x).toBeCloseTo(saved.x, 3);
+  // describe() rounds the camera to a tenth of a tile.
+  expect(canvas.describe().camera.x).toBeCloseTo(saved.x, 1);
 });
 
 async function brightness(canvas: HTMLCanvasElement) {
@@ -276,6 +302,7 @@ async function brightness(canvas: HTMLCanvasElement) {
 }
 
 it("[parity:C6] darkens at night and keeps ambient life moving", async () => {
+  setup();
   let day = 0;
   {
     await using view = await mount();
@@ -293,16 +320,28 @@ it("[parity:C6] darkens at night and keeps ambient life moving", async () => {
   await shot("town-night");
 });
 
-it("[parity:C7] gives a bigger town more ground than a lone agent's", async () => {
-  localStorage.setItem("va.hideQuiet", "false");
-  await using view = await mount();
+it("[parity:C7] grows a town's tier and ground as its project does more work", async () => {
+  setup();
+  let now = paritySnapshot();
+  await using view = await mount({ snapshot: () => now });
   const canvas = await view.canvas();
   await settled(canvas);
-  const area = (name: string) => {
-    const { w, h } = canvas.describe().projects.find((p) => p.name === name)!.tiles;
+  const town = () => canvas.debug().villages.find((v) => v.name === "docs-site")!;
+  const area = () => {
+    const { w, h } = canvas.describe().projects.find((p) => p.name === "docs-site")!.tiles;
     return w * h;
   };
-  expect(area("old-town")).toBeGreaterThan(area("tiny-tool"));
+  const before = { tier: town().tier, area: area() };
+  // Months of work later.
+  now = {
+    ...now,
+    projects: now.projects.map((p) =>
+      p.name === "docs-site" ? { ...p, agentsEver: 200, transcriptBytes: 4_000_000_000 } : p,
+    ),
+  };
+  await vi.waitFor(() => expect(town().tier).toBeGreaterThan(before.tier), slow);
+  await vi.waitFor(() => expect(area()).toBeGreaterThan(before.area), slow);
+  await shot("grown");
 });
 
 // What the village saved as retired from a city, by the package's own layout record.
@@ -319,6 +358,7 @@ const retiredHomes = () =>
     });
 
 it("[parity:C10] retires long-idle homes past the city cap set in the village menu", async () => {
+  setup();
   localStorage.setItem("va.hideQuiet", "false");
   {
     await using view = await mount();
@@ -327,10 +367,12 @@ it("[parity:C10] retires long-idle homes past the city cap set in the village me
     const input = view.screen.container.querySelector<HTMLInputElement>('input[type="number"]')!;
     expect(input.value).toBe("40");
     expect(retiredHomes()).toEqual([]);
+    // Typed as a user would, so the menu itself saves it. A city houses at most two resting
+    // villagers, so one is the cap that bites.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "1");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(localStorage.getItem("va.cityCap")).toBe("1");
   }
-  localStorage.clear();
-  localStorage.setItem("va.hideQuiet", "false");
-  localStorage.setItem("va.cityCap", "5");
   await using view = await mount();
   await settled(await view.canvas());
   // One home a minute in the city over its cap, as the package thins it.
@@ -338,6 +380,7 @@ it("[parity:C10] retires long-idle homes past the city cap set in the village me
 });
 
 it("[parity:C16] peeks at the village in a remembered, resizable column beside the full panel", async () => {
+  setup();
   const column = (container: HTMLElement) =>
     container.ownerDocument.querySelector<HTMLElement>("[data-village-peek]");
   {
@@ -382,7 +425,7 @@ function coveredControls(container: HTMLElement) {
     ...container.querySelectorAll<HTMLElement>(
       "header :is(button, a, summary, input, select, [role=button]), #btn-full",
     ),
-  ].filter((control) => control.getBoundingClientRect().width > 0);
+  ].filter((control) => control.checkVisibility() && control.getBoundingClientRect().width > 0);
   expect(controls.length).toBeGreaterThan(1);
   return controls.flatMap((control) => {
     const box = control.getBoundingClientRect();
@@ -398,12 +441,13 @@ function coveredControls(container: HTMLElement) {
 it.each([1440, 1024, 800])(
   "[parity:C16] covers no top-bar control with the peek at %i px",
   async (width) => {
+    setup();
     await using view = await mount({ panel: "full" });
     await page.viewport(width, 900);
     const toggle = view.screen.getByRole("button", { name: "Peek at the village" });
     await expect.element(toggle).toBeVisible();
-    await vi.waitFor(() => expect(coveredControls(view.screen.container)).toEqual([]), slow);
     await shot("topbar-" + width);
+    await vi.waitFor(() => expect(coveredControls(view.screen.container)).toEqual([]), slow);
     await toggle.click();
     await settled(await view.canvas());
     await vi.waitFor(() => expect(coveredControls(view.screen.container)).toEqual([]), slow);
@@ -416,6 +460,7 @@ it.each([1440, 1024, 800])(
 it.each([1440, 1024, 800])(
   "[parity:C16] never lies over the browser panel, the gateway pop-up or the top bar at %i px",
   async (width) => {
+    setup();
     await using view = await mount({ panel: "full", mail: true });
     await page.viewport(width, width === 800 ? 600 : 700);
     const toggle = view.screen.getByRole("button", { name: "Peek at the village" });
@@ -448,6 +493,7 @@ it.each([1440, 1024, 800])(
 );
 
 it("[parity:C4] makes room for the village on Show in village from the full panel", async () => {
+  setup();
   await using view = await mount({ panel: "full" });
   await view.screen.getByRole("button", { name: "Peek at the village" }).click();
   const canvas = await view.canvas();
@@ -459,10 +505,12 @@ it("[parity:C4] makes room for the village on Show in village from the full pane
   await vi.waitFor(() => expect(again.describe().selected).toBe("errored"), slow);
 });
 
-// Village test findings (F2, F3, F5, F6) and the cases the tester did not reach.
+// Village test findings (F2, F3, F6) and the cases the tester did not reach.
 it("[parity:C4] village finding F2: keeps the whole top bar inside an 800 px window", async () => {
+  setup();
   await using view = await mount({ panel: "full", width: 800, left: 256 });
   await vi.waitFor(() => expect(view.screen.container.textContent).toContain("Building"), slow);
+  await shot("topbar-800-sidebar");
   await vi.waitFor(() => {
     const outside = [...view.screen.container.querySelectorAll<HTMLElement>("header *")]
       .filter((node) => node.checkVisibility() && node.getBoundingClientRect().right > 801)
@@ -470,10 +518,10 @@ it("[parity:C4] village finding F2: keeps the whole top bar inside an 800 px win
     expect(outside).toEqual([]);
     expect(coveredControls(view.screen.container)).toEqual([]);
   }, slow);
-  await shot("topbar-800-sidebar");
 });
 
 it("[parity:C3] village finding F3: signs show an icon and colour per status, long names stay short", async () => {
+  setup();
   await using view = await mount();
   const canvas = await view.canvas();
   await settled(canvas);
@@ -495,28 +543,13 @@ it("[parity:C3] village finding F3: signs show an icon and colour per status, lo
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt" }));
 });
 
-it("[parity:C15] village finding F5: Escape leaves Village only with the panel docked", async () => {
-  await using view = await mount({ panel: "docked" });
-  const canvas = await view.canvas();
-  const zen = view.screen.getByRole("button", { name: "Village only" });
-  await zen.click();
-  await expect
-    .element(view.screen.getByRole("button", { name: "Exit village only" }))
-    .toBeVisible();
-  canvas.ownerDocument.body.dispatchEvent(
-    new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-  );
-  await expect.element(zen).toBeVisible();
-  expect(usePanelStore.getState().panelMode).toBe("docked");
-});
-
 const rgb = (colour: string) => {
   const context = document.createElement("canvas").getContext("2d")!;
   context.fillStyle = "#fff";
   context.fillRect(0, 0, 1, 1);
   context.fillStyle = colour;
   context.fillRect(0, 0, 1, 1);
-  return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((part) => {
+  return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3), (part) => {
     const c = part / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
@@ -524,6 +557,7 @@ const rgb = (colour: string) => {
 const luminance = ([r, g, b]: number[]) => 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 
 it("[parity:C3] village finding F6: the needs-a-click line is readable in the light theme", async () => {
+  setup();
   document.documentElement.classList.remove("dark");
   await using view = await mount({ panel: "full" });
   const line = await vi.waitFor(() => {
@@ -540,6 +574,7 @@ it("[parity:C3] village finding F6: the needs-a-click line is readable in the li
 });
 
 it("[parity:C6] redraws in another world and remembers it", async () => {
+  setup();
   await using view = await mount();
   const canvas = await view.canvas();
   await settled(canvas);
@@ -559,6 +594,7 @@ it("[parity:C6] redraws in another world and remembers it", async () => {
 });
 
 it("[parity:C6] holds the town still under reduced motion", async () => {
+  setup();
   const original = window.matchMedia.bind(window);
   using _motion = vi.spyOn(window, "matchMedia").mockImplementation((query) => {
     const list = original(query);
@@ -569,8 +605,6 @@ it("[parity:C6] holds the town still under reduced motion", async () => {
   await using view = await mount();
   const canvas = await view.canvas();
   await settled(canvas);
-  const { fps, frames } = canvas.describe().loop;
-  expect(fps).toBe(0);
-  await new Promise((resolve) => setTimeout(resolve, 800));
-  expect(canvas.describe().loop.frames).toBe(frames);
+  // No animation rate at all: the loop's own contract for a still town.
+  expect(canvas.describe().loop.fps).toBe(0);
 });

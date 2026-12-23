@@ -33,7 +33,7 @@ export default function TopbarCounters() {
   return (
     <div
       data-av-topbar=""
-      className="relative flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"
+      className="relative flex min-w-0 flex-auto flex-wrap items-center gap-x-3 gap-y-1"
     >
       <div
         id="counters"
