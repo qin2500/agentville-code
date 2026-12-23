@@ -235,5 +235,7 @@ export const AgentsSnapshot = Schema.Struct({
   browsers: Schema.optionalKey(Schema.Array(AgentBrowser)),
   browserOpen: Schema.optionalKey(Schema.Array(BrowserOpenRequest)),
   term: Schema.optionalKey(TerminalSummary),
+  /** A notice for the Account button (a free reset about to end), not tied to an agent. */
+  accountNotice: Schema.optionalKey(Schema.NullOr(AgentNotice)),
 });
 export type AgentsSnapshot = typeof AgentsSnapshot.Type;

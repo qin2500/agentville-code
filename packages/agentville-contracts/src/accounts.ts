@@ -17,6 +17,7 @@ export const ACCOUNTS_ADD_START_PATH = "accounts/add/start";
 export const ACCOUNTS_ADD_FINISH_PATH = "accounts/add/finish";
 export const ACCOUNTS_ADD_CANCEL_PATH = "accounts/add/cancel";
 export const ACCOUNTS_FREE_RESET_PATH = "accounts/free-reset";
+export const ACCOUNTS_FREE_RESET_WEB_PATH = "accounts/free-reset-web";
 export const AUTOSWITCH_PATH = "autoswitch";
 export const NETWORK_WORK_PATH = "network/work";
 
@@ -168,6 +169,10 @@ export const ProviderAccountsGroup = Schema.Struct({
 });
 export type ProviderAccountsGroup = typeof ProviderAccountsGroup.Type;
 
+/** Progress of the watch for a free reset used on claude.ai: `watching`, `used` or `not-seen`. */
+export const FreeResetWatch = Schema.Struct({ state: Schema.String });
+export type FreeResetWatch = typeof FreeResetWatch.Type;
+
 export const AccountsListResponse = Schema.Struct({
   active: Schema.String,
   accounts: Schema.Array(SavedAccount),
@@ -180,6 +185,7 @@ export const AccountsListResponse = Schema.Struct({
   network: Schema.optionalKey(Schema.NullOr(NetworkStatus)),
   autoSwitch: Schema.optionalKey(Schema.NullOr(AutoSwitchInfo)),
   byProvider: Schema.optionalKey(Schema.Record(Schema.String, ProviderAccountsGroup)),
+  resetWatch: Schema.optionalKey(Schema.Record(Schema.String, FreeResetWatch)),
 });
 export type AccountsListResponse = typeof AccountsListResponse.Type;
 

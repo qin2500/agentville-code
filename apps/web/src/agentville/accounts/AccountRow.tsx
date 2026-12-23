@@ -42,8 +42,10 @@ import {
   PILL_WORK_TIP,
   RESERVE_TIP,
   resetGlow,
+  resetRoute,
   resetSummary,
   reserveValidation,
+  watchText,
   type AccountRowActionId,
 } from "./logic";
 
@@ -76,6 +78,8 @@ export interface AccountRowProps {
   readonly freeResetGrant?: FreeResetGrant | undefined;
   readonly adding?: boolean;
   readonly edit?: RowEditState | null;
+  /** `resetWatch[id].state` from the account list. */
+  readonly watchState?: string | undefined;
   readonly now: number;
   readonly onSwitch?: (() => void) | undefined;
   readonly onCapture?: (() => void) | undefined;
@@ -86,6 +90,8 @@ export interface AccountRowProps {
   readonly onRenameSubmit?: ((id: string, value: string) => void) | undefined;
   readonly onReserveSubmit?: ((id: string, value: number) => void) | undefined;
   readonly onFreeResetConfirm?: ((id: string) => void) | undefined;
+  /** `systemBrowser`: "Open in my browser", offered in the desktop app only. */
+  readonly onFreeResetWeb?: ((id: string, systemBrowser: boolean) => void) | undefined;
   readonly onRemoveConfirm?: ((id: string) => void) | undefined;
 }
 
@@ -187,6 +193,7 @@ export function AccountRow({
   freeResetGrant,
   adding = false,
   edit,
+  watchState,
   now,
   onSwitch,
   onCapture,
@@ -197,6 +204,7 @@ export function AccountRow({
   onRenameSubmit,
   onReserveSubmit,
   onFreeResetConfirm,
+  onFreeResetWeb,
   onRemoveConfirm,
 }: AccountRowProps) {
   const gt = useGT();
@@ -312,6 +320,7 @@ export function AccountRow({
     }
   };
 
+  const watched = watchText(watchState, m);
   const lastResort = company && account ? lastResortNote(account, usage, m) : null;
   const reserveCheck = editMode === "reserve" ? reserveValidation(edit?.value ?? "", m) : null;
   const reloginDisabled = busy || adding;
@@ -580,6 +589,14 @@ export function AccountRow({
         </div>
       ) : null}
 
+      {watched ? (
+        <div className="pl-3.5 text-2xs">
+          <span className="text-muted-foreground" data-acct-watch="" role="status">
+            {watched}
+          </span>
+        </div>
+      ) : null}
+
       {editMode === "rename" ? (
         <form
           className="mt-1 flex flex-wrap items-center gap-1.5 pl-3.5"
@@ -686,7 +703,32 @@ export function AccountRow({
         </form>
       ) : null}
 
-      {editMode === "free-reset" && freeResetGrant ? (
+      {editMode === "free-reset" && freeResetGrant && resetRoute(usage) === "web" ? (
+        <div className="mt-1 flex flex-wrap items-center gap-2 pl-3.5 text-xs">
+          <p className="basis-full text-muted-foreground">
+            <T>
+              Open claude.ai signed in as <Var>{name}</Var>, go to Settings → Usage, and click the
+              free reset. Agentville will check it went through.
+            </T>
+          </p>
+          <Button
+            ref={confirmButtonRef}
+            disabled={busy}
+            onClick={() => onFreeResetWeb?.(id, false)}
+            size="xs"
+          >
+            <T>Open claude.ai</T>
+          </Button>
+          {window.desktopBridge ? (
+            <InlineButton disabled={busy} onClick={() => onFreeResetWeb?.(id, true)}>
+              <T>Open in my browser</T>
+            </InlineButton>
+          ) : null}
+          <Button onClick={() => onEditCancel?.(id)} size="xs" variant="ghost">
+            <T>Cancel</T>
+          </Button>
+        </div>
+      ) : editMode === "free-reset" && freeResetGrant ? (
         <div className="mt-1 flex flex-wrap items-center gap-2 pl-3.5 text-xs">
           <p className="basis-full text-muted-foreground">
             <T>

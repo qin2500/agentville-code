@@ -12,6 +12,7 @@ import {
   ACCOUNTS_ADD_START_PATH,
   ACCOUNTS_CAPTURE_PATH,
   ACCOUNTS_FREE_RESET_PATH,
+  ACCOUNTS_FREE_RESET_WEB_PATH,
   ACCOUNTS_PATH,
   ACCOUNTS_USAGE_PATH,
   AUTOSWITCH_PATH,
@@ -27,6 +28,7 @@ import {
   AccountsUsageResponse,
   AccountUndoResponse,
   FreeResetResponse,
+  FreeResetWatch,
   MessagePreviewResponse,
   MessageSendResponse,
   NETWORK_WORK_PATH,
@@ -82,6 +84,7 @@ const decodeAccountAddCancel = Schema.decodeUnknownOption(AccountAddCancelRespon
 const decodeAccountPatch = Schema.decodeUnknownOption(AccountPatchResponse);
 const decodeAccountRemove = Schema.decodeUnknownOption(AccountRemoveResponse);
 const decodeFreeReset = Schema.decodeUnknownOption(FreeResetResponse);
+const decodeFreeResetWatch = Schema.decodeUnknownOption(FreeResetWatch);
 const decodeAccountSwitch = Schema.decodeUnknownOption(AccountSwitchResponse);
 const decodeAccountUndo = Schema.decodeUnknownOption(AccountUndoResponse);
 const decodeNetworkStatus = Schema.decodeUnknownOption(NetworkStatus);
@@ -222,6 +225,9 @@ export function createAccountsApi(options: AccountsApiOptions = {}) {
       ),
     freeReset: (id: string) =>
       jsonBody<FreeResetResponse>("POST", ACCOUNTS_FREE_RESET_PATH, { id }, decodeFreeReset),
+    /** Call after claude.ai was opened: the engine reads this account until the reset shows. */
+    watchFreeReset: (id: string) =>
+      jsonBody<FreeResetWatch>("POST", ACCOUNTS_FREE_RESET_WEB_PATH, { id }, decodeFreeResetWatch),
     switchAccount: (to: string, confirm: string) =>
       jsonBody<AccountSwitchResponse>(
         "POST",

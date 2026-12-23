@@ -30,6 +30,8 @@ interface MockBackendState {
   patches: Array<{ id: string; body: Record<string, unknown> }>;
   addStarts: Array<Record<string, unknown>>;
   freeResets: Array<string>;
+  /** Every POST to the claude.ai watch route. */
+  watches: Array<{ path: string; method: string; body: Record<string, unknown> }>;
 }
 
 const FIXED_NOW = new Date(2026, 11, 22, 13, 5).getTime();
@@ -82,6 +84,7 @@ function createMockBackend(initial: Partial<MockBackendState> = {}): {
     patches: [],
     addStarts: [],
     freeResets: [],
+    watches: [],
   };
 
   const mockFetch: typeof globalThis.fetch = async (input, init) => {
@@ -189,6 +192,11 @@ function createMockBackend(initial: Partial<MockBackendState> = {}): {
         outcome: "used",
         message: "Free reset used on Work: its limits are refilled",
       });
+    }
+    if (url.pathname === "/api/agentville/accounts/free-reset-web" && method === "POST") {
+      state.watches.push({ path: url.pathname, method, body });
+      state.list = { ...state.list, resetWatch: { [String(body.id)]: { state: "watching" } } };
+      return Response.json({ state: "watching" });
     }
     if (url.pathname === "/api/agentville/network/work" && method === "POST") {
       const work = Boolean(body.work);
@@ -663,7 +671,7 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
 
     const rowB = menu.getByCss('[data-row="B"]');
     const pillB = rowB.getByCss('[data-pill="reset"]');
-    await expect.element(pillB).toMatchTextContent("Free reset · 5h left");
+    await expect.element(pillB).toMatchTextContent("Free reset · ends in 5h");
     await expect.element(pillB).toHaveAttribute("data-urgent", "true");
     // Urgent (< 48h) adds legacy's inset ring in the pill's own colour.
     expect(getComputedStyle(pillB.element()).boxShadow).toContain("inset");
@@ -677,5 +685,176 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
       .click();
     await rowB.getByRole("button", { name: "Use free reset" }).click();
     await vi.waitFor(() => expect(state.freeResets).toEqual(["B"]));
+  });
+});
+
+// These use a fake engine (the page's fetch only): they prove the page, not the engine's watch or
+// notice, and not the proxy route.
+describe("claude.ai free reset and account notice", () => {
+  const list: AccountsListResponse = {
+    active: "A",
+    pool: { available: false },
+    login: { present: true, id: "A" },
+    accounts: [{ id: "A", label: "Work", email: "work@example.com", signedIn: true }],
+  };
+  const usage = (used: number): Array<AccountUsageEntry> => [
+    {
+      id: "A",
+      fiveHour: { used, resetsAt: FIXED_NOW + 3_600_000 },
+      weekly: { used: 10, resetsAt: FIXED_NOW + 86_400_000 },
+      resets: {
+        grants: [
+          {
+            id: "g1",
+            type: "full",
+            label: "Gift",
+            left: 1,
+            total: 1,
+            usableNow: true,
+            endsAt: null,
+          },
+        ],
+      },
+    },
+  ];
+
+  const openConfirm = async () => {
+    await page.getByCss("[data-acct-trigger]").click();
+    const row = page.getByCss('[data-acct-menu-pop] [data-row="A"]');
+    await row.click({ button: "right" });
+    await page
+      .getByCss("[data-acct-ctx]")
+      .getByRole("menuitem", { name: "Use free reset…" })
+      .click();
+    return row;
+  };
+
+  it("opens claude.ai below the limit, starts the watch and shows its state [parity:F16]", async () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const { state, api } = createMockBackend({ list, usage: usage(40) });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+
+    const row = await openConfirm();
+    await expect
+      .element(row)
+      .toMatchTextContent(
+        "Open claude.ai signed in as Work, go to Settings → Usage, and click the free reset. Agentville will check it went through.",
+      );
+    await expect
+      .element(row.getByRole("button", { name: "Use free reset" }))
+      .not.toBeInTheDocument();
+    // Desktop only.
+    await expect
+      .element(row.getByRole("button", { name: "Open in my browser" }))
+      .not.toBeInTheDocument();
+    await row.getByRole("button", { name: "Open claude.ai" }).click();
+
+    expect(opened.mock.calls).toEqual([["https://claude.ai/settings/usage", "_blank", "noopener"]]);
+    await expect
+      .element(row.getByCss("[data-acct-watch]"))
+      .toMatchTextContent("Watching for the free reset…");
+    expect(state.watches).toEqual([
+      { path: "/api/agentville/accounts/free-reset-web", method: "POST", body: { id: "A" } },
+    ]);
+    expect(state.freeResets).toEqual([]);
+    opened.mockRestore();
+  });
+
+  it.each(["Open claude.ai", "Open in my browser"])(
+    "in the desktop app, '%s' goes through the desktop bridge and starts the watch [parity:F16]",
+    async (button) => {
+      const openExternal = vi.fn(async () => true);
+      const opened = vi.spyOn(window, "open").mockReturnValue(null);
+      const { state, api } = createMockBackend({ list, usage: usage(40) });
+      await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+      window.desktopBridge = { openExternal } as unknown as NonNullable<Window["desktopBridge"]>;
+      try {
+        const row = await openConfirm();
+        await row.getByRole("button", { name: button }).click();
+        // No thread is open here, so both go to the person's own browser.
+        await vi.waitFor(() =>
+          expect(openExternal).toHaveBeenCalledWith("https://claude.ai/settings/usage"),
+        );
+        await vi.waitFor(() => expect(state.watches).toHaveLength(1));
+        expect(opened).not.toHaveBeenCalled();
+      } finally {
+        delete window.desktopBridge;
+        opened.mockRestore();
+      }
+    },
+  );
+
+  it("keeps Claude Code's confirm at a usage limit [parity:F16]", async () => {
+    const { state, api } = createMockBackend({ list, usage: usage(100) });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+
+    const row = await openConfirm();
+    await expect
+      .element(row.getByRole("button", { name: "Open claude.ai" }))
+      .not.toBeInTheDocument();
+    await row.getByRole("button", { name: "Use free reset" }).click();
+    await vi.waitFor(() => expect(state.freeResets).toEqual(["A"]));
+    expect(state.watches).toEqual([]);
+  });
+
+  it.each([
+    ["used", "Free reset used"],
+    ["not-seen", "Not seen yet. Check claude.ai"],
+  ])("shows a finished watch (%s) on the row [parity:F16]", async (watch, text) => {
+    const { api } = createMockBackend({
+      list: { ...list, resetWatch: { A: { state: watch } } },
+      usage: usage(40),
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+
+    await page.getByCss("[data-acct-trigger]").click();
+    await expect.element(page.getByCss("[data-acct-watch]")).toMatchTextContent(text);
+  });
+
+  it("marks the Account button for a notice until the menu is opened, then clears it [parity:F16]", async () => {
+    const message = "Unused free limit reset. Work: ends Dec 23, 1:05 PM";
+    const clears: Array<unknown> = [];
+    const pageFetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const path = new URL(String(input), "http://127.0.0.1").pathname;
+      if (path === "/api/agentville/notify/clear") {
+        clears.push([init?.method, JSON.parse(String(init?.body))]);
+        return Response.json({ ok: true });
+      }
+      // The engine may still send the notice on the next poll: it stays read.
+      return Response.json({
+        serverTime: FIXED_NOW,
+        counts: {
+          building: 0,
+          stalled: 0,
+          waiting: 0,
+          resting: 0,
+          errors: 0,
+          prompts: 0,
+          continuable: 0,
+        },
+        agents: [],
+        sources: {},
+        warnings: [],
+        accountNotice: { title: "Free limit reset ending soon", message, at: 1, count: 1 },
+      });
+    });
+    const { api } = createMockBackend({ list, usage: usage(40) });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+
+    const trigger = page.getByCss("[data-acct-trigger]");
+    await expect.element(trigger).toHaveAttribute("data-notice");
+    expect(clears).toEqual([]);
+
+    await trigger.click();
+    await expect.element(page.getByCss("[data-acct-notice]")).toMatchTextContent(message);
+    await expect.element(trigger).not.toHaveAttribute("data-notice");
+    await vi.waitFor(() => expect(clears).toEqual([["POST", { id: "agentville:free-reset" }]]));
+
+    await userEvent.keyboard("{Escape}");
+    await trigger.click();
+    await expect.element(page.getByCss("[data-acct-menu-pop]")).toBeVisible();
+    await expect.element(page.getByCss("[data-acct-notice]")).not.toBeInTheDocument();
+    expect(clears).toHaveLength(1);
+    pageFetch.mockRestore();
   });
 });

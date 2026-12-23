@@ -97,6 +97,11 @@ export interface AccountsMenuProps {
   readonly onRenameSubmit: (id: string, value: string) => void;
   readonly onReserveSubmit: (id: string, value: number) => void;
   readonly onFreeResetConfirm: (id: string) => void;
+  readonly onFreeResetWeb: (id: string, systemBrowser: boolean) => void;
+  /** The account notice taken when the menu opened; empty for none. */
+  readonly notice: string;
+  /** An unread account notice marks the trigger until the menu is opened. */
+  readonly noticeUnread: boolean;
   readonly onRemoveConfirm: (id: string) => void;
 }
 
@@ -138,6 +143,9 @@ export function AccountsMenu({
   onRenameSubmit,
   onReserveSubmit,
   onFreeResetConfirm,
+  onFreeResetWeb,
+  notice,
+  noticeUnread,
   onRemoveConfirm,
 }: AccountsMenuProps) {
   const gt = useGT();
@@ -246,6 +254,7 @@ export function AccountsMenu({
                 : gt`Account: ${{ name: currentLabel }}. Switch account`
             }
             data-acct-trigger=""
+            data-notice={noticeUnread ? "" : undefined}
             size="compact"
             variant="ghost"
           />
@@ -265,6 +274,15 @@ export function AccountsMenu({
 
       <PopoverPopup align="end" data-acct-menu-pop="" padding="compact" side="bottom" width="lg">
         <div className="grid gap-2 text-xs">
+          {notice ? (
+            <p
+              className="rounded-md bg-muted px-2.5 py-2 text-xs text-foreground"
+              data-acct-notice=""
+              role="status"
+            >
+              {notice}
+            </p>
+          ) : null}
           <div className="flex items-center gap-2">
             <h4 className="text-sm font-semibold" id="acct-menu-h">
               <T>Accounts</T>
@@ -478,6 +496,7 @@ export function AccountsMenu({
                           onEditCancel={onEditCancel}
                           onEditChange={onEditChange}
                           onFreeResetConfirm={onFreeResetConfirm}
+                          onFreeResetWeb={onFreeResetWeb}
                           onMenuAction={onRowMenuAction}
                           onRelogin={onRelogin}
                           onRemoveConfirm={onRemoveConfirm}
@@ -491,6 +510,7 @@ export function AccountsMenu({
                           tip={tip}
                           usage={usage.get(account.id)}
                           usageBusy={usageBusy}
+                          watchState={list.resetWatch?.[account.id]?.state}
                           weeklyReserve={account.weeklyReserve ?? 0}
                         />
                       );

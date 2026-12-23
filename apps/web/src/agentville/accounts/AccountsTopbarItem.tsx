@@ -9,15 +9,26 @@ import {
   type ProviderAvailability,
 } from "@t3tools/agentville-client";
 import { useGT, useMessages } from "gt-react";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import { useOpenLink } from "~/browser/useOpenLink";
 import { toastManager } from "~/components/ui/toast";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { ensureLocalApi } from "~/localApi";
+import { resolveThreadRouteRef } from "~/threadRoutes";
 import { OPEN_ACCOUNTS_MENU_EVENT } from "../registry/agentActions/act-accounts";
+import { useAccountNotice } from "./accountNotice";
 import { AccountsMenu } from "./AccountsMenu";
 import type { RowEditState } from "./AccountRow";
 import { AccountSwitchDialog, type SwitchDialogState } from "./AccountSwitchDialog";
-import { formatApiError, LOGIN_CMD, remainingGrants, type AccountRowActionId } from "./logic";
+import {
+  CLAUDE_USAGE_URL,
+  formatApiError,
+  LOGIN_CMD,
+  remainingGrants,
+  type AccountRowActionId,
+} from "./logic";
 import "./accounts.css";
 
 const BACKGROUND_POLL_MS = 120_000;
@@ -64,6 +75,11 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   const [dialog, setDialog] = useState<SwitchDialogState>(INITIAL_DIALOG);
   const [fetchedAt, setFetchedAt] = useState(() => now ?? Date.now());
   const clockNow = now ?? fetchedAt;
+
+  const { notice, noticeUnread } = useAccountNotice(menuOpen, () => setMenuOpen(true));
+  // Absent outside the app's router, where there is no thread to open a link beside.
+  const router = useRouter({ warn: false });
+  const openLink = useOpenLink(null);
 
   const menuOpenRef = useRef(menuOpen);
   const dialogOpenRef = useRef(dialog.open);
@@ -206,6 +222,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         rename: gt`rename`,
         update: gt`update the account`,
         "free-reset": gt`use the free reset`,
+        "free-reset-web": gt`check the free reset`,
         remove: gt`remove the account`,
       };
       const verb = verbs[name] ?? name;
@@ -426,6 +443,31 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     }).then(() => loadUsage(true, true));
   };
 
+  const handleFreeResetWeb = (id: string, systemBrowser: boolean) => {
+    if (working) return;
+    // Opened first, inside the click, so it is not blocked as a pop-up.
+    if (!window.desktopBridge) {
+      window.open(CLAUDE_USAGE_URL, "_blank", "noopener");
+    } else {
+      // Desktop follows the person's link setting: beside the open thread, or their own browser.
+      const threadRef = resolveThreadRouteRef(router?.state.matches.at(-1)?.params ?? {});
+      const opened =
+        systemBrowser || !threadRef
+          ? ensureLocalApi().shell.openExternal(CLAUDE_USAGE_URL)
+          : openLink(CLAUDE_USAGE_URL, { threadRef });
+      void opened.catch(() => toastManager.add({ type: "error", title: gt`Unable to open link.` }));
+    }
+    setEdit(null);
+    void runMenuAction("free-reset-web", async () => {
+      const res = await api.watchFreeReset(id);
+      return res.ok ? { ok: true } : { ok: false, error: formatApiError(res.error, m) };
+    }).then(() => {
+      document
+        .querySelector<HTMLElement>(`[data-acct-menu-pop] [data-row="${CSS.escape(id)}"]`)
+        ?.focus();
+    });
+  };
+
   const handleRemoveConfirm = (id: string) => {
     void runMenuAction("remove", async () => {
       const res = await api.removeAccount(id);
@@ -598,6 +640,9 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         onEditCancel={() => setEdit(null)}
         onEditChange={(value) => setEdit((prev) => (prev ? { ...prev, value } : null))}
         onFreeResetConfirm={handleFreeResetConfirm}
+        onFreeResetWeb={handleFreeResetWeb}
+        notice={notice}
+        noticeUnread={noticeUnread}
         onMarkWorkNetwork={handleMarkWorkNetwork}
         onOpenChange={handleMenuOpenChange}
         onRefreshUsage={() => void loadUsage(true, false)}
