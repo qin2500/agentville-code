@@ -1,6 +1,7 @@
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
+import { AddressRefused } from "./AddressRefused";
 import { mapPoint, normalizeUrl } from "./model";
 import { observeResize } from "../../lib/observeResize";
 import { relayUrl } from "./transport";
@@ -29,6 +30,7 @@ export function LiveView({ tab }: { tab: LiveTab }) {
   const [control, setControl] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "closed">("loading");
   const [url, setUrl] = useState(tab.url);
+  const [invalid, setInvalid] = useState(false);
   const { browser, targetId } = tab;
 
   const send = useStableCallback((message: object) => {
@@ -170,7 +172,9 @@ export function LiveView({ tab }: { tab: LiveTab }) {
         onSubmit={(e) => {
           e.preventDefault();
           const next = normalizeUrl(String(new FormData(e.currentTarget).get("url")));
-          if (control && next) send({ type: "navigate", url: next });
+          if (!control) return;
+          setInvalid(!next);
+          if (next) send({ type: "navigate", url: next });
         }}
       >
         {control && (
@@ -207,6 +211,7 @@ export function LiveView({ tab }: { tab: LiveTab }) {
           {control ? <T>Release control</T> : <T>Take control</T>}
         </button>
       </form>
+      {invalid && <AddressRefused />}
       <div className="grid min-h-0 flex-1 place-items-center overflow-hidden bg-muted">
         {status === "loading" && <T>Connecting…</T>}
         {status === "closed" && <T>Live view disconnected. Reopen the tab to reconnect.</T>}

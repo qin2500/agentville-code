@@ -1,5 +1,6 @@
 import { msg, type Msg } from "gt-react";
 import { openAgentSheet, patchAgent, selectAgent } from "../../menu/events";
+import { hideAgent } from "../../notify/hideUndo";
 import type { AgentAction } from "./types";
 
 // Providing context makes gt-react return a Msg even for labels without substitutions.
@@ -51,7 +52,7 @@ export default [
     group: "danger",
     label: msg({ context: "Agent menu" })`Hide in village` as Msg,
     when: ({ agent }) => !agent.hidden,
-    run: ({ agent }) => patchAgent(agent.id, { hidden: true }),
+    run: ({ agent }) => hideAgent(agent),
   },
   {
     id: "unhide",

@@ -78,7 +78,9 @@ export default function Fleet() {
         lost > 0 &&
         !restore?.dismissed && (
           <div className="flex items-center gap-2">
-            {gt`Running before restart`} ({lost}){" "}
+            {lost === 1
+              ? gt`Your Mac restarted: 1 agent was running.`
+              : gt`Your Mac restarted: ${{ count: lost }} agents were running.`}{" "}
             <button onClick={() => open("restore")}>{gt`Restore`}</button>
             <button
               onClick={() => {
