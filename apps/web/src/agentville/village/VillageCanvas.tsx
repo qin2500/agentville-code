@@ -1,48 +1,97 @@
-import { createVillage, registerWorlds, webStore } from "@matthxie/switchboard-city";
+import { createVillage, webStore } from "@matthxie/switchboard-city";
 import { toSnapshot } from "@matthxie/switchboard-city/adapters/agentville";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { T, useGT } from "gt-react";
-import mods from "virtual:village-mods";
+import { DockSheet } from "../dock/DockSheet";
 import { activateAgent } from "../menu/activate";
 import { openAgentMenu, readAgentHash, selectAgent } from "../menu/events";
 import { openAgentNotice, useNoticeStore, visibleSnapshot } from "../notify/noticeStore";
+import { initialWorld, WorldPicker } from "../worlds/WorldPicker";
+import { useTown, TownConflict } from "../worlds/town";
 import { stillVillage } from "../prefs";
-import { villageStore } from "./store";
+import { loadPlan, villageStore } from "./store";
 import { villageFps, watchVisibility } from "./visibility";
 import "./village.css";
 
-registerWorlds(mods);
+// PANEL-A is optional in builds with only the village route.
+type PanelState = {
+  selectedId: string | null;
+  filters: { showHidden: boolean };
+  selectAgent(id: string | null): void;
+};
+const [panel] = Object.values(
+  import.meta.glob<{
+    getState(): PanelState;
+    subscribe(listener: () => void): () => void;
+  }>("../panel/panelStore.ts", { eager: true, import: "usePanelStore" }),
+);
+type Props = { covered?: boolean; peek?: boolean };
 
-export function VillageCanvas({ covered = false }: { covered?: boolean }) {
+export function VillageCanvas({ covered = false, peek = false }: Props) {
+  // The canvas mounts at once; the renderer waits for the saved plan, which it reads only once.
+  // With layout sync on, useTown hydrates and mirrors the plan itself.
+  const [ready, setReady] = useState(() => webStore(localStorage).get("va.planSync") === true);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fetch the saved plan before the first renderer.
+  useEffect(() => {
+    if (ready) return;
+    const controller = new AbortController();
+    void loadPlan(controller.signal).then(() => {
+      if (!controller.signal.aborted) setReady(true);
+    });
+    return () => controller.abort();
+  }, [ready]);
+  const town = useTown();
+  const [world, setWorld] = useState(initialWorld);
+  const [dock, setDock] = useState<string | null | undefined>(undefined);
+  const pickFromDock = useRef<(id: string) => void>(null);
   const gt = useGT();
   const navigate = useNavigate();
-  const container = useRef<HTMLDivElement>(null);
+  // State, not a ref: moving into or out of the portal mounts a new node, which needs a new village.
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const controls = useRef<ReturnType<typeof createVillage> | null>(null);
+  const [zen, setZen] = useState(false);
+  const [column, setColumn] = useState(false);
+  const [bubbles, setBubbles] = useState(() => localStorage.getItem("va.bubbles") !== "0");
   const [still, setStill] = useState(stillVillage);
+
+  const obscured = !peek && covered;
+  const paused = obscured && !column && !zen;
+  const isPeek = peek || (obscured && column && !zen);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Own the imperative canvas, renderer subscriptions and visibility observers until unmount.
   useEffect(() => {
-    const root = container.current!;
+    if (!town || !root || !ready) return;
     const canvas = root.querySelector("canvas")!;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const fps = () => villageFps(still, motion.matches);
+    const fps = () => villageFps(still, motion.matches, isPeek);
 
-    let selected = readAgentHash();
+    let selected = peek ? null : (panel?.getState().selectedId ?? readAgentHash());
     let pendingReveal = Boolean(selected);
+    let showHidden = panel?.getState().filters.showHidden ?? false;
     let hideQuiet = localStorage.getItem("va.hideQuiet") !== "false";
-    const visible = () => !covered && document.visibilityState === "visible" && root.isConnected;
+    const visible = () =>
+      !paused &&
+      !root.querySelector("dialog[open]") &&
+      document.visibilityState === "visible" &&
+      root.isConnected;
+    function select(id: string | null, options?: { pan?: boolean }) {
+      pendingReveal = false;
+      selected = id;
+      village.setSelected(id, options);
+      if (peek) return;
+      selectAgent(id);
+      panel?.getState().selectAgent(id);
+      if (id) openAgentNotice(id);
+    }
     const village = createVillage(
       {
         visible,
+        select,
         menu: openAgentMenu,
-        select(id, options) {
-          pendingReveal = false;
-          selectAgent(id);
-          selected = id;
-          village.setSelected(id, options);
-          if (id) openAgentNotice(id);
-        },
+        openPanel: (href = null) => setDock(href),
         showQuiet() {
           hideQuiet = false;
           localStorage.setItem("va.hideQuiet", "false");
@@ -65,14 +114,23 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
           labels: root.querySelector<HTMLElement>("[data-village-labels]")!,
           quietNote: root.querySelector<HTMLElement>("[data-village-quiet]")!,
         },
-        store: webStore(localStorage),
-        world: "agentville.fantasy",
+        store: town.store,
+        world,
         assetsBase: import.meta.env.BASE_URL + "village-art/",
         fps: fps(),
         moverFps: 0,
       },
     );
+    controls.current = village;
+    village.setBubbles(localStorage.getItem("va.bubbles") !== "0");
+    pickFromDock.current = (id) => {
+      // Redraw first so a hidden or quiet agent exists before the camera pans to it.
+      selected = id;
+      update();
+      select(id, { pan: true });
+    };
     const stop = watchVisibility(root, visible, village);
+
     const update = () => {
       const { snapshot, error } = villageStore.getState();
       setUnavailable(error !== null);
@@ -80,6 +138,7 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
       village.update(
         toSnapshot(visibleSnapshot(snapshot), {
           selected,
+          showHidden,
           hideQuiet,
           reduceMotion: fps() === 0,
         }),
@@ -93,56 +152,185 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
       village.setFps(fps());
       update();
     }
+    function reveal() {
+      selected = readAgentHash();
+      pendingReveal = Boolean(selected);
+      if (paused) setColumn(true);
+      panel?.getState().selectAgent(selected);
+      if (!selected) village.setSelected(null);
+      update();
+    }
+    function clearTags() {
+      village.showAllTags(false);
+    }
+    function key(event: KeyboardEvent) {
+      if (event.key === "Alt" && event.type === "keyup") return clearTags();
+      if (
+        !visible() ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        (event.target instanceof HTMLElement &&
+          event.target.closest("input, textarea, select, [contenteditable=true]"))
+      )
+        return;
+      if (event.key === "Alt" && !event.repeat) village.showAllTags(true);
+      if (event.altKey || event.type !== "keydown") return;
+      if (event.key.toLowerCase() === "b" && !event.repeat) setBubbles((on) => !on);
+      else if (/^[0-9=+-]$/.test(event.key)) village.key(event.key);
+      else if (event.key === "Escape" && root?.dataset.dismissible === "true") {
+        setZen(false);
+        setColumn(false);
+      } else return;
+      event.preventDefault();
+    }
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    if (!peek) {
+      window.addEventListener("agentville:reveal", reveal, options);
+      window.addEventListener("hashchange", reveal, options);
+      window.addEventListener("keydown", key, options);
+      window.addEventListener("keyup", key, options);
+      window.addEventListener("blur", clearTags, options);
+    }
     motion.addEventListener("change", changeMotion);
+    const stopPanel = peek
+      ? undefined
+      : panel?.subscribe(() => {
+          const state = panel.getState();
+          if (selected === state.selectedId && showHidden === state.filters.showHidden) return;
+          selected = state.selectedId;
+          showHidden = state.filters.showHidden;
+          update();
+          village.setSelected(selected);
+        });
     const unsubscribe = villageStore.subscribe(update);
     const unsubscribeNotices = useNoticeStore.subscribe(update);
     update();
-    const reveal = () => {
-      selected = readAgentHash();
-      pendingReveal = Boolean(selected);
-      if (!selected) village.setSelected(null);
-      update();
-    };
-    window.addEventListener("hashchange", reveal);
-    window.addEventListener("agentville:reveal", reveal);
     // `describe()` is read-only; browser tests and acceptance runs use it.
     if (import.meta.env.DEV) Object.assign(canvas, { describe: village.describe });
     return () => {
-      window.removeEventListener("hashchange", reveal);
-      window.removeEventListener("agentville:reveal", reveal);
+      pickFromDock.current = null;
+      controls.current = null;
+      listeners.abort();
+      stopPanel?.();
       unsubscribe();
       unsubscribeNotices();
       stop();
       motion.removeEventListener("change", changeMotion);
       village.destroy();
     };
-  }, [navigate, still, covered]);
+  }, [navigate, still, paused, isPeek, peek, root, town, world, ready]);
 
-  return (
-    <div ref={container} className="relative min-w-0 flex-1 overflow-hidden">
-      <canvas aria-label={gt`Village`} className="absolute inset-0 size-full touch-none" />
-      <div data-village-labels className="pointer-events-none absolute inset-0" />
-      <div
-        hidden
-        data-village-quiet
-        className="absolute bottom-3 left-3 rounded bg-background p-2 text-xs [&_button]:ml-2 [&_button]:underline"
-      />
-      <label className="absolute right-3 top-3 flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs">
-        <input
-          type="checkbox"
-          checked={still}
-          onChange={(event) => {
-            localStorage.setItem("agentville.still", String(event.target.checked));
-            setStill(event.target.checked);
-          }}
-        />
-        <T>Still village</T>
-      </label>
-      {unavailable && (
-        <p role="status" className="absolute bottom-3 left-3 rounded bg-background p-2">
-          <T>Village unavailable. Retrying…</T>
-        </p>
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the imperative overlay in sync with both the button and B.
+  useEffect(() => {
+    controls.current?.setBubbles(bubbles);
+    localStorage.setItem("va.bubbles", bubbles ? "1" : "0");
+  }, [bubbles]);
+
+  const content = (
+    <>
+      {paused && (
+        <button
+          type="button"
+          className="fixed right-3 top-14 z-40 rounded-md border bg-background px-3 py-2 text-xs"
+          onClick={() => setColumn(true)}
+        >
+          <T>Peek at the village</T>
+        </button>
       )}
-    </div>
+      <div
+        ref={setRoot}
+        data-dismissible={zen || column}
+        className={
+          zen
+            ? "fixed inset-0 z-50 bg-background overflow-hidden"
+            : paused
+              ? "hidden"
+              : isPeek && !peek
+                ? "fixed right-0 top-11 bottom-0 z-40 w-96 min-w-64 max-w-[60%] resize-x overflow-hidden border-l bg-background"
+                : "relative min-w-0 flex-1 overflow-hidden"
+        }
+      >
+        <canvas
+          tabIndex={0}
+          aria-label={gt`Village`}
+          className="absolute inset-0 size-full touch-none"
+        />
+        <div data-village-labels className="pointer-events-none absolute inset-0" />
+        <div
+          hidden
+          data-village-quiet
+          className="absolute bottom-3 left-3 rounded bg-background p-2 text-xs [&_button]:ml-2 [&_button]:underline"
+        />
+        {!peek && (
+          <div className="absolute right-3 top-3 flex flex-wrap items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs [&_button]:px-1">
+            <button
+              type="button"
+              aria-label={gt`Zoom out`}
+              onClick={() => controls.current?.key("-")}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              aria-label={gt`Recenter`}
+              onClick={() => controls.current?.key("0")}
+            >
+              ⌂
+            </button>
+            <button
+              type="button"
+              aria-label={gt`Zoom in`}
+              onClick={() => controls.current?.key("+")}
+            >
+              +
+            </button>
+            <button type="button" onClick={() => setDock(null)}>
+              <T>Dock</T>
+            </button>
+            <WorldPicker world={world} change={setWorld} />
+            <button type="button" aria-pressed={bubbles} onClick={() => setBubbles(!bubbles)}>
+              <T>Labels</T>
+            </button>
+            <button type="button" aria-pressed={zen} onClick={() => setZen(!zen)}>
+              {zen ? <T>Exit village only</T> : <T>Village only</T>}
+            </button>
+            {isPeek ? (
+              <button type="button" onClick={() => setColumn(false)}>
+                <T>Close</T>
+              </button>
+            ) : (
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={still}
+                  onChange={(event) => {
+                    localStorage.setItem("agentville.still", String(event.target.checked));
+                    setStill(event.target.checked);
+                  }}
+                />
+                <T>Still village</T>
+              </label>
+            )}
+          </div>
+        )}
+        {town?.sync?.conflicts() && <TownConflict sync={town.sync} />}
+        {dock !== undefined && (
+          <DockSheet
+            href={dock}
+            close={() => setDock(undefined)}
+            select={(id) => pickFromDock.current?.(id)}
+          />
+        )}
+        {unavailable && (
+          <p role="status" className="absolute bottom-3 left-3 rounded bg-background p-2">
+            <T>Village unavailable. Retrying…</T>
+          </p>
+        )}
+      </div>
+    </>
   );
+  // The full panel hides the route's canvas wrapper.
+  return obscured ? createPortal(content, document.body) : content;
 }

@@ -702,7 +702,14 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
               onClick={() => toggleFull()}
             >
               {full ? "⤡" : "⤢"}
-              <span data-av-expand-lbl=""> {full ? <T>Dock</T> : <T>Expand</T>}</span>
+              <span data-av-expand-lbl="">
+                {" "}
+                {full ? (
+                  <T context="Button that docks the panel beside the village">Dock</T>
+                ) : (
+                  <T>Expand</T>
+                )}
+              </span>
             </button>
 
             <button

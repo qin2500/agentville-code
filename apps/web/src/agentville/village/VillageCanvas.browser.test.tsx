@@ -13,13 +13,19 @@ import { usePanelStore } from "../panel/panelStore";
 import { VillagePage } from "../shell/VillagePage";
 import "../../index.css";
 
-it("renders visible Replay agents on /village, pauses when hidden and opens the owning thread", async () => {
+it("[parity:C14] [parity:C15] renders visible Replay agents on /village, pauses when hidden and opens the owning thread", async () => {
   localStorage.setItem("va.panel", JSON.stringify("docked"));
   usePanelStore.getState().hydrateFromStorage();
   const payload = replaySnapshot();
   const agent = payload.agents[0]!;
   const original = window.fetch.bind(window);
   using request = vi.spyOn(window, "fetch").mockImplementation((url, options) => {
+    if (String(url) === "/api/agentville/world-plan") {
+      expect(options?.method ?? "GET").toBe("GET");
+      return Promise.resolve(
+        Response.json({ v: 1, keys: { "va.engine2.seed": { rev: 1, value: 1234567 } } }),
+      );
+    }
     if (String(url) === "/api/agentville/agents") {
       expect(options?.method ?? "GET").toBe("GET");
       return Promise.resolve(Response.json(payload));
@@ -43,8 +49,11 @@ it("renders visible Replay agents on /village, pauses when hidden and opens the 
   });
   await router.load();
   await using screen = await render(<RouterProvider router={router} />, { router: false });
-  const canvas = screen.container.querySelector("canvas") as HTMLCanvasElement &
-    Pick<ReturnType<typeof createVillage>, "describe">;
+  const canvas = await vi.waitFor(() => {
+    const element = screen.container.querySelector("canvas");
+    if (!element) throw new Error("Waiting for the town plan");
+    return element as HTMLCanvasElement & Pick<ReturnType<typeof createVillage>, "describe">;
+  });
   await vi.waitFor(
     () => {
       expect(canvas.describe().agents.map((a) => a.id)).toEqual([agent.id]);
@@ -53,6 +62,18 @@ it("renders visible Replay agents on /village, pauses when hidden and opens the 
     { timeout: 2000 },
   );
   expect(request).toHaveBeenCalled();
+  expect(localStorage.getItem("va.engine2.seed")).toBe("1234567");
+  const labels = canvas.parentElement!.querySelector("button[aria-pressed]")!;
+  const previous = labels.getAttribute("aria-pressed");
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" }));
+  await vi.waitFor(() => expect(labels.getAttribute("aria-pressed")).not.toBe(previous));
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" }));
+  await vi.waitFor(() => expect(labels.getAttribute("aria-pressed")).toBe(previous));
+  const zen = labels.nextElementSibling as HTMLButtonElement;
+  zen.click();
+  await vi.waitFor(() => expect(zen.getAttribute("aria-pressed")).toBe("true"));
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  await vi.waitFor(() => expect(zen.getAttribute("aria-pressed")).toBe("false"));
   expect(canvas.describe().loop.fps).toBeLessThanOrEqual(8);
   using visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
   document.dispatchEvent(new Event("visibilitychange"));
