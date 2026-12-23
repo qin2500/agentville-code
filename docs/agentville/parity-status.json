@@ -541,24 +541,37 @@
     "evidence": []
   },
   "G1": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/providers-contract.test.mjs"
+    ]
   },
   "G2": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/gemini-runner.test.mjs",
+      "packages/agentville-engine/upstream/test/providers-gemini.test.mjs"
+    ]
   },
   "G3": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/gemini-scan.test.mjs"
+    ]
   },
   "G4": {
-    "status": "todo",
+    "status": "wip",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/gemini-accounts.test.mjs",
+      "packages/agentville-engine/upstream/test/gemini-limits.test.mjs"
+    ]
   },
   "G5": {
     "status": "todo",
@@ -566,24 +579,38 @@
     "evidence": []
   },
   "G6": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "apps/web/src/agentville/providers/model.test.ts",
+      "packages/agentville-engine/upstream/test/provider-settings.test.mjs"
+    ]
   },
   "G7": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/provider-switch.test.mjs",
+      "packages/agentville-engine/upstream/test/fallback-target.spec.test.mjs"
+    ]
   },
   "G8": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-engine/upstream/test/handoff.test.mjs",
+      "packages/agentville-engine/upstream/test/handoff-note.test.mjs"
+    ]
   },
   "G9": {
-    "status": "todo",
+    "status": "done",
     "wp": "PROV",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "apps/web/src/agentville/providers/model.test.ts",
+      "packages/agentville-engine/upstream/test/handoffs-ui.test.mjs"
+    ]
   },
   "H1": {
     "status": "todo",
