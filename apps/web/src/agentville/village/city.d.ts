@@ -26,7 +26,6 @@ declare module "@matthxie/switchboard-city" {
       assetsBase: string;
       fps: number;
       moverFps: number;
-      zooms?: "fine";
     },
   ): {
     key(key: string): void;

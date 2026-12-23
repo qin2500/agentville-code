@@ -146,7 +146,6 @@ function Town({ covered = false, peek = false }: Props) {
         assetsBase: import.meta.env.BASE_URL + "village-art/",
         fps: fps(),
         moverFps: 0,
-        zooms: "fine",
       },
     );
     controls.current = village;
