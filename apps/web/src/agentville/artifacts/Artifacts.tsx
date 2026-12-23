@@ -1,12 +1,19 @@
 import { T, useGT } from "gt-react";
 import { useRef, useState } from "react";
-import { isElectron } from "../../env";
 import { client, localFetch } from "../browser/transport";
 import { ArtifactFrame } from "./ArtifactFrame";
+import { inlineSnapshot } from "./inline";
 import { ArtifactList, filterArtifacts, snapshotPath, type Artifact } from "./model";
 
 function published(item: Artifact) {
   return /^https:\/\/claude\.ai\/(code\/)?artifact\//.test(item.url);
+}
+
+// Never expose a bearer token or media ticket to scripts in the snapshot.
+async function readSnapshot(path: string, signal: AbortSignal) {
+  const response = await localFetch(path, { signal });
+  if (!response.ok) throw new Error("Snapshot unavailable");
+  return inlineSnapshot(await response.text(), path, (file) => localFetch(file, { signal }));
 }
 
 export function Artifacts({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
@@ -17,7 +24,7 @@ export function Artifacts({ onOpenChange }: { onOpenChange: (open: boolean) => v
   const [error, setError] = useState(false);
   const [viewer, view] = useState<{
     item: Artifact;
-    source: { src: string } | { srcDoc: string };
+    source: { srcDoc: string };
   } | null>(null);
   const pending = useRef<AbortController | null>(null);
   const rows = filterArtifacts(items ?? [], query);
@@ -37,11 +44,7 @@ export function Artifacts({ onOpenChange }: { onOpenChange: (open: boolean) => v
       }
       const path = snapshotPath(item);
       if (!path) return;
-      if (!isElectron) return view({ item, source: { src: path } });
-      // Never expose a bearer token or media ticket to scripts in the snapshot.
-      const response = await localFetch(path, { signal });
-      if (!response.ok) throw new Error("Snapshot unavailable");
-      const srcDoc = await response.text();
+      const srcDoc = await readSnapshot(path, signal);
       if (!signal.aborted) view({ item, source: { srcDoc } });
     } catch {
       if (!signal.aborted) setError(true);

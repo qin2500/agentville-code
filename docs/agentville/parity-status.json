@@ -371,9 +371,12 @@
     "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
   },
   "E7": {
-    "status": "wip",
+    "status": "done",
     "wp": "BROWSE",
-    "evidence": ["apps/web/src/agentville/browser/model.test.ts"]
+    "evidence": [
+      "apps/web/src/agentville/browser/model.test.ts",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ]
   },
   "E8": {
     "status": "done",
@@ -386,9 +389,12 @@
     "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
   },
   "E10": {
-    "status": "wip",
+    "status": "done",
     "wp": "BROWSE",
-    "evidence": ["apps/web/src/agentville/artifacts/ArtifactFrame.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/artifacts/ArtifactFrame.test.tsx",
+      "apps/web/src/agentville/artifacts/inline.browser.test.ts"
+    ]
   },
   "E11": {
     "status": "done",
