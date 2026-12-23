@@ -1,12 +1,39 @@
-import { msg, type Msg } from "gt-react";
+import { getMessages, msg, type Msg } from "gt-react";
 import { openInTerminal, terminalBlock } from "../../menu/activate";
-import { openAgentSheet, patchAgent, selectAgent } from "../../menu/events";
+import { failureReason, openAgentSheet, patchAgent, selectAgent } from "../../menu/events";
 import { useMux } from "../../mux/store";
+import { usePanelStore } from "../../panel/panelStore";
 import { villageStore } from "../../village/store";
-import type { AgentAction } from "./types";
+import type { AgentAction, AgentActionContext } from "./types";
 
 // Providing context makes gt-react return a Msg even for labels without substitutions.
 const always = () => true;
+
+/** Hides it, and says where it went with a way back, as legacy `panel.hide`. */
+async function hide({ agent }: AgentActionContext) {
+  await patchAgent(agent.id, { hidden: true });
+  const panel = usePanelStore.getState();
+  if (panel.selectedId === agent.id && !panel.filters.showHidden) panel.selectAgent(null);
+  const m = await getMessages();
+  const others = villageStore
+    .getState()
+    .snapshot?.agents.filter((item) => item.hidden && item.id !== agent.id);
+  const count = (others?.length ?? 0) + 1;
+  panel.showToast(
+    m(
+      msg`${{ name: agent.name }} hidden. Find it under “${{ count }} hidden” at the top of the list.`,
+    ),
+    {
+      label: m(msg("Undo")),
+      run: () =>
+        void patchAgent(agent.id, { hidden: null }).catch((error: unknown) => {
+          const reason = failureReason(error);
+          panel.showToast(m(msg`Couldn't unhide: ${{ reason }}`));
+        }),
+    },
+  );
+}
+
 export default [
   {
     // Listed first in the menu (AgentMenu), as legacy does.
@@ -75,7 +102,7 @@ export default [
     group: "danger",
     label: msg({ context: "Agent menu" })`Hide in village` as Msg,
     when: ({ agent }) => !agent.hidden,
-    run: ({ agent }) => patchAgent(agent.id, { hidden: true }),
+    run: hide,
   },
   {
     id: "unhide",

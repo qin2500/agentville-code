@@ -81,6 +81,7 @@ it("[parity:C14] [parity:C15] renders visible Replay agents on /village, pauses 
   await vi.waitFor(() => expect(zen.getAttribute("aria-pressed")).toBe("false"));
   const dialog = document.body.appendChild(document.createElement("div"));
   dialog.setAttribute("role", "dialog");
+  dialog.dataset.open = "";
   await userEvent.keyboard("b");
   expect(labels.getAttribute("aria-pressed")).toBe(previous);
   dialog.remove();

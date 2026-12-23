@@ -48,7 +48,10 @@ const agents = [
 ];
 
 async function renderPanel(list: ReadonlyArray<Agent> = agents, { keepHash = false } = {}) {
-  const snapshot = makeSnapshot(list, { term: { available: true, running: [], plain: [] } });
+  const snapshot = makeSnapshot(list, {
+    term: { available: true, running: [], plain: [] },
+    open: { terminal: "kitty" },
+  });
   const store = createMockAgentsStore({ snapshot, error: null, updatedAt: FIXTURE_NOW });
   const spy = vi.spyOn(villageStore, "getState").mockReturnValue(store.getState());
   const screen = await render(
@@ -93,6 +96,10 @@ describe("agent menu", () => {
     const colorOf = (i: number) => getComputedStyle(chips[i]!).color;
     // Failing checks, open and merged each look different.
     expect(new Set([colorOf(0), colorOf(1), colorOf(2)]).size).toBe(3);
+    // Following a link leaves the menu behind.
+    chips[0]!.addEventListener("click", (event) => event.preventDefault());
+    chips[0]!.click();
+    await vi.waitFor(() => expect(menu()).toBeNull());
   });
 
   it("[parity:D7] picks a swatch without closing: arrows move, Enter picks, the header tints", async () => {
@@ -126,6 +133,11 @@ describe("agent menu", () => {
     expect(menu().open).toBe(true);
     expect(radios()[2]!.getAttribute("aria-checked")).toBe("true");
     expect(menu().style.borderColor).toBe("rgb(245, 135, 58)");
+    // The colour row is one stop on the way down and back up, on the swatch the arrows reached.
+    await userEvent.keyboard("{ArrowRight}{ArrowDown}");
+    expect((document.activeElement as HTMLElement).dataset.cm).toBe("important");
+    await userEvent.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(radios()[3]);
   });
 
   it("[parity:D7] washes coloured rows and tree nodes from the right", async () => {
@@ -170,23 +182,101 @@ describe("agent menu", () => {
   });
 });
 
-describe("keyboard and deep links [parity:D13]", () => {
-  it("opens the focused or selected agent with O, and never from a field or a terminal", async () => {
+describe("the row's own menu button [parity:D5]", () => {
+  it("shows ⋯ on hover and keyboard focus, opens the menu under it and gets focus back", async () => {
     resetPanelState("docked");
     await using screen = await renderPanel();
-    await userEvent.keyboard("o");
-    expect(onScreen()).toBeNull();
+    await vi.waitFor(() => expect(row(screen.container, "prs")).toBeTruthy());
+    const more = screen.container.querySelector<HTMLElement>('[data-agent-menu="prs"]')!;
+    expect(more.getAttribute("aria-label")).toBe("Actions for Reviewer");
+    const seen = () => getComputedStyle(more).opacity;
+    row(screen.container, "kept")!.focus();
+    await userEvent.hover(row(screen.container, "kept")!);
+    expect(seen()).toBe("0");
+    await userEvent.hover(row(screen.container, "prs")!);
+    expect(seen()).toBe("1");
+    await userEvent.click(more);
+    // Rendered first, then shown: it has no place on screen until it is open.
+    await vi.waitFor(() => expect(menu()?.open).toBe(true));
+    expect(menu().getAttribute("aria-label")).toBe("Reviewer");
+    expect(menu().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      more.getBoundingClientRect().bottom - 1,
+    );
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => expect(document.activeElement).toBe(more));
+    // The button is not the row: it neither selected nor deselected the agent.
+    expect(usePanelStore.getState().selectedId).toBeNull();
+  });
 
-    await userEvent.keyboard("j");
+  it("says where a hidden agent went, and Undo brings it back", async () => {
+    resetPanelState("docked");
+    const bodies: unknown[] = [];
+    using _fetch = vi.spyOn(window, "fetch").mockImplementation(async (_url, init) => {
+      if (init?.method === "PATCH") bodies.push(JSON.parse(String(init.body)));
+      return Response.json({});
+    });
+    await using screen = await renderPanel();
+    await userEvent.click(row(screen.container, "prs")!);
+    openAgentMenu("prs", { x: 10, y: 10 });
+    await vi.waitFor(() => expect(menu()?.querySelector('[data-cm="hide"]')).toBeTruthy());
+    menu().querySelector<HTMLElement>('[data-cm="hide"]')!.click();
+    const toast = () => screen.container.querySelector<HTMLElement>("#toast");
+    await vi.waitFor(() =>
+      expect(toast()?.textContent).toContain(
+        "Reviewer hidden. Find it under “1 hidden” at the top of the list.",
+      ),
+    );
+    expect(usePanelStore.getState().selectedId).toBeNull();
+    [...toast()!.querySelectorAll("button")].find((b) => b.textContent === "Undo")!.click();
+    await vi.waitFor(() => expect(bodies).toEqual([{ hidden: true }, { hidden: null }]));
+    await vi.waitFor(() => expect(toast()).toBeNull());
+  });
+});
+
+describe("keyboard and deep links [parity:D13]", () => {
+  it("opens the focused or selected agent in the terminal app with O, never from a field or a terminal", async () => {
+    resetPanelState("docked");
+    const opened: string[] = [];
+    let refuse = false;
+    using _fetch = vi.spyOn(window, "fetch").mockImplementation(async (url) => {
+      const path = String(url);
+      if (!path.includes("/open/")) return Response.json({});
+      opened.push(path.split("/").at(-1)!);
+      return refuse
+        ? Response.json({ error: "Allow Automation, then try again." }, { status: 502 })
+        : Response.json({ ok: true });
+    });
+    const helper = makeAgent({ id: "helper", name: "Helper", kind: "subagent", bucket: "stalled" });
+    await using screen = await renderPanel([...agents, helper]);
+    const toast = () => screen.container.querySelector("#toast")?.textContent ?? "";
+    await vi.waitFor(() => expect(row(screen.container, "prs")).toBeTruthy());
     await userEvent.keyboard("o");
-    expect(onScreen()).toBe("prs");
-    closeAgentTerminal();
+    expect(opened).toEqual([]);
+
+    row(screen.container, "prs")!.focus();
+    await userEvent.keyboard("o");
+    await vi.waitFor(() => expect(toast()).toContain("Opened Reviewer in Kitty"));
+    expect(opened).toEqual(["prs"]);
+
+    // The engine's reason is shown as it came, and nothing is tried twice.
+    refuse = true;
+    await userEvent.keyboard("o");
+    await vi.waitFor(() => expect(toast()).toContain("Allow Automation, then try again."));
+    expect(toast()).not.toContain("Engine request");
+    expect(opened).toEqual(["prs", "prs"]);
+
+    row(screen.container, "helper")!.focus();
+    await userEvent.keyboard("o");
+    await vi.waitFor(() => expect(toast()).toContain("Open its lead instead"));
+    expect(opened).toHaveLength(2);
+    // The built-in terminal is what double-click opens, not O.
+    expect(onScreen()).toBeNull();
 
     const search = screen.container.querySelector<HTMLInputElement>("#q")!;
     search.focus();
     await userEvent.keyboard("o");
     expect(search.value).toBe("o");
-    expect(onScreen()).toBeNull();
+    expect(opened).toHaveLength(2);
     usePanelStore.getState().setQuery("");
     search.blur();
 
@@ -195,7 +285,7 @@ describe("keyboard and deep links [parity:D13]", () => {
     terminal.tabIndex = 0;
     terminal.focus();
     await userEvent.keyboard("ofv");
-    expect(onScreen()).toBeNull();
+    expect(opened).toHaveLength(2);
     expect(usePanelStore.getState().panelMode).toBe("docked");
     terminal.remove();
   });
@@ -235,6 +325,29 @@ describe("keyboard and deep links [parity:D13]", () => {
     expect(location.hash).toBe("");
     await userEvent.keyboard("j");
     expect(location.hash).toBe("#agent=prs");
+  });
+
+  it("doesn't count a reload as reading the agent's notice", async () => {
+    resetPanelState("docked");
+    const posts: string[] = [];
+    using _fetch = vi.spyOn(window, "fetch").mockImplementation(async (url) => {
+      posts.push(String(url));
+      return Response.json({ ok: true });
+    });
+    history.replaceState(null, "", "#agent=told");
+    const told = makeAgent({
+      id: "told",
+      name: "Told",
+      notice: { at: 1, count: 1, message: "Look here" },
+    });
+    await using screen = await renderPanel([told]);
+    await vi.waitFor(() => expect(usePanelStore.getState().selectedId).toBe("told"));
+    expect(posts.filter((path) => path.includes("notify/clear"))).toEqual([]);
+    await userEvent.click(row(screen.container, "told")!);
+    await userEvent.click(row(screen.container, "told")!);
+    await vi.waitFor(() =>
+      expect(posts.filter((path) => path.includes("notify/clear"))).toHaveLength(1),
+    );
   });
 
   it("keeps the row picked in the list across a reload, the latest one winning", async () => {

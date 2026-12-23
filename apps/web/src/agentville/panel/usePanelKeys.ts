@@ -18,11 +18,14 @@ interface PanelKeys {
 export const OWNS_KEYS =
   "input, textarea, select, [contenteditable=true], [data-agentville-terminal-pane], [role=dialog], [role=menu], [role=listbox]";
 
+/** A dialog on top takes every key. A message card that only sits in the page (no open state) doesn't. */
+export const OPEN_DIALOG = "dialog[open], [role=dialog][data-open]";
+
 export function usePanelKeys(keys: PanelKeys): void {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     // An open popover closes itself on Esc and keeps every other key.
-    if (keys.popoverOpen || document.querySelector("dialog[open], [role=dialog]")) return;
+    if (keys.popoverOpen || document.querySelector(OPEN_DIALOG)) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest(OWNS_KEYS)) return;
     const key = event.key.toLowerCase();

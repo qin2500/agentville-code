@@ -21,6 +21,7 @@ import { primaryServerProvidersAtom } from "~/state/server";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
+import { failureReason } from "../menu/events";
 import { villageClient } from "../village/store";
 import { previewAction, runAction, useLaunch } from "./actions";
 import { firstTurn } from "./thread";
@@ -246,19 +247,17 @@ function LaunchForm({ request }: { request: Request }) {
                           onClick={() =>
                             void perform(async () => {
                               setPicking(true);
-                              try {
-                                const result = await villageClient.post(
-                                  "pick-folder",
-                                  { start: folder.trim() || project },
-                                  FolderChoice,
-                                );
-                                if ("path" in result) setFolder(result.path);
-                              } catch (e) {
-                                const reason = e instanceof Error ? e.message : String(e);
-                                throw new Error(gt`Couldn't pick a folder: ${{ reason }}`, { cause: e });
-                              } finally {
-                                setPicking(false);
-                              }
+                              const start = folder.trim() || project;
+                              const result = await villageClient
+                                .post("pick-folder", { start }, FolderChoice)
+                                .catch((e: unknown) => {
+                                  const reason = failureReason(e);
+                                  throw new Error(gt`Couldn't pick a folder: ${{ reason }}`, {
+                                    cause: e,
+                                  });
+                                })
+                                .finally(() => setPicking(false));
+                              if ("path" in result) setFolder(result.path);
                             })
                           }
                         >

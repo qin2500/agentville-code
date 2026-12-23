@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { T, useGT } from "gt-react";
 import { DockSheet } from "../dock/DockSheet";
 import { activateAgent, switchOpenTerminal } from "../menu/activate";
-import { OWNS_KEYS } from "../panel/usePanelKeys";
+import { OPEN_DIALOG, OWNS_KEYS } from "../panel/usePanelKeys";
 import { openAgentMenu, readAgentHash, selectAgent } from "../menu/events";
 import { openAgentNotice, useNoticeStore, visibleSnapshot } from "../notify/noticeStore";
 import { initialWorld, WorldPicker } from "../worlds/WorldPicker";
@@ -167,6 +167,11 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     function clearTags() {
       village.showAllTags(false);
     }
+    /** Over the panel the zoom keys belong to the list and the tree's own zoom. */
+    function overPanel(event: KeyboardEvent) {
+      const target = event.target instanceof Element ? event.target : null;
+      return /^[0-9=+-]$/.test(event.key) && !!target?.closest("[data-av-panel]");
+    }
     function key(event: KeyboardEvent) {
       if (event.key === "Alt" && event.type === "keyup") return clearTags();
       if (
@@ -174,18 +179,15 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
         event.defaultPrevented ||
         event.ctrlKey ||
         event.metaKey ||
-        document.querySelector("dialog[open], [role=dialog]") ||
+        document.querySelector(OPEN_DIALOG) ||
         (event.target instanceof Element && event.target.closest(OWNS_KEYS))
       )
         return;
       if (event.key === "Alt" && !event.repeat) village.showAllTags(true);
-      if (event.altKey || event.type !== "keydown") return;
+      if (event.altKey || event.type !== "keydown" || overPanel(event)) return;
       if (event.key.toLowerCase() === "b" && !event.repeat) setBubbles((on) => !on);
-      else if (/^[0-9=+-]$/.test(event.key)) {
-        // Over the panel these keys belong to the list and the tree's own zoom.
-        if (event.target instanceof Element && event.target.closest("[data-av-panel]")) return;
-        village.key(event.key);
-      } else if (event.key === "Escape" && root?.dataset.dismissible === "true") {
+      else if (/^[0-9=+-]$/.test(event.key)) village.key(event.key);
+      else if (event.key === "Escape" && root?.dataset.dismissible === "true") {
         setZen(false);
         setColumn(false);
       } else return;

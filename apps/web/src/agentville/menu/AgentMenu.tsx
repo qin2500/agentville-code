@@ -12,7 +12,7 @@ import {
   stoppedWhy,
 } from "../panel/model";
 import { villageStore } from "../village/store";
-import { openAgentMenu, patchAgent, type Offer } from "./events";
+import { failureReason, openAgentMenu, patchAgent, type Offer } from "./events";
 import { PrChips } from "./PrChips";
 import "../panel/panel.css";
 
@@ -93,7 +93,7 @@ export function AgentMenu() {
       (event) => {
         cancel();
         const target = row(event);
-        if (target && event.pointerType !== "mouse") {
+        if (target && !target.dataset.agentMenu && event.pointerType !== "mouse") {
           timer = window.setTimeout(
             () => show(target, { x: event.clientX, y: event.clientY }),
             500,
@@ -194,7 +194,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       await patchAgent(agentId, { color: name || null });
     } catch (err) {
       setPicked(undefined);
-      const reason = err instanceof Error ? err.message : String(err);
+      const reason = failureReason(err);
       setError(gt`Couldn't save: ${{ reason }}`);
     }
   }
@@ -215,6 +215,10 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
         }),
         borderColor: color,
       }}
+      onContextMenu={(event) => {
+        // The key that opened the menu can fire this too, now on the menu itself.
+        if (!offer.edit) event.preventDefault();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         dismiss();
@@ -232,7 +236,12 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       }}
     >
       <header className="mb-2 rounded-lg p-2" style={{ backgroundColor: color && color + "20" }}>
-        <button type="button" className="float-right size-6" aria-label={gt`Close`} onClick={dismiss}>
+        <button
+          type="button"
+          className="float-right size-6"
+          aria-label={gt`Close`}
+          onClick={dismiss}
+        >
           ×
         </button>
         <h2 className="break-words font-semibold">
@@ -263,7 +272,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
             {snapshot.term?.available && <T>Open it in the terminal to resume it.</T>}
           </p>
         )}
-        <PrChips prs={agent.prs} />
+        <PrChips prs={agent.prs} onOpen={() => window.setTimeout(close)} />
       </header>
       {offer.edit ? (
         <EditAgent agent={agent} agents={snapshot.agents} busy={busy} run={run} />
@@ -286,7 +295,9 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
               ),
             );
             if (event.key.length === 1 && event.key !== " ") {
-              items
+              // The next item with that letter, so pressing it again moves on.
+              const from = items.findIndex((item) => item === event.target) + 1;
+              [...items.slice(from), ...items.slice(0, from)]
                 .find((item) => item.textContent?.toLowerCase().startsWith(event.key.toLowerCase()))
                 ?.focus();
               return;
@@ -319,29 +330,29 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
                 {entries.map((action) => {
                   const why = action.blocked?.(context);
                   return (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-cm={action.id}
-                    key={action.id}
-                    // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
-                    title={action.title && messages(action.title)}
-                    className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50"
-                    disabled={busy}
-                    aria-disabled={why ? true : undefined}
-                    onClick={() => {
-                      if (why) return;
-                      if (!action.confirm || window.confirm(messages(action.confirm)))
-                        void run(() => action.run(context));
-                    }}
-                  >
-                    {messages(
-                      typeof action.label === "function" ? action.label(context) : action.label,
-                    )}
-                    {why && (
-                      <span className="block text-xs text-muted-foreground">{messages(why)}</span>
-                    )}
-                  </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-cm={action.id}
+                      key={action.id}
+                      // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
+                      title={action.title && messages(action.title)}
+                      className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50"
+                      disabled={busy}
+                      aria-disabled={why ? true : undefined}
+                      onClick={() => {
+                        if (why) return;
+                        if (!action.confirm || window.confirm(messages(action.confirm)))
+                          void run(() => action.run(context));
+                      }}
+                    >
+                      {messages(
+                        typeof action.label === "function" ? action.label(context) : action.label,
+                      )}
+                      {why && (
+                        <span className="block text-xs text-muted-foreground">{messages(why)}</span>
+                      )}
+                    </button>
                   );
                 })}
               </div>
@@ -370,6 +381,8 @@ function Swatches({
 }) {
   const gt = useGT();
   const messages = useMessages();
+  // The row is one stop for Up, Down and Tab: the swatch the arrows left it on, else the current one.
+  const [stop, setStop] = useState<string>();
   return (
     <div className="flex items-center justify-between gap-2 px-2 py-1">
       <span aria-hidden="true">
@@ -385,7 +398,9 @@ function Swatches({
           event.preventDefault();
           const all = [...event.currentTarget.querySelectorAll("button")];
           const at = all.indexOf(event.target as HTMLButtonElement);
-          all[(at + step + all.length) % all.length]?.focus();
+          const next = all[(at + step + all.length) % all.length]!;
+          setStop(next.dataset.color);
+          next.focus();
         }}
       >
         {["", ...Object.keys(AGENT_COLOR)].map((name) => (
@@ -398,7 +413,7 @@ function Swatches({
             aria-label={messages(COLOR_LABEL[name]!)}
             // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
             title={messages(COLOR_LABEL[name]!)}
-            tabIndex={current === name ? 0 : -1}
+            tabIndex={(stop ?? current) === name ? 0 : -1}
             disabled={busy}
             className="size-4 cursor-pointer rounded-full border aria-checked:ring-2 aria-checked:ring-inset aria-checked:ring-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             style={{

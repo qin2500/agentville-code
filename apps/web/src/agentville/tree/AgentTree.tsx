@@ -1,4 +1,4 @@
-import { activateAgent, terminalBlock } from "../menu/activate";
+import { activateAgent } from "../menu/activate";
 import { setAgentDragData } from "../mux/drag";
 import { useMux } from "../mux/store";
 import { useGT, useMessages } from "gt-react";
@@ -304,7 +304,7 @@ export function AgentTree({
                   id={`${prefix}-${i}`}
                   data-agent-id={a?.id}
                   data-av-tnode=""
-                  draggable={terminalOpen && !!a && a.owner !== "t3" && !terminalBlock(a)}
+                  draggable={terminalOpen && !!a}
                   onDragStart={(e) => a && setAgentDragData(e.dataTransfer, a.id)}
                   aria-level={row.level}
                   aria-posinset={row.pos}

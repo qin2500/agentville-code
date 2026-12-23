@@ -1,6 +1,7 @@
 import type { Agent } from "@t3tools/agentville-client";
 import { Plural, T, useGT, useMessages, Var } from "gt-react";
 import type { CSSProperties, MouseEvent } from "react";
+import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import {
   agentColor,
   ago,
@@ -15,7 +16,6 @@ import {
   stoppedWhy,
   type PixelIconName,
 } from "./model";
-import { terminalBlock } from "../menu/activate";
 import { setAgentDragData } from "../mux/drag";
 import { useMux } from "../mux/store";
 import { noticeRow } from "../notify/notice";
@@ -48,7 +48,32 @@ export interface AgentRowProps {
   readonly onActivate?: ((agent: Agent, at: { x: number; y: number }) => void) | undefined;
 }
 
-export function AgentRow({
+/** A row and its "⋯", which opens the same menu as a right-click. Their parent is positioned. */
+export function AgentRow(props: AgentRowProps) {
+  const gt = useGT();
+  const { id, name } = props.agent;
+  return (
+    <>
+      <Row {...props} />
+      <SharedTooltipTrigger
+        label={gt`Actions for ${{ name }} (right-click, or Shift+F10)`}
+        render={
+          <button
+            type="button"
+            data-av-more=""
+            data-agent-menu={id}
+            aria-haspopup="menu"
+            aria-label={gt`Actions for ${{ name }}`}
+          >
+            <span aria-hidden="true">⋯</span>
+          </button>
+        }
+      />
+    </>
+  );
+}
+
+function Row({
   agent,
   parent,
   serverTime,
@@ -69,9 +94,8 @@ export function AgentRow({
 }: AgentRowProps) {
   const gt = useGT();
   const m = useMessages();
-  // With the terminal open, a row drags onto a pane to split it.
-  const terminalOpen = useMux((s) => s.open);
-  const draggable = terminalOpen && agent.owner !== "t3" && !terminalBlock(agent);
+  // With the terminal open, a row drags onto a pane to split it; the pane says why it can't.
+  const draggable = useMux((s) => s.open);
 
   const elapsed = serverTime - (agent.since || 0);
   const error = isError(agent);
@@ -106,7 +130,7 @@ export function AgentRow({
     .filter(Boolean)
     .join(" · ");
 
-  const durationLong = agoLong(elapsed);
+  const durationLong = m(agoLong(elapsed));
   const tail = [
     roleName,
     gt`${{ bucket: bucketName }} for ${{ duration: durationLong }}`,
@@ -116,7 +140,7 @@ export function AgentRow({
     .filter(Boolean)
     .join(", ");
 
-  const changesText = agent.changes && showChips ? changesLabel(agent.changes) : "";
+  const changesText = agent.changes && showChips ? m(changesLabel(agent.changes)) : "";
   const color = agentColor(agent);
   const isOldStalled = agent.bucket === "stalled" && elapsed > STALLED_OLD_MS;
 

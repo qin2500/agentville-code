@@ -26,6 +26,12 @@ const agents = [
   makeAgent({ id: "b", name: "Beta" }),
   makeAgent({ id: "s", name: "Sidekick", kind: "subagent", role: "solo" }),
   makeAgent({ id: "l", name: "Elsewhere", kind: "session" }),
+  makeAgent({
+    id: "t",
+    name: "Thread",
+    owner: "t3",
+    t3: { environmentId: "env", threadId: "thread-1" },
+  }),
 ];
 
 async function renderAll() {
@@ -72,11 +78,74 @@ it("[parity:B12] drags an agent's row onto a terminal pane to split it", async (
   expect(screen.row("b").draggable).toBe(false);
   openAgentTerminal("a", "Alpha");
   await vi.waitFor(() => expect(screen.row("b").draggable).toBe(true));
-  expect(screen.row("s").draggable).toBe(false);
   const pane = () => screen.container.querySelector<HTMLElement>('[data-mux-pane="a"]')!;
   await vi.waitFor(() => expect(pane()).toBeTruthy());
   await userEvent.dragAndDrop(screen.row("b"), pane());
-  await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toEqual(expect.arrayContaining(["a", "b"])));
+  await vi.waitFor(() =>
+    expect(leaves(useMux.getState().layout)).toEqual(expect.arrayContaining(["a", "b"])),
+  );
+});
+
+it("[parity:B12] lets every row drag, and the pane refuses one that can't open with the reason", async () => {
+  await using screen = await renderAll();
+  openAgentTerminal("a", "Alpha");
+  const pane = () => screen.container.querySelector<HTMLElement>('[data-mux-pane="a"]')!;
+  await vi.waitFor(() => expect(pane()).toBeTruthy());
+  /** The drag's own events, held over the pane: what a real drag shows before the button is let go. */
+  const hold = (id: string) => {
+    const dataTransfer = new DataTransfer();
+    const box = pane().getBoundingClientRect();
+    const at = {
+      dataTransfer,
+      bubbles: true,
+      cancelable: true,
+      clientX: box.right - 20,
+      clientY: box.top + box.height / 2,
+    };
+    screen.row(id).dispatchEvent(new DragEvent("dragstart", at));
+    pane().dispatchEvent(new DragEvent("dragover", at));
+    return () => pane().dispatchEvent(new DragEvent("drop", at));
+  };
+  const zone = () => screen.container.querySelector<HTMLElement>("[data-mux-drop]");
+  for (const [id, why] of [
+    ["s", "Open its lead instead"],
+    ["l", "Already running in another terminal"],
+    ["t", "Open its thread instead"],
+  ] as const) {
+    expect(screen.row(id).draggable).toBe(true);
+    const drop = hold(id);
+    await vi.waitFor(() => expect(zone()?.textContent).toBe(why));
+    expect(zone()!.hasAttribute("data-mux-refused")).toBe(true);
+    drop();
+    await vi.waitFor(() => expect(zone()).toBeNull());
+    expect(leaves(useMux.getState().layout)).toEqual(["a"]);
+  }
+  // A real drag of the same row changes nothing either.
+  await userEvent.dragAndDrop(screen.row("s"), pane());
+  expect(leaves(useMux.getState().layout)).toEqual(["a"]);
+  // One that can open says where it would go; the pane's own agent has nowhere to go.
+  hold("b");
+  await vi.waitFor(() => expect(zone()?.textContent).toBe("Split right"));
+  expect(zone()!.hasAttribute("data-mux-refused")).toBe(false);
+  hold("a");
+  await vi.waitFor(() => expect(zone()).toBeNull());
+});
+
+it("[parity:D5] opens from the terminal's name, and gives a terminal already there the keyboard", async () => {
+  await using screen = await renderAll();
+  openAgentTerminal("a", "Alpha");
+  const pane = () =>
+    screen.container.querySelector<HTMLElement>('[data-agentville-terminal-pane="a"]');
+  await vi.waitFor(() => expect(pane()?.contains(document.activeElement)).toBe(true), {
+    timeout: 5000,
+  });
+  const title = screen.container.querySelector<HTMLElement>('h2[data-agent-id="a"]')!;
+  await userEvent.click(title, { button: "right" });
+  await vi.waitFor(() => expect(term()?.textContent).toBe("In the terminal"));
+  await vi.waitFor(() => expect(menu()!.contains(document.activeElement)).toBe(true));
+  term()!.click();
+  await vi.waitFor(() => expect(menu()).toBeNull());
+  await vi.waitFor(() => expect(pane()!.contains(document.activeElement)).toBe(true));
 });
 
 it("[parity:D5] lists Open in terminal first, and opens it from the keyboard", async () => {

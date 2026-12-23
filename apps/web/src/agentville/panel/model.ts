@@ -1,5 +1,6 @@
 import type { Agent, AgentsState } from "@t3tools/agentville-client";
-import { msg, type Msg } from "gt-react";
+import { mSource, msg, part, plural, type Msg } from "gt-react";
+import type { MessageResolver } from "../../i18n/messages";
 
 export type AgentsSnapshot = NonNullable<AgentsState["snapshot"]>;
 export type AgentChanges = NonNullable<NonNullable<Agent["changes"]>>;
@@ -117,12 +118,16 @@ export function ago(ms: number): string {
   return `${Math.floor(m / 1440)}d`;
 }
 
-export function agoLong(ms: number): string {
+export function agoLong(ms: number): string | Msg {
   const m = Math.floor(Math.max(0, ms) / MIN_MS);
-  if (m < 1) return "under a minute";
-  const n = m < 60 ? m : m < 1440 ? Math.floor(m / 60) : Math.floor(m / 1440);
-  const unit = m < 60 ? "minute" : m < 1440 ? "hour" : "day";
-  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (m < 1) return msg("under a minute");
+  if (m < 60) {
+    return msg`${plural({ count: m }, { one: part`${{ count: m }} minute`, other: part`${{ count: m }} minutes` })}`;
+  }
+  const count = Math.floor(m / (m < 1440 ? 60 : 1440));
+  return m < 1440
+    ? msg`${plural({ count }, { one: part`${{ count }} hour`, other: part`${{ count }} hours` })}`
+    : msg`${plural({ count }, { one: part`${{ count }} day`, other: part`${{ count }} days` })}`;
 }
 
 export const clock = (timestamp: number): string =>
@@ -131,10 +136,11 @@ export const clock = (timestamp: number): string =>
 export const shortId = (id: string): string =>
   (id.includes(":sub:") ? id.split(":sub:").pop()! : id.slice(id.indexOf(":") + 1)).slice(0, 8);
 
-export function changesLabel(c: AgentChanges): string {
+export function changesLabel(c: AgentChanges): string | Msg {
   const added = (c.added || 0).toLocaleString();
   const removed = (c.removed || 0).toLocaleString();
-  return `+${added} −${removed} · ${c.files} file${c.files === 1 ? "" : "s"}`;
+  const count = c.files;
+  return msg`+${{ added }} −${{ removed }} · ${plural({ count }, { one: part`${{ count }} file`, other: part`${{ count }} files` })}`;
 }
 
 export interface InstructionFileInfo {
@@ -143,7 +149,10 @@ export interface InstructionFileInfo {
   readonly why?: string;
 }
 
-export function instructionChipInfo(size: InstructionSize | undefined): {
+export function instructionChipInfo(
+  size: InstructionSize | undefined,
+  resolve: MessageResolver = mSource,
+): {
   readonly kb: number;
   readonly tip: string;
 } | null {
@@ -156,7 +165,7 @@ export function instructionChipInfo(size: InstructionSize | undefined): {
     const base = f.path.split(/[\\/]/).pop() ?? f.path;
     lines.push(`${base}: ${f.why ?? ""}`);
   }
-  lines.push("Move procedures into skills and path rules into .claude/rules/");
+  lines.push(resolve(msg("Move procedures into skills and path rules into .claude/rules/")));
   return {
     kb: Math.max(1, Math.round(size.totalBytes / 1024)),
     tip: lines.join("\n"),

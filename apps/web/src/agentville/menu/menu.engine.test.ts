@@ -160,6 +160,7 @@ async function fixture() {
 }
 
 describe.skipIf(isWindows)("agent menu data from the vendored engine", () => {
+  // oxlint-disable-next-line t3code/no-test-timeout-or-unreasoned-skip -- the engine's first PR poll is fixed at 30 s after start.
   it("[parity:A10] serves PR state, checks and review from the cache, then from live polling", async () => {
     await using home = await fixture();
     // The engine's first poll waits 30 s for the scans to fill in.
@@ -174,9 +175,9 @@ describe.skipIf(isWindows)("agent menu data from the vendored engine", () => {
     await expect
       .poll(pr, { timeout: 45_000, interval: 1000 })
       .toMatchObject({ state: "merged", review: "approved", checks: { passed: 1, failed: 0 } });
-  // oxlint-disable-next-line t3code/no-test-timeout-or-unreasoned-skip -- restarts the real engine twice.
   }, 60_000);
 
+  // oxlint-disable-next-line t3code/no-test-timeout-or-unreasoned-skip -- starts the real engine twice.
   it("[parity:D6] [parity:D7] keeps the star and colour over a crash, and restore lists the agent", async () => {
     await using home = await fixture();
     const boot = Date.parse("2026-11-01T08:00:00Z");
@@ -207,6 +208,5 @@ describe.skipIf(isWindows)("agent menu data from the vendored engine", () => {
     };
     // Terminal sessions are only chosen for restore when crowned or Important.
     expect(restore.sessions.map((s) => s.id)).toEqual([id]);
-  // oxlint-disable-next-line t3code/no-test-timeout-or-unreasoned-skip -- restarts the real engine twice.
   }, 60_000);
 });

@@ -4,7 +4,7 @@ import { part, plural, useGT } from "gt-react";
 type Pr = Agent["prs"][number];
 
 /** The agent's pull requests, each with its state, checks and review, as legacy `prs.prTone`. */
-export function PrChips({ prs }: { prs: Agent["prs"] }) {
+export function PrChips({ prs, onOpen }: { prs: Agent["prs"]; onOpen: () => void }) {
   const gt = useGT();
   const state = (name: Pr["state"]) =>
     name === "open"
@@ -65,6 +65,7 @@ export function PrChips({ prs }: { prs: Agent["prs"] }) {
             href={pr.href}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={onOpen}
             // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
             title={gt`Open PR #${{ id: pr.id }}${{ suffix }} in a new tab`}
           >

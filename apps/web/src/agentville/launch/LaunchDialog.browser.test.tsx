@@ -97,7 +97,9 @@ it("[parity:B2] [parity:D13] says it is choosing, reports a failed picker, and r
   await page.getByRole("button", { name: "Browse…" }).click();
   await expect.element(page.getByRole("button", { name: "Choosing…" })).toBeDisabled();
   picker.resolve(Response.json({ error: "A folder picker is already open" }, { status: 409 }));
-  await expect.element(page.getByRole("alert")).toHaveTextContent("Couldn't pick a folder");
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("Couldn't pick a folder: A folder picker is already open");
   await page.getByRole("textbox", { name: "Folder override (full path)" }).fill("/work/typed");
   await page.getByRole("textbox", { name: "Prompt" }).fill("go");
   await userEvent.keyboard("{Control>}{Enter}{/Control}");
