@@ -12,12 +12,23 @@ import {
   type BridgeClientMessage,
 } from "@t3tools/agentville-contracts";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts";
-import { DateTime, Effect, Exit, Layer, Schema, Stream } from "effect";
+import { DateTime, Effect, Exit, FileSystem, Layer, Path, Schema, Stream } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { WebSocket } from "undici";
 import { ServerEnvironmentIdentity } from "../environment/ServerEnvironment.ts";
 import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
 import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
+import { ProviderSessionManagerV2 } from "../orchestration-v2/ProviderSessionManager.ts";
+import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
+import { makeClaudeContinuationGroupKey } from "../provider/Drivers/ClaudeHome.ts";
+import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";
+import {
+  handleEngineFrame,
+  limitStopped,
+  liveThreadOps,
+  makeSwitchRelease,
+  threadActions,
+} from "./AgentvilleBridgeCommands.ts";
 import { AgentvilleEngine } from "./AgentvilleEngine.ts";
 
 /** What `connect` reads from `AgentvilleEngine`. */
@@ -48,7 +59,10 @@ type Shell = Pick<
   | "pendingRuntimeRequest"
   | "settledOverride"
   | "updatedAt"
->;
+  | "lastErrorClass"
+  | "latestRunCompletedAt"
+> &
+  Partial<Pick<OrchestrationV2ThreadShell, "latestRunId">>;
 
 /** The engine's provider names: it treats `claude`, `codex` and `gemini` specially and wants lowercase. */
 export const engineProvider = (driver: string | null) =>
@@ -80,6 +94,14 @@ function candidate(environmentId: string, thread: Shell, metadata: Metadata | un
         : "approval",
     settled: thread.settledOverride === "settled",
     updatedAt: DateTime.toEpochMillis(thread.updatedAt),
+    // The engine sends such a thread `thread.continue` after an account switch (F17).
+    limitStopAt: limitStopped({
+      status: thread.status,
+      lastErrorClass: thread.lastErrorClass,
+      latestRunId: thread.latestRunId,
+    })
+      ? DateTime.toEpochMillis(thread.latestRunCompletedAt ?? thread.updatedAt)
+      : 0,
   };
 }
 
@@ -200,26 +222,23 @@ export const connect = Effect.fn("AgentvilleBridge.connect")(function* (
   );
 });
 
-export function inbound(data: unknown) {
-  if (typeof data === "string") {
-    try {
-      const message: unknown = JSON.parse(data);
-      if (
-        message &&
-        typeof message === "object" &&
-        "type" in message &&
-        message.type === "release.result"
-      ) {
-        return "ok" in message && message.ok === true
-          ? "Agentville release succeeded"
-          : "Agentville release failed";
-      }
-    } catch {
-      // Never log the frame or a parse error containing part of it.
-    }
-  }
-  return "Ignored unsupported Agentville frame";
-}
+/** Claude instances on the default home: the login the engine switches (PLAN 1.7). */
+const onSwitchedLogin = Effect.fn("AgentvilleBridge.onSwitchedLogin")(function* (
+  registry: ProviderInstanceRegistry["Service"],
+) {
+  // An empty environment: the default home, whatever CLAUDE_CONFIG_DIR this server inherited.
+  const key = yield* makeClaudeContinuationGroupKey({ homePath: "" }, {});
+  const instances = yield* registry.listInstances;
+  return new Set(
+    instances
+      .filter(
+        (instance) =>
+          instance.driverKind === "claudeAgent" &&
+          instance.continuationIdentity.continuationKey === key,
+      )
+      .map((instance) => instance.instanceId),
+  );
+});
 
 /** Connects to the engine bridge when its token exists and the engine reports it enabled; idle otherwise. */
 export const layer = Layer.effectDiscard(
@@ -227,14 +246,42 @@ export const layer = Layer.effectDiscard(
     const engine = yield* AgentvilleEngine;
     const projections = yield* ProjectionStoreV2;
     const orchestration = yield* OrchestratorV2;
+    const threads = yield* ThreadManagementService;
+    const sessions = yield* ProviderSessionManagerV2;
+    const registry = yield* ProviderInstanceRegistry;
     const sql = yield* SqlClient.SqlClient;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
     const environmentId = yield* (yield* ServerEnvironmentIdentity).getEnvironmentId;
+    // The open connection's sender, for what the fork reports on its own (a give-up); none while away.
+    let sendToEngine: ((frame: BridgeClientMessage) => void) | undefined;
+    const switchRelease = yield* makeSwitchRelease({
+      environmentId,
+      sessions,
+      projections,
+      onSwitchedLogin: onSwitchedLogin(registry).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      ),
+      onGaveUp: (threadIds) =>
+        Effect.sync(() =>
+          sendToEngine?.({ type: "switch.gaveUp", environmentId, threadIds: [...threadIds] }),
+        ),
+    });
+    const actions = {
+      ...threadActions(liveThreadOps({ projections, threads })),
+      accountSwitched: switchRelease.accountSwitched,
+    };
     let delay = 1000;
     const session = Effect.gen(function* () {
       const socket = yield* connect(engine);
       if (!socket) return;
       const runFork = Effect.runForkWith(yield* Effect.context<never>());
-      socket.onmessage = (event) => runFork(Effect.logDebug(inbound(event.data)));
+      const reply = (frame: BridgeClientMessage) => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(frame));
+      };
+      socket.onmessage = (event) =>
+        runFork(handleEngineFrame(environmentId, actions, event.data, reply));
       yield* Effect.callback<void, string>((resume) => {
         socket.onopen = () => resume(Effect.void);
         socket.onclose = socket.onerror = () => resume(Effect.fail("closed"));
@@ -243,6 +290,15 @@ export const layer = Layer.effectDiscard(
         socket.onclose = socket.onerror = () => resume(Effect.void);
         if (socket.readyState !== WebSocket.OPEN) resume(Effect.void);
       });
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          sendToEngine = reply;
+        }),
+        () =>
+          Effect.sync(() => {
+            if (sendToEngine === reply) sendToEngine = undefined;
+          }),
+      );
       const publish = publisher(environmentId, (frame) => socket.send(JSON.stringify(frame)));
       const refresh = Effect.gen(function* () {
         const snapshot = yield* projections.getShellSnapshot();
