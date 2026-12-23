@@ -453,6 +453,13 @@ const pumpFrames =
     }
   });
 
+/** The page reads the engine's close code: 1012 is a restart, 1000 "exited" an ended process. */
+const closeLike = ({ reason }: Socket.SocketError) =>
+  // A lost connection has no code of its own that may be sent on (1005, 1006).
+  reason._tag === "SocketCloseError" && reason.code !== 1005 && reason.code !== 1006
+    ? new Socket.CloseEvent(reason.code, reason.closeReason)
+    : new Socket.CloseEvent(1011);
+
 const proxyWebSocket = Effect.fn("AgentvilleProxy.proxyWebSocket")(function* (
   request: HttpServerRequest.HttpServerRequest,
   upstreamUrl: string,
@@ -469,12 +476,18 @@ const proxyWebSocket = Effect.fn("AgentvilleProxy.proxyWebSocket")(function* (
     Effect.gen(function* () {
       const writeToClient = yield* client.writer;
       const writeToUpstream = yield* upstream.writer;
-      return yield* Effect.raceFirst(
+      yield* Effect.raceFirst(
         pumpFrames(upstream, writeToClient),
         pumpFrames(client, writeToUpstream),
+      ).pipe(
+        // Closing keeps what is still on its way to the page, such as a terminal's exit code.
+        Effect.catchTags({ SocketError: (error) => writeToClient.write(closeLike(error)) }),
       );
     }),
-  ).pipe(Effect.ensuring(Effect.sync(() => transport.destroy())), Effect.ignoreCause);
+  ).pipe(
+    Effect.onInterrupt(() => Effect.sync(() => transport.destroy())),
+    Effect.ignoreCause,
+  );
   return HttpServerResponse.empty();
 });
 

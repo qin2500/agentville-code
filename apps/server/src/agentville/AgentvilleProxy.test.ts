@@ -105,7 +105,14 @@ const startFakeEngine = (options: FakeEngineOptions = {}) =>
             upgrades.push({ method: req.method!, url: req.url!, headers: req.headers, body: "" });
             wss.handleUpgrade(req, socket, head, (ws) => {
               ws.send("hello");
-              ws.on("message", (data, binary) => ws.send(data, { binary }));
+              ws.on("message", (data, binary) => {
+                if (String(data) === "restart") return ws.close(1012);
+                if (String(data) === "crash") return ws.terminate();
+                if (String(data) !== "exit") return ws.send(data, { binary });
+                for (let sent = 0; sent < 128; sent++) ws.send(Buffer.alloc(65_536, 46));
+                ws.send('{"type":"exit","code":7}');
+                ws.close(1000, "exited");
+              });
             });
           });
           server.listen(0, "127.0.0.1", () => {
@@ -922,6 +929,36 @@ it.live("passes terminal sockets through with the engine's origin", () =>
     );
     yield* sessions.revoke(session.sessionId);
     yield* Effect.promise(() => closed);
+  }),
+);
+
+it.live("delivers everything a terminal sent, then closes the way the engine did", () =>
+  Effect.gen(function* () {
+    const { auth, issue, port } = yield* makeFixture();
+    const session = yield* issue([AuthTerminalOperateScope]);
+    const end = Effect.fn("end")(function* (command: string) {
+      const { ticket } = yield* auth.issueWebSocketTicket(session, { use: "media" });
+      const opened = yield* openSocket(
+        `ws://127.0.0.1:${port}/api/agentville/term/ws?ticket=t&wsTicket=${encodeURIComponent(Redacted.value(ticket))}`,
+      );
+      if (!("socket" in opened)) throw new Error("The proxy refused the socket");
+      yield* Effect.promise(() => opened.first);
+      let last: unknown;
+      opened.socket.addEventListener("message", ({ data }) => (last = data));
+      const closed = new Promise<CloseEvent>((resolve) =>
+        opened.socket.addEventListener("close", resolve, { once: true }),
+      );
+      opened.socket.send(command);
+      const { code, reason } = yield* Effect.promise(() => closed);
+      return { last, code, reason };
+    });
+    expect(yield* end("exit")).toEqual({
+      last: '{"type":"exit","code":7}',
+      code: 1000,
+      reason: "exited",
+    });
+    expect(yield* end("restart")).toMatchObject({ code: 1012 });
+    expect(yield* end("crash")).toMatchObject({ code: 1011 });
   }),
 );
 
