@@ -1,8 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- a real fake engine (node:http) and a source scan of this folder.
 import { expect, it } from "@effect/vitest";
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
   AuthPreviewOperateScope,
@@ -14,27 +11,17 @@ import {
   AuthTerminalReadScope,
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 
-import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
-import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import * as SessionStore from "../auth/SessionStore.ts";
-import * as ServerConfig from "../config.ts";
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
-import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import * as AgentvilleEngine from "./AgentvilleEngine.ts";
 import * as AgentvilleProxy from "./AgentvilleProxy.ts";
 import { parseEngineBaseUrl } from "./config.ts";
+import { ALL_SCOPES, makeProxyFixture } from "../../testkit/AgentvilleProxyFixture.ts";
 
 interface SeenRequest {
   readonly method: string;
@@ -159,117 +146,12 @@ const isListening = (port: number) =>
     socket.once("error", () => resolve(false));
   });
 
-const layerAuth = EnvironmentAuth.layer.pipe(
-  Layer.provide(ManagedPolicy.layerTest()),
-  Layer.provide(SqlitePersistence.layerMemory),
-  Layer.provide(ServerSecretStore.layer),
-  Layer.provide(ServerEnvironment.layerIdentity),
-  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "agentville-proxy-" })),
-  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-);
-
-const TEST_ROUTES: ReadonlyArray<AgentvilleProxy.EngineRoute> = [...AgentvilleProxy.ENGINE_ROUTES];
-
 const makeFixture = Effect.fn("makeFixture")(function* (
   options: FakeEngineOptions & { readonly engineUrl?: string } = {},
 ) {
   const engine = yield* startFakeEngine(options);
-  const engineUrl = options.engineUrl ?? engine.origin;
-  const services = yield* Layer.build(
-    HttpRouter.serve(AgentvilleProxy.makeRoutesLayer(TEST_ROUTES), {
-      disableListenLog: true,
-      disableLogger: true,
-    }).pipe(
-      // Not NodeHttpServer.layerTest: its client prefixes every URL with the T3 server's.
-      Layer.provideMerge(
-        NodeHttpServer.layer(NodeHttp.createServer, { port: 0, host: "127.0.0.1" }),
-      ),
-      Layer.provideMerge(
-        AgentvilleEngine.layerWithBaseUrl(engineUrl).pipe(Layer.provide(FetchHttpClient.layer)),
-      ),
-      Layer.provideMerge(layerAuth),
-      // Handlers take HttpClient from the serving context; production provides fetch there too.
-      Layer.provideMerge(FetchHttpClient.layer),
-    ),
-  );
-  const auth = Context.get(services, EnvironmentAuth.EnvironmentAuth);
-  const sessions = Context.get(services, SessionStore.SessionStore);
-  const address = HttpServer.formatAddress(Context.get(services, HttpServer.HttpServer).address);
-  const port = Number(new URL(address).port);
-
-  const issue = (scopes: ReadonlyArray<AuthEnvironmentScope>, subject = "desktop-bootstrap") =>
-    auth.issueSession({ scopes, subject });
-
-  const send = (
-    path: string,
-    init: {
-      readonly method?: string;
-      readonly token?: string;
-      readonly headers?: Record<string, string>;
-      readonly body?: string;
-    } = {},
-  ) =>
-    Effect.promise(
-      () =>
-        new Promise<{
-          readonly status: number;
-          readonly headers: NodeHttp.IncomingHttpHeaders;
-          readonly body: string;
-        }>((resolve, reject) => {
-          const req = NodeHttp.request(
-            {
-              host: "127.0.0.1",
-              port,
-              path,
-              method: init.method ?? "GET",
-              headers: {
-                ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
-                ...init.headers,
-              },
-            },
-            (res) => {
-              const chunks: Array<Buffer> = [];
-              res.on("data", (chunk: Buffer) => chunks.push(chunk));
-              res.on("end", () =>
-                resolve({
-                  status: res.statusCode!,
-                  headers: res.headers,
-                  body: Buffer.concat(chunks).toString("utf8"),
-                }),
-              );
-            },
-          );
-          req.on("error", reject);
-          req.end(init.body);
-        }),
-    );
-
-  /** A session as the browser exchange records it: cookie method, client address at issue. */
-  const issueBrowser = (
-    scopes: ReadonlyArray<AuthEnvironmentScope>,
-    subject = "desktop-bootstrap",
-    ipAddress?: string,
-  ) =>
-    sessions.issue({
-      method: "browser-session-cookie",
-      subject,
-      scopes,
-      client: { deviceType: "desktop", ...(ipAddress ? { ipAddress } : {}) },
-    });
-  const cookie = (token: string) => `${sessions.cookieName}=${token}`;
-
-  return { engine, auth, sessions, issue, issueBrowser, cookie, send, port };
+  return { engine, ...(yield* makeProxyFixture(options.engineUrl ?? engine.origin)) };
 });
-
-const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
-  AuthOrchestrationOperateScope,
-  AuthOrchestrationReadScope,
-  AuthTerminalReadScope,
-  AuthPreviewOperateScope,
-  AuthTerminalOperateScope,
-  AuthSettingsWriteScope,
-  AuthProvidersManageScope,
-];
 
 it.live("strips client credentials and x-agentville-* headers and sets the engine's origin", () =>
   Effect.gen(function* () {
