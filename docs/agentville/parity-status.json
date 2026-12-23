@@ -185,8 +185,10 @@
     "wp": "TERM-B",
     "evidence": [
       "apps/web/src/agentville/mux/actions.engine.test.ts",
+      "apps/web/src/agentville/mux/popout.engine.test.ts",
       "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
-    ]
+    ],
+    "note": "Engine bug: server/ghostty-layout.mjs returns village-ai-window-created but server/terminal.mjs accepts only agentville-window-created, so a split pop-out that opened is reported as failed (502) with its embedded panes already closed. Fix in the engine, then turn the it.fails test into it. Manual check on a Mac with Ghostty 1.3+: pop out one pane, then a three-pane split; expect one window with the same splits and the chosen pane focused."
   },
   "B14": {
     "status": "done",
@@ -207,24 +209,40 @@
     ]
   },
   "B16": {
-    "status": "wip",
+    "status": "done",
     "wp": "FLEET",
-    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx"
+    ],
+    "note": "Real engine, fake receiving socket, delivery receipt, one-use confirm."
   },
   "B17": {
-    "status": "wip",
+    "status": "done",
     "wp": "FLEET",
-    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx"
+    ],
+    "note": "Real engine: delivered, unconfirmed and failed in one send; changed set and 51 recipients refused."
   },
   "B18": {
-    "status": "wip",
+    "status": "done",
     "wp": "FLEET",
-    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx"
+    ],
+    "note": "Prep, resume and continue against fake receiving sockets."
   },
   "B19": {
-    "status": "wip",
+    "status": "done",
     "wp": "FLEET",
-    "evidence": ["apps/web/src/agentville/fleet/broadcast.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx"
+    ],
+    "note": "Full run on the real engine: reboot detected by boot time, four jobs respawned by the fake claude, crown messaged with a receipt."
   },
   "B20": {
     "status": "done",
@@ -458,23 +476,34 @@
     ]
   },
   "E4": {
-    "status": "wip",
+    "status": "done",
     "wp": "NOTIF",
     "evidence": [
+      "apps/web/src/agentville/notify/notify.engine.test.ts",
       "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx",
       "apps/web/src/agentville/notify/alerts.test.ts",
       "apps/server/src/agentville/AgentvilleProxy.test.ts"
-    ]
+    ],
+    "note": "notify.mjs and agentville notify against the real engine."
   },
   "E5": {
-    "status": "wip",
+    "status": "done",
     "wp": "NOTIF",
-    "evidence": ["apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ],
+    "note": "Hide offers Undo; a rolled-back account switch behind a closed sheet offers Details. The auto-switch Undo toast is proven in the accounts package. Legacy's 'Another window saved a different town' toast is a choice box in the village here, which the full panel hides."
   },
   "E6": {
     "status": "wip",
     "wp": "BROWSE",
-    "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx",
+      "apps/web/src/agentville/browser/DesktopTab.browser.test.tsx",
+      "apps/web/src/agentville/browser/model.test.ts"
+    ],
+    "note": "Tabs keep history and page over a switch or collapse, live tabs stream only while visible, refused addresses say why, the panel starts below a wrapped top bar. The desktop view is proven against a stand-in for Electron's webview. Manual check in the desktop app: open two pages, go to a second address in each, switch tabs, collapse and reopen (nothing reloads), back, forward, reload, resize, expand, open externally, then restart and see width and expanded state kept."
   },
   "E7": {
     "status": "done",
@@ -492,7 +521,11 @@
   "E9": {
     "status": "wip",
     "wp": "BROWSE",
-    "evidence": ["apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx",
+      "apps/web/src/agentville/browser/model.test.ts"
+    ],
+    "note": "Manual check in the desktop app: double-click or Cmd-click a link in an agent terminal and click a link on a page; both open in the panel. In a web page terminal links open a new tab; other page links still go to the panel iframe, which many sites refuse (legacy web opened a new tab)."
   },
   "E10": {
     "status": "done",
@@ -737,10 +770,12 @@
     "status": "wip",
     "wp": "PROV",
     "evidence": [
+      "apps/web/src/agentville/providers/gemini.engine.test.ts",
       "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
-      "packages/agentville-engine/upstream/test/gemini-accounts.test.mjs",
-      "packages/agentville-engine/upstream/test/gemini-limits.test.mjs"
-    ]
+      "packages/agentville-engine/upstream/test/gemini-limits.test.mjs",
+      "packages/agentville-engine/upstream/test/gemini-accounts.test.mjs"
+    ],
+    "note": "Real engine with a fake agy. Manual check: Providers, sign in to Gemini with a real Google account, Finish sign-in, and confirm one account with real 5 h and weekly usage."
   },
   "G5": {
     "status": "done",
@@ -783,9 +818,13 @@
     ]
   },
   "H1": {
-    "status": "todo",
+    "status": "done",
     "wp": "GATE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/gateway/gateway.engine.test.ts",
+      "apps/web/src/agentville/gateway/Gateway.browser.test.tsx"
+    ],
+    "note": "Terminal starts with the gateway's own HOME and folder through a fake launcher; no real gateway login used."
   },
   "H2": {
     "status": "done",
@@ -810,9 +849,13 @@
     ]
   },
   "H5": {
-    "status": "todo",
+    "status": "wip",
     "wp": "GATE",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/gateway/approvalWording.engine.test.ts",
+      "apps/web/src/agentville/gateway/gateway.engine.test.ts"
+    ],
+    "note": "Matches legacy, but the engine's rule has gaps: 41 owner-approval or sent-by-an-agent wordings are queued (for example 'Approved by the owner.' and 'Sent by an agent.'), the subject is never checked, and 14 normal messages are refused (for example 'Robin approved this change yesterday.'). Each is an it.fails test. Needs a fix in the engine's approval-note.mjs and serve.mjs."
   },
   "H6": {
     "status": "done",
