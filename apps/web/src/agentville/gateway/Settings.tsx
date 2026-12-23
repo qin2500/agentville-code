@@ -61,7 +61,15 @@ async function apply(path: SavePath, body: unknown, unavailable: string) {
   stage.openAgentTerminal(terminal.id, terminal.name);
   return {};
 }
-export function GatewaySettings() {
+export function GatewaySettings({
+  heading = true,
+  deadlinesLocked,
+}: {
+  /** Off where the page already names the section. */
+  heading?: boolean;
+  /** Why this session can't change the two deadlines, when it can't. */
+  deadlinesLocked?: string | null;
+}) {
   const gt = useGT();
   const m = useMessages();
   const mail = useMail();
@@ -125,9 +133,11 @@ export function GatewaySettings() {
   }
   return (
     <section className="grid gap-3 p-3 text-sm">
-      <h4 className="font-semibold">
-        <T>Gateway</T>
-      </h4>
+      {heading && (
+        <h4 className="font-semibold">
+          <T>Gateway</T>
+        </h4>
+      )}
       {error && (
         <p role="alert" className="text-destructive">
           {error}
@@ -223,6 +233,7 @@ export function GatewaySettings() {
         >
           <T>Add</T>
         </button>
+        {deadlinesLocked && <p role="note">{deadlinesLocked}</p>}
         {(["autoMinutes", "autoSendSeconds"] as const).map((field) => (
           <form
             key={field}
@@ -245,6 +256,7 @@ export function GatewaySettings() {
                 key={state[field]}
                 name={field}
                 className="w-18"
+                disabled={!!deadlinesLocked}
                 type="number"
                 min={0}
                 max={field === "autoMinutes" ? 1440 : 3600}
@@ -252,7 +264,7 @@ export function GatewaySettings() {
                 defaultValue={state[field]}
               />
             </label>{" "}
-            <button type="submit">
+            <button type="submit" disabled={!!deadlinesLocked}>
               <T>Save</T>
             </button>
           </form>

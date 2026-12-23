@@ -2131,13 +2131,14 @@ function OpenCommandPaletteDialog(props: {
     for (const command of commands) {
       actionItems.push({
         kind: "action",
-        value: `action:${command.shortcutCommand}`,
+        value: `action:${command.shortcutCommand ?? `agentville-${command.id}`}`,
         searchTerms: ["agentville", "village"],
         title: messages(command.title),
         icon: <HouseIcon className={ITEM_ICON_CLASS} />,
-        shortcutCommand: command.shortcutCommand,
+        ...(command.shortcutCommand && { shortcutCommand: command.shortcutCommand }),
         run: async () => {
           await navigate({ to: command.to });
+          await command.open?.();
         },
       });
     }

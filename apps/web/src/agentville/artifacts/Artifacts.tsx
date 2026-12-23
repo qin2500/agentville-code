@@ -53,7 +53,7 @@ export function Artifacts({ onOpenChange }: { onOpenChange: (open: boolean) => v
 
   return (
     <>
-      <button onClick={() => void load()}>
+      <button data-agentville-open="artifacts" onClick={() => void load()}>
         <T>Artifacts</T>
       </button>
       <dialog

@@ -27,6 +27,7 @@ export type SettingsPath =
   | "/settings/diffs"
   | "/settings/keybindings"
   | "/settings/snap-shot"
+  | "/settings/agentville"
   | "/settings/providers"
   | "/settings/tools"
   | "/settings/threads"
@@ -110,6 +111,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/diffs": msg("Diffs & pull requests"),
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
+  "/settings/agentville": msg("Agentville"),
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
@@ -154,6 +156,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/keybindings",
       "/settings/voice",
       "/settings/snap-shot",
+      "/settings/agentville",
     ],
   },
   {
@@ -553,6 +556,44 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Resume after usage limits"),
     to: "/settings/threads",
     searchTerms: [msg("usage quota rate limit reset recover continue")],
+  },
+  {
+    id: "agentville-notifications",
+    title: msg("Agent notifications"),
+    to: "/settings/agentville",
+    searchTerms: [msg("agentville chime sound desktop notification stalled needs click checks")],
+  },
+  {
+    id: "agentville-village",
+    title: msg("Village"),
+    to: "/settings/agentville",
+    searchTerms: [msg("agentville world city homes quiet projects still reduce motion town sync")],
+  },
+  {
+    id: "agentville-helper",
+    title: msg("Helper (Haiku)"),
+    to: "/settings/agentville",
+    searchTerms: [msg("agentville small model background jobs")],
+  },
+  {
+    id: "agentville-providers",
+    title: msg("Agent providers and handoff"),
+    to: "/settings/agentville",
+    searchTerms: [msg("agentville default provider claude gemini codex order start agents limit")],
+  },
+  {
+    id: "agentville-usage",
+    title: msg("Accounts and usage"),
+    to: "/settings/agentville",
+    searchTerms: [
+      msg("agentville auto switch pool quarantine weekly reserve work wi-fi nordvpn vpn dns pause"),
+    ],
+  },
+  {
+    id: "agentville-gateway",
+    title: msg("Gateway"),
+    to: "/settings/agentville",
+    searchTerms: [msg("agentville messages routes judge mailbox approve seconds minutes")],
   },
   {
     id: "working-shelf",
@@ -1785,6 +1826,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/chat": null,
   "/settings/diffs": null,
   "/settings/snap-shot": null,
+  "/settings/agentville": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
   "/settings/threads": null,

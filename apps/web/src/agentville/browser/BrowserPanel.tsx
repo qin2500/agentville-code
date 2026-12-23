@@ -243,6 +243,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
     <>
       <button
         aria-expanded={shown}
+        data-agentville-open="browser"
         onClick={() => {
           if (!shown && !tabs.length) open("");
           else show(!shown);

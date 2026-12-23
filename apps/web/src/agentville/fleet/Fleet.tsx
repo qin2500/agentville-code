@@ -51,12 +51,14 @@ export default function Fleet() {
     <>
       <button
         className="shrink-0 rounded-md border px-3 py-1 hover:bg-muted"
+        data-agentville-open="fleet"
         onClick={() => open("menu")}
       >
         {gt`Fleet`} {pending && gt`· Paused`} ▾
       </button>
       <button
         className="shrink-0 rounded-md border px-3 py-1 hover:bg-muted"
+        data-agentville-open="message-agents"
         onClick={() => open("many")}
       >
         {gt`Message agents…`}
