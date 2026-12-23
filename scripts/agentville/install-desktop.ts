@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // oxlint-disable effecttsgo/node-builtin-import -- Standalone desktop installer CLI runs directly under Node.
 // oxlint-disable t3code/no-global-process-runtime -- Standalone CLI inspects host platform, env, and argv directly.
-/** Ad-hoc sign and install the built macOS Agentville Code app into `~/Applications` (parity I8). */
+/**
+ * Ad-hoc sign and install the built macOS Agentville Code app into `~/Applications` (parity I8).
+ * On Windows, `windows.ts` installs it for the current user.
+ */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -9,6 +12,8 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
 import { AGENTVILLE_CODE_PRODUCT_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
+
+import { installWindowsApp } from "./windows.ts";
 
 export const DEFAULT_APP_BUNDLE_NAME = `${AGENTVILLE_CODE_PRODUCT_NAME}.app`;
 const REPO_ROOT = NodePath.resolve(NodeURL.fileURLToPath(import.meta.url), "../../..");
@@ -217,6 +222,12 @@ export function planDesktopInstall(
     command: "ditto",
     args: [sourceAppPath, destinationAppPath],
   });
+  if (sign) {
+    commands.push({
+      command: "codesign",
+      args: ["--verify", "--deep", "--strict", destinationAppPath],
+    });
+  }
 
   return {
     platform,
@@ -278,7 +289,7 @@ export function runDesktopInstall(
   let removedDefaultAppAsar = false;
 
   for (const step of plan.commands) {
-    if (step.command === "codesign") {
+    if (step.command === "codesign" && step.args[0] === "--force") {
       if (NodeFS.existsSync(plan.defaultAppAsarPath)) {
         NodeFS.rmSync(plan.defaultAppAsarPath, { force: true });
         removedDefaultAppAsar = true;
@@ -368,13 +379,14 @@ export function parseInstallDesktopArgs(argv: ReadonlyArray<string>): InstallDes
 
 const USAGE = `Usage: node scripts/agentville/install-desktop.ts [options]
 
-Ad-hoc sign and install ${DEFAULT_APP_BUNDLE_NAME} into ~/Applications (macOS).
+macOS: ad-hoc sign and install ${DEFAULT_APP_BUNDLE_NAME} into ~/Applications.
+Windows: copy the unpacked app to %LOCALAPPDATA%\\Programs and add it to the Start Menu.
 
 Options:
-  --app <path>          Path to built ${DEFAULT_APP_BUNDLE_NAME} bundle
-  --install-dir <dir>   Destination Applications directory (default: ~/Applications)
-  --build               Run build-desktop-artifact.ts --platform mac --target dir first
-  --no-sign             Skip ad-hoc codesign
+  --app <path>          Path to the built ${DEFAULT_APP_BUNDLE_NAME} (Windows: win-unpacked folder)
+  --install-dir <dir>   Where to install (Windows: the app's own folder)
+  --build               Run build-desktop-artifact.ts --target dir first
+  --no-sign             Skip ad-hoc codesign (macOS)
   --dry-run             Validate and print the execution plan without writing to disk
   --json                Output machine-readable JSON
   -h, --help            Show this help message
@@ -385,6 +397,16 @@ if (import.meta.main) {
     const options = parseInstallDesktopArgs(process.argv.slice(2));
     if (options.help) {
       process.stdout.write(USAGE);
+      process.exit(0);
+    }
+    if (process.platform === "win32") {
+      const { source, destination } = installWindowsApp(options);
+      const mode = options.dryRun ? "[dry-run] " : "";
+      process.stdout.write(
+        options.json
+          ? `${JSON.stringify({ ok: true, source, destination })}\n`
+          : `${mode}Source:      ${source}\n${mode}Destination: ${destination}\n`,
+      );
       process.exit(0);
     }
     const result = runDesktopInstall(options);

@@ -82,6 +82,7 @@ function runCommand(
         cwd: options.cwd,
         timeout: options.timeout ?? 30_000,
         maxBuffer: 8 * 1024 * 1024,
+        windowsHide: true,
         env: { ...options.env, GIT_TERMINAL_PROMPT: "0" },
       },
       (err, stdout, stderr) => {
