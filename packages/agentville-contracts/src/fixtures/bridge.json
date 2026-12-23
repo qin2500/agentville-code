@@ -15,7 +15,8 @@
         "runStatus": "running",
         "needsYou": null,
         "settled": false,
-        "updatedAt": 1700000000000
+        "updatedAt": 1700000000000,
+        "limitStopAt": 0
       }
     ]
   },
@@ -34,7 +35,8 @@
         "runStatus": "running",
         "needsYou": null,
         "settled": false,
-        "updatedAt": 1700000000000
+        "updatedAt": 1700000000000,
+        "limitStopAt": 0
       }
     ],
     "remove": [
@@ -51,6 +53,22 @@
     "ok": true
   },
   {
+    "type": "result",
+    "id": "switch-1",
+    "ok": true,
+    "threads": [
+      {
+        "environmentId": "env-1",
+        "threadId": "thread-5",
+        "outcome": "released"
+      },
+      {
+        "threadId": "thread-6",
+        "outcome": "waiting"
+      }
+    ]
+  },
+  {
     "type": "thread.release",
     "id": "release-1",
     "providerThreadId": "session-5"
@@ -59,6 +77,13 @@
     "type": "account.switched",
     "at": 1700000000000,
     "profile": null,
+    "reason": "switch"
+  },
+  {
+    "type": "account.switched",
+    "id": "switch-1",
+    "at": 1700000000000,
+    "profile": "personal",
     "reason": "switch"
   },
   {

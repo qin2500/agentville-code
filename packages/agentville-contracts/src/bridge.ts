@@ -27,6 +27,8 @@ export const BridgeThread = Schema.Struct({
   needsYou: Schema.NullOr(Schema.Literals(["approval", "question"])),
   settled: Schema.Boolean,
   updatedAt: Schema.Number,
+  /** When the thread stopped on a usage limit (epoch ms), or 0. Such a thread gets `thread.continue` after a switch. */
+  limitStopAt: Schema.Number,
 });
 export type BridgeThread = typeof BridgeThread.Type;
 
@@ -52,12 +54,24 @@ export const BridgeThreadsPatch = Schema.Struct({
   ),
 });
 
-/** The answer to a `thread.deliver`, `thread.stop` or `thread.continue` request. */
+/** What an account switch did to one Claude session: released now, or at its turn end. */
+export const BridgeSwitchOutcome = Schema.Struct({
+  environmentId: Schema.optionalKey(Schema.String),
+  threadId: Schema.String,
+  outcome: Schema.Literals(["released", "waiting"]),
+});
+export type BridgeSwitchOutcome = typeof BridgeSwitchOutcome.Type;
+
+/**
+ * The answer to a `thread.deliver`, `thread.stop` or `thread.continue` request, or to an
+ * `account.switched` with an `id` (then `threads` is the switch report).
+ */
 export const BridgeResult = Schema.Struct({
   type: Schema.Literal("result"),
   id: Schema.String,
   ok: Schema.Boolean,
   detail: Schema.optionalKey(Schema.String),
+  threads: Schema.optionalKey(Schema.Array(BridgeSwitchOutcome)),
 });
 
 /** Give a session back, named by `providerThreadId` or by `environmentId` + `threadId`. */
@@ -79,8 +93,10 @@ export type BridgeClientMessage = typeof BridgeClientMessage.Type;
 
 // Engine -> Agentville Code
 
+/** The default Claude login changed. With an `id`, answer with a `result` carrying the switch report. */
 export const BridgeAccountSwitched = Schema.Struct({
   type: Schema.Literal("account.switched"),
+  id: Schema.optionalKey(Schema.String),
   at: Schema.Number,
   profile: Schema.NullOr(Schema.String),
   reason: Schema.String,
