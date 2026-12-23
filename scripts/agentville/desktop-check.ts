@@ -2,7 +2,7 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-fetch -- standalone script with no Effect runtime: spawns the built app and reads its DevTools port
 /**
  * Runs the built app off screen with an isolated engine and temporary homes, and checks its links,
- * browser tabs and menus (parity I5, I6, I8). The app prints what it would show or open elsewhere:
+ * browser tabs, menus and person-only decisions (parity I5, I6, I8). The app prints what it would show or open elsewhere:
  * see apps/desktop/src/agentville/headless.ts.
  */
 import * as NodeAssert from "node:assert/strict";
@@ -13,6 +13,11 @@ import type * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
+
+import {
+  AGENTVILLE_HUMAN_ACTIONS,
+  AGENTVILLE_HUMAN_HEADER,
+} from "@t3tools/shared/agentvilleHumanActions";
 
 const ROOT = NodePath.resolve(import.meta.dirname, "../..");
 const POLL_MS = 200;
@@ -116,12 +121,64 @@ async function attach(target: Target) {
   return { evaluate, rightClick };
 }
 
+// The app's agents: each writes down the environment and arguments it was started with.
+const agentBin = NodePath.join(home, "bin");
+const agentDumps = NodePath.join(home, "agents");
+NodeFS.mkdirSync(agentBin);
+NodeFS.mkdirSync(agentDumps);
+for (const name of ["codex", "claude"]) {
+  const script = `#!/bin/sh\n{ echo "$0 $*"; env; } > "${agentDumps}/${name}-$$"\necho 1.0.0\n`;
+  NodeFS.writeFileSync(NodePath.join(agentBin, name), script, { mode: 0o755 });
+}
+
 const site = await listen((_request, response) => {
   response.setHeader("content-type", "text/html");
   response.end(`<title>site</title>
     <a id="next" href="/next" target="_blank" style="display:block;padding:40px">next</a>`);
 });
 const siteUrl = `http://127.0.0.1:${site.port}`;
+
+/**
+ * Between the app and its engine: records what the engine is sent, and answers the folder picker
+ * itself, since the real one opens a system dialog.
+ */
+interface Relayed {
+  readonly method: string;
+  readonly path: string;
+  readonly headers: NodeHttp.IncomingHttpHeaders;
+  status: number;
+}
+const relayed: Relayed[] = [];
+const relay = await listen((request, response) => {
+  const seen: Relayed = {
+    method: request.method!,
+    path: request.url!.replace(/^\/api/, ""),
+    headers: request.headers,
+    status: 0,
+  };
+  relayed.push(seen);
+  if (seen.path === "/pick-folder") {
+    seen.status = 200;
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ path: home }));
+    return;
+  }
+  const upstream = NodeHttp.request(
+    `${engineUrl}${request.url}`,
+    {
+      method: request.method!,
+      headers: { ...request.headers, host: new URL(engineUrl).host, origin: engineUrl },
+    },
+    (answer) => {
+      seen.status = answer.statusCode!;
+      response.writeHead(answer.statusCode!, answer.headers);
+      answer.pipe(response);
+    },
+  );
+  upstream.on("error", () => response.destroy());
+  request.pipe(upstream);
+});
+const relayUrl = `http://127.0.0.1:${relay.port}`;
 const freePort = await listen(() => {});
 const enginePort = freePort.port;
 await new Promise((resolve) => freePort.server.close(resolve));
@@ -153,6 +210,7 @@ try {
     ],
     {
       ...base,
+      PATH: `${agentBin}:${base.PATH}`,
       // macOS finds ~/Library through this, not HOME.
       CFFIXED_USER_HOME: home,
       SHELL: "/bin/sh",
@@ -160,7 +218,7 @@ try {
       T3CODE_TELEMETRY_ENABLED: "false",
       T3CODE_DISABLE_AUTO_UPDATE: "true",
       AGENTVILLE_HEADLESS_TEST: "1",
-      AGENTVILLE_ENGINE_URL: engineUrl,
+      AGENTVILLE_ENGINE_URL: relayUrl,
     },
   );
   const devTools = await until("DevTools", () => {
@@ -180,6 +238,8 @@ try {
       .filter((line) => line.startsWith(`[headless] ["${event}"`))
       .map((line) => JSON.parse(line.slice("[headless] ".length))[1]);
 
+  const serverUrl = () => /baseUrl: (http:\/\/127\.0\.0\.1:\d+)/.exec(app.output)![1];
+
   const village = await attach(await target("page", "agentville-code://app/"));
   await until(
     "the browser panel",
@@ -193,7 +253,7 @@ try {
     [`${siteUrl}/panel`, ""],
     ["https://example.com/outside", "va-external"],
     ["mailto:hello@example.com", ""],
-    [`${engineUrl}/`, ""],
+    [`${relayUrl}/`, ""],
     ["file:///etc/hosts", ""],
   ]) {
     await village.evaluate(`void window.open(${JSON.stringify(url)}, "_blank", "${features}")`);
@@ -206,7 +266,7 @@ try {
   });
   await until("the outside links", () => printed("open-external").length >= 3 || undefined);
   NodeAssert.deepEqual(printed("open-external").toSorted(), [
-    `${engineUrl}/`,
+    `${relayUrl}/`,
     "https://example.com/outside",
     "mailto:hello@example.com",
   ]);
@@ -219,7 +279,7 @@ try {
     ),
     ["undefined", "undefined", "undefined", "denied"],
   );
-  await tab.evaluate(`location.href = ${JSON.stringify(engineUrl)}`);
+  await tab.evaluate(`location.href = ${JSON.stringify(relayUrl)}`);
   await NodeTimersPromises.setTimeout(500);
   NodeAssert.equal(await tab.evaluate("location.href"), `${siteUrl}/panel`);
 
@@ -249,6 +309,120 @@ try {
     "Copy Link",
     "separator",
   ]);
+
+  // Decisions only a person may make: the app's main process sends them for the page.
+  const ids = { ":id": "acct-0001" };
+  const bodies: Record<string, object> = {
+    // Nothing here may reach a real provider, start an agent or open a terminal.
+    "/accounts/add/start": { provider: "none" },
+    "/accounts/free-reset": { id: "acct-0001" },
+    "/accounts/free-reset-web": { id: "acct-0001" },
+    "/observer": { id: "none" },
+  };
+  const bridge = "window.desktopBridge.agentville.humanAction";
+  const settled = (call: string) =>
+    village.evaluate(`${call}.then((value) => ({ value }), (error) => ({ error: String(error) }))`);
+  for (const { method, path: pattern } of AGENTVILLE_HUMAN_ACTIONS) {
+    const path = pattern.replace(":id", ids[":id"]);
+    const name = `${method} ${path}`;
+    const request = {
+      method,
+      path,
+      ...(method === "DELETE" ? {} : { body: JSON.stringify(bodies[path] ?? {}) }),
+    };
+    const { value, error } = await settled(`${bridge}(${JSON.stringify(request)})`);
+    NodeAssert.equal(error, undefined, name);
+    const seen = relayed.filter((item) => item.method === method && item.path === path);
+    NodeAssert.equal(seen.length, 1, `${name} reached the engine once`);
+    NodeAssert.equal(value.status, seen[0]!.status, `${name} got the engine's answer`);
+    NodeAssert.notEqual(value.status, 403, `${name}: ${value.body}`);
+    for (const header of [AGENTVILLE_HUMAN_HEADER, "authorization", "cookie"]) {
+      NodeAssert.equal(seen[0]!.headers[header], undefined, `${name} sent ${header}`);
+    }
+
+    // The page's own token, and that token with a guess, are refused before the engine.
+    const token = await village.evaluate("window.desktopBridge.getLocalEnvironmentBearerToken()");
+    for (const guess of [undefined, "", "0".repeat(64)]) {
+      const refused = await fetch(`${serverUrl()}/api/agentville${path}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          ...(guess === undefined ? {} : { [AGENTVILLE_HUMAN_HEADER]: guess }),
+        },
+        ...(method === "DELETE" ? {} : { body: "{}" }),
+      });
+      NodeAssert.equal(refused.status, 403, `${name} with ${JSON.stringify(guess)}`);
+    }
+    NodeAssert.equal(
+      relayed.filter((item) => item.method === method && item.path === path).length,
+      1,
+      `${name}: a refused request reached the engine`,
+    );
+  }
+  for (const [method, path] of [
+    ["POST", "/term/a1"],
+    ["POST", "/gateway/outbox/hold"],
+    ["DELETE", "/accounts/.."],
+    ["POST", "/pick-folder?x=1"],
+  ]) {
+    const { error } = await settled(`${bridge}(${JSON.stringify({ method, path })})`);
+    NodeAssert.match(error, /not an action the page may ask for/, `${method} ${path}`);
+  }
+  // Neither a frame inside the page nor a browser tab has the call.
+  NodeAssert.deepEqual(
+    await village.evaluate(`(async () => {
+      const own = document.body.appendChild(document.createElement("iframe"));
+      own.srcdoc = "<p>own</p>";
+      await new Promise((resolve) => own.addEventListener("load", resolve, { once: true }));
+      const foreign = document.createElement("iframe");
+      foreign.setAttribute("sandbox", "allow-scripts");
+      const said = new Promise((resolve) =>
+        window.addEventListener("message", (event) => resolve(event.data), { once: true }));
+      foreign.srcdoc = \`<script>
+        let reached = "nothing";
+        try { reached = typeof parent.desktopBridge; } catch { reached = "blocked"; }
+        parent.postMessage([typeof window.desktopBridge, reached], "*");
+      </script>\`;
+      document.body.append(foreign);
+      const answer = [typeof own.contentWindow.desktopBridge, await said];
+      own.remove();
+      foreign.remove();
+      return answer;
+    })()`),
+    ["undefined", ["undefined", "blocked"]],
+  );
+  const nextTab = await attach(await target("webview", `${siteUrl}/next`));
+  await until(
+    "the second tab's page",
+    async () =>
+      (await nextTab
+        .evaluate("typeof window.desktopBridge + typeof window.require")
+        .catch(() => "")) === "undefinedundefined" || undefined,
+  );
+
+  // The page's own button, through the web client.
+  await village.evaluate(`[...document.querySelectorAll("button")]
+    .find((button) => button.textContent.trim() === "New agent").click()`);
+  await until("the picked folder", () =>
+    village.evaluate(`(() => {
+      const browse = [...document.querySelectorAll("button")]
+        .find((button) => button.textContent.trim() === "Browse…");
+      if (browse && !window.browsed) { window.browsed = true; browse.click(); }
+      return [...document.querySelectorAll("input")]
+        .some((input) => input.value === ${JSON.stringify(home)});
+    })()`),
+  );
+
+  // The secret is 64 hex digits this script cannot know, so no agent may hold any such value.
+  await until("an agent's environment", () => NodeFS.readdirSync(agentDumps).length > 0);
+  for (const file of NodeFS.readdirSync(agentDumps)) {
+    const dump = NodeFS.readFileSync(NodePath.join(agentDumps, file), "utf8");
+    NodeAssert.match(dump, /T3CODE_HOME=/, "the agent was started by the app's server");
+    NodeAssert.doesNotMatch(dump, /[0-9a-f]{64}|human/i, file);
+  }
+  for (const { output } of runs) NodeAssert.doesNotMatch(output, /[0-9a-f]{64}/i);
+
   NodeAssert.deepEqual(printed("dialog"), []);
   console.log("Desktop check passed.");
 } catch (error) {
@@ -264,5 +438,6 @@ try {
     if (child.exitCode === null) child.kill("SIGKILL");
   }
   site.server.close();
+  relay.server.close();
   NodeFS.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
 }

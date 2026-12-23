@@ -16,6 +16,7 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
 import * as NodeHttp from "node:http";
 
@@ -39,16 +40,21 @@ export const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
   AuthProvidersManageScope,
 ];
 
+const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "agentville-proxy-" });
+
 const layerAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(ManagedPolicy.layerTest()),
   Layer.provide(SqlitePersistence.layerMemory),
   Layer.provide(ServerSecretStore.layer),
   Layer.provide(ServerEnvironment.layerIdentity),
-  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "agentville-proxy-" })),
+  Layer.provide(layerConfig),
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
-export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (engineUrl: string) {
+export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
+  engineUrl: string,
+  options: { readonly humanSecret?: string } = {},
+) {
   const services = yield* Layer.build(
     HttpRouter.serve(AgentvilleProxy.routesLayer, {
       disableListenLog: true,
@@ -62,6 +68,20 @@ export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (engineU
         AgentvilleEngine.layerWithBaseUrl(engineUrl).pipe(Layer.provide(FetchHttpClient.layer)),
       ),
       Layer.provideMerge(layerAuth),
+      Layer.provide(
+        Layer.effect(
+          ServerConfig.ServerConfig,
+          Effect.map(ServerConfig.ServerConfig, (config) => ({
+            ...config,
+            ...(options.humanSecret === undefined
+              ? {}
+              : { desktopHumanSecret: Redacted.make(options.humanSecret) }),
+          })),
+        ).pipe(
+          Layer.provide(layerConfig),
+          Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
       // Handlers take HttpClient from the serving context; production provides fetch there too.
       Layer.provideMerge(FetchHttpClient.layer),
     ),

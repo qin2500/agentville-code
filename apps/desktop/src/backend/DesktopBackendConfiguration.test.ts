@@ -543,6 +543,26 @@ describe("DesktopBackendConfiguration", () => {
     ),
   );
 
+  it.effect("gives only the app's own server a human secret, a new one per launch", () =>
+    withHarness(
+      Effect.gen(function* () {
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const first = yield* configuration.resolvePrimary;
+        const second = yield* configuration.resolvePrimary;
+        const wsl = yield* configuration.resolveWsl({ port: 5000, distro: null });
+        const secret = first.bootstrap.desktopHumanSecret!;
+        assert.match(secret, /^[0-9a-f]{64}$/);
+        assert.notEqual(second.bootstrap.desktopHumanSecret, secret);
+        assert.notEqual(first.bootstrap.desktopBootstrapSecret, secret);
+        assert.notProperty(wsl.bootstrap, "desktopHumanSecret");
+        // Its only way out of this process is the bootstrap on fd 3.
+        assert.equal(first.bootstrapDelivery, "fd3");
+        const { bootstrap: _bootstrap, ...launch } = first;
+        assert.notInclude(JSON.stringify(launch), secret);
+      }),
+    ),
+  );
+
   it.effect("resolveWsl gives each launch a readiness probe only its own backend passes", () =>
     withHarness(
       Effect.gen(function* () {

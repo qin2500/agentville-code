@@ -1,11 +1,6 @@
 import { createEngineClient } from "@t3tools/agentville-client";
 import * as S from "effect/Schema";
-import { isElectron } from "../../env";
-import { readDesktopPrimaryBearerToken } from "../../environments/primary/desktopAuth";
-import {
-  isLoopbackHostname,
-  resolvePrimaryEnvironmentHttpUrl,
-} from "../../environments/primary/target";
+import { engineFetch } from "../engineFetch";
 
 const optionalText = S.NullOr(S.String);
 export const Models = S.Struct({
@@ -51,13 +46,5 @@ export const Models = S.Struct({
 
 export const client = createEngineClient({
   baseUrl: "/api/agentville",
-  fetch: async (path, init) => {
-    if (!isElectron) return fetch(path, init);
-    const url = new URL(resolvePrimaryEnvironmentHttpUrl(String(path)));
-    if (!isLoopbackHostname(url.hostname)) throw new Error("Models requires a local server");
-    const token = await readDesktopPrimaryBearerToken();
-    const headers = new Headers(init?.headers);
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return fetch(url, { ...init, headers, redirect: "error" });
-  },
+  fetch: (path, init) => engineFetch(String(path), init),
 });

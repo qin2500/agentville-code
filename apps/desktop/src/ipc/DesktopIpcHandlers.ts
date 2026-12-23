@@ -1,6 +1,8 @@
 import { startFileDrag } from "./methods/fileDrag.ts";
 import * as Effect from "effect/Effect";
 
+import { humanAction } from "../agentville/humanAction.ts";
+
 import { receiveProviderAuthCallback, cancelProviderAuthCallback } from "./methods/providerAuth.ts";
 import {
   appleSpeechAvailable,
@@ -128,6 +130,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(setLocalEnvironmentEnabled);
   yield* ipc.handle(getHostEnvironmentId);
   yield* ipc.handle(getLocalEnvironmentBearerToken);
+  yield* ipc.handle(humanAction);
 
   yield* ipc.handle(startFileDrag);
   yield* ipc.handle(restartAudioService);

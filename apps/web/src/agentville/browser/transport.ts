@@ -1,10 +1,10 @@
 import { createEngineClient } from "@t3tools/agentville-client";
 import { isElectron } from "../../env";
-import { readDesktopPrimaryBearerToken } from "../../environments/primary/desktopAuth";
 import {
   isLoopbackHostname,
   resolvePrimaryEnvironmentHttpUrl,
 } from "../../environments/primary/target";
+import { engineFetch } from "../engineFetch";
 
 function localUrl(path: string) {
   const url = new URL(isElectron ? resolvePrimaryEnvironmentHttpUrl(path) : path, location.origin);
@@ -13,11 +13,8 @@ function localUrl(path: string) {
 }
 
 export async function localFetch(path: string, init?: RequestInit) {
-  const url = localUrl(path);
-  const headers = new Headers(init?.headers);
-  const token = isElectron && (await readDesktopPrimaryBearerToken());
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetch(url, { ...init, headers, redirect: "error" });
+  localUrl(path); // Also in a browser: what this fetches is shown as a page.
+  return engineFetch(path, { ...init, redirect: "error" });
 }
 
 export const client = createEngineClient({
