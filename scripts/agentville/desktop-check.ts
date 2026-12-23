@@ -23,6 +23,7 @@ if (!executable) throw new Error("Usage: desktop-check.ts <path to the app's exe
 
 const home = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "av-check-")));
 const children: NodeChildProcess.ChildProcess[] = [];
+const runs: Array<{ readonly output: string }> = [];
 const sockets: WebSocket[] = [];
 
 async function until<T>(what: string, read: () => Promise<T | undefined> | T | undefined) {
@@ -47,6 +48,7 @@ function start(command: string, args: ReadonlyArray<string>, env: Record<string,
   });
   children.push(child);
   const run = { child, output: "" };
+  runs.push(run);
   for (const stream of [child.stdout, child.stderr]) {
     stream.on("data", (chunk: Buffer) => (run.output += chunk.toString()));
   }
@@ -165,12 +167,12 @@ try {
       .filter((line) => line.startsWith(`[headless] ["${event}"`))
       .map((line) => JSON.parse(line.slice("[headless] ".length))[1]);
 
-  const page = await attach(await target("page", "agentville-code://app/"));
-  await page.evaluate(`location.assign("/village")`).catch(() => undefined);
-  const village = await attach(await target("page", "agentville-code://app/village"));
+  const village = await attach(await target("page", "agentville-code://app/"));
   await until(
     "the browser panel",
-    async () => (await village.evaluate("typeof window.vaBrowser")) === "object" || undefined,
+    async () =>
+      (await village.evaluate(`location.hash = "#/village"; typeof window.vaBrowser`)) ===
+        "object" || undefined,
   );
 
   // Links in the app's pages.
@@ -230,6 +232,9 @@ try {
   ]);
   NodeAssert.deepEqual(printed("dialog"), []);
   console.log("Desktop check passed.");
+} catch (error) {
+  for (const { output } of runs) console.error(output.slice(-4_000));
+  throw error;
 } finally {
   for (const socket of sockets) socket.close();
   for (const child of children.toReversed()) {

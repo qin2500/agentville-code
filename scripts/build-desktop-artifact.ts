@@ -2774,6 +2774,12 @@ const stageMacIcons = Effect.fn("build-desktop-artifact.stageMacIcons")(function
     verbose,
   });
 
+  // The fork draws its small sizes by hand, which scaling the large picture down would lose.
+  const drawnIcns = sourcePng.replace(/-1024\.png$/, ".icns");
+  if (drawnIcns !== sourcePng && (yield* fs.exists(drawnIcns))) {
+    yield* fs.copyFile(drawnIcns, iconIcnsPath);
+    return;
+  }
   yield* generateMacIconSet(sourcePng, iconIcnsPath, tmpRoot, path, verbose);
 });
 
