@@ -469,7 +469,7 @@
       "apps/web/src/agentville/panel/panelKeys.browser.test.tsx",
       "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"
     ],
-    "note": "Built and tested: /, \\, F, O, V, B, J/K, +/-/0, Esc and the #agent= link. Open: the checklist lists Cmd+K for agent search, but here Cmd+K/Ctrl+K stays the T3 Code command palette and / focuses agent search. The owner must accept that difference or ask for a change."
+    "note": "Built and tested: /, \\, F, O, V, B, J/K, +/-/0, Esc and the #agent= link. Decided: Cmd+K/Ctrl+K stays the command palette, and the palette will also find Agentville agents. Open until that search lands with the settings package."
   },
   "D14": {
     "status": "done",
