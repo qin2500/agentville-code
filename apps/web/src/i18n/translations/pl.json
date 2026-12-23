@@ -14271,7 +14271,6 @@
   "78584573e697532b": "Dostarczone",
   "fd02984e12b097c9": "Żaden statek jeszcze nie wypłynął.",
   "6e2ee6fbf5c5d08d": "Wyśrodkuj",
-  "df4c20e46a25f8d8": "Zajrzyj do wioski",
   "83c412d9d329e37b": "Zakończ widok samej wioski",
   "9e1ccce97baba399": "Tylko wioska",
   "29cac275d651a984": ["Zatrzymano · ", ["why"]],
@@ -14436,5 +14435,14 @@
   "5f5c28e27b408f5c": "Fioletowy",
   "3ff78a35d52feb29": "Różowy",
   "cf569fa5c17be3bc": [["count", "plural", { "few": [["count"], " minuty"], "many": [["count"], " minut"], "one": [["count"], " minutę"], "other": [["count"], " minuty"] }]],
-  "86df38dc79ddadb3": [["count", "plural", { "few": [["count"], " godziny"], "many": [["count"], " godzin"], "one": [["count"], " godzinę"], "other": [["count"], " godziny"] }]]
+  "86df38dc79ddadb3": [["count", "plural", { "few": [["count"], " godziny"], "many": [["count"], " godzin"], "one": [["count"], " godzinę"], "other": [["count"], " godziny"] }]],
+  "286cc1ba9f788af7": ["Agentville odczytuje sesje Claude Code z ", { "t": "code", "i": 1, "c": "~/.claude" }, ", a sesje Codex z ", { "t": "code", "i": 2, "c": "~/.codex" }, ". Uruchom sesję, a jej mieszkaniec wprowadzi się w ciągu kilku sekund."],
+  "f19695bf9bb40b34": "Podgląd wioski",
+  "3accf3c308764397": "Zamknij podgląd wioski (Esc)",
+  "b807f89793906e4b": "Zamknij (Esc)",
+  "7cd4ad4f57c1a473": "Zmień rozmiar podglądu wioski",
+  "f17361b72e0227c0": "Przeciągnij, aby zmienić rozmiar",
+  "55ed89790679a143": "Ukryj wioskę",
+  "38bf617f4ed8213f": "Zajrzyj do wioski",
+  "343b6437274e5feb": "Ukryj uśpione projekty"
 }

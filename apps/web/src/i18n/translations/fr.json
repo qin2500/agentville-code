@@ -13569,7 +13569,6 @@
   "78584573e697532b": "Livraisons",
   "fd02984e12b097c9": "Aucun navire n’a encore pris la mer.",
   "6e2ee6fbf5c5d08d": "Recentrer",
-  "df4c20e46a25f8d8": "Jeter un œil au village",
   "83c412d9d329e37b": "Quitter la vue village seul",
   "9e1ccce97baba399": "Village seul",
   "29cac275d651a984": ["Arrêté · ", ["why"]],
@@ -13734,5 +13733,14 @@
   "5f5c28e27b408f5c": "Violet",
   "3ff78a35d52feb29": "Rose",
   "cf569fa5c17be3bc": [["count", "plural", { "one": [["count"], " minute"], "other": [["count"], " minutes"] }]],
-  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " heure"], "other": [["count"], " heures"] }]]
+  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " heure"], "other": [["count"], " heures"] }]],
+  "286cc1ba9f788af7": ["Agentville lit les sessions Claude Code dans ", { "t": "code", "i": 1, "c": "~/.claude" }, " et les sessions Codex dans ", { "t": "code", "i": 2, "c": "~/.codex" }, ". Démarrez une session et son villageois emménage en quelques secondes."],
+  "f19695bf9bb40b34": "Aperçu du village",
+  "3accf3c308764397": "Fermer l’aperçu du village (Échap)",
+  "b807f89793906e4b": "Fermer (Échap)",
+  "7cd4ad4f57c1a473": "Redimensionner l’aperçu du village",
+  "f17361b72e0227c0": "Faites glisser pour redimensionner",
+  "55ed89790679a143": "Masquer le village",
+  "38bf617f4ed8213f": "Jeter un œil au village",
+  "343b6437274e5feb": "Masquer les projets inactifs"
 }

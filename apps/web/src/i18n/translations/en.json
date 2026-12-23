@@ -12943,7 +12943,6 @@
   "a0c251ef0beed2d6": ["Calls today: ", { "i": 1, "v": "v" }],
   "7175fb94e7956aaa": "Helper",
   "6e2ee6fbf5c5d08d": "Recenter",
-  "df4c20e46a25f8d8": "Peek at the village",
   "83c412d9d329e37b": "Exit village only",
   "9e1ccce97baba399": "Village only",
   "09e411fe20d7d20e": "World",
@@ -13124,5 +13123,14 @@
   "5f5c28e27b408f5c": "Purple",
   "3ff78a35d52feb29": "Pink",
   "cf569fa5c17be3bc": [["count", "plural", { "one": [["count"], " minute"], "other": [["count"], " minutes"] }]],
-  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " hour"], "other": [["count"], " hours"] }]]
+  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " hour"], "other": [["count"], " hours"] }]],
+  "286cc1ba9f788af7": ["Agentville reads Claude Code sessions from ", { "t": "code", "i": 1, "c": "~/.claude" }, " and Codex sessions from ", { "t": "code", "i": 2, "c": "~/.codex" }, ". Start a session and its villager moves in within a few seconds."],
+  "f19695bf9bb40b34": "Village peek",
+  "3accf3c308764397": "Close village peek (Esc)",
+  "b807f89793906e4b": "Close (Esc)",
+  "7cd4ad4f57c1a473": "Resize village peek",
+  "f17361b72e0227c0": "Drag to resize",
+  "55ed89790679a143": "Hide the village",
+  "38bf617f4ed8213f": "Peek at the village",
+  "343b6437274e5feb": "Hide quiet projects"
 }
