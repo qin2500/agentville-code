@@ -171,6 +171,11 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/term/:id", AuthTerminalOperateScope),
   route("DELETE", "/term/:id", AuthTerminalOperateScope),
   route("WS", "/term/ws", AuthTerminalOperateScope),
+  route("POST", "/term/:id/popout", AuthTerminalOperateScope),
+  route("POST", "/termlayout/popout", AuthTerminalOperateScope),
+  route("POST", "/term-plain", AuthTerminalOperateScope),
+  // The engine opens an observer (a side Claude) only when its page asks: a person's action.
+  route("POST", "/observer", AuthTerminalOperateScope, { ui: true }),
 ];
 
 interface CompiledRoute extends EngineRoute {

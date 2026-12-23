@@ -2,7 +2,8 @@
  * Reaches the engine's `/api/term*` through the server's `/api/agentville/term*` proxy. The desktop
  * page is on another origin: it sends the bearer token over HTTP and a media ticket (`wsTicket`) on
  * the socket URL, since a WebSocket carries no headers.
- */ import {
+ */
+import {
   TermEnded,
   TermJobState,
   TermOpenResult,
@@ -50,7 +51,7 @@ export interface TerminalTransport {
   readonly connect: (ticket: string) => Promise<TerminalSocket>;
 }
 
-type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface HttpTerminalTransportOptions {
   /** The engine's `/api` as this page reaches it, such as `/api/agentville`. */
@@ -144,6 +145,14 @@ async function desktopFetch(input: string, init?: RequestInit): Promise<Response
   const headers = new Headers(init?.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   return fetch(url, { ...init, headers, redirect: "error" });
+}
+
+/** How this page reaches the engine's `/api` over HTTP: the proxy path and a fetch with its auth. */
+export function pageEngineHttp(): { readonly httpBase: string; readonly fetch: Fetch } {
+  return {
+    httpBase: ENGINE_PATH,
+    fetch: isElectron ? desktopFetch : (input, init) => globalThis.fetch(input, init),
+  };
 }
 
 const decodeMediaTicket = Schema.decodeUnknownSync(Schema.Struct({ ticket: Schema.String }));

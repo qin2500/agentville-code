@@ -4,6 +4,7 @@ import * as S from "effect/Schema";
 import type { Agent } from "@t3tools/agentville-client";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { activateAgent } from "../menu/activate";
 import { ago, toggle, useFleet, type PanelProps } from "../tree/hierarchy";
 import { client, Models } from "./models";
 
@@ -25,7 +26,7 @@ export function ModelsView({
   matches,
   selectedId,
   onSelect,
-  onActivate,
+  onActivate = activateAgent,
   onMenu,
 }: PanelProps) {
   const gt = useGT();
@@ -354,7 +355,7 @@ export function ModelsView({
                 aria-selected={a.id === selectedId}
                 className={`border-b hover:bg-muted aria-selected:bg-accent ${match.has(a.id) ? "" : "opacity-60"}`}
                 onClick={() => onSelect?.(a)}
-                onDoubleClick={() => onActivate?.(a)}
+                onDoubleClick={(e) => onActivate(a, { x: e.clientX, y: e.clientY })}
                 onContextMenu={(e) => {
                   if (onMenu) {
                     e.preventDefault();

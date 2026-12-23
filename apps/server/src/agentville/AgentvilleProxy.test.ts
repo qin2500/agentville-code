@@ -342,6 +342,33 @@ it.live("forwards the body of an operate route without X-Agentville-UI", () =>
   }),
 );
 
+it.live("sends X-Agentville-UI to the observer route but not to a layout popout", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture();
+    const session = yield* issue([AuthTerminalOperateScope]);
+    const post = (path: string, body: unknown) =>
+      send(path, {
+        method: "POST",
+        token: session.token,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    expect((yield* post("/api/agentville/termlayout/popout", { ids: ["a1", "a2"] })).status).toBe(
+      200,
+    );
+    const popout = engine.seen.at(-1)!;
+    expect(popout.url).toBe("/api/termlayout/popout");
+    expect(popout.headers["x-agentville-ui"]).toBeUndefined();
+    expect(JSON.parse(popout.body)).toEqual({ ids: ["a1", "a2"] });
+
+    expect((yield* post("/api/agentville/observer", { id: "a1" })).status).toBe(200);
+    const observer = engine.seen.at(-1)!;
+    expect(observer.url).toBe("/api/observer");
+    expect(observer.headers["x-agentville-ui"]).toBe("1");
+  }),
+);
+
 const MATRIX: ReadonlyArray<{
   readonly method: string;
   readonly path: string;
@@ -437,6 +464,10 @@ const MATRIX: ReadonlyArray<{
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
   { method: "POST", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
   { method: "DELETE", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/term/a1/popout", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/termlayout/popout", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/term-plain", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/observer", scope: AuthTerminalOperateScope, ui: true },
 ];
 
 it.live("each route needs exactly its own scope; only opted-in routes get the UI header", () =>
@@ -484,7 +515,7 @@ it.live("refuses unlisted routes, wrong methods and missing credentials before t
       "/api/agentville/engine/release",
       "/api/agentville/unlisted",
       "/api/agentville/accounts/unknown/extra",
-      "/api/agentville/term/a1/popout",
+      "/api/agentville/term/a1/popout/extra",
       "/api/agentville/../agents",
       "/api/agentville/%2e%2e/engine",
       "/api/agentville/agents/",
@@ -498,6 +529,13 @@ it.live("refuses unlisted routes, wrong methods and missing credentials before t
     expect(
       (yield* send("/api/agentville/engine", { method: "DELETE", token: session.token })).status,
     ).toBe(405);
+    // A listed path with another method, and not swallowed by `/term/:id`.
+    for (const method of ["GET", "DELETE"]) {
+      expect(
+        (yield* send("/api/agentville/term/a1/popout", { method, token: session.token })).status,
+        method,
+      ).toBe(405);
+    }
     expect((yield* send("/api/agentville/agents")).status).toBe(401);
     expect(engine.seen.length).toBe(before);
   }),
@@ -547,6 +585,7 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
     "POST /gateway/route/settings",
     "POST /gateway/routes",
     "POST /gateway/terminal",
+    "POST /observer",
     "POST /pick-folder",
     "PUT /providers/settings",
   ]);

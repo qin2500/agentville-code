@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 
 import { getClientSettings } from "../../hooks/useSettings";
 import { hasDesktopNotifications } from "../../threadNotifications";
-import { useTerminalStage } from "../terminal/store";
+import { useMux } from "../mux/store";
 import { villageStore } from "../village/store";
 import { badgeOf, createAlerts, titlePrefix, type AlertStep } from "./alerts";
 import { chime } from "./chime";
@@ -82,9 +82,12 @@ export function AgentvilleNotifications() {
 
     const stopSnapshots = villageStore.subscribe(update);
     const stopCleared = useNoticeStore.subscribe(update);
-    // Opening an agent's terminal is opening the agent, as in legacy.
-    const stopTerminals = useTerminalStage.subscribe(({ agentId }) => {
-      if (agentId) openAgentNotice(agentId);
+    // Opening an agent's terminal, or focusing its pane in a split, is opening the agent, as in
+    // legacy. A plain pane stands for the agent running in it.
+    const stopTerminals = useMux.subscribe(({ open, focus }, previous) => {
+      if (!open || !focus || (previous.open && previous.focus === focus)) return;
+      const plain = villageStore.getState().snapshot?.term?.plain.find((item) => item.id === focus);
+      openAgentNotice(plain?.agentId ?? focus);
     });
     update();
     return () => {

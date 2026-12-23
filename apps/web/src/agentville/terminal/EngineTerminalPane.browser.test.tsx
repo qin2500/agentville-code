@@ -12,8 +12,9 @@ import { render } from "../../../test/render";
 import { EngineTerminalPane } from "./EngineTerminalPane";
 import type { TerminalHandle } from "./handle";
 import { configureTerminals, keptTerminals, resetTerminals } from "./registry";
-import { TerminalStage } from "./TerminalStage";
-import { openAgentTerminal, closeAgentTerminal } from "./store";
+import { MuxStage } from "../mux/MuxStage";
+import { resetMux } from "../mux/store";
+import { openAgentTerminal } from "./store";
 import { createFakeEngine, type FakeEngine } from "./testing/fakeEngine";
 import "../../index.css";
 
@@ -31,7 +32,7 @@ function engineFixture() {
     fake,
     opened,
     [Symbol.dispose]: () => {
-      closeAgentTerminal();
+      resetMux();
       resetTerminals();
     },
   };
@@ -237,7 +238,7 @@ it("the stage shows the state: reconnecting, and that typed keys were not sent",
   const { fake } = engine;
   const container = document.createElement("div");
   container.style.cssText = "width: 900px; height: 600px; display: flex; flex-direction: column;";
-  await using screen = await render(<TerminalStage />, { container, router: false });
+  await using screen = await render(<MuxStage />, { container, router: false });
   openAgentTerminal("claude-code:job", "DB Lead");
   await vi.waitFor(() => expect(screen.container.textContent).toContain("Attached"), {
     timeout: 5000,

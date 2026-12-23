@@ -4,7 +4,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 import mods from "virtual:village-mods";
-import { openAgentMenu, openAgentSheet, readAgentHash, selectAgent } from "../menu/events";
+import { activateAgent } from "../menu/activate";
+import { openAgentMenu, readAgentHash, selectAgent } from "../menu/events";
 import { openAgentNotice, useNoticeStore, visibleSnapshot } from "../notify/noticeStore";
 import { stillVillage } from "../prefs";
 import { villageStore } from "./store";
@@ -47,17 +48,14 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
           localStorage.setItem("va.hideQuiet", "false");
           update();
         },
-        activate(id) {
+        activate(id, at) {
           const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
-          const target = agent?.t3;
-          if (agent?.owner === "t3" && target?.environmentId && target.threadId) {
-            void navigate({
-              to: "/$environmentId/$threadId",
-              params: { environmentId: target.environmentId, threadId: target.threadId },
-            });
-          } else {
-            openAgentSheet(id);
-          }
+          if (!agent) return;
+          activateAgent(
+            agent,
+            at,
+            (params) => void navigate({ to: "/$environmentId/$threadId", params }),
+          );
         },
       },
       {

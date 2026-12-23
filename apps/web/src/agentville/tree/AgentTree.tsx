@@ -1,3 +1,4 @@
+import { activateAgent } from "../menu/activate";
 import { useGT } from "gt-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
@@ -19,7 +20,7 @@ export function AgentTree({
   matches,
   selectedId,
   onSelect,
-  onActivate,
+  onActivate = activateAgent,
   onMenu,
 }: PanelProps) {
   const gt = useGT();
@@ -305,7 +306,7 @@ export function AgentTree({
                       onSelect?.(a);
                     }
                   }}
-                  onDoubleClick={() => a && onActivate?.(a)}
+                  onDoubleClick={(e) => a && onActivate(a, { x: e.clientX, y: e.clientY })}
                   onContextMenu={(e) => {
                     if (a && onMenu) {
                       e.preventDefault();

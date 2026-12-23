@@ -53,6 +53,8 @@ export interface DevEngine {
   readonly ids: Record<string, string>;
   /** What the fake CLI did, in order. */
   readonly events: () => FakeClaudeEvent[];
+  /** What the fake terminal app (`kitty`) was asked to open: pop-outs never reach a real one. */
+  readonly opened: () => Array<{ readonly argv: readonly string[]; readonly cwd: string }>;
   /** A request to the engine as its own page makes it (loopback, its own Origin). */
   readonly request: (path: string, init?: RequestInit) => Promise<Response>;
   readonly stop: () => Promise<void>;
@@ -127,6 +129,7 @@ export async function startDevEngine(): Promise<DevEngine> {
   await start();
 
   const log = fixture.AGENTVILLE_FAKE_CLAUDE_LOG!;
+  const terminalLog = fixture.AGENTVILLE_FAKE_TERMINAL_LOG!;
   return {
     url,
     port,
@@ -137,6 +140,13 @@ export async function startDevEngine(): Promise<DevEngine> {
             .split("\n")
             .filter(Boolean)
             .map((line) => JSON.parse(line) as FakeClaudeEvent)
+        : [],
+    opened: () =>
+      NodeFS.existsSync(terminalLog)
+        ? NodeFS.readFileSync(terminalLog, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as { argv: string[]; cwd: string })
         : [],
     request: (path, init = {}) =>
       fetch(`${url}/api${path}`, {

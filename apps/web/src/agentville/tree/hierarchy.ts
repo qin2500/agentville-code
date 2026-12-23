@@ -14,7 +14,7 @@ export interface PanelProps {
   store?: AgentsStore;
   selectedId?: string;
   onSelect?: (agent: Agent) => void;
-  onActivate?: (agent: Agent) => void;
+  onActivate?: (agent: Agent, at: { x: number; y: number }) => void;
   onMenu?: (agent: Agent, point: { x: number; y: number }) => void;
   matches?: (agent: Agent) => boolean;
 }

@@ -10,7 +10,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { render, stubGlobal } from "../../../test/render";
 import { ToastProvider } from "../../components/ui/toast";
 import { getClientSettings, updateClientSettings } from "../../hooks/useSettings";
-import { closeAgentTerminal, openAgentTerminal } from "../terminal/store";
+import { closeAgentTerminal, focusPane, openAgentTerminal, splitPane } from "../mux/store";
 import { replaySnapshot } from "../village/replay.fixture";
 import { AgentvilleNotifications } from "./AgentvilleNotifications";
 import { openAgentNotice, useNoticeStore } from "./noticeStore";
@@ -132,6 +132,47 @@ it("keeps the in-app notice for a T3 thread and skips only its OS notification",
   await vi.waitFor(() => expect(useNoticeStore.getState().held?.id).toBe(agent.id));
   closeAgentTerminal();
   await updateClientSettings({ notificationMode: before });
+});
+
+it("clears a split pane's notice when its terminal opens or its pane gets focus", async () => {
+  const payload = replaySnapshot();
+  const base = { ...payload.agents[0]!, harness: "claude-code", owner: undefined };
+  const notice = (at: number) => ({ message: "Ready", title: "Ready", at, count: 1 });
+  const first = { ...base, id: "claude-code:a", notice: notice(10) };
+  const second = { ...base, id: "claude-code:b", notice: null };
+  payload.agents = [first, second] as unknown as typeof payload.agents;
+  const clears: unknown[] = [];
+  const original = window.fetch.bind(window);
+  using _fetch = vi.spyOn(window, "fetch").mockImplementation((url, options) => {
+    if (String(url) === "/api/agentville/agents") return Promise.resolve(Response.json(payload));
+    if (String(url) === "/api/agentville/notify/clear") {
+      clears.push(JSON.parse(String(options?.body)));
+      return Promise.resolve(Response.json({ ok: true }));
+    }
+    return original(url, options);
+  });
+  const root = createRootRoute({ component: AgentvilleNotifications });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory() });
+  await router.load();
+  await using _screen = await render(<RouterProvider router={router} />, { router: false });
+  await vi.waitFor(() => expect(document.title).toMatch(/^\(\u2709 1\) /), { timeout: 5000 });
+
+  openAgentTerminal(first.id);
+  await vi.waitFor(() => expect(clears).toEqual([{ id: first.id }]));
+
+  // The second agent shares the screen; focus goes back to the first before its notice arrives.
+  expect(splitPane(second.id, first.id, "right")).toBe(true);
+  focusPane(first.id);
+  payload.agents = [
+    { ...first, notice: null },
+    { ...second, notice: notice(11) },
+  ] as unknown as typeof payload.agents;
+  await vi.waitFor(() => expect(document.title).toMatch(/^\(\u2709 1\) /), { timeout: 5000 });
+  expect(clears).toEqual([{ id: first.id }]);
+
+  focusPane(second.id);
+  await vi.waitFor(() => expect(clears).toEqual([{ id: first.id }, { id: second.id }]));
+  closeAgentTerminal();
 });
 
 it("runs a toast's action once", async () => {

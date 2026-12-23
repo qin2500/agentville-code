@@ -7,7 +7,7 @@ declare module "@matthxie/switchboard-city" {
       select(id: string | null, options?: { pan?: boolean }): void;
       showQuiet(): void;
       menu(id: string, at: { x: number; y: number }): void;
-      activate(id: string): void;
+      activate(id: string, at: { x: number; y: number }): void;
     },
     options: {
       elements: {
