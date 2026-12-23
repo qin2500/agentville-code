@@ -2,8 +2,8 @@ import { createVillage, webStore } from "@matthxie/switchboard-city";
 import { toSnapshot } from "@matthxie/switchboard-city/adapters/agentville";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { T, useGT } from "gt-react";
+import { icon } from "../../../../../packages/agentville-engine/upstream/web/src/ui.js";
 import { DockSheet } from "../dock/DockSheet";
 import { activateAgent, switchOpenTerminal } from "../menu/activate";
 import { OPEN_DIALOG, OWNS_KEYS } from "../panel/usePanelKeys";
@@ -12,6 +12,8 @@ import { openAgentNotice, useNoticeStore, visibleSnapshot } from "../notify/noti
 import { initialWorld, WorldPicker } from "../worlds/WorldPicker";
 import { useTown, TownConflict } from "../worlds/town";
 import { stillVillage } from "../prefs";
+import { PeekColumn } from "./PeekColumn";
+import { usePeekStore } from "./peekStore";
 import { loadPlan, villageStore } from "./store";
 import { villageFps, watchVisibility } from "./visibility";
 import "./village.css";
@@ -21,6 +23,7 @@ type PanelState = {
   selectedId: string | null;
   filters: { showHidden: boolean };
   selectAgent(id: string | null): void;
+  setPanelMode(mode: "docked" | "collapsed"): void;
 };
 const [panel] = Object.values(
   import.meta.glob<{
@@ -43,7 +46,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     });
     return () => controller.abort();
   }, [ready]);
-  const town = useTown();
+  const { town, conflict } = useTown();
   const [world, setWorld] = useState(initialWorld);
   const [dock, setDock] = useState<string | null | undefined>(undefined);
   const pickFromDock = useRef<(id: string) => void>(null);
@@ -54,7 +57,8 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
   const [unavailable, setUnavailable] = useState(false);
   const controls = useRef<ReturnType<typeof createVillage> | null>(null);
   const [zen, setZen] = useState(false);
-  const [column, setColumn] = useState(false);
+  const { open: column, setOpen: setColumn } = usePeekStore();
+  const [empty, setEmpty] = useState(false);
   const [bubbles, setBubbles] = useState(() => localStorage.getItem("va.bubbles") !== "0");
   const [still, setStill] = useState(stillVillage);
 
@@ -97,9 +101,8 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
         menu: openAgentMenu,
         openPanel: (href = null) => setDock(href),
         showQuiet() {
-          hideQuiet = false;
           localStorage.setItem("va.hideQuiet", "false");
-          update();
+          window.dispatchEvent(new Event("agentville:hide-quiet"));
         },
         activate(id, at) {
           const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
@@ -120,6 +123,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
         },
         store: town.store,
         world,
+        icon,
         assetsBase: import.meta.env.BASE_URL + "village-art/",
         fps: fps(),
         moverFps: 0,
@@ -139,6 +143,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       const { snapshot, error } = villageStore.getState();
       setUnavailable(error !== null);
       if (!snapshot) return;
+      setEmpty(snapshot.agents.length === 0);
       village.update(
         toSnapshot(visibleSnapshot(snapshot), {
           selected,
@@ -159,8 +164,12 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     function reveal() {
       selected = readAgentHash();
       pendingReveal = Boolean(selected);
-      if (paused) setColumn(true);
-      panel?.getState().selectAgent(selected);
+      // "Show in village" from the full panel makes room for the village, as in Agentville.
+      // Select first: the panel's listener would otherwise put its old selection back.
+      const revealed = selected;
+      panel?.getState().selectAgent(revealed);
+      if (revealed && obscured)
+        panel?.getState().setPanelMode(window.innerWidth <= 900 ? "collapsed" : "docked");
       if (!selected) village.setSelected(null);
       update();
     }
@@ -171,6 +180,10 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     function overPanel(event: KeyboardEvent) {
       const target = event.target instanceof Element ? event.target : null;
       return /^[0-9=+-]$/.test(event.key) && !!target?.closest("[data-av-panel]");
+    }
+    function hideQuietChanged() {
+      hideQuiet = localStorage.getItem("va.hideQuiet") !== "false";
+      update();
     }
     function key(event: KeyboardEvent) {
       if (event.key === "Alt" && event.type === "keyup") return clearTags();
@@ -187,10 +200,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       if (event.altKey || event.type !== "keydown" || overPanel(event)) return;
       if (event.key.toLowerCase() === "b" && !event.repeat) setBubbles((on) => !on);
       else if (/^[0-9=+-]$/.test(event.key)) village.key(event.key);
-      else if (event.key === "Escape" && root?.dataset.dismissible === "true") {
-        setZen(false);
-        setColumn(false);
-      } else return;
+      else return;
       event.preventDefault();
     }
     const listeners = new AbortController();
@@ -202,6 +212,8 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       window.addEventListener("keyup", key, options);
       window.addEventListener("blur", clearTags, options);
     }
+    // The chat's peek has a "Show" link of its own, so every village listens.
+    window.addEventListener("agentville:hide-quiet", hideQuietChanged, options);
     motion.addEventListener("change", changeMotion);
     const stopPanel = peek
       ? undefined
@@ -217,7 +229,10 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     const unsubscribeNotices = useNoticeStore.subscribe(update);
     update();
     // `describe()` is read-only; browser tests and acceptance runs use it.
-    if (import.meta.env.DEV) Object.assign(canvas, { describe: village.describe });
+    if (import.meta.env.DEV) {
+      const { describe, debug } = village as typeof village & { debug?: () => unknown };
+      Object.assign(canvas, { describe, debug });
+    }
     return () => {
       pickFromDock.current = null;
       controls.current = null;
@@ -229,7 +244,22 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       motion.removeEventListener("change", changeMotion);
       village.destroy();
     };
-  }, [navigate, still, paused, isPeek, peek, root, town, world, ready]);
+  }, [navigate, still, obscured, paused, isPeek, peek, root, town, world, ready]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- One window listener while only the village shows.
+  useEffect(() => {
+    if (!zen) return;
+    // Capture, so the panel and the peek column never act on the same press. An open dialog or
+    // menu closes itself first.
+    const leave = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector(`${OPEN_DIALOG}, [role=menu]`)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setZen(false);
+    };
+    window.addEventListener("keydown", leave, true);
+    return () => window.removeEventListener("keydown", leave, true);
+  }, [zen]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the imperative overlay in sync with both the button and B.
   useEffect(() => {
@@ -237,29 +267,23 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     localStorage.setItem("va.bubbles", bubbles ? "1" : "0");
   }, [bubbles]);
 
+  const townNotice = conflict && town?.sync && (
+    <TownConflict sync={town.sync} beforeKeep={() => controls.current?.saveLayout()} />
+  );
   const content = (
     <>
-      {paused && (
-        <button
-          type="button"
-          className="fixed right-3 top-14 z-40 rounded-md border bg-background px-3 py-2 text-xs"
-          onClick={() => setColumn(true)}
-        >
-          <T>Peek at the village</T>
-        </button>
-      )}
+      {/* The full panel hides the village, so the choice sits over the panel instead. */}
+      {paused && townNotice}
       <div
         ref={setRoot}
-        data-dismissible={zen || column}
+        data-village=""
         data-zen={zen}
         className={
           zen
             ? "fixed inset-0 z-50 bg-background overflow-hidden"
             : paused
               ? "hidden"
-              : isPeek && !peek
-                ? "fixed right-0 top-11 bottom-0 z-40 w-96 min-w-64 max-w-[60%] resize-x overflow-hidden border-l bg-background"
-                : "relative min-w-0 flex-1 overflow-hidden"
+              : "relative min-h-0 min-w-0 flex-1 overflow-hidden"
         }
       >
         <canvas
@@ -274,7 +298,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
           className="absolute bottom-3 left-3 rounded bg-background p-2 text-xs [&_button]:ml-2 [&_button]:underline"
         />
         {!peek && (
-          <div className="absolute right-3 top-3 flex flex-wrap items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs [&_button]:px-1">
+          <div className="absolute right-3 top-3 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs [&_button]:px-1">
             <button
               type="button"
               aria-label={gt`Zoom out`}
@@ -306,11 +330,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
             <button type="button" aria-pressed={zen} onClick={() => setZen(!zen)}>
               {zen ? <T>Exit village only</T> : <T>Village only</T>}
             </button>
-            {isPeek ? (
-              <button type="button" onClick={() => setColumn(false)}>
-                <T>Close</T>
-              </button>
-            ) : (
+            {!isPeek && (
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -325,7 +345,19 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
             )}
           </div>
         )}
-        {town?.sync?.conflicts() && <TownConflict sync={town.sync} />}
+        {empty && (
+          <p className="pointer-events-none absolute top-1/2 left-1/2 w-[min(420px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 rounded-md border bg-card px-4 py-3 text-center text-muted-foreground text-sm">
+            <b className="block text-foreground">
+              <T>No agents found yet.</T>
+            </b>
+            <T>
+              Agentville reads Claude Code sessions from <code>~/.claude</code> and Codex sessions
+              from <code>~/.codex</code>. Start a session and its villager moves in within a few
+              seconds.
+            </T>
+          </p>
+        )}
+        {!paused && townNotice}
         {dock !== undefined && (
           <DockSheet
             href={dock}
@@ -341,6 +373,21 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       </div>
     </>
   );
-  // The full panel hides the route's canvas wrapper.
-  return obscured ? createPortal(content, document.body) : content;
+  // The full panel hides the route's canvas wrapper: the peek column shows the village beside it.
+  // Closed, it waits hidden; the top bar's toggle (registry/topbar) opens it.
+  if (!obscured || !column) return content;
+  return (
+    <PeekColumn
+      raised={zen}
+      close={() => {
+        setColumn(false);
+        // Hand the keyboard back to the toggle that opened the peek.
+        document
+          .querySelector<HTMLElement>("[data-village-peek-toggle]")
+          ?.focus({ preventScroll: true });
+      }}
+    >
+      {content}
+    </PeekColumn>
+  );
 }

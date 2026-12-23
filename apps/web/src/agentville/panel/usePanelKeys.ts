@@ -29,10 +29,8 @@ export function usePanelKeys(keys: PanelKeys): void {
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest(OWNS_KEYS)) return;
     const key = event.key.toLowerCase();
-    // "Village only" hides every panel, so only the village's keys work; Esc leaves it, or closes
-    // the village column beside the full panel, before it does anything here.
+    // "Village only" hides every panel, so only the village's keys work; Esc leaves it first.
     if (document.querySelector('[data-zen="true"]')) return;
-    if (key === "escape" && document.querySelector('[data-dismissible="true"]')) return;
     if (key === "/") keys.onSearch();
     else if (key === "\\") keys.onCollapseKey();
     else if (key === "f") keys.onToggleFull();

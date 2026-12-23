@@ -13751,7 +13751,6 @@
   "78584573e697532b": "Geliefert",
   "fd02984e12b097c9": "Noch kein Schiff ist ausgelaufen.",
   "6e2ee6fbf5c5d08d": "Neu zentrieren",
-  "df4c20e46a25f8d8": "Ins Dorf schauen",
   "83c412d9d329e37b": "Nur-Dorf-Ansicht beenden",
   "9e1ccce97baba399": "Nur Dorf",
   "29cac275d651a984": ["Gestoppt · ", ["why"]],
@@ -13916,5 +13915,14 @@
   "5f5c28e27b408f5c": "Lila",
   "3ff78a35d52feb29": "Rosa",
   "cf569fa5c17be3bc": [["count", "plural", { "one": [["count"], " Minute"], "other": [["count"], " Minuten"] }]],
-  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " Stunde"], "other": [["count"], " Stunden"] }]]
+  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " Stunde"], "other": [["count"], " Stunden"] }]],
+  "286cc1ba9f788af7": ["Agentville liest Claude Code-Sitzungen aus ", { "t": "code", "i": 1, "c": "~/.claude" }, " und Codex-Sitzungen aus ", { "t": "code", "i": 2, "c": "~/.codex" }, ". Starte eine Sitzung, und ihr Dorfbewohner zieht innerhalb weniger Sekunden ein."],
+  "f19695bf9bb40b34": "Dorf-Vorschau",
+  "3accf3c308764397": "Dorf-Vorschau schließen (Esc)",
+  "b807f89793906e4b": "Schließen (Esc)",
+  "7cd4ad4f57c1a473": "Größe der Dorf-Vorschau ändern",
+  "f17361b72e0227c0": "Zum Ändern der Größe ziehen",
+  "55ed89790679a143": "Dorf ausblenden",
+  "38bf617f4ed8213f": "Ins Dorf schauen",
+  "343b6437274e5feb": "Ruhige Projekte ausblenden"
 }

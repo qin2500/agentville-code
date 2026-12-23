@@ -13450,7 +13450,6 @@
   "78584573e697532b": "Entregas",
   "fd02984e12b097c9": "Nenhum navio partiu ainda.",
   "6e2ee6fbf5c5d08d": "Recentralizar",
-  "df4c20e46a25f8d8": "Espiar a vila",
   "83c412d9d329e37b": "Sair da visão somente da vila",
   "9e1ccce97baba399": "Somente a vila",
   "29cac275d651a984": ["Parado · ", ["why"]],
@@ -13615,5 +13614,14 @@
   "5f5c28e27b408f5c": "Roxo",
   "3ff78a35d52feb29": "Rosa",
   "cf569fa5c17be3bc": [["count", "plural", { "one": [["count"], " minuto"], "other": [["count"], " minutos"] }]],
-  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " hora"], "other": [["count"], " horas"] }]]
+  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " hora"], "other": [["count"], " horas"] }]],
+  "286cc1ba9f788af7": ["O Agentville lê sessões do Claude Code em ", { "t": "code", "i": 1, "c": "~/.claude" }, " e sessões do Codex em ", { "t": "code", "i": 2, "c": "~/.codex" }, ". Inicie uma sessão e o morador dela se muda em poucos segundos."],
+  "f19695bf9bb40b34": "Espiada na vila",
+  "3accf3c308764397": "Fechar a espiada na vila (Esc)",
+  "b807f89793906e4b": "Fechar (Esc)",
+  "7cd4ad4f57c1a473": "Redimensionar a espiada na vila",
+  "f17361b72e0227c0": "Arraste para redimensionar",
+  "55ed89790679a143": "Ocultar a vila",
+  "38bf617f4ed8213f": "Espiar a vila",
+  "343b6437274e5feb": "Ocultar projetos parados"
 }

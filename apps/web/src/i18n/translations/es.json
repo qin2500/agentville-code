@@ -13496,7 +13496,6 @@
   "78584573e697532b": "Entregas",
   "fd02984e12b097c9": "Aún no ha zarpado ningún barco.",
   "6e2ee6fbf5c5d08d": "Volver a centrar",
-  "df4c20e46a25f8d8": "Echar un vistazo a la aldea",
   "83c412d9d329e37b": "Salir de la vista de solo aldea",
   "9e1ccce97baba399": "Solo aldea",
   "29cac275d651a984": ["Detenido · ", ["why"]],
@@ -13661,5 +13660,14 @@
   "5f5c28e27b408f5c": "Morado",
   "3ff78a35d52feb29": "Rosa",
   "cf569fa5c17be3bc": [["count", "plural", { "one": [["count"], " minuto"], "other": [["count"], " minutos"] }]],
-  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " hora"], "other": [["count"], " horas"] }]]
+  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " hora"], "other": [["count"], " horas"] }]],
+  "286cc1ba9f788af7": ["Agentville lee las sesiones de Claude Code desde ", { "t": "code", "i": 1, "c": "~/.claude" }, " y las de Codex desde ", { "t": "code", "i": 2, "c": "~/.codex" }, ". Inicia una sesión y su aldeano se mudará en unos segundos."],
+  "f19695bf9bb40b34": "Vista rápida de la aldea",
+  "3accf3c308764397": "Cerrar la vista de la aldea (Esc)",
+  "b807f89793906e4b": "Cerrar (Esc)",
+  "7cd4ad4f57c1a473": "Cambiar el tamaño de la vista de la aldea",
+  "f17361b72e0227c0": "Arrastra para cambiar el tamaño",
+  "55ed89790679a143": "Ocultar la aldea",
+  "38bf617f4ed8213f": "Echar un vistazo a la aldea",
+  "343b6437274e5feb": "Ocultar proyectos inactivos"
 }

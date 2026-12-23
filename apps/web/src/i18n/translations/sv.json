@@ -13233,7 +13233,6 @@
   "78584573e697532b": "Levererat",
   "fd02984e12b097c9": "Inget fartyg har seglat än.",
   "6e2ee6fbf5c5d08d": "Centrera igen",
-  "df4c20e46a25f8d8": "Kika på byn",
   "83c412d9d329e37b": "Lämna endast byn",
   "9e1ccce97baba399": "Endast byn",
   "29cac275d651a984": ["Stoppad · ", ["why"]],
@@ -13398,5 +13397,14 @@
   "5f5c28e27b408f5c": "Lila",
   "3ff78a35d52feb29": "Rosa",
   "cf569fa5c17be3bc": [["count", "plural", { "one": [["count"], " minut"], "other": [["count"], " minuter"] }]],
-  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " timme"], "other": [["count"], " timmar"] }]]
+  "86df38dc79ddadb3": [["count", "plural", { "one": [["count"], " timme"], "other": [["count"], " timmar"] }]],
+  "286cc1ba9f788af7": ["Agentville läser Claude Code-sessioner från ", { "t": "code", "i": 1, "c": "~/.claude" }, " och Codex-sessioner från ", { "t": "code", "i": 2, "c": "~/.codex" }, ". Starta en session så flyttar dess bybo in inom några sekunder."],
+  "f19695bf9bb40b34": "Titt på byn",
+  "3accf3c308764397": "Stäng titten på byn (Esc)",
+  "b807f89793906e4b": "Stäng (Esc)",
+  "7cd4ad4f57c1a473": "Ändra storlek på titten på byn",
+  "f17361b72e0227c0": "Dra för att ändra storlek",
+  "55ed89790679a143": "Dölj byn",
+  "38bf617f4ed8213f": "Kika på byn",
+  "343b6437274e5feb": "Dölj vilande projekt"
 }
