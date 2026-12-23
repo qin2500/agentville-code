@@ -995,18 +995,27 @@
     ]
   },
   "I5": {
-    "status": "wip",
-    "wp": "DESK",
-    "evidence": ["apps/desktop/src/window/DesktopWindow.ts"]
-  },
-  "I6": {
-    "status": "wip",
+    "status": "done",
     "wp": "DESK",
     "evidence": [
+      "apps/desktop/src/agentville/contextMenus.test.ts",
+      "scripts/agentville/desktop-check.ts",
+      "apps/desktop/src/window/DesktopWindow.ts"
+    ],
+    "note": "desktop-check.ts right-clicks a link in the real app and in a browser tab, off screen, and reads the native menus. T3's spelling, image and email items stay."
+  },
+  "I6": {
+    "status": "done",
+    "wp": "DESK",
+    "evidence": [
+      "apps/desktop/src/agentville/linkRouting.test.ts",
+      "apps/desktop/src/agentville/permissionGuards.test.ts",
       "apps/desktop/src/window/DesktopWindow.test.ts",
+      "scripts/agentville/desktop-check.ts",
       "apps/desktop/src/preview/WebviewPreferences.test.ts",
       "apps/desktop/src/preview/BrowserSession.test.ts"
-    ]
+    ],
+    "note": "Browser tabs keep T3's sandboxed picker preload; legacy had none. Chat pages have no browser panel, so their links open in the default browser. Known difference outside this item: the panel unmounts inactive tabs, so they reload when selected; legacy kept them alive."
   },
   "I7": {
     "status": "done",
@@ -1017,14 +1026,17 @@
     "status": "wip",
     "wp": "DESK",
     "evidence": [
-      "scripts/build-desktop-artifact.test.ts",
-      "scripts/agentville/install-desktop.test.ts"
-    ]
+      "scripts/agentville/install-desktop.test.ts",
+      "scripts/agentville/desktop-check.ts",
+      "scripts/build-desktop-artifact.test.ts"
+    ],
+    "note": "A mac dir build was signed, installed to a temporary folder, verified with codesign and run off screen. Manual check: run `node scripts/agentville/install-desktop.ts --build`, open Agentville Code from ~/Applications and confirm the village loads. The Windows half is under I12."
   },
   "I9": {
-    "status": "todo",
+    "status": "done",
     "wp": "P0-3",
-    "evidence": []
+    "evidence": ["scripts/agentville/icon.test.ts"],
+    "note": "Original picture (workshop, villager in headphones, terminal prompt) for the app, web icons and disk image background."
   },
   "I10": {
     "status": "done",
@@ -1043,14 +1055,21 @@
     ]
   },
   "I12": {
-    "status": "todo",
+    "status": "wip",
     "wp": "WIN",
-    "evidence": []
+    "evidence": [
+      "scripts/agentville/windows.test.ts",
+      "apps/desktop/src/agentville/AgentvilleDesktopUpdates.test.ts",
+      "apps/server/src/agentville/AgentvilleBridge.test.ts",
+      ".github/workflows/agentville.yml"
+    ],
+    "note": "The `windows` and `windows-package` jobs have not run yet: they need a push. Manual check on a Windows PC: `vp i`, `node scripts/agentville/install-desktop.ts --build`, open Agentville Code from the Start Menu after Start.cmd, pick a folder in New agent, then run Stop.cmd and confirm nothing listens on port 5275. Repeat with AGENTVILLE_WINDOWS_ACTIONS=off and confirm account switching is refused."
   },
   "I13": {
-    "status": "todo",
+    "status": "done",
     "wp": "P0-2",
-    "evidence": []
+    "evidence": ["packages/agentville-engine/test/datadir-launch.test.mjs"],
+    "note": "The vendored engine makes the move from village-ai, but only without an explicit AGENTVILLE_DATA_DIR, which the launcher used to demand. ~/.agentville-code is new and never migrates from ~/.t3."
   },
   "I14": {
     "status": "done",
