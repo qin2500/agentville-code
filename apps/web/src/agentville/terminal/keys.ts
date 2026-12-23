@@ -31,6 +31,14 @@ export function terminalKeyAction(
 }
 
 /**
+ * What the surface sends through `onData` without anyone typing: mouse reports (SGR, urxvt, X10)
+ * and focus reports. Everything else there is a key, a paste or composed text.
+ */
+const REPORT = /^\x1b\[(?:[IO]$|M|<?\d+;\d+;\d+[Mm])/;
+
+export const isTypedInput = (data: string) => !REPORT.test(data);
+
+/**
  * Written locally to clear the view: the screen and the scrollback. The app is then asked to
  * repaint (SIGWINCH), so a TUI or a shell prompt redraws on the empty screen.
  */
