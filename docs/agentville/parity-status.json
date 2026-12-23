@@ -175,20 +175,23 @@
     "wp": "TERM-A",
     "evidence": [
       "apps/web/src/agentville/terminal/EngineTerminalPane.browser.test.tsx",
-      "apps/web/src/agentville/terminal/keys.test.ts"
-    ]
+      "apps/web/src/agentville/terminal/keys.test.ts",
+      "apps/web/src/agentville/mux/keys.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ],
+    "note": "Typing while scrolled back jumps to the bottom. The app's shortcuts stay quiet in an engine terminal. A selection can start in the first column."
   },
   "B12": {
     "status": "done",
     "wp": "TERM-B",
     "evidence": [
-      "apps/web/src/agentville/panel/terminals.browser.test.tsx",
-      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx",
-      "apps/web/src/agentville/mux/model.test.ts",
       "apps/web/src/agentville/mux/keys.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx",
+      "apps/web/src/agentville/panel/terminals.browser.test.tsx",
+      "apps/web/src/agentville/mux/model.test.ts",
       "apps/web/src/agentville/mux/store.test.ts"
     ],
-    "note": "List rows and Tree nodes drag onto a pane while the terminal is open. A pane refuses an agent that can't open there and says why, as legacy does."
+    "note": "The split keys work in the whole app on macOS, Windows and Linux key maps, and list rows and Tree nodes drag onto a pane while the terminal is open. A pane refuses an agent that can't open there and says why, as legacy does."
   },
   "B13": {
     "status": "wip",
