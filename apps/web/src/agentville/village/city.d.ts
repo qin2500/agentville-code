@@ -6,6 +6,7 @@ declare module "@matthxie/switchboard-city" {
       visible(): boolean;
       select(id: string | null, options?: { pan?: boolean }): void;
       showQuiet(): void;
+      menu(id: string, at: { x: number; y: number }): void;
       activate(id: string): void;
     },
     options: {
@@ -29,6 +30,7 @@ declare module "@matthxie/switchboard-city" {
     release(): void;
     destroy(): void;
     describe(): {
+      selected: string | null;
       agents: { id: string; rect: { x: number; y: number; w: number; h: number } | null }[];
       loop: { active: boolean; frames: number; fps: number; moverFrames: number };
     };

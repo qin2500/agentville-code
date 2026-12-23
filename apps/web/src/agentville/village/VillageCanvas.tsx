@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 import mods from "virtual:village-mods";
+import { openAgentMenu, openAgentSheet, readAgentHash, selectAgent } from "../menu/events";
 import { stillVillage } from "../prefs";
 import { villageStore } from "./store";
 import { villageFps, watchVisibility } from "./visibility";
@@ -25,13 +26,17 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const fps = () => villageFps(still, motion.matches);
 
-    let selected: string | null = null;
+    let selected = readAgentHash();
+    let pendingReveal = Boolean(selected);
     let hideQuiet = localStorage.getItem("va.hideQuiet") !== "false";
     const visible = () => !covered && document.visibilityState === "visible" && root.isConnected;
     const village = createVillage(
       {
         visible,
+        menu: openAgentMenu,
         select(id, options) {
+          pendingReveal = false;
+          selectAgent(id);
           selected = id;
           village.setSelected(id, options);
         },
@@ -48,6 +53,8 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
               to: "/$environmentId/$threadId",
               params: { environmentId: target.environmentId, threadId: target.threadId },
             });
+          } else {
+            openAgentSheet(id);
           }
         },
       },
@@ -69,8 +76,12 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
     const update = () => {
       const { snapshot, error } = villageStore.getState();
       setUnavailable(error !== null);
-      if (snapshot)
-        village.update(toSnapshot(snapshot, { selected, hideQuiet, reduceMotion: fps() === 0 }));
+      if (!snapshot) return;
+      village.update(toSnapshot(snapshot, { selected, hideQuiet, reduceMotion: fps() === 0 }));
+      if (pendingReveal && snapshot.agents.some((item) => item.id === selected)) {
+        village.setSelected(selected, { pan: true });
+        pendingReveal = false;
+      }
     };
     function changeMotion() {
       village.setFps(fps());
@@ -79,9 +90,19 @@ export function VillageCanvas({ covered = false }: { covered?: boolean }) {
     motion.addEventListener("change", changeMotion);
     const unsubscribe = villageStore.subscribe(update);
     update();
+    const reveal = () => {
+      selected = readAgentHash();
+      pendingReveal = Boolean(selected);
+      if (!selected) village.setSelected(null);
+      update();
+    };
+    window.addEventListener("hashchange", reveal);
+    window.addEventListener("agentville:reveal", reveal);
     // `describe()` is read-only; browser tests and acceptance runs use it.
     if (import.meta.env.DEV) Object.assign(canvas, { describe: village.describe });
     return () => {
+      window.removeEventListener("hashchange", reveal);
+      window.removeEventListener("agentville:reveal", reveal);
       unsubscribe();
       stop();
       motion.removeEventListener("change", changeMotion);

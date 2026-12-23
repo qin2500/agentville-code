@@ -405,6 +405,13 @@ const MATRIX: ReadonlyArray<{
   },
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
+  { method: "PATCH", path: "/overrides/a1", scope: AuthSettingsWriteScope, ui: false },
+  { method: "GET", path: "/act/options", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/act/preview", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/act/run", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/agents/a1/bypass", scope: AuthOrchestrationOperateScope, ui: false },
+  { method: "POST", path: "/open/a1", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/pick-folder", scope: AuthOrchestrationOperateScope, ui: true },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
   { method: "POST", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
   { method: "DELETE", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
@@ -517,6 +524,7 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
     "POST /gateway/route/settings",
     "POST /gateway/routes",
     "POST /gateway/terminal",
+    "POST /pick-folder",
     "PUT /providers/settings",
   ]);
 });
