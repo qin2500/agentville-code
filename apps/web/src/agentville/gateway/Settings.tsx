@@ -98,6 +98,7 @@ export function GatewaySettings() {
   const agent = mail.agents.find((a) => a.id === chosen);
   const unavailable = gt`The terminal panel is unavailable.`;
   const failed = gt`Gateway update failed`;
+  const waiting = mail.outbox.filter((item) => !done.includes(item.id)).length;
   function report(cause: unknown) {
     setError(errorText(cause, failed, m));
   }
@@ -143,6 +144,9 @@ export function GatewaySettings() {
           <T>Open terminal</T>
         </button>
       )}
+      {waiting > 0 && (
+        <p>{gt`${{ count: waiting }} waiting for your approval. Unless you hold them, they send by themselves after the time set below.`}</p>
+      )}
       {mail.outbox
         .filter((item) => !done.includes(item.id))
         .map((item) => (
@@ -177,14 +181,16 @@ export function GatewaySettings() {
         </legend>
         <p>
           <T>
-            A judge with no tools reads each new message and chooses whether to send it to an agent,
-            keep it in the mailbox or reject it as a troll or scam. Routes are hints. You can
-            override the decision in the pop-up.
+            A judge (a small AI with no tools) reads each new message as it arrives and makes one
+            call: send it to one of your recent agents, keep it in the mailbox because no agent
+            fits, or reject it as a troll or scam. Routes below are hints: an agent with a route is
+            preferred for what it handles. You get a pop-up with the call and its reason, where you
+            can send it to any agent, add a note, keep it or reject it.
           </T>
         </p>
         {state.routes.length === 0 && (
           <p>
-            <T>No routes yet. Messages still pop up, and you choose the agent.</T>
+            <T>No routes yet: messages still pop up, and you choose the agent.</T>
           </p>
         )}
         {state.routes.map((r) => (
@@ -210,16 +216,18 @@ export function GatewaySettings() {
         />
         <button
           type="button"
-          disabled={!agent || !about.trim()}
-          onClick={() =>
-            agent &&
-            void save("routes", {
+          onClick={() => {
+            if (!agent || !about.trim()) {
+              setError(gt`Choose an agent and say what it handles.`);
+              return;
+            }
+            save("routes", {
               routes: [
                 ...state.routes,
                 { agentId: agent.id, agentName: agent.name, about: about.trim() },
               ],
-            })
-          }
+            });
+          }}
         >
           <T>Add</T>
         </button>
@@ -235,11 +243,9 @@ export function GatewaySettings() {
           >
             <label>
               {field === "autoMinutes" ? (
-                <T>Minutes before the judge’s decision takes effect (0 means never)</T>
+                <T>If you don't answer within</T>
               ) : (
-                <T>
-                  Seconds before outgoing messages send automatically (0 means always wait for you)
-                </T>
+                <T>Messages your agents send go out by themselves if you don't answer within</T>
               )}{" "}
               <input
                 key={state[field]}
@@ -250,7 +256,12 @@ export function GatewaySettings() {
                 max={field === "autoMinutes" ? 1440 : 3600}
                 required
                 defaultValue={state[field]}
-              />
+              />{" "}
+              {field === "autoMinutes" ? (
+                <T>minutes, the judge's call is carried out (0 = never).</T>
+              ) : (
+                <T>seconds (0 = always wait for you).</T>
+              )}
             </label>{" "}
             <button type="submit">
               <T>Save</T>
@@ -259,8 +270,7 @@ export function GatewaySettings() {
         ))}
         <p>
           <T>
-            Hold stops an individual message. Anything that looks like a password or key always
-            waits for you.
+            Hold on the pop-up stops one; anything that looks like a password or key always waits.
           </T>
         </p>
       </fieldset>

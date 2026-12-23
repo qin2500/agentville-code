@@ -1,0 +1,28 @@
+/** Hiding an agent says where it went and offers to take it back, as legacy did. */
+import { getMessages, msg } from "gt-react";
+
+import { patchAgent } from "../menu/events";
+import { villageStore } from "../village/store";
+import { showAgentvilleToast } from "./toast";
+
+export async function hideAgent(agent: { readonly id: string; readonly name: string }) {
+  await patchAgent(agent.id, { hidden: true });
+  const m = await getMessages();
+  const agents = villageStore.getState().snapshot?.agents ?? [];
+  // The poll may not show this one as hidden yet.
+  const count = agents.filter((a) => a.hidden || a.id === agent.id).length || 1;
+  showAgentvilleToast(
+    m(
+      msg`${{ name: agent.name }} hidden. Find it under “${{ count }} hidden” at the top of the list.`,
+    ),
+    {
+      label: m(msg`Undo`),
+      run: () =>
+        void patchAgent(agent.id, { hidden: null }).catch((cause: unknown) => {
+          const reason = cause instanceof Error ? cause.message : String(cause);
+          showAgentvilleToast(m(msg`Couldn't unhide: ${{ reason }}`));
+        }),
+    },
+    8_000,
+  );
+}

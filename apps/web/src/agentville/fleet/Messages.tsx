@@ -129,6 +129,16 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
   const n = ids.length;
   const delivered = Object.values(results ?? {}).filter((r) => r.status === "delivered").length;
   const count = preview?.recipients.length ?? 0;
+  const tally = (status: string) =>
+    Object.values(results ?? {}).filter((r) => r.status === status).length;
+  const unconfirmed = tally("sent-unconfirmed");
+  const failed = tally("failed");
+  const skipped = tally("skipped");
+  const summary = [
+    unconfirmed && gt`${{ unconfirmed }} sent without a receipt`,
+    failed && gt`${{ failed }} failed`,
+    skipped && gt`${{ skipped }} skipped`,
+  ].filter(Boolean);
   return (
     <>
       <DialogTitle aria-live="polite">
@@ -146,9 +156,16 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
       </DialogTitle>
       {blocked && <p role="alert">{blocked}</p>}
       {error && <p role="alert">{error}</p>}
+      {!single && !preview && !results && (
+        <p>{gt`Sends one message straight into each chosen agent’s session. You’ll see exactly what arrives, and who gets it, before anything is sent.`}</p>
+      )}
       {preview ? (
         <>
+          {!results && <p>{gt`Each one gets exactly this, once, in its session:`}</p>}
           <pre>{preview.sent}</pre>
+          {results && !busy && !single && (
+            <p>{summary.length ? `${summary.join(" · ")}.` : gt`Every agent recorded it.`}</p>
+          )}
           <ul aria-live="polite">
             {preview.recipients.map((r) => (
               <li key={r.id}>
@@ -178,7 +195,9 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
                   <button onClick={review}>{gt`Review again`}</button>
                 </>
               ) : (
-                <button data-primary="" disabled={!!blocked} onClick={send}>{gt`Send`}</button>
+                <button data-primary="" disabled={!!blocked} onClick={send}>
+                  {count === 1 ? gt`Send to 1 agent` : gt`Send to ${{ count }} agents`}
+                </button>
               )}
             </>
           )}
@@ -218,7 +237,11 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
             </div>
           ))}
           <p aria-live="polite">
-            {n === 1 ? gt`1 agent will get it` : gt`${{ n }} agents will get it`}
+            {n === 0
+              ? gt`Nobody will get it yet`
+              : n === 1
+                ? gt`1 agent will get it`
+                : gt`${{ n }} agents will get it`}
           </p>
           <div className="max-h-52 overflow-auto">
             {eligible.map((a) => (
