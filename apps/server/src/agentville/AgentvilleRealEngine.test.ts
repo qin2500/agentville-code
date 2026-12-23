@@ -57,6 +57,12 @@ const { prepareHome, SECRET } = await upstreamModule<{
   readonly SECRET: string;
 }>("e2e/helpers.mjs");
 const decodeSnapshot = Schema.decodeUnknownEffect(AgentsSnapshot);
+interface Snapshot {
+  readonly gateway?: {
+    readonly outbox: ReadonlyArray<{ readonly id: string; readonly paused?: boolean }>;
+  } | null;
+}
+
 const claude = (name: string) => `claude-code:${home.IDS[name]}`;
 
 /** The engine on fixture homes, and Agentville Code attached to it with a signed-in browser. */
@@ -433,6 +439,66 @@ it.live("[parity:J3] page-only actions need the page's header, which Agentville 
       // Origin, and so imitate the page. These checks stop web pages, not local processes.
       expect((yield* direct({ "x-agentville-ui": "1" })).status, path).not.toBe(403);
     }
+  }),
+);
+
+it.live("a waiting message's countdown stops while the page says the pointer is on it", () =>
+  Effect.gen(function* () {
+    const createdAt = DateTime.toEpochMillis(yield* DateTime.now);
+    const { engine, call } = yield* makeFork({
+      home: (dir) => {
+        const env = home.makeHome(dir);
+        const data = NodePath.join(dir, "data");
+        const workdir = NodePath.join(dir, "gateway/work");
+        NodeFS.mkdirSync(data, { recursive: true });
+        NodeFS.mkdirSync(workdir, { recursive: true });
+        const put = (file: string, value: unknown) =>
+          NodeFS.writeFileSync(NodePath.join(data, file), JSON.stringify(value));
+        put("gateway.json", {
+          home: NodePath.join(dir, "gateway"),
+          name: "Gateway",
+          workdir,
+          keepAlive: false,
+        });
+        const message = { kind: "ask", agentId: "a", agentName: "Lead", to: "robin", body: "b" };
+        put(
+          "gateway-outbox.json",
+          ["o-1", "o-2"].map((id) => ({
+            ...message,
+            id,
+            subject: id,
+            createdAt,
+            status: "pending",
+          })),
+        );
+        return env;
+      },
+    });
+    /** The engine keeps a snapshot for a moment, so a change shows on one of the next polls. */
+    const shows = (ids: ReadonlyArray<string>) =>
+      Effect.promise(() =>
+        engine.until<Snapshot>("/agents", ({ gateway }) => {
+          const paused = gateway?.outbox.filter((item) => item.paused).map((item) => item.id);
+          return gateway?.outbox.length === 2 && paused?.join() === ids.join();
+        }),
+      );
+    const pause = (body: unknown) => call("/gateway/outbox/pause", { body });
+    // The engine reads the gateway's settings on the first request about it.
+    expect((yield* call("/gateway/status")).status).toBe(200);
+    yield* shows([]);
+    const direct = yield* Effect.promise(() =>
+      engine.request("/gateway/outbox/pause", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids: ["o-2"], paused: true }),
+      }),
+    );
+    expect(direct.status, "without the page's header").toBe(403);
+    expect((yield* pause({ ids: ["o-1", "unknown"], paused: true })).status).toBe(200);
+    yield* shows(["o-1"]);
+    expect((yield* pause({ ids: ["o-1"], paused: "yes" })).status).toBe(400);
+    expect((yield* pause({ ids: ["o-1"], paused: false })).status).toBe(200);
+    yield* shows([]);
   }),
 );
 

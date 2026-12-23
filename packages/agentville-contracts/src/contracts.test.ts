@@ -89,6 +89,17 @@ describe("AgentsSnapshot", () => {
     expect(lines.join("\n")).not.toContain("SECRET-value");
   });
 
+  it("reads whether an outgoing message is paused, and keeps the rest of the message", () => {
+    const item = { id: "o-1", kind: "ask", subject: "Invoices", autoAt: 1, held: false };
+    const outbox = [{ ...item, paused: true }, { ...item, paused: false }, item];
+    const snapshot = decodeSnapshot({
+      ...agentsFixture,
+      gateway: { ...agentsFixture.gateway, outbox },
+    });
+    expect(snapshot.gateway?.outbox).toEqual(outbox);
+    expect(snapshot.gateway?.outbox.map((entry) => entry.paused)).toEqual([true, false, undefined]);
+  });
+
   it("still refuses an answer that is not a snapshot", () => {
     expect(() => decodeSnapshot({ ...agentsFixture, agents: "none" })).toThrow();
     expect(() => decodeSnapshot({ agents: [] })).toThrow();

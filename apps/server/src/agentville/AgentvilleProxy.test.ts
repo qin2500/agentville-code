@@ -331,6 +331,7 @@ const MATRIX: ReadonlyArray<{
   { method: "POST", path: "/gateway/route/settings", scope: AuthSettingsWriteScope, ui: true },
   { method: "POST", path: "/gateway/route/decide", scope: AuthOrchestrationOperateScope, ui: true },
   { method: "POST", path: "/gateway/outbox/hold", scope: AuthOrchestrationOperateScope, ui: true },
+  { method: "POST", path: "/gateway/outbox/pause", scope: AuthOrchestrationOperateScope, ui: true },
   {
     method: "POST",
     path: "/gateway/outbox/decide",
@@ -563,6 +564,7 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
     "POST /browser/open/ack",
     "POST /gateway/outbox/decide",
     "POST /gateway/outbox/hold",
+    "POST /gateway/outbox/pause",
     "POST /gateway/route/decide",
     "POST /gateway/route/settings",
     "POST /gateway/routes",
