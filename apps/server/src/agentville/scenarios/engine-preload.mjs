@@ -3,6 +3,7 @@
  * It adds a movable clock, fake programs and names, loopback-only network, and the macOS branches
  * that AGENTVILLE_TEST=1 turns off (safe here: every program behind them is a fake).
  */
+import * as NodeAsyncHooks from "node:async_hooks";
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
@@ -113,14 +114,28 @@ globalThis.setInterval = (fn, ms, ...args) => add(true, () => fn(...args), ms);
 globalThis.clearTimeout = stop(real.clearTimeout);
 globalThis.clearInterval = stop(real.clearInterval);
 
-const BUSY = /^(FSReq|ProcessWrap|TCPConnectWrap|PipeConnectWrap|GetAddrInfoReq)/;
+const BUSY = /^(ProcessWrap|TCPConnectWrap|PipeConnectWrap|GetAddrInfoReq)/;
+// File work under way. process.getActiveResourcesInfo() leaves some of it out, and the clock must
+// never move past a read that has not answered yet.
+const fileWork = new Set();
+const FILE_WORK = /^(FSREQ|FILEHANDLECLOSEREQ)/;
+NodeAsyncHooks.createHook({
+  init(id, type) {
+    if (FILE_WORK.test(type)) fileWork.add(id);
+  },
+  before: (id) => fileWork.delete(id),
+  destroy: (id) => fileWork.delete(id),
+}).enable();
 let requests = 0; // fetches under way
 /** Waits (in real time) until the engine has nothing left to do but wait for a timer. */
 async function settle() {
   const { performance } = globalThis;
   let quiet = 0;
   for (const deadline = performance.now() + 5000; quiet < 3 && performance.now() < deadline;) {
-    const busy = requests > 0 || process.getActiveResourcesInfo().some((name) => BUSY.test(name));
+    const busy =
+      requests > 0 ||
+      fileWork.size > 0 ||
+      process.getActiveResourcesInfo().some((name) => BUSY.test(name));
     quiet = busy ? 0 : quiet + 1;
     if (busy) await new Promise((resolve) => real.setTimeout(resolve, 1));
     else await new Promise((resolve) => setImmediate(resolve));
