@@ -33,11 +33,10 @@ export async function request<A>(
   });
   if (!response.ok) {
     const detail: unknown = await response.json().catch(() => null);
-    throw new Error(
-      detail && typeof detail === "object" && "error" in detail && typeof detail.error === "string"
-        ? detail.error
-        : response.statusText || String(response.status),
-    );
+    // Some engine refusals pair a code in `error` with the readable `message`.
+    const fields = (detail ?? {}) as { error?: unknown; message?: unknown };
+    const text = [fields.message, fields.error].find((value) => typeof value === "string");
+    throw new Error(text ?? (response.statusText || String(response.status)));
   }
   return S.decodeUnknownSync(schema)(await response.json());
 }
