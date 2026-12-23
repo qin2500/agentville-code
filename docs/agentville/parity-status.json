@@ -10,14 +10,17 @@
     "evidence": []
   },
   "A3": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/panel/classifyMatrix.browser.test.tsx"]
   },
   "A4": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/panel/classifyMatrix.browser.test.tsx",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
+    ]
   },
   "A5": {
     "status": "todo",
@@ -35,34 +38,49 @@
     "evidence": []
   },
   "A8": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/panel/teamLayout.test.ts",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
+    ]
   },
   "A9": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/panel/teamLayout.test.ts",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
+    ]
   },
   "A10": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/panel/teamLayout.test.ts",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
+    ]
   },
   "A11": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/panel/teamLayout.test.ts",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
+    ]
   },
   "A12": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/panel/classifyMatrix.browser.test.tsx",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
+    ]
   },
   "A13": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"]
   },
   "B1": {
     "status": "todo",
@@ -266,9 +284,12 @@
     "evidence": []
   },
   "D1": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/panel/teamLayout.test.ts",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
+    ]
   },
   "D2": {
     "status": "todo",
@@ -281,9 +302,9 @@
     "evidence": []
   },
   "D4": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"]
   },
   "D5": {
     "status": "todo",
@@ -301,29 +322,38 @@
     "evidence": []
   },
   "D8": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/panel/teamLayout.test.ts",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
+    ]
   },
   "D9": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"]
   },
   "D10": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/panel/classifyMatrix.browser.test.tsx",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
+    ]
   },
   "D11": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"]
   },
   "D12": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/panel/teamLayout.test.ts",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
+    ]
   },
   "D13": {
     "status": "todo",
@@ -331,14 +361,14 @@
     "evidence": []
   },
   "D14": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"]
   },
   "D15": {
-    "status": "todo",
+    "status": "done",
     "wp": "PANEL-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"]
   },
   "E1": {
     "status": "todo",

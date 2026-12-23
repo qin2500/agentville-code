@@ -9,10 +9,13 @@ import { replaySnapshot } from "./replay.fixture";
 import type { createVillage } from "@matthxie/switchboard-city";
 import { expect, it, vi } from "vite-plus/test";
 import { fakeTimers, render } from "../../../test/render";
+import { usePanelStore } from "../panel/panelStore";
 import { VillagePage } from "../shell/VillagePage";
 import "../../index.css";
 
 it("renders visible Replay agents on /village, pauses when hidden and opens the owning thread", async () => {
+  localStorage.setItem("va.panel", JSON.stringify("docked"));
+  usePanelStore.getState().hydrateFromStorage();
   const payload = replaySnapshot();
   const agent = payload.agents[0]!;
   const original = window.fetch.bind(window);

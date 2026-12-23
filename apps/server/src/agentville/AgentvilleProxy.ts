@@ -82,6 +82,9 @@ const route = (
 export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/engine", AuthOrchestrationReadScope),
   route("GET", "/agents", AuthOrchestrationReadScope),
+  route("GET", "/search", AuthOrchestrationReadScope),
+  route("PATCH", "/overrides/:id", AuthSettingsWriteScope),
+  route("POST", "/notify/clear", AuthSettingsWriteScope),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
   route("GET", "/term/:id/job", AuthTerminalReadScope),
