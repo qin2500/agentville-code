@@ -3,7 +3,7 @@
  * leaf. Dropping an agent on a pane splits it on the nearest edge; dragging a pane's bar onto
  * another swaps them. Panes keep their live session when the tree around them changes.
  */
-import { useGT } from "gt-react";
+import { useGT, useMessages, type Msg } from "gt-react";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { EyeIcon, XIcon } from "lucide-react";
 
@@ -12,7 +12,10 @@ import { cn } from "../../lib/utils";
 import { EngineTerminalPane } from "../terminal/EngineTerminalPane";
 import type { TerminalHandle } from "../terminal/handle";
 import { useStatusText, useTerminalState } from "../terminal/useTerminalState";
-import { agentDragId, isAgentDrag } from "./drag";
+import { terminalBlock } from "../menu/activate";
+import { paneOfAgent } from "../panes/plain";
+import { villageStore } from "../village/store";
+import { agentDragId, draggedAgentId, isAgentDrag } from "./drag";
 import { muxKeyAction } from "./keys";
 import * as Mux from "./model";
 import {
@@ -47,6 +50,8 @@ interface Zone {
     readonly width: number;
     readonly height: number;
   };
+  /** Why the dragged agent can't open here; the drop is refused. */
+  readonly block?: string | Msg | null;
 }
 
 /** Keep the pointer's moves while it drags; a synthetic pointer has nothing to capture. */
@@ -58,11 +63,18 @@ function capture(event: ReactPointerEvent<HTMLElement>) {
   }
 }
 
+/** Why a dragged agent can't take a pane, as legacy `termBlock` at its dragover. */
+function dropBlock(id: string | null) {
+  const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
+  return agent ? terminalBlock(agent) : null;
+}
+
 const paneAt = (x: number, y: number) =>
   document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-mux-pane]") ?? null;
 
 export function MuxGrid(props: MuxGridProps) {
   const gt = useGT();
+  const m = useMessages();
   const wrap = useRef<HTMLDivElement>(null);
   const [zone, setZone] = useState<Zone | null>(null);
   const panes = Mux.count(props.layout);
@@ -104,9 +116,15 @@ export function MuxGrid(props: MuxGridProps) {
       data-mux-grid=""
       onDragOver={(event) => {
         if (!isAgentDrag(event.dataTransfer)) return;
+        const id = draggedAgentId();
+        const at = zoneAt(event.clientX, event.clientY, false);
+        // Onto its own pane: nothing to do.
+        if (!at || (id && at.target === (paneOfAgent(villageStore.getState().snapshot, id) ?? id)))
+          return setZone(null);
+        const block = dropBlock(id);
         event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        setZone(zoneAt(event.clientX, event.clientY, false));
+        event.dataTransfer.dropEffect = block ? "none" : "move";
+        setZone({ ...at, block });
       }}
       onDragLeave={(event) => {
         if (!wrap.current?.contains(event.relatedTarget as Node | null)) setZone(null);
@@ -117,6 +135,7 @@ export function MuxGrid(props: MuxGridProps) {
         setZone(null);
         if (!id || !at || at.side === "swap") return;
         event.preventDefault();
+        if (dropBlock(id)) return;
         splitPane(id, at.target, at.side);
       }}
     >
@@ -139,10 +158,18 @@ export function MuxGrid(props: MuxGridProps) {
           aria-hidden
           data-mux-drop={zone.side}
           data-mux-target={zone.target}
-          className="pointer-events-none absolute z-10 flex items-center justify-center rounded-sm border-2 border-primary/60 bg-primary/10 text-primary text-xs"
+          data-mux-refused={zone.block ? "" : undefined}
+          className={cn(
+            "pointer-events-none absolute z-10 flex items-center justify-center rounded-sm border-2 text-xs",
+            zone.block
+              ? "border-destructive/60 bg-destructive/10 text-destructive"
+              : "border-primary/60 bg-primary/10 text-primary",
+          )}
           style={zone.box}
         >
-          <span className="rounded bg-background/90 px-2 py-0.5">{zoneLabel(zone)}</span>
+          <span className="rounded bg-background/90 px-2 py-0.5">
+            {zone.block ? m(zone.block) : zoneLabel(zone)}
+          </span>
         </div>
       ) : null}
     </div>

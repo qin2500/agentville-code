@@ -1,8 +1,11 @@
 import { activateAgent } from "../menu/activate";
-import { useGT } from "gt-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { setAgentDragData } from "../mux/drag";
+import { useMux } from "../mux/store";
+import { useGT, useMessages } from "gt-react";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { observeResize } from "../../lib/observeResize";
+import { agentColor, BUCKET_LABEL, ROLE_LABEL, stoppedWhy } from "../panel/model";
 import { flushSync } from "react-dom";
 import {
   ago,
@@ -24,6 +27,8 @@ export function AgentTree({
   onMenu,
 }: PanelProps) {
   const gt = useGT();
+  const m = useMessages();
+  const terminalOpen = useMux((s) => s.open);
   const prefix = useId();
   const { agents, rank, snapshot, error } = useFleet(store);
   const [open, setOpen] = useState(new Set<string>());
@@ -278,27 +283,44 @@ export function AgentTree({
               const a = node?.a;
               const pill = node?.pill ?? group?.pill;
               const expandable = node && (node.collapsed || node.kids.length > 0);
+              const stopped = a ? stoppedWhy(a) : null;
+              const color = agentColor(a);
               const status =
-                a?.bucket === "stalled"
-                  ? a.severity === "error"
-                    ? gt`Error`
-                    : a.prompt
-                      ? gt`Needs a click`
-                      : gt`Needs you`
-                  : a?.bucket;
+                stopped !== null
+                  ? stopped
+                    ? gt`Stopped · ${{ why: stopped }}`
+                    : gt`Stopped`
+                  : a?.bucket === "stalled"
+                    ? a.severity === "error"
+                      ? gt`Error`
+                      : a.prompt
+                        ? gt`Needs a click`
+                        : gt`Needs you`
+                    : a && m(BUCKET_LABEL[a.bucket]);
               return (
                 <div
                   role="treeitem"
                   key={id}
                   id={`${prefix}-${i}`}
                   data-agent-id={a?.id}
+                  data-av-tnode=""
+                  draggable={terminalOpen && !!a}
+                  onDragStart={(e) => a && setAgentDragData(e.dataTransfer, a.id)}
                   aria-level={row.level}
                   aria-posinset={row.pos}
                   aria-setsize={row.setsize}
                   aria-expanded={expandable ? !node.collapsed : undefined}
                   aria-selected={a ? (selectedId ?? selected) === id : undefined}
                   className={`absolute flex items-center gap-1 rounded-md px-2 aria-selected:bg-accent ${a ? "border bg-card" : "font-semibold"} ${node?.ctx ? "opacity-60" : ""} ${current?.i === i ? "ring-1 ring-ring" : ""}`}
-                  style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+                  style={
+                    {
+                      left: box.x,
+                      top: box.y,
+                      width: box.w,
+                      height: box.h,
+                      ...(color ? { "--agent-color": color } : {}),
+                    } as CSSProperties
+                  }
                   onClick={() => {
                     move(id);
                     if (a) {
@@ -334,9 +356,16 @@ export function AgentTree({
                       <div className="min-w-0 flex-1 truncate">
                         {a?.role === "boss" && "♛ "}
                         {a?.name ?? group?.project}
+                        {a?.important && (
+                          <span aria-label={gt`Important`} data-av-tone="waiting">
+                            {" "}
+                            ★
+                          </span>
+                        )}
                         {a && (
                           <div className="truncate text-muted-foreground capitalize">
-                            {status} · {ago((snapshot?.serverTime ?? a.since) - a.since)} · {a.role}
+                            {status} · {ago((snapshot?.serverTime ?? a.since) - a.since)} ·{" "}
+                            {m(ROLE_LABEL[a.role])}
                           </div>
                         )}
                       </div>

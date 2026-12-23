@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 import { FIXTURE_NOW, makeAgent, MIN_MS } from "./fixtures";
 import { ago, agoLong, changesLabel, instructionChipInfo, stoppedWhy } from "./model";
@@ -302,7 +303,7 @@ describe("team grouping and classification [parity:D1] [parity:A8] [parity:A9] [
     expect(matchesFilters(agent, { ...EMPTY_FILTERS, bucket: "prompt" }, "")).toBe(true);
     expect(matchesFilters(agent, { ...EMPTY_FILTERS, bucket: "error" }, "")).toBe(false);
 
-    expect(changesLabel(agent.changes!)).toBe("+120 −14 · 3 files");
+    expect(mSource(changesLabel(agent.changes!))).toBe("+120 −14 · 3 files");
 
     const instr = instructionChipInfo({
       files: [{ path: "/work/alpha/CLAUDE.md", over: true, why: "40 KB exceeds 20 KB" }],
@@ -321,7 +322,9 @@ describe("team grouping and classification [parity:D1] [parity:A8] [parity:A9] [
 
     expect(ago(30_000)).toBe("<1m");
     expect(ago(45 * MIN_MS)).toBe("45m");
-    expect(agoLong(120 * MIN_MS)).toBe("2 hours");
+    expect(mSource(agoLong(30_000))).toBe("under a minute");
+    expect(mSource(agoLong(MIN_MS))).toBe("1 minute");
+    expect(mSource(agoLong(120 * MIN_MS))).toBe("2 hours");
   });
 });
 

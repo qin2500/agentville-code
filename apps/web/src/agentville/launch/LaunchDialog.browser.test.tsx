@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { useLaunch } from "./actions";
 import LaunchDialog from "./LaunchDialog";
@@ -66,4 +66,44 @@ it("[parity:B21] mounting the launch control makes no engine request", async () 
   expect(screen.container.querySelector("button")).toBeTruthy();
   expect(useLaunch.getState().request).toBeNull();
   expect(request).not.toHaveBeenCalled();
+});
+
+it("[parity:B2] [parity:D13] says it is choosing, reports a failed picker, and reviews on Ctrl+Enter", async () => {
+  const picker = Promise.withResolvers<Response>();
+  const calls: string[] = [];
+  const choices = { models: [""], efforts: [""], modes: [""], promptMax: 8000, nameMax: 80 };
+  using _fetch = vi.spyOn(window, "fetch").mockImplementation(async (url) => {
+    const path = String(url);
+    if (!path.startsWith("/api/agentville/")) return new Response(null, { status: 404 });
+    calls.push(path);
+    if (path.endsWith("/pick-folder")) return picker.promise;
+    if (path.endsWith("/act/preview"))
+      return Response.json({
+        command: "claude --bg",
+        cwd: "/work/typed",
+        provider: "claude",
+        blocked: "",
+        confirm: "x",
+      });
+    return Response.json({
+      ...choices,
+      projects: [],
+      defaultProvider: "claude",
+      providers: { claude: { ...choices, label: "Claude", available: true } },
+    });
+  });
+  await using screen = await render(<LaunchDialog />);
+  await screen.getByRole("button", { name: "New agent" }).click();
+  await page.getByRole("button", { name: "Browse…" }).click();
+  await expect.element(page.getByRole("button", { name: "Choosing…" })).toBeDisabled();
+  picker.resolve(Response.json({ error: "A folder picker is already open" }, { status: 409 }));
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("Couldn't pick a folder: A folder picker is already open");
+  await page.getByRole("textbox", { name: "Folder override (full path)" }).fill("/work/typed");
+  await page.getByRole("textbox", { name: "Prompt" }).fill("go");
+  await userEvent.keyboard("{Control>}{Enter}{/Control}");
+  await vi.waitFor(() => expect(document.querySelector("pre")?.textContent).toBe("claude --bg"));
+  expect(calls.filter((path) => path.endsWith("/act/run"))).toHaveLength(0);
+  useLaunch.setState({ request: null });
 });
