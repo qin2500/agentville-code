@@ -59,6 +59,60 @@ function writeCollapsedSections(sections: Readonly<Record<string, boolean>>): vo
   }
 }
 
+export type AddProvider = "claude" | "gemini";
+/** What this page knows of a sign-in it started; after a reload only the engine's `adding` is left. */
+export interface AddStepState {
+  readonly info?: AccountAddStartResponse;
+  readonly label: string;
+}
+export type AddSteps = Partial<Record<AddProvider, AddStepState>>;
+
+/** Takes the focus when its step appears. */
+function AddLabelField({
+  id,
+  onChange,
+  onFinish,
+  placeholder,
+  value,
+}: {
+  readonly id: string;
+  readonly onChange: (value: string) => void;
+  readonly onFinish: () => void;
+  readonly placeholder: string;
+  readonly value: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves focus into the step-2 account label input when the add flow opens
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+  return (
+    <div className="grid gap-1">
+      <label className="text-muted-foreground" htmlFor={id}>
+        <T>Name (optional)</T>
+      </label>
+      <Input
+        ref={inputRef}
+        autoComplete="off"
+        id={id}
+        maxLength={60}
+        nativeInput
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onFinish();
+          }
+        }}
+        placeholder={placeholder}
+        size="compact"
+        spellCheck={false}
+        value={value}
+      />
+    </div>
+  );
+}
+
 export interface AccountsMenuProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -74,9 +128,9 @@ export interface AccountsMenuProps {
   readonly menuError: string;
   readonly liveMessage: string;
   readonly edit: RowEditState | null;
-  readonly addInfo: AccountAddStartResponse | null;
-  readonly addLabel: string;
-  readonly addProvider: string;
+  readonly addSteps: AddSteps;
+  /** The provider the running `add` or `finish` action is for. */
+  readonly addProvider: AddProvider;
   readonly reloginId: string;
   readonly termName?: string | undefined;
   readonly now: number;
@@ -86,10 +140,10 @@ export interface AccountsMenuProps {
   readonly onSwitchTarget: (target: string) => void;
   readonly onShowSwitchProgress: () => void;
   readonly onCaptureLogin: () => void;
-  readonly onAddStart: (provider: "claude" | "gemini") => void;
-  readonly onAddLabelChange: (value: string) => void;
-  readonly onAddFinish: () => void;
-  readonly onAddCancel: () => void;
+  readonly onAddStart: (provider: AddProvider) => void;
+  readonly onAddLabelChange: (provider: AddProvider, value: string) => void;
+  readonly onAddFinish: (provider: AddProvider) => void;
+  readonly onAddCancel: (provider: AddProvider) => void;
   readonly onRelogin: (id: string) => void;
   readonly onRowMenuAction: (action: AccountRowActionId, id: string) => void;
   readonly onEditChange: (value: string) => void;
@@ -120,8 +174,7 @@ export function AccountsMenu({
   menuError,
   liveMessage,
   edit,
-  addInfo,
-  addLabel,
+  addSteps,
   addProvider,
   reloginId,
   termName,
@@ -155,16 +208,11 @@ export function AccountsMenu({
     readCollapsedSections(),
   );
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
-  const addInputRef = useRef<HTMLInputElement>(null);
 
-  const adding = Boolean(list?.adding);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves focus into the step-2 account label input when the add flow opens
-  useEffect(() => {
-    if (open && adding && !reloginId) {
-      addInputRef.current?.focus();
-    }
-  }, [open, adding, reloginId]);
+  const claudeAdding = Boolean(list?.adding);
+  const geminiAdding = Boolean(list?.byProvider?.gemini?.adding);
+  const claudeInfo = addSteps.claude?.info;
+  const geminiInfo = addSteps.gemini?.info;
 
   const toggleSection = (sectionId: string) => {
     setCollapsed((prev) => {
@@ -226,7 +274,7 @@ export function AccountsMenu({
     list && !list.login.id && (list.login.present || currentId === "personal"),
   );
   const hasClaudeRows = showPoolRow || showPersonalRow || accounts.length > 0;
-  const addDisabled = busy || !list || adding;
+  const addDisabled = busy || !list;
 
   const autoSwitch = list?.autoSwitch;
   const blockedTooBig = autoSwitch?.blocked?.reason === "too_big" ? autoSwitch.blocked : null;
@@ -482,7 +530,7 @@ export function AccountsMenu({
                           key={account.id}
                           account={account}
                           active={currentId === account.id}
-                          adding={adding}
+                          adding={claudeAdding}
                           busy={busy}
                           canSwitch={currentId !== account.id && !banned}
                           company={Boolean(account.orgKind && account.orgKind !== "personal")}
@@ -588,7 +636,7 @@ export function AccountsMenu({
                           key={account.id}
                           account={account}
                           active={Boolean(account.signedIn || geminiGroup.active === account.id)}
-                          adding={adding}
+                          adding={geminiAdding}
                           busy={busy}
                           edit={edit}
                           hasMenu
@@ -599,6 +647,7 @@ export function AccountsMenu({
                           onEditCancel={onEditCancel}
                           onEditChange={onEditChange}
                           onMenuAction={onRowMenuAction}
+                          onRelogin={onRelogin}
                           onRemoveConfirm={onRemoveConfirm}
                           onRenameSubmit={onRenameSubmit}
                           onReserveSubmit={onReserveSubmit}
@@ -615,7 +664,10 @@ export function AccountsMenu({
                   <>
                     <p className="px-2 py-0.5 text-muted-foreground">
                       <T>Not signed in</T> ·{" "}
-                      <InlineButton disabled={addDisabled} onClick={() => onAddStart("gemini")}>
+                      <InlineButton
+                        disabled={addDisabled || geminiAdding}
+                        onClick={() => onAddStart("gemini")}
+                      >
                         <T>Add</T>
                       </InlineButton>
                     </p>
@@ -628,7 +680,7 @@ export function AccountsMenu({
             </div>
           ) : null}
 
-          {adding && addProvider !== "gemini" ? (
+          {claudeAdding ? (
             <div
               aria-labelledby="acct-add-h"
               className="grid gap-2 rounded-md border border-border bg-muted/30 p-2.5"
@@ -646,7 +698,7 @@ export function AccountsMenu({
                 )}
               </p>
               <p className="text-muted-foreground">
-                {addInfo?.opened ? (
+                {claudeInfo?.opened ? (
                   <T>
                     A <Var>{termName || gt`terminal`}</Var> window is running{" "}
                     <code className="font-mono text-foreground" dir="ltr">
@@ -661,7 +713,7 @@ export function AccountsMenu({
                       <Var>{LOGIN_CMD}</Var>
                     </code>{" "}
                     in a terminal
-                    <Var>{addInfo?.error ? ` (${addInfo.error})` : ""}</Var>.
+                    <Var>{claudeInfo?.error ? ` (${claudeInfo.error})` : ""}</Var>.
                   </T>
                 )}{" "}
                 {reloginAccount ? (
@@ -677,7 +729,7 @@ export function AccountsMenu({
                   </T>
                 )}
               </p>
-              {!addInfo?.opened ? (
+              {!claudeInfo?.opened ? (
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={() => void handleCopyLogin()} size="xs" variant="ghost">
                     {copyStatus === "copied" ? (
@@ -691,42 +743,35 @@ export function AccountsMenu({
                 </div>
               ) : null}
               {!reloginAccount ? (
-                <div className="grid gap-1">
-                  <label className="text-muted-foreground" htmlFor="acct-add-label">
-                    <T>Name (optional)</T>
-                  </label>
-                  <Input
-                    ref={addInputRef}
-                    autoComplete="off"
-                    id="acct-add-label"
-                    maxLength={60}
-                    nativeInput
-                    onChange={(event) => onAddLabelChange(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        onAddFinish();
-                      }
-                    }}
-                    placeholder={gt`e.g. Work`}
-                    size="compact"
-                    spellCheck={false}
-                    value={addLabel}
-                  />
-                </div>
+                <AddLabelField
+                  id="acct-add-label"
+                  onChange={(value) => onAddLabelChange("claude", value)}
+                  onFinish={() => onAddFinish("claude")}
+                  placeholder={gt`e.g. Work`}
+                  value={addSteps.claude?.label ?? ""}
+                />
               ) : null}
               <div className="flex flex-wrap gap-2">
-                <Button disabled={Boolean(working)} onClick={onAddFinish} size="xs">
-                  {working === "finish" ? <T>Saving…</T> : <T>I've logged in</T>}
+                <Button disabled={Boolean(working)} onClick={() => onAddFinish("claude")} size="xs">
+                  {working === "finish" && addProvider === "claude" ? (
+                    <T>Saving…</T>
+                  ) : (
+                    <T>I've logged in</T>
+                  )}
                 </Button>
-                <Button disabled={Boolean(working)} onClick={onAddCancel} size="xs" variant="ghost">
+                <Button
+                  disabled={Boolean(working)}
+                  onClick={() => onAddCancel("claude")}
+                  size="xs"
+                  variant="ghost"
+                >
                   <T>Cancel</T>
                 </Button>
               </div>
             </div>
           ) : null}
 
-          {adding && addProvider === "gemini" ? (
+          {geminiAdding ? (
             <div
               aria-labelledby="acct-gadd-h"
               className="grid gap-2 rounded-md border border-border bg-muted/30 p-2.5"
@@ -737,7 +782,7 @@ export function AccountsMenu({
                 <T>Add Gemini account · step 2 of 2</T>
               </p>
               <p className="text-muted-foreground">
-                {addInfo?.opened ? (
+                {geminiInfo?.opened ? (
                   <T>
                     A <Var>{termName || gt`terminal`}</Var> window is running{" "}
                     <code className="font-mono text-foreground" dir="ltr">
@@ -752,7 +797,7 @@ export function AccountsMenu({
                       agy
                     </code>{" "}
                     in a terminal
-                    <Var>{addInfo?.error ? ` (${addInfo.error})` : ""}</Var>.
+                    <Var>{geminiInfo?.error ? ` (${geminiInfo.error})` : ""}</Var>.
                   </T>
                 )}{" "}
                 <T>
@@ -760,34 +805,27 @@ export function AccountsMenu({
                   come back.
                 </T>
               </p>
-              <div className="grid gap-1">
-                <label className="text-muted-foreground" htmlFor="acct-add-label">
-                  <T>Name (optional)</T>
-                </label>
-                <Input
-                  ref={addInputRef}
-                  autoComplete="off"
-                  id="acct-add-label"
-                  maxLength={60}
-                  nativeInput
-                  onChange={(event) => onAddLabelChange(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      onAddFinish();
-                    }
-                  }}
-                  placeholder={gt`Google account`}
-                  size="compact"
-                  spellCheck={false}
-                  value={addLabel}
-                />
-              </div>
+              <AddLabelField
+                id="acct-gadd-label"
+                onChange={(value) => onAddLabelChange("gemini", value)}
+                onFinish={() => onAddFinish("gemini")}
+                placeholder={gt`Google account`}
+                value={addSteps.gemini?.label ?? ""}
+              />
               <div className="flex flex-wrap gap-2">
-                <Button disabled={Boolean(working)} onClick={onAddFinish} size="xs">
-                  {working === "finish" ? <T>Saving…</T> : <T>I've signed in</T>}
+                <Button disabled={Boolean(working)} onClick={() => onAddFinish("gemini")} size="xs">
+                  {working === "finish" && addProvider === "gemini" ? (
+                    <T>Saving…</T>
+                  ) : (
+                    <T>I've signed in</T>
+                  )}
                 </Button>
-                <Button disabled={Boolean(working)} onClick={onAddCancel} size="xs" variant="ghost">
+                <Button
+                  disabled={Boolean(working)}
+                  onClick={() => onAddCancel("gemini")}
+                  size="xs"
+                  variant="ghost"
+                >
                   <T>Cancel</T>
                 </Button>
               </div>
@@ -800,7 +838,7 @@ export function AccountsMenu({
               render={
                 <Button
                   aria-label={gt`Add account (Claude)`}
-                  disabled={addDisabled}
+                  disabled={addDisabled || claudeAdding}
                   onClick={() => onAddStart("claude")}
                   size="xs"
                   variant="ghost"
@@ -819,7 +857,7 @@ export function AccountsMenu({
                         ? gt`Sign in to Gemini again`
                         : gt`Add Gemini account`
                     }
-                    disabled={addDisabled}
+                    disabled={addDisabled || geminiAdding}
                     onClick={() => onAddStart("gemini")}
                     size="xs"
                     variant="ghost"

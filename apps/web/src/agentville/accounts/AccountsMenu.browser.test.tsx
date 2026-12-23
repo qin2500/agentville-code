@@ -29,6 +29,7 @@ interface MockBackendState {
   undoHandler?: (() => Response) | undefined;
   patches: Array<{ id: string; body: Record<string, unknown> }>;
   addStarts: Array<Record<string, unknown>>;
+  addEnds: Array<{ step: string; body: Record<string, unknown> }>;
   freeResets: Array<string>;
   /** Every POST to the claude.ai watch route. */
   watches: Array<{ path: string; method: string; body: Record<string, unknown> }>;
@@ -83,6 +84,7 @@ function createMockBackend(initial: Partial<MockBackendState> = {}): {
     undoHandler: initial.undoHandler,
     patches: [],
     addStarts: [],
+    addEnds: [],
     freeResets: [],
     watches: [],
   };
@@ -157,6 +159,33 @@ function createMockBackend(initial: Partial<MockBackendState> = {}): {
         accounts: [...state.list.accounts, saved],
       };
       return Response.json({ account: saved });
+    }
+    const setGeminiAdding = (adding: boolean) => {
+      const gemini = state.list.byProvider?.gemini ?? { accounts: [] };
+      state.list = {
+        ...state.list,
+        byProvider: { ...state.list.byProvider, gemini: { ...gemini, adding } },
+      };
+    };
+    const addStep = url.pathname.replace("/api/agentville/accounts/add/", "");
+    if (method === "POST" && (addStep === "finish" || addStep === "cancel"))
+      state.addEnds.push({ step: addStep, body });
+    if (url.pathname === "/api/agentville/accounts/add/cancel" && method === "POST") {
+      if (body.provider === "gemini") setGeminiAdding(false);
+      else state.list = { ...state.list, adding: false };
+      return Response.json({ restored: body.provider !== "gemini" });
+    }
+    if (body.provider === "gemini" && addStep === "start" && method === "POST") {
+      state.addStarts.push(body);
+      setGeminiAdding(true);
+      return Response.json({ command: "agy", opened: true, terminal: "Terminal" });
+    }
+    if (body.provider === "gemini" && addStep === "finish" && method === "POST") {
+      setGeminiAdding(false);
+      return Response.json({
+        account: { id: "G", label: "Google", email: "g@example.com", signedIn: true },
+        restored: true,
+      });
     }
     if (url.pathname === "/api/agentville/accounts/add/start" && method === "POST") {
       state.addStarts.push(body);
@@ -856,5 +885,132 @@ describe("claude.ai free reset and account notice", () => {
     await expect.element(page.getByCss("[data-acct-notice]")).not.toBeInTheDocument();
     expect(clears).toHaveLength(1);
     pageFetch.mockRestore();
+  });
+});
+
+describe("adding accounts of two providers", () => {
+  const list: AccountsListResponse = {
+    active: "A",
+    pool: { available: false },
+    login: { present: true, id: "A" },
+    adding: false,
+    accounts: [{ id: "A", label: "Work", email: "work@example.com", signedIn: true }],
+    byProvider: {
+      gemini: {
+        accounts: [
+          {
+            id: "G",
+            label: "Google",
+            email: "g@example.com",
+            signedIn: true,
+            provider: "gemini",
+          },
+        ],
+        adding: false,
+      },
+    },
+  };
+  const providers = {
+    claude: {
+      button: "Add account (Claude)",
+      other: "Sign in to Gemini again",
+      step: "Add account · step 2 of 2",
+      done: "I've logged in",
+      body: {},
+    },
+    gemini: {
+      button: "Sign in to Gemini again",
+      other: "Add account (Claude)",
+      step: "Add Gemini account · step 2 of 2",
+      done: "I've signed in",
+      body: { provider: "gemini" },
+    },
+  };
+  const menu = page.getByCss("[data-acct-menu-pop]");
+  const steps = menu.getByCss("[data-acct-add]");
+
+  it.each(["claude", "gemini"] as const)(
+    "shows only step 2 of a pending %s sign-in, before and after a reload, until it is finished or cancelled [parity:F2]",
+    async (provider) => {
+      const { button, other, step, done, body } = providers[provider];
+      const { state, api } = createMockBackend({ list });
+      const only = async () => {
+        await expect.element(steps.getByText(step, { exact: true })).toBeVisible();
+        expect(steps.elements()).toHaveLength(1);
+        await expect.element(menu.getByRole("button", { name: button })).toBeDisabled();
+        await expect.element(menu.getByRole("button", { name: other })).toBeEnabled();
+      };
+      const start = async () => {
+        await menu.getByRole("button", { name: button }).click();
+        await only();
+      };
+      {
+        await using _page = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+        await page.getByCss("[data-acct-trigger]").click();
+        await start();
+        await steps.getByRole("button", { name: "Cancel" }).click();
+        await expect.element(steps).not.toBeInTheDocument();
+        await start();
+        await steps.getByRole("textbox", { name: "Name (optional)" }).fill("Before the reload");
+      }
+
+      // A new page knows only what the engine says.
+      await using _reloaded = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+      await page.getByCss("[data-acct-trigger]").click();
+      await only();
+      await steps.getByRole("button", { name: "Cancel" }).click();
+      await expect.element(steps).not.toBeInTheDocument();
+      await start();
+      await steps.getByRole("textbox", { name: "Name (optional)" }).fill("Side");
+      await steps.getByRole("button", { name: done }).click();
+      await expect.element(steps).not.toBeInTheDocument();
+
+      expect(state.addStarts).toEqual([body, body, body]);
+      expect(state.addEnds).toEqual([
+        { step: "cancel", body },
+        { step: "cancel", body },
+        { step: "finish", body: { label: "Side", ...body } },
+      ]);
+    },
+  );
+
+  it("keeps two pending sign-ins apart: finishing one leaves the other [parity:F2]", async () => {
+    const { state, api } = createMockBackend({
+      list: {
+        ...list,
+        adding: true,
+        byProvider: { gemini: { ...list.byProvider!.gemini!, adding: true } },
+      },
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    await expect.element(steps.getByText(providers.claude.step, { exact: true })).toBeVisible();
+    await expect.element(steps.getByText(providers.gemini.step, { exact: true })).toBeVisible();
+
+    await steps.nth(1).getByRole("textbox", { name: "Name (optional)" }).fill("Google");
+    await steps.getByRole("button", { name: "I've signed in" }).click();
+    await expect
+      .element(steps.getByText(providers.gemini.step, { exact: true }))
+      .not.toBeInTheDocument();
+    await expect.element(steps.getByRole("textbox", { name: "Name (optional)" })).toHaveValue("");
+    await steps.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(steps).not.toBeInTheDocument();
+    expect(state.addEnds).toEqual([
+      { step: "finish", body: { label: "Google", provider: "gemini" } },
+      { step: "cancel", body: {} },
+    ]);
+  });
+
+  it("signs a Gemini account in again with Gemini, not Claude [parity:F2]", async () => {
+    const { state, api } = createMockBackend({
+      list: { ...list, adding: true },
+      usage: [{ id: "G", error: "Couldn't refresh the login" }],
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    // Claude's pending sign-in does not hold Gemini's button back.
+    await menu.getByRole("button", { name: "Sign in again as g@example.com" }).click();
+    await expect.element(steps.getByText(providers.gemini.step, { exact: true })).toBeVisible();
+    expect(state.addStarts).toEqual([{ provider: "gemini" }]);
   });
 });

@@ -1,7 +1,6 @@
 import {
   accountsApi,
   agentsStore,
-  type AccountAddStartResponse,
   type AccountsApi,
   type AccountsListResponse,
   type AccountStatusResponse,
@@ -19,7 +18,7 @@ import { ensureLocalApi } from "~/localApi";
 import { resolveThreadRouteRef } from "~/threadRoutes";
 import { OPEN_ACCOUNTS_MENU_EVENT } from "../registry/agentActions/act-accounts";
 import { useAccountNotice } from "./accountNotice";
-import { AccountsMenu } from "./AccountsMenu";
+import { AccountsMenu, type AddProvider, type AddSteps, type AddStepState } from "./AccountsMenu";
 import type { RowEditState } from "./AccountRow";
 import { AccountSwitchDialog, type SwitchDialogState } from "./AccountSwitchDialog";
 import {
@@ -68,9 +67,10 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   const [menuError, setMenuError] = useState("");
   const [liveMessage, setLiveMessage] = useState("");
   const [edit, setEdit] = useState<RowEditState | null>(null);
-  const [addInfo, setAddInfo] = useState<AccountAddStartResponse | null>(null);
-  const [addLabel, setAddLabel] = useState("");
-  const [addProvider, setAddProvider] = useState("claude");
+  // Each provider has its own sign-in, and both can be pending at once.
+  const [addSteps, setAddSteps] = useState<AddSteps>({});
+  /** The provider the running `add` or `finish` action is for. */
+  const [addProvider, setAddProvider] = useState<AddProvider>("claude");
   const [reloginId, setReloginId] = useState("");
   const [dialog, setDialog] = useState<SwitchDialogState>(INITIAL_DIALOG);
   const [fetchedAt, setFetchedAt] = useState(() => now ?? Date.now());
@@ -269,7 +269,13 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     }).then(() => loadUsage(false, false));
   };
 
-  const handleAddStart = (provider: "claude" | "gemini") => {
+  const setAddStep = (provider: AddProvider, step: AddStepState | null) =>
+    setAddSteps(({ [provider]: _old, ...others }) =>
+      step ? { ...others, [provider]: step } : others,
+    );
+
+  const handleAddStart = (provider: AddProvider) => {
+    setAddProvider(provider);
     void runMenuAction("add", async () => {
       if (provider === "gemini") {
         let res = await api.addStart({ provider: "gemini" });
@@ -281,20 +287,15 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
           res = await api.addStart({ provider: "gemini", force: true });
         }
         if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
-        setAddInfo(res.data);
-        setAddLabel("");
-        setReloginId("");
-        setAddProvider("gemini");
+        setAddStep("gemini", { info: res.data, label: "" });
         return {
           ok: true,
           announcement: gt`Step 2: sign in in the browser, paste the code into the terminal, then choose I've signed in`,
         };
       }
-      setAddProvider("claude");
       const res = await api.addStart();
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
-      setAddInfo(res.data);
-      setAddLabel("");
+      setAddStep("claude", { info: res.data, label: "" });
       setReloginId("");
       return {
         ok: true,
@@ -304,13 +305,19 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   };
 
   const handleRelogin = (id: string) => {
-    if (working || dialog.view === "busy" || list?.adding) return;
+    if (working || dialog.view === "busy") return;
+    const gemini = list?.byProvider?.gemini;
+    if (gemini?.accounts.some((entry) => entry.id === id)) {
+      // One Google account: signing in again is the same step as adding it.
+      if (!gemini.adding) handleAddStart("gemini");
+      return;
+    }
+    if (list?.adding) return;
+    setAddProvider("claude");
     void runMenuAction("add", async () => {
-      setAddProvider("claude");
       const res = await api.addStart();
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
-      setAddInfo(res.data);
-      setAddLabel("");
+      setAddStep("claude", { info: res.data, label: "" });
       setReloginId(id);
       return {
         ok: true,
@@ -319,19 +326,18 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     });
   };
 
-  const handleAddFinish = () => {
+  const handleAddFinish = (provider: AddProvider) => {
+    setAddProvider(provider);
     void runMenuAction("finish", async () => {
       const res = await api.addFinish({
-        label: addLabel.trim(),
-        ...(addProvider === "gemini" ? { provider: "gemini" } : {}),
+        label: (addSteps[provider]?.label ?? "").trim(),
+        ...(provider === "gemini" ? { provider } : {}),
       });
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
-      const wasRelogin = reloginId === res.data.account.id;
+      const wasRelogin = provider === "claude" && reloginId === res.data.account.id;
       const savedLabel = res.data.account.label;
-      setAddInfo(null);
-      setAddLabel("");
-      setAddProvider("claude");
-      setReloginId("");
+      setAddStep(provider, null);
+      if (provider === "claude") setReloginId("");
       return {
         ok: true,
         announcement: wasRelogin
@@ -341,13 +347,12 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     });
   };
 
-  const handleAddCancel = () => {
+  const handleAddCancel = (provider: AddProvider) => {
     void runMenuAction("add-cancel", async () => {
-      const res = await api.addCancel(addProvider);
+      const res = await api.addCancel(provider);
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
-      setAddInfo(null);
-      setReloginId("");
-      setAddProvider("claude");
+      setAddStep(provider, null);
+      if (provider === "claude") setReloginId("");
       return { ok: true, announcement: gt`Adding cancelled` };
     });
   };
@@ -621,9 +626,8 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   return (
     <>
       <AccountsMenu
-        addInfo={addInfo}
-        addLabel={addLabel}
         addProvider={addProvider}
+        addSteps={addSteps}
         currentId={currentId}
         currentLabel={nameOf(currentId)}
         edit={edit}
@@ -634,7 +638,9 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         now={clockNow}
         onAddCancel={handleAddCancel}
         onAddFinish={handleAddFinish}
-        onAddLabelChange={setAddLabel}
+        onAddLabelChange={(provider, label) =>
+          setAddSteps((prev) => ({ ...prev, [provider]: { ...prev[provider], label } }))
+        }
         onAddStart={handleAddStart}
         onCaptureLogin={handleCaptureLogin}
         onEditCancel={() => setEdit(null)}

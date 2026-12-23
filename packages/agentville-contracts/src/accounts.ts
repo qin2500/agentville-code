@@ -166,6 +166,8 @@ export const ProviderAccountsGroup = Schema.Struct({
   accounts: Schema.Array(SavedAccount),
   error: Schema.optionalKey(Schema.String),
   exhausted: Schema.optionalKey(Schema.NullOr(Schema.Struct({ until: Schema.Number }))),
+  /** This provider's own pending sign-in; the list's top-level `adding` is Claude's only. */
+  adding: Schema.optionalKey(Schema.Boolean),
 });
 export type ProviderAccountsGroup = typeof ProviderAccountsGroup.Type;
 
