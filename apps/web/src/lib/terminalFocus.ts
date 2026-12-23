@@ -4,15 +4,21 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 
+/** Where a thread's terminal lives. Terminal commands (split, new, close, cycle) act on it. */
 export type TerminalFocusOwner = "drawer" | "right-panel";
 
-/** `doc` is the window to ask about: each thread pop-out has its own focus. */
-export function getTerminalFocusOwner(doc: Document = document): TerminalFocusOwner | null {
+/**
+ * `doc` is the window to ask about: each thread pop-out has its own focus. `"agentville"` is an
+ * engine terminal: it counts as terminal focus, but no thread's terminal commands apply to it.
+ */
+export function getTerminalFocusOwner(
+  doc: Document = document,
+): TerminalFocusOwner | "agentville" | null {
   const activeElement = doc.activeElement;
   if (!(activeElement instanceof HTMLElement)) return null;
   if (!activeElement.isConnected) return null;
   const owner = activeElement.closest<HTMLElement>("[data-terminal-owner]")?.dataset.terminalOwner;
-  if (owner === "drawer" || owner === "right-panel") return owner;
+  if (owner === "drawer" || owner === "right-panel" || owner === "agentville") return owner;
   return null;
 }
 

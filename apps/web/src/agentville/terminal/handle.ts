@@ -11,7 +11,7 @@ import { terminalThemeFromApp } from "../../components/ThreadTerminalDrawer";
 import { isElectron } from "../../env";
 import { ensureLocalApi } from "../../localApi";
 import { webGhosttyHost } from "../../terminal/ghostty/host";
-import { CLEAR_VIEW, NEWLINE_INPUT, terminalKeyAction } from "./keys";
+import { CLEAR_VIEW, isTypedInput, NEWLINE_INPUT, terminalKeyAction } from "./keys";
 import { TerminalSession, type TerminalGrid } from "./session";
 import type { TerminalTransport } from "./transport";
 
@@ -172,7 +172,7 @@ export class TerminalHandle {
       theme: terminalThemeFromApp(this.element),
       font: { size: this.fontSize },
       visible: this.shown,
-      onData: (data) => this.session.input(data),
+      onData: (data) => this.input(data),
       onBinary: (data) => this.session.passthrough(data),
       onReply: (data) => this.session.passthrough(data),
       onResize: (cols, rows) => this.session.setSize(cols, rows),
@@ -195,6 +195,13 @@ export class TerminalHandle {
     return this.creating;
   }
 
+  /** Typing shows what is typed: a view scrolled back jumps to the bottom, as in any terminal. */
+  private input(data: string) {
+    const surface = this.surface;
+    if (surface && isTypedInput(data) && !surface.isAtBottom()) surface.scrollToBottom();
+    this.session.input(data);
+  }
+
   private beforeKey(event: KeyboardEvent): boolean {
     if (this.callbacks.onKey?.(event)) {
       event.preventDefault();
@@ -206,7 +213,7 @@ export class TerminalHandle {
     event.preventDefault();
     event.stopPropagation();
     if (action === "close") this.callbacks.onClose?.();
-    else if (action === "newline") this.session.input(NEWLINE_INPUT);
+    else if (action === "newline") this.input(NEWLINE_INPUT);
     else if (action === "find") this.callbacks.onFind?.();
     else this.clearView();
     return false;

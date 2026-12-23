@@ -210,6 +210,9 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       return;
     }
     const doc = eventDocument(event);
+    const terminalFocusOwner = getTerminalFocusOwner(doc);
+    // An engine terminal's keys are its own; the chat's terminal commands would hit its drawer.
+    if (terminalFocusOwner === "agentville") return;
     const { keybindings } = input;
     if (preventRepeatedTerminalCloseShortcut(event, keybindings)) {
       event.stopPropagation();
@@ -223,7 +226,6 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     if (!input.enabled || isCommandPaletteOpen(view)) return;
     const inSideChatPane = sideChatOwnerFor(event.target) !== null;
     if (!inSideChatPane && handleFindShortcut(event)) return;
-    const terminalFocusOwner = getTerminalFocusOwner(doc);
     if (event.defaultPrevented && terminalFocusOwner === null) return;
     let cachedShortcutContext: ReturnType<ChatShortcutsInput["getShortcutContext"]> | undefined;
     const getShortcutContext = () => {
@@ -311,6 +313,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     if (!pendingStops.current.delete(event) || owner.querySelector(ESCAPE_LAYER_SELECTOR)) return;
     const run = input.commands["thread.stop"];
     const terminalFocusOwner = getTerminalFocusOwner(owner);
+    if (terminalFocusOwner === "agentville") return;
     if (!run || run({ event, terminalFocusOwner }) === false) return;
     popupOwners.delete(owner);
     event.preventDefault();
