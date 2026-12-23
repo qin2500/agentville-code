@@ -33,18 +33,24 @@ function sameOrigin(left: string, right: string): boolean {
   );
 }
 
-/** The app window's session: a short allowlist, and only for the app's own pages. */
+/**
+ * The app window's session: a short allowlist, and only for the app's own pages. The one addition
+ * to the legacy list is the microphone, without camera or screen, for T3's voice input.
+ */
 export function installAppPermissionHandlers(
   session: PermissionSession,
   applicationUrl: string,
 ): void {
-  const allowed = (permission: string, url: string) =>
-    APP_PERMISSIONS.has(permission) && sameOrigin(url, applicationUrl);
-  session.setPermissionRequestHandler((contents, permission, callback, details) =>
-    callback(allowed(permission, details.requestingUrl || contents.getURL())),
-  );
-  session.setPermissionCheckHandler((_contents, permission, requestingOrigin) =>
-    allowed(permission, requestingOrigin),
+  const allowed = (permission: string, url: string, microphoneOnly: boolean) =>
+    (APP_PERMISSIONS.has(permission) || (permission === "media" && microphoneOnly)) &&
+    sameOrigin(url, applicationUrl);
+  session.setPermissionRequestHandler((contents, permission, callback, details) => {
+    const types = "mediaTypes" in details ? details.mediaTypes : undefined;
+    const microphoneOnly = types?.length === 1 && types[0] === "audio";
+    callback(allowed(permission, details.requestingUrl || contents.getURL(), microphoneOnly));
+  });
+  session.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) =>
+    allowed(permission, requestingOrigin, details.mediaType === "audio"),
   );
 }
 

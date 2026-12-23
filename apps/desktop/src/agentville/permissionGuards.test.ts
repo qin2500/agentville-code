@@ -62,6 +62,48 @@ describe("Agentville permission guards", () => {
     assert.deepStrictEqual(browser.asks("notifications", "https://example.com/"), [false, false]);
   });
 
+  it("[parity:I6] allows only the microphone, and only from the app's own pages", () => {
+    const { session } = fakeSession();
+    let request: Parameters<Electron.Session["setPermissionRequestHandler"]>[0] = null;
+    let check: Parameters<Electron.Session["setPermissionCheckHandler"]>[0] = null;
+    installAppPermissionHandlers(
+      {
+        ...session,
+        setPermissionRequestHandler: (handler) => {
+          request = handler;
+        },
+        setPermissionCheckHandler: (handler) => {
+          check = handler;
+        },
+      },
+      APP_URL,
+    );
+    const requested = (url: string, mediaTypes: Array<"audio" | "video">) => {
+      let granted: boolean | undefined;
+      request?.(
+        { getURL: () => url } as Electron.WebContents,
+        "media",
+        (value) => {
+          granted = value;
+        },
+        { requestingUrl: url, isMainFrame: true, mediaTypes },
+      );
+      return granted;
+    };
+    const checked = (url: string, mediaType: "audio" | "video" | "unknown") =>
+      check?.(null, "media", url, { isMainFrame: true, mediaType });
+
+    assert.strictEqual(requested(APP_URL, ["audio"]), true);
+    assert.strictEqual(checked(APP_URL, "audio"), true);
+    for (const types of [["video"], ["audio", "video"], []] as const) {
+      assert.strictEqual(requested(APP_URL, [...types]), false, types.join());
+    }
+    assert.strictEqual(checked(APP_URL, "video"), false);
+    assert.strictEqual(checked(APP_URL, "unknown"), false);
+    assert.strictEqual(requested("https://example.com/", ["audio"]), false);
+    assert.strictEqual(checked("https://example.com/", "audio"), false);
+  });
+
   it("[parity:I6] denies a browser tab navigating to the engine, the app or a non-web URL", () => {
     const own = [APP_URL, "http://127.0.0.1:5275"];
     assert.strictEqual(isAllowedBrowserUrl("https://example.com/", own), true);
