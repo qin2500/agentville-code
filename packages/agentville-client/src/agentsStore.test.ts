@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createAgentsStore, type PollVisibility } from "./agentsStore.ts";
-import type { EngineClient } from "./client.ts";
+import { createEngineClient, type EngineClient } from "./client.ts";
 
 const snapshot = { serverTime: 1 };
 
@@ -91,6 +91,35 @@ describe("agentsStore", () => {
     await expectNextPollAfter(get, 60_000);
     expect(store.getState().error).toBeNull();
     await expectNextPollAfter(get, 2_000);
+  });
+
+  it("reports an error, and keeps the last fleet, when no agent can be read", async () => {
+    const counts = {
+      building: 0,
+      stalled: 0,
+      waiting: 0,
+      resting: 1,
+      errors: 0,
+      prompts: 0,
+      continuable: 0,
+    };
+    const body = { serverTime: 1, counts, sources: {}, warnings: [] };
+    let agents: unknown[] = [];
+    const store = createAgentsStore({
+      client: createEngineClient({
+        baseUrl: "http://engine.test",
+        fetch: async () => Response.json({ ...body, agents }),
+      }),
+    });
+    using _log = vi.spyOn(console, "log").mockImplementation(() => {});
+    store.subscribe(() => {});
+    await vi.waitFor(() => expect(store.getState().updatedAt).not.toBeNull());
+    const { snapshot: last } = store.getState();
+    expect(store.getState().error).toBeNull();
+    agents = [{ id: "a", from: "a newer engine" }];
+    await advance(2_000);
+    expect(store.getState().snapshot).toBe(last);
+    expect(String(store.getState().error)).toContain("None of the engine's agents could be read");
   });
 
   it("stops when the last subscriber leaves, and starts again", async () => {

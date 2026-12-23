@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { makeAgent, makeSnapshot } from "../panel/fixtures";
+import { villageStore } from "../village/store";
 import { configureEngineActions, type EngineActions } from "./actions";
 import { leaves } from "./model";
 import {
@@ -59,6 +61,19 @@ describe("the terminal view's layout", () => {
     // Leaving the view keeps the layout: opening one of its agents brings it all back.
     openAgentTerminal("b");
     expect([state().open, shown(), state().focus]).toEqual([true, ["a", "b", "c"], "b"]);
+  });
+
+  it("reopening drops the panes of agents that are gone, not of ones that could not be read", () => {
+    openAgentTerminal("a");
+    splitPane("unread", "a", "right");
+    splitPane("gone", "unread", "right");
+    closeAgentTerminal();
+    const snapshot = makeSnapshot([makeAgent({ id: "a" })], { unreadAgentIds: ["unread"] });
+    using _state = vi
+      .spyOn(villageStore, "getState")
+      .mockReturnValue({ snapshot, error: null, updatedAt: 1 });
+    openAgentTerminal("a");
+    expect(shown()).toEqual(["a", "unread"]);
   });
 
   it("× gives the space to the sibling and the focus with it; the last pane closes the view", () => {

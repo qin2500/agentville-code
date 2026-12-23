@@ -80,6 +80,9 @@ describe("AgentsSnapshot", () => {
     };
     const ids = [first!.id, third!.id];
     expect(decodeSnapshot(body).agents.map((agent) => agent.id)).toEqual(ids);
+    const { unreadAgentIds, warnings } = decodeSnapshot(body);
+    expect(unreadAgentIds).toEqual([second!.id]);
+    expect(warnings).toEqual([...agentsFixture.warnings, "3 agents couldn't be read"]);
     // The page polls every two seconds: the same problem is logged once.
     expect(decodeSnapshot(body).agents.map((agent) => agent.id)).toEqual(ids);
     const lines = log.mock.calls.map((call) => call.join(" "));
@@ -98,6 +101,18 @@ describe("AgentsSnapshot", () => {
     });
     expect(snapshot.gateway?.outbox).toEqual(outbox);
     expect(snapshot.gateway?.outbox.map((entry) => entry.paused)).toEqual([true, false, undefined]);
+  });
+
+  it("refuses a fleet of which no agent can be read, instead of showing an empty one", () => {
+    using _log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const agents = agentsFixture.agents.map(({ lastActivityAt: _renamed, ...rest }) => rest);
+    expect(() => decodeSnapshot({ ...agentsFixture, agents })).toThrow(
+      "None of the engine's agents could be read",
+    );
+    // A machine without agents is not a broken one.
+    const empty = decodeSnapshot({ ...agentsFixture, agents: [] });
+    expect(empty).toMatchObject({ agents: [], warnings: agentsFixture.warnings });
+    expect(empty).not.toHaveProperty("unreadAgentIds");
   });
 
   it("still refuses an answer that is not a snapshot", () => {
