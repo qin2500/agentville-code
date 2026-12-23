@@ -1,31 +1,34 @@
+/**
+ * The Agentville Code icon: a workshop at night, a villager in headphones and a terminal prompt.
+ * `big()` is 64×64 cells for 64 px and up; `small()` is hand-tuned at 16×16 for 16 to 48 px.
+ */
 import { Grid } from "./raster.mjs";
 
 export const OUT = "#1f1a2e"; // outline: a deep violet rather than black, as in the village art
 
-const SKY = ["#1d2147", "#2a2a5a", "#3e3570", "#5e4479", "#8a527f", "#b8607a"];
-const ROOF = { hi: "#f2a65e", lit: "#e07a4f", mid: "#c4553e", dk: "#8e3540", deep: "#5e2440" };
-const WALL = { L: "#f3e2bd", R: "#d6a77e", beam: "#6b4428", beamD: "#4a2f2a" };
-const GLOW = { a: "#ffe08a", b: "#f2a13b" };
-const GRASS = { hi: "#9fcf5a", mid: "#78b44a", lo: "#4f8f3e" };
-const DIRT = { L: "#9a6a3e", Lk: "#7a4f30", R: "#6b4428", Rk: "#4a2f2a" };
+const SKY = ["#0b1a2e", "#0f2a43", "#143d57", "#1b5468", "#2b6f78", "#4b8f86"];
+const ROOF = { hi: "#9fd4f5", lit: "#5aa3dd", mid: "#3f7fbd", dk: "#27508a", deep: "#182f5c" };
+const WALL = { L: "#efe6d2", R: "#c3a98c", beam: "#5b4634", beamD: "#3f3029" };
+const GLOW = { a: "#c9f7d2", b: "#5fd38a" }; // screens, not candles
+const GRASS = { hi: "#a5d86a", mid: "#6fb35a", lo: "#458b4c" };
+const DIRT = { L: "#8a6a4a", Lk: "#6c5039", R: "#5b4634", Rk: "#3f3029" };
 const VILLAGER = {
-  Y: "#f6c445",
-  y: "#c98a2a",
-  W: "#fff1a8",
-  R: "#ff7262",
-  h: "#5a3a2a",
-  k: "#f6c7a0",
-  c: "#ec8f80",
+  B: "#e8edf2", // headphone band
+  C: "#ff9f43", // ear cups
+  h: "#3b2a3f",
+  k: "#f0bd94",
+  c: "#e58a7a",
   o: OUT,
-  S: "#4f7ec9",
-  s: "#36589a",
-  p: "#3a3048",
-  b: "#2a2236",
-  K: "#f6c7a0",
+  S: "#ff9f43",
+  s: "#d47a26",
+  p: "#2f3a56",
+  b: "#1d2438",
+  K: "#f0bd94",
 };
-const MOON = "#ffe9a8",
-  STAR = "#f4efe4",
-  STAR2 = "#c9c2e6";
+const TERM = { body: "#14202e", bar: "#33475c", text: "#7ef0a2" };
+const MOON = "#e6f3ff",
+  STAR = "#f4f8ff",
+  STAR2 = "#9cc3d9";
 
 /** World (x, y, z) → grid point; x runs down-right, y down-left, z up. */
 const isoAt =
@@ -192,19 +195,19 @@ function island(iso, xa, ya, xb, yb, depth) {
   return g;
 }
 
-function king(x, y) {
+function villager(x, y) {
   const g = new Grid(64, 64);
   g.sprite(
     x,
     y,
     [
-      "..Y.Y.Y..",
-      "..YWYWY..",
-      "..yyRyy..",
+      "..BBBBB..",
+      ".BhhhhhB.",
       ".hhhhhhh.",
-      "hhkkkkkhh",
-      "hkkokokkh",
-      ".kckkkck.",
+      ".hhkkkhh.",
+      "CCkokokCC",
+      "CCkkkkkCC",
+      ".ckkkkkc.",
       "..kkkkk..",
       ".sSSSSSs.",
       "KsSSSSSsK",
@@ -218,25 +221,28 @@ function king(x, y) {
   return g.outline(OUT);
 }
 
-function heartBubble(x, y) {
+/** A small terminal window showing a prompt, in the shape of a speech bubble. */
+function terminalBubble(x, y) {
   const g = new Grid(64, 64);
   g.sprite(
     x,
     y,
     [
-      ".eeeeeeeee.",
-      "eeeeeeeeeee",
-      "eeeeeeeeeee",
-      "eeeeeeeeeee",
-      "eeeeeeeeeee",
-      ".eeeeeeeee.",
-      "..ee.......",
-      ".e.........",
+      "bbbbbbbbbbbbbb",
+      "b1b2b3bbbbbbbb",
+      "tttttttttttttt",
+      "ttGttttttttttt",
+      "tttGtttttttttt",
+      "ttttGttttttttt",
+      "tttGtttttttttt",
+      "ttGttGGGGttttt",
+      "tttttttttttttt",
+      "....tt........",
+      "...t..........",
     ],
-    { e: "#f8f3e6" },
+    { b: TERM.bar, t: TERM.body, G: TERM.text, 1: "#ff7262", 2: "#f6c445", 3: "#5fd38a" },
   );
-  g.sprite(x + 3, y + 1, ["RR.RR", "RRRRR", ".RRR.", "..R.."], { R: "#ff7262" });
-  return g.outline(OUT);
+  return g.outline("#c8dbe8");
 }
 
 /** The 64×64 picture for the 1024 px icon. */
@@ -277,53 +283,60 @@ export function big() {
   const bush = new Grid(64, 64);
   bush.sprite(13, 32, [".ggg.", "gHgHg", "ggggg", ".ggg."], { g: GRASS.lo, H: GRASS.hi });
   g.over(bush.outline(OUT));
-  g.over(king(44, 29));
-  g.over(heartBubble(46, 17));
+  g.over(villager(44, 29));
+  g.over(terminalBubble(42, 15));
   return g;
 }
 
-/** The 16×16 picture for 16 and 32 px: the same cottage, crowned villager and night sky, flattened. */
+/** The 16×16 picture for 16 and 32 px: the same workshop, villager and prompt, flattened. */
 export function small() {
   const g = new Grid(16, 16);
-  sky(g, ["#1d2147", "#2a2a5a", "#3e3570", "#5e4479"]);
+  sky(g, SKY.slice(0, 4));
   g.sprite(
     0,
     0,
     [
       "................",
-      ".*.........MM...",
-      "...oooo.....MM..",
-      "..orrrro...MM...",
-      ".orrrrrro......*",
-      "orrrrrrrro.YoYoY",
-      "oddddddddo.YYYYY",
-      ".oLLLLLRo..okkko",
-      ".oLwwLDRo..oSSSo",
-      ".oLwwLDRo..oSSSo",
-      ".oLLLLDRo..opopo",
-      "GGooooooooGGoGoG",
-      "GgGGgGGGgGGgGGgG",
+      "....*...tttttttt",
+      "...oo...tttttttt",
+      "..orro..tttttttt",
+      ".orrrro.tttttttt",
+      "orrrrrrotttttttt",
+      "orrrrrrro.t.....",
+      "oddddddddo.BBB..",
+      ".oLLLLLRo.BhhhB.",
+      ".oLwwLDRo.CkkkC.",
+      ".oLwwLDRo.CkkkC.",
+      ".oLLLLDRo..SSS..",
+      "GGooooooGGGSSSGG",
+      "GgGGgGGGgGGpGpGG",
       "gGGgGGgGGgGGgGGg",
-      "GGgGGGgGGGgGGgGG",
       "gggggggggggggggg",
     ],
     {
+      ...VILLAGER,
       o: OUT,
       r: ROOF.lit,
       d: ROOF.dk,
       L: WALL.L,
       R: WALL.R,
-      w: GLOW.a,
+      w: GLOW.b,
       D: "#8a5236",
+      t: TERM.body,
       G: GRASS.mid,
       g: GRASS.lo,
-      Y: VILLAGER.Y,
-      k: VILLAGER.k,
-      S: VILLAGER.S,
-      p: VILLAGER.p,
-      M: MOON,
       "*": STAR,
     },
   );
+  // The prompt shares the sprite's grid, over the terminal's dark cells.
+  for (const [x, y] of [
+    [9, 2],
+    [10, 3],
+    [9, 4],
+    [11, 4],
+    [12, 4],
+    [13, 4],
+  ])
+    g.set(x, y, TERM.text);
   return g;
 }
