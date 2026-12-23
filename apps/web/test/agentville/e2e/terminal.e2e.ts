@@ -263,9 +263,8 @@ test("[parity:B12] [parity:B15] a row dragged from the Team panel opens beside t
   const panes = page.locator("[data-mux-pane]");
   await expect(panes).toHaveCount(1);
 
-  const from = (await row(page, CI).boundingBox())!;
   const to = (await panes.first().boundingBox())!;
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await row(page, CI).hover(); // scrolls it out from under the terminal first
   await page.mouse.down();
   await page.mouse.move(to.x + to.width * 0.9, to.y + to.height / 2, { steps: 12 });
   await expect(page.locator("[data-mux-drop]")).toHaveAttribute("data-mux-drop", "right");

@@ -229,6 +229,8 @@ test.describe("automatic switching", () => {
       const response = await api(page).post(path, data);
       expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
     };
+    // Off while the accounts are set up: the home starts on the pool, which it would leave itself.
+    await post("/autoswitch", { enabled: false });
     signIn(engine, creds.A);
     await post("/accounts/capture");
     for (const key of ["B", "C"] as const) {
@@ -238,6 +240,7 @@ test.describe("automatic switching", () => {
     }
     const { confirm } = (await (await api(page).get("/account")).json()) as { confirm: string };
     await post("/account/switch", { to: fake.UUID.A, confirm });
+    await post("/autoswitch", { enabled: true });
     await expect(page.getByText("Switched automatically to c@example.com")).toBeVisible({
       timeout: 30_000,
     });
