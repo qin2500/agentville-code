@@ -436,9 +436,9 @@
     "evidence": ["packages/agentville-engine/upstream/test/account.test.mjs"]
   },
   "F9": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F10": {
     "status": "done",
@@ -454,24 +454,24 @@
     ]
   },
   "F12": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F13": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F14": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F15": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F16": {
     "status": "todo",
@@ -489,9 +489,9 @@
     "evidence": ["packages/agentville-engine/upstream/test/limit-resume.test.mjs"]
   },
   "F19": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F20": {
     "status": "todo",
@@ -504,14 +504,14 @@
     "evidence": []
   },
   "F22": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F23": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F24": {
     "status": "done",
@@ -535,9 +535,9 @@
     "evidence": ["packages/agentville-engine/upstream/test/research.test.mjs"]
   },
   "F27": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-B",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/usage/usage.browser.test.tsx"]
   },
   "F28": {
     "status": "done",

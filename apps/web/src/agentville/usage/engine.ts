@@ -60,7 +60,7 @@ export function useReading<A>(
       } catch (e) {
         if (signal.aborted) return;
         setError(String(e));
-        delay ||= 15000;
+        delay = delay || 15000;
       }
       if (delay) timer = window.setTimeout(refresh, delay);
     }

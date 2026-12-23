@@ -31,7 +31,7 @@ export default function Autoswitch({
         {a.enabled
           ? mSource(
               msg(
-                "Checks every minute. At 99% or within five minutes of running out, Agentville looks for 20% room and favors weekly resets within 36 hours. It respects manual picks when rebalancing.",
+                "Checks every minute. At 95% or within five minutes of running out, Agentville looks for an account with 20% room and favors weekly resets within 36 hours. A manual pick is left only when it is out.",
               ),
             )
           : mSource(

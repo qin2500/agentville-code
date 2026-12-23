@@ -52,7 +52,11 @@ it("[parity:F9] [parity:F11] [parity:F19] [parity:F22] [parity:F23] shows spend,
     return Response.json({ enabled: true });
   });
   await using screen = await render(<Usage />);
-  await expect.element(screen.getByRole("status")).toHaveTextContent("1 agent paused");
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent(
+      "All accounts are out of usage. 1 agent paused. Resumes automatically when an account has room.",
+    );
   await screen.getByRole("button", { name: /6.2k\/60m/ }).click();
   await expect.element(page.getByText(/Then auto-switches to Pool/)).toBeVisible();
   await page.getByText("Token breakdown").click();
