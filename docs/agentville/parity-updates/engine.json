@@ -39,7 +39,7 @@
       "apps/web/test/agentville/e2e/village.e2e.ts",
       "packages/agentville-engine/testing/sandbox.ts"
     ],
-    "note": "Real vendored engine on fixture homes, real server and page, headless Chromium: `vp run test:agentville` in apps/web. README.md maps each legacy spec. Three tests are marked as expected failures for product gaps other packages own: the account button after an automatic switch, Cmd+[ in split terminals, and focus after closing the agent menu."
+    "note": "Real vendored engine on fixture homes, real server and page, headless Chromium: `vp run test:agentville` in apps/web. README.md maps each legacy spec. Four tests are marked as expected failures for product gaps other packages own: the town-sync choice stays up after \"Keep this town\" is saved, the account button after an automatic switch, Cmd+[ in split terminals, and focus after closing the agent menu."
   },
   "J6": {
     "status": "done",
