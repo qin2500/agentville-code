@@ -1,7 +1,6 @@
 import {
   accountsApi,
   agentsStore,
-  type AccountAddStartResponse,
   type AccountsApi,
   type AccountsListResponse,
   type AccountStatusResponse,
@@ -9,15 +8,26 @@ import {
   type ProviderAvailability,
 } from "@t3tools/agentville-client";
 import { useGT, useMessages } from "gt-react";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import { useOpenLink } from "~/browser/useOpenLink";
 import { toastManager } from "~/components/ui/toast";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { ensureLocalApi } from "~/localApi";
+import { resolveThreadRouteRef } from "~/threadRoutes";
 import { OPEN_ACCOUNTS_MENU_EVENT } from "../registry/agentActions/act-accounts";
-import { AccountsMenu } from "./AccountsMenu";
+import { useAccountNotice } from "./accountNotice";
+import { AccountsMenu, type AddProvider, type AddSteps, type AddStepState } from "./AccountsMenu";
 import type { RowEditState } from "./AccountRow";
 import { AccountSwitchDialog, type SwitchDialogState } from "./AccountSwitchDialog";
-import { formatApiError, LOGIN_CMD, remainingGrants, type AccountRowActionId } from "./logic";
+import {
+  CLAUDE_USAGE_URL,
+  formatApiError,
+  LOGIN_CMD,
+  remainingGrants,
+  type AccountRowActionId,
+} from "./logic";
 import "./accounts.css";
 
 const BACKGROUND_POLL_MS = 120_000;
@@ -57,13 +67,19 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   const [menuError, setMenuError] = useState("");
   const [liveMessage, setLiveMessage] = useState("");
   const [edit, setEdit] = useState<RowEditState | null>(null);
-  const [addInfo, setAddInfo] = useState<AccountAddStartResponse | null>(null);
-  const [addLabel, setAddLabel] = useState("");
-  const [addProvider, setAddProvider] = useState("claude");
+  // Each provider has its own sign-in, and both can be pending at once.
+  const [addSteps, setAddSteps] = useState<AddSteps>({});
+  /** The provider the running `add` or `finish` action is for. */
+  const [addProvider, setAddProvider] = useState<AddProvider>("claude");
   const [reloginId, setReloginId] = useState("");
   const [dialog, setDialog] = useState<SwitchDialogState>(INITIAL_DIALOG);
   const [fetchedAt, setFetchedAt] = useState(() => now ?? Date.now());
   const clockNow = now ?? fetchedAt;
+
+  const { notice, noticeUnread } = useAccountNotice(menuOpen, () => setMenuOpen(true));
+  // Absent outside the app's router, where there is no thread to open a link beside.
+  const router = useRouter({ warn: false });
+  const openLink = useOpenLink(null);
 
   const menuOpenRef = useRef(menuOpen);
   const dialogOpenRef = useRef(dialog.open);
@@ -206,6 +222,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         rename: gt`rename`,
         update: gt`update the account`,
         "free-reset": gt`use the free reset`,
+        "free-reset-web": gt`check the free reset`,
         remove: gt`remove the account`,
       };
       const verb = verbs[name] ?? name;
@@ -252,7 +269,11 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     }).then(() => loadUsage(false, false));
   };
 
-  const handleAddStart = (provider: "claude" | "gemini") => {
+  const setAddStep = (provider: AddProvider, step: AddStepState | undefined) =>
+    setAddSteps((prev) => ({ ...prev, [provider]: step }));
+
+  const handleAddStart = (provider: AddProvider) => {
+    setAddProvider(provider);
     void runMenuAction("add", async () => {
       if (provider === "gemini") {
         let res = await api.addStart({ provider: "gemini" });
@@ -264,20 +285,15 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
           res = await api.addStart({ provider: "gemini", force: true });
         }
         if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
-        setAddInfo(res.data);
-        setAddLabel("");
-        setReloginId("");
-        setAddProvider("gemini");
+        setAddStep("gemini", { info: res.data, label: "" });
         return {
           ok: true,
           announcement: gt`Step 2: sign in in the browser, paste the code into the terminal, then choose I've signed in`,
         };
       }
-      setAddProvider("claude");
       const res = await api.addStart();
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
-      setAddInfo(res.data);
-      setAddLabel("");
+      setAddStep("claude", { info: res.data, label: "" });
       setReloginId("");
       return {
         ok: true,
@@ -287,13 +303,19 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   };
 
   const handleRelogin = (id: string) => {
-    if (working || dialog.view === "busy" || list?.adding) return;
+    if (working || dialog.view === "busy") return;
+    const gemini = list?.byProvider?.gemini;
+    if (gemini?.accounts.some((entry) => entry.id === id)) {
+      // One Google account: signing in again is the same step as adding it.
+      if (!gemini.adding) handleAddStart("gemini");
+      return;
+    }
+    if (list?.adding) return;
+    setAddProvider("claude");
     void runMenuAction("add", async () => {
-      setAddProvider("claude");
       const res = await api.addStart();
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
-      setAddInfo(res.data);
-      setAddLabel("");
+      setAddStep("claude", { info: res.data, label: "" });
       setReloginId(id);
       return {
         ok: true,
@@ -302,19 +324,18 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     });
   };
 
-  const handleAddFinish = () => {
+  const handleAddFinish = (provider: AddProvider) => {
+    setAddProvider(provider);
     void runMenuAction("finish", async () => {
       const res = await api.addFinish({
-        label: addLabel.trim(),
-        ...(addProvider === "gemini" ? { provider: "gemini" } : {}),
+        label: (addSteps[provider]?.label ?? "").trim(),
+        ...(provider === "gemini" ? { provider } : {}),
       });
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
-      const wasRelogin = reloginId === res.data.account.id;
+      const wasRelogin = provider === "claude" && reloginId === res.data.account.id;
       const savedLabel = res.data.account.label;
-      setAddInfo(null);
-      setAddLabel("");
-      setAddProvider("claude");
-      setReloginId("");
+      setAddStep(provider, undefined);
+      if (provider === "claude") setReloginId("");
       return {
         ok: true,
         announcement: wasRelogin
@@ -324,13 +345,12 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     });
   };
 
-  const handleAddCancel = () => {
+  const handleAddCancel = (provider: AddProvider) => {
     void runMenuAction("add-cancel", async () => {
-      const res = await api.addCancel(addProvider);
+      const res = await api.addCancel(provider);
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
-      setAddInfo(null);
-      setReloginId("");
-      setAddProvider("claude");
+      setAddStep(provider, undefined);
+      if (provider === "claude") setReloginId("");
       return { ok: true, announcement: gt`Adding cancelled` };
     });
   };
@@ -424,6 +444,31 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
       toastManager.add({ type: "info", title: res.data.message });
       return { ok: true, announcement: res.data.message };
     }).then(() => loadUsage(true, true));
+  };
+
+  const handleFreeResetWeb = (id: string, systemBrowser: boolean) => {
+    if (working) return;
+    // Opened first, inside the click, so it is not blocked as a pop-up.
+    if (!window.desktopBridge) {
+      window.open(CLAUDE_USAGE_URL, "_blank", "noopener");
+    } else {
+      // Desktop follows the person's link setting: beside the open thread, or their own browser.
+      const threadRef = resolveThreadRouteRef(router?.state.matches.at(-1)?.params ?? {});
+      const opened =
+        systemBrowser || !threadRef
+          ? ensureLocalApi().shell.openExternal(CLAUDE_USAGE_URL)
+          : openLink(CLAUDE_USAGE_URL, { threadRef });
+      void opened.catch(() => toastManager.add({ type: "error", title: gt`Unable to open link.` }));
+    }
+    setEdit(null);
+    void runMenuAction("free-reset-web", async () => {
+      const res = await api.watchFreeReset(id);
+      return res.ok ? { ok: true } : { ok: false, error: formatApiError(res.error, m) };
+    }).then(() => {
+      document
+        .querySelector<HTMLElement>(`[data-acct-menu-pop] [data-row="${CSS.escape(id)}"]`)
+        ?.focus();
+    });
   };
 
   const handleRemoveConfirm = (id: string) => {
@@ -579,9 +624,8 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   return (
     <>
       <AccountsMenu
-        addInfo={addInfo}
-        addLabel={addLabel}
         addProvider={addProvider}
+        addSteps={addSteps}
         currentId={currentId}
         currentLabel={nameOf(currentId)}
         edit={edit}
@@ -592,12 +636,17 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         now={clockNow}
         onAddCancel={handleAddCancel}
         onAddFinish={handleAddFinish}
-        onAddLabelChange={setAddLabel}
+        onAddLabelChange={(provider, label) =>
+          setAddSteps((prev) => ({ ...prev, [provider]: { ...prev[provider], label } }))
+        }
         onAddStart={handleAddStart}
         onCaptureLogin={handleCaptureLogin}
         onEditCancel={() => setEdit(null)}
         onEditChange={(value) => setEdit((prev) => (prev ? { ...prev, value } : null))}
         onFreeResetConfirm={handleFreeResetConfirm}
+        onFreeResetWeb={handleFreeResetWeb}
+        notice={notice}
+        noticeUnread={noticeUnread}
         onMarkWorkNetwork={handleMarkWorkNetwork}
         onOpenChange={handleMenuOpenChange}
         onRefreshUsage={() => void loadUsage(true, false)}

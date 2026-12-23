@@ -42,8 +42,10 @@ import {
   PILL_WORK_TIP,
   RESERVE_TIP,
   resetGlow,
+  resetRoute,
   resetSummary,
   reserveValidation,
+  watchText,
   type AccountRowActionId,
 } from "./logic";
 
@@ -76,6 +78,8 @@ export interface AccountRowProps {
   readonly freeResetGrant?: FreeResetGrant | undefined;
   readonly adding?: boolean;
   readonly edit?: RowEditState | null;
+  /** `resetWatch[id].state` from the account list. */
+  readonly watchState?: string | undefined;
   readonly now: number;
   readonly onSwitch?: (() => void) | undefined;
   readonly onCapture?: (() => void) | undefined;
@@ -86,6 +90,8 @@ export interface AccountRowProps {
   readonly onRenameSubmit?: ((id: string, value: string) => void) | undefined;
   readonly onReserveSubmit?: ((id: string, value: number) => void) | undefined;
   readonly onFreeResetConfirm?: ((id: string) => void) | undefined;
+  /** `systemBrowser`: "Open in my browser", offered in the desktop app only. */
+  readonly onFreeResetWeb?: ((id: string, systemBrowser: boolean) => void) | undefined;
   readonly onRemoveConfirm?: ((id: string) => void) | undefined;
 }
 
@@ -187,6 +193,7 @@ export function AccountRow({
   freeResetGrant,
   adding = false,
   edit,
+  watchState,
   now,
   onSwitch,
   onCapture,
@@ -197,6 +204,7 @@ export function AccountRow({
   onRenameSubmit,
   onReserveSubmit,
   onFreeResetConfirm,
+  onFreeResetWeb,
   onRemoveConfirm,
 }: AccountRowProps) {
   const gt = useGT();
@@ -208,6 +216,7 @@ export function AccountRow({
   const rowRef = useRef<HTMLLIElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+  const [nameMissing, setNameMissing] = useState(false);
   const reserveInputRef = useRef<HTMLInputElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -312,9 +321,11 @@ export function AccountRow({
     }
   };
 
+  const watched = watchText(watchState, m);
   const lastResort = company && account ? lastResortNote(account, usage, m) : null;
   const reserveCheck = editMode === "reserve" ? reserveValidation(edit?.value ?? "", m) : null;
   const reloginDisabled = busy || adding;
+  const renameEmpty = nameMissing && !edit?.value.trim();
 
   return (
     <li
@@ -347,20 +358,23 @@ export function AccountRow({
       tabIndex={hasMenu || canSwitch ? 0 : undefined}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-acct-pills="">
-        <span
-          aria-label={active ? gt`Active` : gt`Not active`}
-          className={cn(
-            "size-2 shrink-0 rounded-full border",
-            active ? "border-success bg-success" : "border-border bg-muted",
-          )}
-          role="img"
-        />
-        <SharedTooltipTrigger
-          label={tip || name}
-          render={<b className="min-w-0 max-w-full truncate text-sm font-semibold" dir="auto" />}
-        >
-          {name}
-        </SharedTooltipTrigger>
+        {/* Together, so a long name is cut short instead of wrapping below its dot. */}
+        <span className="flex min-w-0 max-w-full items-center gap-x-1.5">
+          <span
+            aria-label={active ? gt`Active` : gt`Not active`}
+            className={cn(
+              "size-2 shrink-0 rounded-full border",
+              active ? "border-success bg-success" : "border-border bg-muted",
+            )}
+            role="img"
+          />
+          <SharedTooltipTrigger
+            label={tip || name}
+            render={<b className="min-w-0 truncate text-sm font-semibold" dir="auto" />}
+          >
+            {name}
+          </SharedTooltipTrigger>
+        </span>
         {plan ? (
           <span
             className="shrink-0 whitespace-nowrap rounded-full bg-muted px-1.5 py-0.5 text-2xs font-semibold leading-none text-muted-foreground"
@@ -580,12 +594,22 @@ export function AccountRow({
         </div>
       ) : null}
 
+      {watched ? (
+        <div className="pl-3.5 text-2xs">
+          <span className="text-muted-foreground" data-acct-watch="" role="status">
+            {watched}
+          </span>
+        </div>
+      ) : null}
+
       {editMode === "rename" ? (
         <form
           className="mt-1 flex flex-wrap items-center gap-1.5 pl-3.5"
           onSubmit={(event) => {
             event.preventDefault();
-            onRenameSubmit?.(id, edit?.value ?? "");
+            const value = edit?.value ?? "";
+            if (value.trim()) onRenameSubmit?.(id, value);
+            else setNameMissing(true);
           }}
         >
           <label className="sr-only" htmlFor="acct-rename">
@@ -596,11 +620,16 @@ export function AccountRow({
           <div className="min-w-0 flex-1">
             <Input
               ref={renameInputRef}
+              aria-describedby={renameEmpty ? "acct-rename-error" : undefined}
+              aria-invalid={renameEmpty || undefined}
               autoComplete="off"
               id="acct-rename"
               maxLength={60}
               nativeInput
-              onChange={(event) => onEditChange?.(event.target.value)}
+              onChange={(event) => {
+                setNameMissing(false);
+                onEditChange?.(event.target.value);
+              }}
               size="compact"
               spellCheck={false}
               value={edit?.value ?? ""}
@@ -612,6 +641,11 @@ export function AccountRow({
           <Button onClick={() => onEditCancel?.(id)} size="xs" variant="ghost">
             <T>Cancel</T>
           </Button>
+          {renameEmpty ? (
+            <p className="basis-full text-destructive" id="acct-rename-error" role="alert">
+              {gt`Enter a name.`}
+            </p>
+          ) : null}
         </form>
       ) : null}
 
@@ -686,7 +720,32 @@ export function AccountRow({
         </form>
       ) : null}
 
-      {editMode === "free-reset" && freeResetGrant ? (
+      {editMode === "free-reset" && freeResetGrant && resetRoute(usage) === "web" ? (
+        <div className="mt-1 flex flex-wrap items-center gap-2 pl-3.5 text-xs">
+          <p className="basis-full text-muted-foreground">
+            <T>
+              Open claude.ai signed in as <Var>{name}</Var>, go to Settings → Usage, and click the
+              free reset. Agentville will check it went through.
+            </T>
+          </p>
+          <Button
+            ref={confirmButtonRef}
+            disabled={busy}
+            onClick={() => onFreeResetWeb?.(id, false)}
+            size="xs"
+          >
+            <T>Open claude.ai</T>
+          </Button>
+          {window.desktopBridge ? (
+            <InlineButton disabled={busy} onClick={() => onFreeResetWeb?.(id, true)}>
+              <T>Open in my browser</T>
+            </InlineButton>
+          ) : null}
+          <Button onClick={() => onEditCancel?.(id)} size="xs" variant="ghost">
+            <T>Cancel</T>
+          </Button>
+        </div>
+      ) : editMode === "free-reset" && freeResetGrant ? (
         <div className="mt-1 flex flex-wrap items-center gap-2 pl-3.5 text-xs">
           <p className="basis-full text-muted-foreground">
             <T>

@@ -23,7 +23,9 @@ import {
   RESERVE_TIP,
   reserveValidation,
   resetGlow,
+  resetRoute,
   resetSummary,
+  watchText,
   WINDOW_MS,
 } from "./logic";
 
@@ -67,7 +69,7 @@ describe("free-reset-view logic [parity:F16]", () => {
       grant,
     );
     expect(s?.count).toBe(4);
-    expect(s?.pill).toBe("4 free resets · 1h left");
+    expect(s?.pill).toBe("4 free resets · ends in 1h");
     expect(s?.soonest).toBe(now + HOUR);
     expect(s?.usable).toBe(true);
     expect(s?.tip.split("\n")).toHaveLength(4);
@@ -85,15 +87,15 @@ describe("free-reset-view logic [parity:F16]", () => {
     expect(summary({ ...grant, endsAt: now + 48 * HOUR - 1 })?.urgent).toBe(true);
   });
 
-  it("formats deadlines as 'until Dec 25', '5h left', and '40m left'", () => {
+  it("formats deadlines as 'until Dec 25', 'ends in 5h', and 'ends in 40m'", () => {
     expect(summary({ ...grant, endsAt: new Date(2026, 11, 25, 23, 59).getTime() })?.pill).toBe(
       "Free reset · until Dec 25",
     );
     expect(summary({ ...grant, endsAt: now + 5 * HOUR + 59 * 60_000 })?.pill).toBe(
-      "Free reset · 5h left",
+      "Free reset · ends in 5h",
     );
-    expect(expiresText(now + 40 * 60_000, now)).toBe("40m left");
-    expect(expiresText(now + 10_000, now)).toBe("1m left");
+    expect(expiresText(now + 40 * 60_000, now)).toBe("ends in 40m");
+    expect(expiresText(now + 10_000, now)).toBe("ends in 1m");
     expect(expiresText(now - 1, now)).toBe("");
     expect(expiresText(null, now)).toBe("");
     expect(
@@ -338,5 +340,37 @@ describe("act-accounts agentActions seam [parity:F17]", () => {
     } finally {
       Object.defineProperty(globalThis, "window", { value: prevWindow, configurable: true });
     }
+  });
+});
+
+describe("claude.ai free reset [parity:F16]", () => {
+  const window = (used: number) => ({ used, resetsAt: null });
+
+  it("takes the web route below the limit and Claude Code's at it", () => {
+    expect(resetRoute(undefined)).toBe("web");
+    expect(resetRoute({ fiveHour: window(99), weekly: window(99) })).toBe("web");
+    expect(resetRoute({ fiveHour: window(100) })).toBe("code");
+    expect(resetRoute({ weekly: window(100) })).toBe("code");
+    expect(resetRoute({ resets: { atLimit: true, grants: [] } })).toBe("code");
+    expect(resetRoute({ weekly: { ...window(100), none: true } })).toBe("web");
+  });
+
+  it("words each watch state and says nothing for none", () => {
+    expect(watchText("watching")).toBe("Watching for the free reset…");
+    expect(watchText("used")).toBe("Free reset used");
+    expect(watchText("not-seen")).toBe("Not seen yet. Check claude.ai");
+    expect(watchText(undefined)).toBe("");
+    expect(watchText("something-new")).toBe("");
+  });
+
+  it("says in the menu item where the reset is spent", () => {
+    const items = accountMenuItems({ signedIn: false, freeReset: true });
+    expect(items).toContainEqual(
+      expect.objectContaining({
+        act: "free-reset",
+        title:
+          "Spend one of this account's free limit resets: through Claude Code at a usage limit, otherwise on claude.ai.",
+      }),
+    );
   });
 });
