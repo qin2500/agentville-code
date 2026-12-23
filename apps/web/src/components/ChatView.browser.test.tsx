@@ -423,6 +423,9 @@ it("a stashed prompt ending in a file chip restores with the chip", async () => 
 
 // regression: #52584 "Ask a question" left the caret before the pull request chip, so `/` opened no menu
 it("a draft opened with a pull request chip starts with the caret after the chip", async () => {
+  // Start on the chat home: by default Agentville opens the village at "/".
+  localStorage.setItem("agentville.home", "false");
+  using _home = { [Symbol.dispose]: () => localStorage.removeItem("agentville.home") };
   using _environment = installFakeEnvironment([]);
   await using app = await openApp("/");
   await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
