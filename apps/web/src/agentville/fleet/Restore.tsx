@@ -143,12 +143,12 @@ function Review() {
     setBusy(true);
     setError("");
     // Set before the request: closing the dialog mid-run must not offer the same jobs again.
-    const run = {
+    const attempt = {
       jobs: preview.jobs,
       until: Date.now() + preview.jobs.length * PER_JOB_MS,
       crown: !!preview.message,
     };
-    pending = run;
+    pending = attempt;
     try {
       const done = await api<{ results: Result[]; messages: Result[] }>("restore/run", {
         confirm: preview.confirm,

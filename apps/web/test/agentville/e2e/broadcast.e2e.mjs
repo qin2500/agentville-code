@@ -27,8 +27,7 @@ const peers = {},
   frames = {};
 const projects = NodePath.join(env.AGENTVILLE_CLAUDE_HOME, "projects");
 const transcript = (sid) =>
-  fs
-    .readdirSync(projects)
+  NodeFS.readdirSync(projects)
     .map((d) => NodePath.join(projects, d, `${sid}.jsonl`))
     .find((f) => NodeFS.existsSync(f));
 function peer(key, ack = true) {
