@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T, useGT } from "gt-react";
 import { DockSheet } from "../dock/DockSheet";
-import { activateAgent } from "../menu/activate";
+import { activateAgent, switchOpenTerminal } from "../menu/activate";
 import { OWNS_KEYS } from "../panel/usePanelKeys";
 import { openAgentMenu, readAgentHash, selectAgent } from "../menu/events";
 import { openAgentNotice, useNoticeStore, visibleSnapshot } from "../notify/noticeStore";
@@ -85,7 +85,10 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       if (peek) return;
       selectAgent(id);
       panel?.getState().selectAgent(id);
-      if (id) openAgentNotice(id);
+      if (!id) return;
+      openAgentNotice(id);
+      const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
+      if (agent) switchOpenTerminal(agent);
     }
     const village = createVillage(
       {

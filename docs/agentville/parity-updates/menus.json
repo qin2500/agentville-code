@@ -24,7 +24,9 @@
   },
   "D7": {
     "status": "done",
-    "evidence": ["apps/web/src/agentville/menu/menuParity.browser.test.tsx"]
+    "evidence": [
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx"
+    ]
   },
   "D13": {
     "status": "done",
@@ -34,5 +36,20 @@
       "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"
     ],
     "note": "One deliberate difference: ⌘K/Ctrl+K stays the T3 Code command palette; / focuses agent search."
+  },
+  "B12": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/panel/terminals.browser.test.tsx",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ],
+    "note": "List rows and Tree nodes drag onto a pane while the terminal is open. Agents that can't open one don't drag (legacy refuses those at the drop, with the reason)."
+  },
+  "D5": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/panel/terminals.browser.test.tsx",
+      "apps/web/src/agentville/menu/AgentMenu.browser.test.tsx"
+    ]
   }
 }

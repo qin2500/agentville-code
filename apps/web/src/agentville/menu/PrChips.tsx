@@ -65,12 +65,18 @@ export function PrChips({ prs }: { prs: Agent["prs"] }) {
             href={pr.href}
             target="_blank"
             rel="noopener noreferrer"
+            // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
             title={gt`Open PR #${{ id: pr.id }}${{ suffix }} in a new tab`}
           >
             {label}
           </a>
         ) : (
-          <span key={pr.id} {...props} title={gt`PR #${{ id: pr.id }}${{ suffix }}`}>
+          <span
+            key={pr.id}
+            {...props}
+            // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
+            title={gt`PR #${{ id: pr.id }}${{ suffix }}`}
+          >
             {label}
           </span>
         );

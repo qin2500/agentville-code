@@ -1,4 +1,6 @@
-import { activateAgent } from "../menu/activate";
+import { activateAgent, terminalBlock } from "../menu/activate";
+import { setAgentDragData } from "../mux/drag";
+import { useMux } from "../mux/store";
 import { useGT, useMessages } from "gt-react";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
@@ -26,6 +28,7 @@ export function AgentTree({
 }: PanelProps) {
   const gt = useGT();
   const m = useMessages();
+  const terminalOpen = useMux((s) => s.open);
   const prefix = useId();
   const { agents, rank, snapshot, error } = useFleet(store);
   const [open, setOpen] = useState(new Set<string>());
@@ -301,6 +304,8 @@ export function AgentTree({
                   id={`${prefix}-${i}`}
                   data-agent-id={a?.id}
                   data-av-tnode=""
+                  draggable={terminalOpen && !!a && a.owner !== "t3" && !terminalBlock(a)}
+                  onDragStart={(e) => a && setAgentDragData(e.dataTransfer, a.id)}
                   aria-level={row.level}
                   aria-posinset={row.pos}
                   aria-setsize={row.setsize}

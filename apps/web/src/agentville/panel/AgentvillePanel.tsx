@@ -6,7 +6,7 @@ import { observeResize } from "~/lib/observeResize";
 import { searchConversations, type ConversationSearchResult } from "./api";
 import { BUCKET_LABEL, clock, HARNESS_LABEL, ROLE_LABEL, VIEWS, type Bucket } from "./model";
 import { maskClearedNotices } from "../notify/notice";
-import { activateAgent } from "../menu/activate";
+import { activateAgent, switchOpenTerminal } from "../menu/activate";
 import { openAgentMenu } from "../menu/events";
 import { ModelsView } from "../models/ModelsView";
 import { openAgentNotice, useNoticeStore } from "../notify/noticeStore";
@@ -304,7 +304,10 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   const select = (id: string | null) => {
     setEngaged(false);
     selectAgent(id);
-    if (id) openAgentNotice(id);
+    if (!id) return;
+    openAgentNotice(id);
+    const agent = index.byId.get(id);
+    if (agent) switchOpenTerminal(agent);
   };
 
   const handleSelectAgent = (agent: Agent) => select(selectedId === agent.id ? null : agent.id);

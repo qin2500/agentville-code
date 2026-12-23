@@ -255,7 +255,7 @@ function LaunchForm({ request }: { request: Request }) {
                                 if ("path" in result) setFolder(result.path);
                               } catch (e) {
                                 const reason = e instanceof Error ? e.message : String(e);
-                                throw new Error(gt`Couldn't pick a folder: ${{ reason }}`);
+                                throw new Error(gt`Couldn't pick a folder: ${{ reason }}`, { cause: e });
                               } finally {
                                 setPicking(false);
                               }

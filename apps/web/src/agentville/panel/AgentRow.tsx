@@ -15,6 +15,9 @@ import {
   stoppedWhy,
   type PixelIconName,
 } from "./model";
+import { terminalBlock } from "../menu/activate";
+import { setAgentDragData } from "../mux/drag";
+import { useMux } from "../mux/store";
 import { noticeRow } from "../notify/notice";
 import { PixelIcon } from "./PixelIcon";
 import { Tally } from "./Tally";
@@ -66,6 +69,9 @@ export function AgentRow({
 }: AgentRowProps) {
   const gt = useGT();
   const m = useMessages();
+  // With the terminal open, a row drags onto a pane to split it.
+  const terminalOpen = useMux((s) => s.open);
+  const draggable = terminalOpen && agent.owner !== "t3" && !terminalBlock(agent);
 
   const elapsed = serverTime - (agent.since || 0);
   const error = isError(agent);
@@ -152,6 +158,8 @@ export function AgentRow({
       className={className}
       style={style}
       aria-current={selected ? "true" : undefined}
+      draggable={draggable}
+      onDragStart={(event) => setAgentDragData(event.dataTransfer, agent.id)}
       onClick={(event) => {
         if (event.detail === 2) return;
         onSelect(agent, event);

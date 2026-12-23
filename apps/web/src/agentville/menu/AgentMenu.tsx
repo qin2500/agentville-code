@@ -29,7 +29,10 @@ async function loadActions() {
       async (load) => (await load()) as { default?: readonly MenuAction[] },
     ),
   );
-  return modules.flatMap((module) => module.default ?? []);
+  // "Open in terminal" leads the menu; the sort is stable for everything else.
+  return modules
+    .flatMap((module) => module.default ?? [])
+    .toSorted((a, b) => Number(b.id === "term") - Number(a.id === "term"));
 }
 
 export function AgentMenu() {
@@ -66,6 +69,8 @@ export function AgentMenu() {
       "keydown",
       (event) => {
         const target = row(event);
+        // The list may have handled the key already; a second offer would lose the opener.
+        if (event.defaultPrevented) return;
         if (target && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
           event.preventDefault();
           show(target);
@@ -150,8 +155,15 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move focus once lazy action buttons exist.
   useEffect(() => {
     if (agent?.id && actions.length)
-      dialog.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+      dialog.current
+        ?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')
+        ?.focus();
   }, [actions, agent?.id]);
+  // Closing the dialog while it is still in the page hands focus back to what opened the menu.
+  function dismiss() {
+    dialog.current?.close();
+    close();
+  }
   if (!agent || !snapshot) return null;
   const context: AgentActionContext = { agent, surface: at ? "menu" : "sheet" };
   async function run(action: () => void | Promise<void>) {
@@ -203,7 +215,10 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
         }),
         borderColor: color,
       }}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault();
+        dismiss();
+      }}
       onClick={(event) => {
         if (event.target !== event.currentTarget) return;
         const rect = event.currentTarget.getBoundingClientRect();
@@ -217,7 +232,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       }}
     >
       <header className="mb-2 rounded-lg p-2" style={{ backgroundColor: color && color + "20" }}>
-        <button type="button" className="float-right size-6" aria-label={gt`Close`} onClick={close}>
+        <button type="button" className="float-right size-6" aria-label={gt`Close`} onClick={dismiss}>
           ×
         </button>
         <h2 className="break-words font-semibold">
@@ -301,16 +316,21 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
                 className="border-t py-1 first:border-0"
               >
                 {group === "manage" && <Swatches current={current} busy={busy} pick={pickColor} />}
-                {entries.map((action) => (
+                {entries.map((action) => {
+                  const why = action.blocked?.(context);
+                  return (
                   <button
                     type="button"
                     role="menuitem"
                     data-cm={action.id}
                     key={action.id}
+                    // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
                     title={action.title && messages(action.title)}
-                    className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50"
+                    className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50"
                     disabled={busy}
+                    aria-disabled={why ? true : undefined}
                     onClick={() => {
+                      if (why) return;
                       if (!action.confirm || window.confirm(messages(action.confirm)))
                         void run(() => action.run(context));
                     }}
@@ -318,8 +338,12 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
                     {messages(
                       typeof action.label === "function" ? action.label(context) : action.label,
                     )}
+                    {why && (
+                      <span className="block text-xs text-muted-foreground">{messages(why)}</span>
+                    )}
                   </button>
-                ))}
+                  );
+                })}
               </div>
             );
           })}
@@ -372,10 +396,11 @@ function Swatches({
             data-color={name}
             aria-checked={current === name}
             aria-label={messages(COLOR_LABEL[name]!)}
+            // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
             title={messages(COLOR_LABEL[name]!)}
             tabIndex={current === name ? 0 : -1}
             disabled={busy}
-            className="size-4 cursor-pointer rounded-full border aria-checked:ring-2 aria-checked:ring-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="size-4 cursor-pointer rounded-full border aria-checked:ring-2 aria-checked:ring-inset aria-checked:ring-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             style={{
               background:
                 AGENT_COLOR[name] ??
