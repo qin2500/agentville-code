@@ -17,6 +17,9 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 
 import {
+  AGENTVILLE_ENGINE_ASAR_UNPACK_PATTERNS,
+  AGENTVILLE_ENGINE_EXTRA_RESOURCES,
+  AGENTVILLE_ENGINE_REQUIRED_UNPACKED_FILES,
   buildDesktopBundles,
   BundleNotSelfContainedError,
   BuildCommandFailedError,
@@ -30,6 +33,7 @@ import {
   resolveMacWebAuthnEntitlements,
   resolveMacPasskeySigningConfiguration,
   resolveMergedStageDependencies,
+  stageAgentvilleEngine,
   StagePackageMutationOutsideStageError,
   stageWslRuntimeArchive,
   validateLinuxPackagedPayload,
@@ -1207,5 +1211,68 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         ]);
       }),
     ),
+  );
+
+  it.effect(
+    "[parity:I8] unpacks node-pty and .applescript files and includes engine extraResources on macOS",
+    () =>
+      Effect.gen(function* () {
+        const macConfig = yield* createBuildConfig(
+          "mac",
+          "dir",
+          "0.1.0",
+          false,
+          false,
+          undefined,
+          undefined,
+          false,
+          "arm64",
+        );
+        const asarUnpack = macConfig.asarUnpack as ReadonlyArray<string>;
+        for (const pattern of AGENTVILLE_ENGINE_ASAR_UNPACK_PATTERNS) {
+          assert.isTrue(asarUnpack.includes(pattern), `missing asarUnpack pattern ${pattern}`);
+        }
+        assert.isTrue(asarUnpack.includes("**/node_modules/node-pty/**/*"));
+        assert.isTrue(asarUnpack.includes("**/*.applescript"));
+
+        const extraResources = macConfig.extraResources as ReadonlyArray<{
+          readonly from: string;
+          readonly to: string;
+        }>;
+        assert.isTrue(
+          extraResources.some(
+            (entry) =>
+              entry.from === AGENTVILLE_ENGINE_EXTRA_RESOURCES[0].from &&
+              entry.to === AGENTVILLE_ENGINE_EXTRA_RESOURCES[0].to,
+          ),
+        );
+      }),
+  );
+
+  it.effect(
+    "[parity:I8] [parity:J1] stages the vendored Agentville engine with unpacked .applescript and /research skill",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const repoRoot = yield* path.fromFileUrl(new URL("..", import.meta.url));
+          const stageResourcesDir = yield* fs.makeTempDirectoryScoped({
+            prefix: "av-stage-engine-test-",
+          });
+
+          const destination = yield* stageAgentvilleEngine({
+            repoRoot,
+            stageResourcesDir,
+          });
+
+          for (const requiredFile of AGENTVILLE_ENGINE_REQUIRED_UNPACKED_FILES) {
+            assert.isTrue(
+              yield* fs.exists(path.join(destination, requiredFile)),
+              `missing staged engine file ${requiredFile}`,
+            );
+          }
+        }),
+      ),
   );
 });

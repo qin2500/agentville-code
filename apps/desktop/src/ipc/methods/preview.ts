@@ -44,6 +44,10 @@ import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as BrowserImport from "../../preview/BrowserImport/BrowserImport.ts";
 import * as LoopbackTunnel from "../../preview/LoopbackTunnel.ts";
+import {
+  AGENTVILLE_BROWSER_PROFILE_ID,
+  installBrowserPermissionHandlers,
+} from "../../agentville/permissionGuards.ts";
 import * as PreviewManager from "../../preview/Manager.ts";
 import { normalizeCaptureFailure } from "../../preview/captureErrors.ts";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
@@ -371,8 +375,12 @@ const getPreviewConfig = DesktopIpc.makeIpcMethod({
     const session = yield* manager.getBrowserSession(scope, persistent, namespace);
     // Routed before the renderer learns the partition, so no guest loads loopback directly.
     yield* tunnel.route({ environmentId, session, tunnelled: tunnelLoopback === true });
+    const partition = yield* manager.getBrowserPartition(scope, persistent, namespace);
+    if (profileId === AGENTVILLE_BROWSER_PROFILE_ID) {
+      installBrowserPermissionHandlers(session, partition);
+    }
     return {
-      partition: yield* manager.getBrowserPartition(scope, persistent, namespace),
+      partition,
       webPreferences: PREVIEW_WEBVIEW_PREFERENCES,
       preloadUrl: NodeURL.pathToFileURL(environment.previewPickPreloadPath).href,
     };

@@ -43,7 +43,7 @@
   "60ef7bfe9c6e46ed": "Danach diese Nachricht senden an",
   "9f7e11e10f43ec0f": "Neu starten",
   "f088f5b22b764a3f": "Diese Sitzungen manuell im Terminal fortsetzen",
-  "6e63e48d59455091": "Kopieren fehlgeschlagen",
+  "6e63e48d59455091": "Konnte nicht kopieren",
   "d346aec4a76206ec": "Gesendet, warte auf Bestätigung…",
   "092f5048f5181276": "Gesendet (keine Bestätigung nach 10 s)",
   "3621b68bdaed7854": "Übersprungen",
@@ -13382,7 +13382,6 @@
   "b70d02c56bf9e023": "Transkripte werden nachgeladen…",
   "bb668ebb3ff585ce": "Modelle nach Agent",
   "08d86b1eb46df1dc": "Keine passenden Agenten.",
-  "7b5c11e3ef5d1639": "Klick erforderlich",
   "855eb9bf375f031b": "Unterstellte Agenten anzeigen",
   "e635748ed7454ee7": "Unterstellte Agenten ausblenden",
   "bcae0b45c67c0546": "− ruhende",
@@ -13533,8 +13532,6 @@
   "4274e4a70697fb4c": "Kein Neustart nötig",
   "a6ee110f418bad8b": "Startet bei Leerlauf neu",
   "b0c603eff6ad7496": "Noch beschäftigt: nicht neu gestartet",
-  "3621b68bdaed7854": "Übersprungen",
-  "6e63e48d59455091": "Konnte nicht kopieren",
   "0a03564865db5296": "Läuft noch. Beenden Sie es zuerst im Terminal und öffnen Sie es dann hier.",
   "717205dfd9996ca8": ["Befehl zum Fortsetzen für ", ["name"], " kopieren"],
   "0384c367ad078380": "ein Terminal",
@@ -13684,5 +13681,10 @@
   "52814bb581c1389a": ["Der Agentville-Server hat abgelehnt (", ["status"], ")."],
   "64ec875dd94db831": "⌘⌥-Pfeiltasten wechseln zwischen Bereichen, ⌘[ und ⌘] schalten reihum durch, ⌘⌃-Pfeiltasten ändern die Größe, ⌘⌃= verteilt sie gleichmäßig, ⌘⇧W schließt einen Bereich. Zieh die Leiste eines Bereichs auf einen anderen, um sie zu tauschen.",
   "548d85f8691938d5": "Ctrl+Alt-Pfeiltasten wechseln zwischen Bereichen, Ctrl+Shift+[ und ] schalten reihum durch, Ctrl+Shift-Pfeiltasten ändern die Größe, Ctrl+Shift+= verteilt sie gleichmäßig, Ctrl+Shift+W schließt einen Bereich. Zieh die Leiste eines Bereichs auf einen anderen, um sie zu tauschen.",
-  "6c2344e20f644bcd": ["Jede Taste geht an das Terminal, auch Esc. Shift+Esc schließt es; die Sitzung läuft weiter. ", ["mod"], "F sucht, ", ["mod2"], "K leert die Ansicht, ein Doppelklick öffnet einen Link. Zieh einen Agent hierher, um zu teilen."]
+  "6c2344e20f644bcd": ["Jede Taste geht an das Terminal, auch Esc. Shift+Esc schließt es; die Sitzung läuft weiter. ", ["mod"], "F sucht, ", ["mod2"], "K leert die Ansicht, ein Doppelklick öffnet einen Link. Zieh einen Agent hierher, um zu teilen."],
+  "794f3287c9e46e3f": "Agentville wurde aktualisiert.",
+  "138d39fdfc8d32bf": "Helfer (Haiku)",
+  "6533f067beaef0f9": "Verwendet ein kleines Haiku-Modell über deine Claude-Anmeldung für kleine Hintergrundaufgaben. Standardmäßig deaktiviert.",
+  "a0c251ef0beed2d6": ["Aufrufe heute: ", { "i": 1, "v": "v" }],
+  "7175fb94e7956aaa": "Helfer"
 }

@@ -19,6 +19,7 @@ vi.mock("electron", async (importOriginal) => ({
     fromPartition: vi.fn(() => ({
       getUserAgent: vi.fn(() => "Mozilla/5.0 Electron/41.5.0 t3code/1.2.3"),
       setPermissionRequestHandler: vi.fn(),
+      setPermissionCheckHandler: vi.fn(),
       setUserAgent: vi.fn(),
     })),
   },
@@ -77,6 +78,7 @@ function makeFakeBrowserWindow() {
     id: 1,
     session: {
       setPermissionRequestHandler: vi.fn(),
+      setPermissionCheckHandler: vi.fn(),
       availableSpellCheckerLanguages: ["en-GB", "en-US"],
       getSpellCheckerLanguages: vi.fn(() => ["en-US"]),
       setSpellCheckerLanguages: vi.fn(),
@@ -883,15 +885,21 @@ describe("DesktopWindow", () => {
           return yield* Effect.die("will-navigate listener was not registered");
         }
         for (const [url, expectedPrevented] of [
-          ["t3code-dev://app/threads?id=1#latest", false],
-          ["t3code-dev://other/", true],
-          ["t3code://app/", true],
+          ["agentville-code-dev://app/threads?id=1#latest", false],
+          ["agentville-code-dev://other/", true],
+          ["agentville-code://app/", true],
         ] as const) {
           const preventDefault = vi.fn();
           willNavigate({ preventDefault }, url);
           assert.equal(preventDefault.mock.calls.length, expectedPrevented ? 1 : 0, url);
         }
         assert.deepEqual(openedExternalUrls, []);
+        const redirected = vi.fn();
+        fakeWindow.webContentsListeners.get("will-redirect")?.(
+          { preventDefault: redirected },
+          "agentville-code-dev://other/",
+        );
+        assert.equal(redirected.mock.calls.length, 1);
 
         let prevented = false;
         willNavigate(
@@ -981,7 +989,7 @@ describe("DesktopWindow", () => {
           });
           return callback.mock.lastCall?.[0];
         });
-        assert.deepEqual(answers, [false, true]);
+        assert.deepEqual(answers, [false, false]);
       }).pipe(Effect.provide(layer));
     }),
   );

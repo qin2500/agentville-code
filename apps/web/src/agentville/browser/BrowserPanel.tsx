@@ -33,7 +33,8 @@ function DesktopPage({
   url: string;
   onNavigate: (url: string) => void;
 }) {
-  const config = usePreviewWebviewConfig(environmentId);
+  // Its own profile, which the desktop shell holds to the legacy browser's permissions.
+  const config = usePreviewWebviewConfig(environmentId, "agentville");
   const view = useRef<HTMLElementTagNameMap["webview"]>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Electron emits navigation outside React.
   useEffect(() => {

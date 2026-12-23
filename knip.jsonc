@@ -37,6 +37,8 @@
         "fixtures/*/*.js",
         // Run by hand to regenerate the fork's app icons.
         "agentville/icon/build.mjs",
+        "agentville/install-desktop.ts",
+        "agentville/update.ts",
         "knip-schemas.ts",
         "linux-after-pack.ts",
         "macos-after-pack.ts",

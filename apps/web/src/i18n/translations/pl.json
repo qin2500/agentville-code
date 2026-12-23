@@ -13914,7 +13914,6 @@
   "b70d02c56bf9e023": "Nadrabianie transkryptów…",
   "bb668ebb3ff585ce": "Modele według agenta",
   "08d86b1eb46df1dc": "Brak pasujących agentów.",
-  "7b5c11e3ef5d1639": "Wymaga kliknięcia",
   "855eb9bf375f031b": "Rozwiń podwładnych",
   "e635748ed7454ee7": "Zwiń podwładnych",
   "bcae0b45c67c0546": "− nieaktywni",
@@ -14065,8 +14064,6 @@
   "4274e4a70697fb4c": "Restart niepotrzebny",
   "a6ee110f418bad8b": "Uruchomi się ponownie, gdy będzie bezczynne",
   "b0c603eff6ad7496": "Nadal zajęte: nie uruchomiono ponownie",
-  "3621b68bdaed7854": "Pominięto",
-  "6e63e48d59455091": "Nie udało się skopiować",
   "0a03564865db5296": "Nadal działa. Najpierw zakończ je w jego terminalu, a potem otwórz tutaj.",
   "717205dfd9996ca8": ["Kopiuj polecenie wznowienia dla ", ["name"]],
   "0384c367ad078380": "terminal",
@@ -14210,5 +14207,10 @@
   "52814bb581c1389a": ["Serwer Agentville odmówił (", ["status"], ")."],
   "64ec875dd94db831": "⌘⌥-strzałki przechodzą między panelami, ⌘[ i ⌘] przełączają po kolei, ⌘⌃-strzałki zmieniają rozmiar, ⌘⌃= wyrównuje panele, ⌘⇧W zamyka panel. Przeciągnij pasek panelu na inny, aby zamienić je miejscami.",
   "548d85f8691938d5": "Ctrl+Alt-strzałki przechodzą między panelami, Ctrl+Shift+[ i ] przełączają po kolei, Ctrl+Shift-strzałki zmieniają rozmiar, Ctrl+Shift+= wyrównuje panele, Ctrl+Shift+W zamyka panel. Przeciągnij pasek panelu na inny, aby zamienić je miejscami.",
-  "6c2344e20f644bcd": ["Każdy klawisz trafia do terminala, także Esc. Shift+Esc zamyka go; sesja działa dalej. ", ["mod"], "F wyszukuje, ", ["mod2"], "K czyści widok, dwukrotne kliknięcie otwiera link. Przeciągnij tu agenta, aby podzielić."]
+  "6c2344e20f644bcd": ["Każdy klawisz trafia do terminala, także Esc. Shift+Esc zamyka go; sesja działa dalej. ", ["mod"], "F wyszukuje, ", ["mod2"], "K czyści widok, dwukrotne kliknięcie otwiera link. Przeciągnij tu agenta, aby podzielić."],
+  "794f3287c9e46e3f": "Zaktualizowano Agentville.",
+  "138d39fdfc8d32bf": "Pomocnik (Haiku)",
+  "6533f067beaef0f9": "Używa małego modelu Haiku przez Twoje logowanie Claude do drobnych zadań w tle. Domyślnie wyłączone.",
+  "a0c251ef0beed2d6": ["Wywołania dzisiaj: ", { "i": 1, "v": "v" }],
+  "7175fb94e7956aaa": "Pomocnik"
 }

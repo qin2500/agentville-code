@@ -13093,7 +13093,6 @@
   "b70d02c56bf9e023": "Atualizando as transcrições…",
   "bb668ebb3ff585ce": "Modelos por agente",
   "08d86b1eb46df1dc": "Nenhum agente corresponde.",
-  "7b5c11e3ef5d1639": "Requer um clique",
   "855eb9bf375f031b": "Expandir subordinados",
   "e635748ed7454ee7": "Recolher subordinados",
   "bcae0b45c67c0546": "− inativos",
@@ -13244,8 +13243,6 @@
   "4274e4a70697fb4c": "Não precisa reiniciar",
   "a6ee110f418bad8b": "Reiniciará quando ficar ocioso",
   "b0c603eff6ad7496": "Ainda ocupado: não reiniciado",
-  "3621b68bdaed7854": "Ignorado",
-  "6e63e48d59455091": "Não foi possível copiar",
   "0a03564865db5296": "Ainda em execução. Feche primeiro no terminal dele e depois abra aqui.",
   "717205dfd9996ca8": ["Copiar o comando de retomada para ", ["name"]],
   "0384c367ad078380": "um terminal",
@@ -13389,5 +13386,10 @@
   "52814bb581c1389a": ["O servidor do Agentville recusou (", ["status"], ")."],
   "64ec875dd94db831": "⌘⌥-setas movem entre painéis, ⌘[ e ⌘] alternam em sequência, ⌘⌃-setas redimensionam, ⌘⌃= iguala os tamanhos, ⌘⇧W fecha um painel. Arraste a barra de um painel até outro para trocá-los.",
   "548d85f8691938d5": "Ctrl+Alt-setas movem entre painéis, Ctrl+Shift+[ e ] alternam em sequência, Ctrl+Shift-setas redimensionam, Ctrl+Shift+= iguala os tamanhos, Ctrl+Shift+W fecha um painel. Arraste a barra de um painel até outro para trocá-los.",
-  "6c2344e20f644bcd": ["Todas as teclas vão para o terminal, inclusive Esc. Shift+Esc o fecha; a sessão continua em execução. ", ["mod"], "F busca, ", ["mod2"], "K limpa a visualização, clique duplo abre um link. Arraste um agente para cá para dividir."]
+  "6c2344e20f644bcd": ["Todas as teclas vão para o terminal, inclusive Esc. Shift+Esc o fecha; a sessão continua em execução. ", ["mod"], "F busca, ", ["mod2"], "K limpa a visualização, clique duplo abre um link. Arraste um agente para cá para dividir."],
+  "794f3287c9e46e3f": "O Agentville foi atualizado.",
+  "138d39fdfc8d32bf": "Assistente (Haiku)",
+  "6533f067beaef0f9": "Usa um modelo Haiku pequeno por meio do seu login do Claude para pequenas tarefas em segundo plano. Desativado por padrão.",
+  "a0c251ef0beed2d6": ["Chamadas hoje: ", { "i": 1, "v": "v" }],
+  "7175fb94e7956aaa": "Assistente"
 }

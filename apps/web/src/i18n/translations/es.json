@@ -13133,7 +13133,6 @@
   "b70d02c56bf9e023": "Poniéndose al día con las transcripciones…",
   "bb668ebb3ff585ce": "Modelos por agente",
   "08d86b1eb46df1dc": "Ningún agente coincide.",
-  "7b5c11e3ef5d1639": "Requiere un clic",
   "855eb9bf375f031b": "Mostrar subordinados",
   "e635748ed7454ee7": "Ocultar subordinados",
   "bcae0b45c67c0546": "− inactivos",
@@ -13284,8 +13283,6 @@
   "4274e4a70697fb4c": "No necesita reinicio",
   "a6ee110f418bad8b": "Se reiniciará al quedar inactivo",
   "b0c603eff6ad7496": "Aún ocupado: no reiniciado",
-  "3621b68bdaed7854": "Omitido",
-  "6e63e48d59455091": "No se pudo copiar",
   "0a03564865db5296": "Sigue en ejecución. Ciérralo primero en su terminal y luego ábrelo aquí.",
   "717205dfd9996ca8": ["Copiar el comando para reanudar ", ["name"]],
   "0384c367ad078380": "una terminal",
@@ -13429,5 +13426,10 @@
   "52814bb581c1389a": ["El servidor de Agentville lo rechazó (", ["status"], ")."],
   "64ec875dd94db831": "⌘⌥-flechas para moverte entre paneles, ⌘[ y ⌘] para recorrerlos, ⌘⌃-flechas para cambiar el tamaño, ⌘⌃= los iguala, ⌘⇧W cierra un panel. Arrastra la barra de un panel sobre otro para intercambiarlos.",
   "548d85f8691938d5": "Ctrl+Alt-flechas para moverte entre paneles, Ctrl+Shift+[ y ] para recorrerlos, Ctrl+Shift-flechas para cambiar el tamaño, Ctrl+Shift+= los iguala, Ctrl+Shift+W cierra un panel. Arrastra la barra de un panel sobre otro para intercambiarlos.",
-  "6c2344e20f644bcd": ["Todas las teclas van al terminal, incluida Esc. Shift+Esc lo cierra; la sesión sigue en marcha. ", ["mod"], "F busca, ", ["mod2"], "K limpia la vista, el doble clic abre un enlace. Arrastra un agente aquí para dividir."]
+  "6c2344e20f644bcd": ["Todas las teclas van al terminal, incluida Esc. Shift+Esc lo cierra; la sesión sigue en marcha. ", ["mod"], "F busca, ", ["mod2"], "K limpia la vista, el doble clic abre un enlace. Arrastra un agente aquí para dividir."],
+  "794f3287c9e46e3f": "Agentville se actualizó.",
+  "138d39fdfc8d32bf": "Ayudante (Haiku)",
+  "6533f067beaef0f9": "Usa un modelo Haiku pequeño mediante tu inicio de sesión de Claude para pequeñas tareas en segundo plano. Desactivado por defecto.",
+  "a0c251ef0beed2d6": ["Llamadas hoy: ", { "i": 1, "v": "v" }],
+  "7175fb94e7956aaa": "Asistente"
 }

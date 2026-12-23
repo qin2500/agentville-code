@@ -61,6 +61,9 @@ import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
+import { installMacCloseToHide } from "../agentville/closeToHide.ts";
+import { resolveAgentvilleEngineBaseUrl } from "../agentville/AgentvilleDesktopConfig.ts";
+import * as AgentvilleGuards from "../agentville/permissionGuards.ts";
 import { renderHtml } from "../DesktopHtml.ts";
 import connectingTemplate from "./connecting.html?raw";
 
@@ -521,6 +524,7 @@ export const make = Effect.gen(function* () {
   const context = yield* Effect.context<DesktopWindowRuntimeServices>();
   const runFork = Effect.runForkWith(context);
   const runPromise = Effect.runPromiseWith(context);
+  const runSync = Effect.runSyncWith(context);
   const mainWindowMutex = yield* Semaphore.make(1);
   const pendingMainReveals = new WeakMap<Electron.BrowserWindow, Effect.Effect<void>>();
   const revealMain = Effect.fn("desktop.window.revealMain")((window: Electron.BrowserWindow) =>
@@ -728,10 +732,20 @@ export const make = Effect.gen(function* () {
     window.webContents.on("dom-ready", () => {
       void trackHostComposition(window.webContents).catch(() => {});
     });
+    const ownOrigins = [applicationUrl, resolveAgentvilleEngineBaseUrl(env)];
     window.webContents.on("will-attach-webview", (event, webPreferences, params) => {
       if (
         typeof params.partition !== "string" ||
         !previewManager.isBrowserPartition(params.partition)
+      ) {
+        event.preventDefault();
+        return;
+      }
+      if (
+        AgentvilleGuards.isAgentvilleBrowserPartition(params.partition) &&
+        params.src !== undefined &&
+        params.src !== "about:blank" &&
+        !AgentvilleGuards.isAllowedBrowserUrl(params.src, ownOrigins)
       ) {
         event.preventDefault();
         return;
@@ -882,6 +896,9 @@ export const make = Effect.gen(function* () {
     installContextMenu(window, window.webContents);
     window.webContents.on("did-attach-webview", (_event, contents) => {
       installContextMenu(window, contents, true);
+      if (AgentvilleGuards.isAgentvilleBrowserSession(contents.session)) {
+        AgentvilleGuards.guardBrowserGuest(contents, ownOrigins);
+      }
       void runPromise(previewManager.prepareWebview(contents));
     });
 
@@ -913,11 +930,9 @@ export const make = Effect.gen(function* () {
         },
       };
     });
-    // Chromium asks this before handing a navigation to an OS protocol handler, and grants it
-    // when nothing answers. External links are opened through ElectronShell only.
-    window.webContents.session.setPermissionRequestHandler((_contents, permission, callback) =>
-      callback(permission !== "openExternal"),
-    );
+    // Deny by default. This also covers "openExternal", which Chromium grants when nothing
+    // answers: external links are opened through ElectronShell only.
+    AgentvilleGuards.installAppPermissionHandlers(window.webContents.session, applicationUrl);
     // macOS's native checker follows the system languages; elsewhere Chromium keeps en-US.
     if (environment.platform !== "darwin") {
       const session = window.webContents.session;
@@ -928,7 +943,7 @@ export const make = Effect.gen(function* () {
       );
       if (spellCheckerLanguages) session.setSpellCheckerLanguages(spellCheckerLanguages);
     }
-    window.webContents.on("will-navigate", (event, url) => {
+    const guardNavigation = (event: { readonly preventDefault: () => void }, url: string) => {
       if (
         isSameOriginRendererNavigation({
           applicationUrl,
@@ -942,7 +957,9 @@ export const make = Effect.gen(function* () {
       if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) {
         void runPromise(electronShell.openExternal(url));
       }
-    });
+    };
+    window.webContents.on("will-navigate", guardNavigation);
+    window.webContents.on("will-redirect", guardNavigation);
 
     const quitShortcutHandler = makeQuitShortcutHandler({
       platform: environment.platform,
@@ -1110,8 +1127,12 @@ export const make = Effect.gen(function* () {
     window.on("move", scheduleBoundsPersist);
     window.on("maximize", scheduleBoundsPersist);
     window.on("unmaximize", scheduleBoundsPersist);
-    window.on("close", () => {
-      runFork(flushBoundsPersist);
+    installMacCloseToHide(window, {
+      platform: environment.platform,
+      isQuitting: () => runSync(Ref.get(desktopState.quitting)),
+      onBeforeCloseOrHide: () => {
+        runFork(flushBoundsPersist);
+      },
     });
     // While a pop-out holds throttling off, this page reads as visible even when minimized or hidden.
     const sendHiddenState = () => {

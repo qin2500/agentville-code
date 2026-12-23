@@ -12602,7 +12602,6 @@
   "b70d02c56bf9e023": "Catching up on transcripts…",
   "bb668ebb3ff585ce": "Models by agent",
   "08d86b1eb46df1dc": "No agents match.",
-  "7b5c11e3ef5d1639": "Needs a click",
   "855eb9bf375f031b": "Expand reports",
   "e635748ed7454ee7": "Fold reports",
   "bcae0b45c67c0546": "− resting",
@@ -12753,8 +12752,6 @@
   "4274e4a70697fb4c": "No restart needed",
   "a6ee110f418bad8b": "Will restart when idle",
   "b0c603eff6ad7496": "Still busy: not restarted",
-  "3621b68bdaed7854": "Skipped",
-  "6e63e48d59455091": "Couldn't copy",
   "0a03564865db5296": "Still running. Quit it in its terminal first, then open it here.",
   "717205dfd9996ca8": ["Copy the resume command for ", ["name"]],
   "0384c367ad078380": "a terminal",
@@ -12898,5 +12895,10 @@
   "52814bb581c1389a": ["The Agentville server refused (", ["status"], ")."],
   "64ec875dd94db831": "⌘⌥-arrows move between panes, ⌘[ and ⌘] cycle, ⌘⌃-arrows resize, ⌘⌃= evens them out, ⌘⇧W closes a pane. Drag a pane's bar onto another to swap them.",
   "548d85f8691938d5": "Ctrl+Alt-arrows move between panes, Ctrl+Shift+[ and ] cycle, Ctrl+Shift-arrows resize, Ctrl+Shift+= evens them out, Ctrl+Shift+W closes a pane. Drag a pane's bar onto another to swap them.",
-  "6c2344e20f644bcd": ["Every key goes to the terminal, Esc included. Shift+Esc closes it; the session keeps running. ", ["mod"], "F finds, ", ["mod2"], "K clears the view, double-click opens a link. Drag an agent here to split."]
+  "6c2344e20f644bcd": ["Every key goes to the terminal, Esc included. Shift+Esc closes it; the session keeps running. ", ["mod"], "F finds, ", ["mod2"], "K clears the view, double-click opens a link. Drag an agent here to split."],
+  "794f3287c9e46e3f": "Agentville was updated.",
+  "138d39fdfc8d32bf": "Helper (Haiku)",
+  "6533f067beaef0f9": "Uses a small Haiku model through your Claude login for small background jobs. Off by default.",
+  "a0c251ef0beed2d6": ["Calls today: ", { "i": 1, "v": "v" }],
+  "7175fb94e7956aaa": "Helper"
 }
