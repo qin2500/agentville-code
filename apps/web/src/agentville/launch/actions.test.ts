@@ -4,7 +4,7 @@ import { expect, it } from "vite-plus/test";
 import { canOpen, previewAction, runAction } from "./actions";
 import { firstTurn } from "./thread";
 
-const legacy = "../../../../../packages/agentville-engine/upstream/server/actions.mjs";
+const upstream = `${import.meta.dirname}/../../../../../packages/agentville-engine/upstream/server`;
 const cwd = "/work/sample";
 const fixtures = [
   { prompt: "hello" },
@@ -20,7 +20,7 @@ const fixtures = [
 ];
 
 it("[parity:B1] preserves the legacy command byte for byte and sends only the confirmation and provider", async () => {
-  const { startPlan, display } = await import(legacy);
+  const { startPlan, display } = await import(/* @vite-ignore */ `${upstream}/actions.mjs`);
   const projects = [{ dir: cwd, name: "sample" }];
   for (const fixture of fixtures) {
     const body = { kind: "start", provider: "claude", cwd, ...fixture };
@@ -94,8 +94,9 @@ it("[parity:B6] never resumes a live session, including reopened jobs and Codex"
 });
 
 it("[parity:B20] retains the engine CLI's child permission clamp and hard caps", async () => {
-  const path = "../../../../../packages/agentville-engine/upstream/server/agent-start.mjs";
-  const { parseAgentStart, clampMode, HARD_MAX_DEPTH, HARD_PER_HOUR_ALL } = await import(path);
+  const { parseAgentStart, clampMode, HARD_MAX_DEPTH, HARD_PER_HOUR_ALL } = await import(
+    /* @vite-ignore */ `${upstream}/agent-start.mjs`
+  );
   expect(
     parseAgentStart({ session: "test", prompt: "test", permissionMode: "bypassPermissions" }).ok,
   ).toBe(false);

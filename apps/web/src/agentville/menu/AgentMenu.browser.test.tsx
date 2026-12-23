@@ -16,6 +16,9 @@ const fixture = {
   agents: [
     {
       ...lead,
+      // A session outside T3: only those offer a command to copy.
+      owner: "engine",
+      t3: null,
       resume: "claude attach example",
       prs: [
         {
@@ -73,7 +76,7 @@ it("[parity:D5] opens by pointer, keyboard and more button, wraps focus and shar
   expect(dialog.textContent).toContain(lead.name);
   expect(dialog.querySelector("a")?.target).toBe("_blank");
   expect(dialog.getBoundingClientRect().right).toBeLessThanOrEqual(innerWidth);
-  expect(item("copy").textContent).toBe("Copy attach command");
+  expect(item("copy-command").textContent).toBe("Copy attach command");
   expect(
     [...dialog.querySelectorAll<HTMLElement>("[data-group]")].map((el) => el.dataset.group),
   ).toEqual(["open", "launch", "manage", "account", "danger"]);

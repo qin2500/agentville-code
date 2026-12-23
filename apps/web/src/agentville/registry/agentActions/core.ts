@@ -23,16 +23,6 @@ export default [
     },
   },
   {
-    id: "copy",
-    group: "open",
-    label: ({ agent }) =>
-      agent.resume?.startsWith("claude attach ")
-        ? (msg({ context: "Agent menu" })`Copy attach command` as Msg)
-        : (msg({ context: "Agent menu" })`Copy resume command` as Msg),
-    when: ({ agent }) => Boolean(agent.resume),
-    run: ({ agent }) => navigator.clipboard.writeText(agent.resume!),
-  },
-  {
     id: "copy-id",
     group: "open",
     label: msg({ context: "Agent menu" })`Copy agent ID` as Msg,

@@ -2,24 +2,8 @@ import { expect, it, vi } from "vite-plus/test";
 import type { Agent } from "@t3tools/agentville-client";
 import actions from "../registry/agentActions/act-jobs";
 import { replaySnapshot } from "../village/replay.fixture";
+import { villageStore } from "../village/store";
 import { useLaunch } from "./actions";
-
-const state = vi.hoisted(() => ({ agent: null as Agent | null, running: [] as string[] }));
-vi.mock("../village/store", async () => {
-  const { createEngineClient } = await import("@t3tools/agentville-client");
-  return {
-    villageClient: createEngineClient({ baseUrl: "/api/agentville" }),
-    villageStore: {
-      getState: () => ({
-        snapshot: {
-          agents: [state.agent],
-          open: { terminal: "Example" },
-          term: { running: state.running },
-        },
-      }),
-    },
-  };
-});
 
 const job: Agent = {
   ...replaySnapshot().agents[0]!,
@@ -36,6 +20,24 @@ const job: Agent = {
 };
 const ctx = { agent: job, surface: "menu" as const };
 const action = (id: string) => actions.find((a) => a.id === id)!;
+
+/** Puts one engine poll with this agent into the real store. */
+async function poll(agent: Agent, running: string[] = []) {
+  const snapshot = {
+    ...replaySnapshot(),
+    agents: [agent],
+    open: { terminal: "Example" },
+    term: { available: true, running, plain: [] },
+  };
+  using _engine = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => Response.json(snapshot));
+  const previous = villageStore.getState().updatedAt;
+  const unsubscribe = villageStore.subscribe(() => {});
+  await vi.waitFor(() => expect(villageStore.getState().snapshot?.agents[0]).toEqual(agent));
+  await vi.waitFor(() => expect(villageStore.getState().updatedAt).not.toBe(previous));
+  unsubscribe();
+}
 
 it("[parity:B3] [parity:B4] [parity:B5] keeps job actions behind review and excludes owned threads", async () => {
   for (const id of ["stop", "fork", "bypass"]) {
@@ -54,22 +56,24 @@ it("[parity:B3] [parity:B4] [parity:B5] keeps job actions behind review and excl
 });
 
 it("[parity:B6] checks current state again after the menu opens", async () => {
-  using send = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
   const open = action("open-external");
-  state.agent = job;
+  await poll(job);
   expect(open.when(ctx)).toBe(true);
-  state.agent = { ...job, reopened: "elsewhere" };
-  await open.run(ctx);
-  state.agent = job;
-  state.running = [job.id];
-  await open.run(ctx);
-  expect(send).not.toHaveBeenCalled();
-  state.running = [];
-  await open.run(ctx);
-  expect(send).toHaveBeenCalledExactlyOnceWith(
-    "/api/agentville/open/claude-code%3Aexample",
-    expect.objectContaining({ method: "POST", body: "{}" }),
-  );
+  for (const [agent, running] of [
+    [{ ...job, reopened: "elsewhere" }, []],
+    [job, [job.id]],
+    [job, []],
+  ] as const) {
+    await poll(agent, [...running]);
+    using send = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    await open.run(ctx);
+    if (agent === job && !running.length)
+      expect(send).toHaveBeenCalledExactlyOnceWith(
+        "/api/agentville/open/claude-code%3Aexample",
+        expect.objectContaining({ method: "POST", body: "{}" }),
+      );
+    else expect(send).not.toHaveBeenCalled();
+  }
 });
 
 it("[parity:B7] copies the engine command without opening it", async () => {

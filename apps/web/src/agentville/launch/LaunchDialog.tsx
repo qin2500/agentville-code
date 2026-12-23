@@ -103,9 +103,8 @@ function LaunchForm({ request }: { request: Request }) {
     } catch (e) {
       setPreview(undefined);
       setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   async function submit(data: FormData) {
@@ -213,7 +212,7 @@ function LaunchForm({ request }: { request: Request }) {
                             {Object.entries(options.providers).map(([id, p]) => (
                               <option key={id} value={id} disabled={!p.available}>
                                 {p.label}
-                                {p.why ? " — " + p.why : ""}
+                                {p.why ? ` (${p.why})` : ""}
                               </option>
                             ))}
                           </select>
@@ -224,7 +223,7 @@ function LaunchForm({ request }: { request: Request }) {
                             <select value={project} onChange={(e) => setProject(e.target.value)}>
                               {options.projects.map((p) => (
                                 <option key={p.dir} value={p.dir}>
-                                  {p.name} — {p.dir}
+                                  {p.name} ({p.dir})
                                 </option>
                               ))}
                             </select>

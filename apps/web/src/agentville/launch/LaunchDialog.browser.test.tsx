@@ -16,8 +16,10 @@ it("[parity:B1] [parity:B2] reviews the selected folder and exact command before
     nameMax: 80,
   };
   const calls: unknown[] = [];
-  using fetchSpy = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
+  using _fetchSpy = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
     const path = String(url);
+    // The app also looks for its primary environment; only engine calls are under test.
+    if (!path.startsWith("/api/agentville/")) return new Response(null, { status: 404 });
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     calls.push([path, body]);
     switch (path) {
@@ -51,7 +53,7 @@ it("[parity:B1] [parity:B2] reviews the selected folder and exact command before
   ]);
   await page.getByRole("button", { name: "Start agent" }).click();
   await vi.waitFor(() => expect(useLaunch.getState().request).toBeNull());
-  expect(fetchSpy).toHaveBeenCalledTimes(4);
+  expect(calls).toHaveLength(4);
   expect(calls.at(-1)).toEqual([
     "/api/agentville/act/run",
     { confirm: "once", provider: "claude" },

@@ -1,5 +1,5 @@
 import type { Agent } from "@t3tools/agentville-client";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, type Msg } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { agentActions } from "../registry";
 import type { AgentAction, AgentActionContext } from "../registry/agentActions/types";
@@ -18,10 +18,16 @@ const colors = {
   pink: "#ec5f9e",
 };
 
+/** AgentAction, widened to the `string | Msg` gt-react gives for labels without substitutions. */
+type MenuAction = Omit<AgentAction, "label" | "confirm"> & {
+  readonly label: string | Msg | ((ctx: AgentActionContext) => string | Msg);
+  readonly confirm?: string | Msg;
+};
+
 async function loadActions() {
   const modules = await Promise.all(
     Object.values(agentActions).map(
-      async (load) => (await load()) as { default?: readonly AgentAction[] },
+      async (load) => (await load()) as { default?: readonly MenuAction[] },
     ),
   );
   return modules.flatMap((module) => module.default ?? []);
@@ -114,7 +120,7 @@ export function AgentMenu() {
 function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
   const agent = snapshot?.agents.find((item) => item.id === offer.id);
-  const [actions, setActions] = useState<AgentAction[]>([]);
+  const [actions, setActions] = useState<MenuAction[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
