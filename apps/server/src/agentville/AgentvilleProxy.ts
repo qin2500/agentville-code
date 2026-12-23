@@ -156,6 +156,15 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/open/:id", AuthTerminalOperateScope),
   // The engine requires its page header before showing a native folder picker.
   route("POST", "/pick-folder", AuthOrchestrationOperateScope, { ui: true }),
+  route("GET", "/account", AuthOrchestrationReadScope),
+  route("POST", "/account/switch", AuthProvidersManageScope),
+  route("GET", "/accounts/usage", AuthOrchestrationReadScope),
+  route("POST", "/accounts/capture", AuthProvidersManageScope),
+  // The engine refuses a free reset without the UI header: spending one is the person's choice.
+  route("POST", "/accounts/free-reset", AuthProvidersManageScope, { ui: true, humanOnly: true }),
+  route("DELETE", "/accounts/:id", AuthProvidersManageScope),
+  route("POST", "/message/preview", AuthTerminalOperateScope),
+  route("POST", "/message/send", AuthTerminalOperateScope),
   route("GET", "/term/:id/job", AuthTerminalReadScope),
   route("POST", "/term/:id", AuthTerminalOperateScope),
   route("DELETE", "/term/:id", AuthTerminalOperateScope),
