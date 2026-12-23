@@ -12996,6 +12996,7 @@
   "712f8825383f77dd": "Automático (detectado)",
   "897bc8e9412ef7b2": "Agente pai",
   "a87212dee280b4c9": "Nenhum",
+  "1cc3885861a25689": ["Esta \"", ["name"], "\" é uma cópia antiga. Uma mais nova, \"", ["newer"], "\", a substituiu, e abrir esta reiniciaria a cópia antiga.\n\n\"Confirmar\" abre a atual. \"Cancelar\" mantém esta cópia antiga fechada (use \"Copiar comando de conexão\" se realmente precisar dela)."],
   "1d798f764e27081d": "Abrir ficha do agente",
   "173f2f06c54884ee": "Mostrar na vila",
   "53cb3033015847cf": "Copiar ID do agente",

@@ -12505,6 +12505,7 @@
   "712f8825383f77dd": "Auto (detected)",
   "897bc8e9412ef7b2": "Parent",
   "a87212dee280b4c9": "None",
+  "1cc3885861a25689": ["This \"", ["name"], "\" is an older copy. A newer \"", ["newer"], "\" replaced it, and opening this one would restart the old copy.\n\nConfirm opens the current one. Cancel keeps this old copy closed (use \"Copy attach command\" if you really need it)."],
   "1d798f764e27081d": "Open agent sheet",
   "173f2f06c54884ee": "Show in village",
   "53cb3033015847cf": "Copy agent ID",

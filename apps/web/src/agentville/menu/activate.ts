@@ -1,4 +1,6 @@
 import type { Agent } from "@t3tools/agentville-client";
+import { getMessages, msg } from "gt-react";
+import { ensureLocalApi } from "../../localApi";
 import { openAgentTerminal } from "../terminal/store";
 import { villageStore } from "../village/store";
 import { openAgentMenu, selectAgent } from "./events";
@@ -13,6 +15,26 @@ function terminalBlocked(agent: Agent) {
       (agent.kind === "session" || Boolean(agent.reopened)) &&
       agent.live)
   );
+}
+
+function openTerminal(agent: Agent) {
+  selectAgent(agent.id);
+  openAgentTerminal(agent.id, agent.name);
+}
+
+/** The copy that replaced a relaunched job, unless this one still runs or sits in a plain pane. */
+function replacement(agent: Agent) {
+  const snapshot = villageStore.getState().snapshot;
+  if (!agent.replacedBy || agent.live) return undefined;
+  if (snapshot?.term?.plain.some((pane) => pane.agentId === agent.id)) return undefined;
+  return snapshot?.agents.find((item) => item.id === agent.replacedBy);
+}
+
+/** Opening an older copy would restart it, so ask first. Cancel opens nothing. */
+async function offerCurrentCopy(older: Agent, current: Agent) {
+  const m = await getMessages();
+  const question = msg`This "${{ name: older.name }}" is an older copy. A newer "${{ newer: current.name }}" replaced it, and opening this one would restart the old copy.\n\nConfirm opens the current one. Cancel keeps this old copy closed (use "Copy attach command" if you really need it).`;
+  if (await ensureLocalApi().dialogs.confirm(m(question))) openTerminal(current);
 }
 
 /**
@@ -32,8 +54,9 @@ export function activateAgent(
     villageStore.getState().snapshot?.term?.available &&
     !terminalBlocked(agent)
   ) {
-    selectAgent(agent.id);
-    openAgentTerminal(agent.id, agent.name);
+    const current = replacement(agent);
+    if (current) void offerCurrentCopy(agent, current);
+    else openTerminal(agent);
   } else {
     openAgentMenu(agent.id, at);
   }
