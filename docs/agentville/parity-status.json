@@ -103,24 +103,33 @@
     "evidence": ["apps/web/src/agentville/launch/menu.test.ts"]
   },
   "B8": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/terminal/session.engine.test.ts",
+      "apps/web/src/agentville/terminal/EngineTerminalPane.browser.test.tsx"
+    ]
   },
   "B9": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/terminal/session.engine.test.ts"]
   },
   "B10": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/terminal/session.engine.test.ts",
+      "apps/web/src/agentville/terminal/reattach.test.ts"
+    ]
   },
   "B11": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/terminal/EngineTerminalPane.browser.test.tsx",
+      "apps/web/src/agentville/terminal/keys.test.ts"
+    ]
   },
   "B12": {
     "status": "todo",
@@ -177,9 +186,9 @@
     "evidence": ["apps/web/src/agentville/launch/LaunchDialog.browser.test.tsx"]
   },
   "B22": {
-    "status": "todo",
+    "status": "done",
     "wp": "TERM-A",
-    "evidence": []
+    "evidence": ["apps/web/src/agentville/terminal/session.engine.test.ts"]
   },
   "C1": {
     "status": "todo",
