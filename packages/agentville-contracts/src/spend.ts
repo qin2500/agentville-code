@@ -60,6 +60,7 @@ export const SpendReport = S.Struct({
         note: text,
         error: text,
         restored: S.optional(S.Boolean),
+        respawned: S.optional(S.Number),
       }),
     ),
     blocked: S.optional(S.NullOr(S.Struct({ why: text, reason: text, until: number }))),

@@ -48,16 +48,6 @@ describe("accounts contracts", () => {
         enabled: true,
         blocked: null,
         headroom: { size: 4096, max: 65536, left: 61440 },
-        last: {
-          at: 1_800_000_000_000,
-          from: "acct-b",
-          to: "acct-a",
-          fromLabel: "Spare",
-          toLabel: "Work",
-          why: "login_expired",
-          restored: false,
-          noticedIds: [],
-        },
       },
       resetWatch: { "acct-a": { state: "watching" } },
       byProvider: {
@@ -72,7 +62,6 @@ describe("accounts contracts", () => {
     expect(decoded.active).toBe("acct-a");
     expect(decoded.accounts[0]?.weeklyReserve).toBe(20);
     expect(decoded.autoSwitch?.headroom?.left).toBe(61440);
-    expect(decoded.autoSwitch?.last?.why).toBe("login_expired");
     expect(decoded.resetWatch?.["acct-a"]?.state).toBe("watching");
     expect(decoded).not.toHaveProperty("futureExtraField");
   });

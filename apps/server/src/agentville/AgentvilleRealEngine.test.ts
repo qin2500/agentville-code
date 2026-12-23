@@ -4,7 +4,11 @@
  */
 // oxlint-disable effecttsgo/node-builtin-import, t3code/no-global-process-runtime -- fixture homes on disk, and file modes Windows does not have.
 import { expect, it } from "@effect/vitest";
-import { AgentsSnapshot, ENGINE_BRIDGE_TOKEN_FILE } from "@t3tools/agentville-contracts";
+import {
+  AgentsSnapshot,
+  ENGINE_BRIDGE_TOKEN_FILE,
+  SpendReport,
+} from "@t3tools/agentville-contracts";
 import { ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -57,6 +61,7 @@ const { prepareHome, SECRET } = await upstreamModule<{
   readonly SECRET: string;
 }>("e2e/helpers.mjs");
 const decodeSnapshot = Schema.decodeUnknownEffect(AgentsSnapshot);
+const decodeSpend = Schema.decodeUnknownEffect(SpendReport);
 interface Snapshot {
   readonly gateway?: {
     readonly outbox: ReadonlyArray<{ readonly id: string; readonly paused?: boolean }>;
@@ -672,41 +677,53 @@ it.live("[parity:J4] the fleet log keeps ids and outcomes, never text, prompts o
   }),
 );
 
+interface FakeAccount {
+  readonly email: string;
+  readonly five: number;
+  readonly week: number;
+}
+const { makeAccountHome, TOKEN } = await upstreamModule<{
+  readonly makeAccountHome: (dir: string) => { env: Record<string, string>; home: string };
+  readonly TOKEN: string;
+}>("test/fixtures/account-home.mjs");
+const { fakeAnthropic, TOKEN_MARK, UUID } = await upstreamModule<{
+  readonly fakeAnthropic: (accounts: Record<string, FakeAccount>) => Promise<{
+    readonly env: Record<string, string>;
+    readonly cred: (key: string) => string;
+    readonly close: () => Promise<void>;
+  }>;
+  readonly TOKEN_MARK: string;
+  readonly UUID: Record<string, string>;
+}>("test/fixtures/fake-anthropic.mjs");
+
+/** A fake Claude home and Anthropic API, signed in to account A. */
+const makeAccountsFork = Effect.fn("makeAccountsFork")(function* (
+  accounts: Record<string, FakeAccount>,
+  env: Record<string, string> = {},
+) {
+  const api = yield* Effect.acquireRelease(
+    Effect.promise(() => fakeAnthropic(accounts)),
+    (open) => Effect.promise(() => open.close()),
+  );
+  const fork = yield* makeFork({
+    home: (dir) => {
+      const made = makeAccountHome(dir);
+      NodeFS.writeFileSync(NodePath.join(made.home, ".credentials.json"), api.cred("A"));
+      return { ...made.env, ...api.env, FAKE_REPLY: "ok" };
+    },
+    env,
+  });
+  const store = NodePath.join(fork.engine.env.AGENTVILLE_CLAUDE_HOME!, ".credentials.json");
+  return { ...fork, api, store };
+});
+
 it.live.skipIf(process.platform === "win32")(
   "[parity:J4] the account log keeps ids and outcomes, never tokens or gateway settings",
   () =>
     Effect.gen(function* () {
-      const accounts = yield* Effect.promise(() =>
-        upstreamModule<{
-          makeAccountHome: (dir: string) => { env: Record<string, string>; home: string };
-          TOKEN: string;
-        }>("test/fixtures/account-home.mjs"),
-      );
-      const { fakeAnthropic, TOKEN_MARK } = yield* Effect.promise(() =>
-        upstreamModule<{
-          fakeAnthropic: (accounts: object) => Promise<{
-            env: Record<string, string>;
-            cred: (key: string) => string;
-            close: () => Promise<void>;
-          }>;
-          TOKEN_MARK: string;
-        }>("test/fixtures/fake-anthropic.mjs"),
-      );
-      const api = yield* Effect.acquireRelease(
-        Effect.promise(() =>
-          fakeAnthropic({
-            A: { email: "first@example.com", five: 12, week: 40 },
-            B: { email: "second@example.com", five: 5, week: 10 },
-          }),
-        ),
-        (open) => Effect.promise(() => open.close()),
-      );
-      const { engine, call } = yield* makeFork({
-        home: (dir) => {
-          const made = accounts.makeAccountHome(dir);
-          NodeFS.writeFileSync(NodePath.join(made.home, ".credentials.json"), api.cred("A"));
-          return { ...made.env, ...api.env, FAKE_REPLY: "ok" };
-        },
+      const { engine, call } = yield* makeAccountsFork({
+        A: { email: "first@example.com", five: 12, week: 40 },
+        B: { email: "second@example.com", five: 5, week: 10 },
       });
       const captured = yield* call("/accounts/capture", { body: {} });
       expect(captured.status, captured.body).toBe(200);
@@ -725,18 +742,80 @@ it.live.skipIf(process.platform === "win32")(
           expect.objectContaining({ action: "undo" }),
         ]),
       );
-      for (const secret of [
-        accounts.TOKEN,
-        TOKEN_MARK,
-        "gateway.example",
-        "ANTHROPIC_",
-        "@example.com",
-      ]) {
+      for (const secret of [TOKEN, TOKEN_MARK, "gateway.example", "ANTHROPIC_", "@example.com"]) {
         expect(log.text, secret).not.toContain(secret);
         expect(engine.output(), secret).not.toContain(secret);
         expect(captured.body.replaceAll("first@example.com", ""), secret).not.toContain(secret);
         expect(switched.body, secret).not.toContain(secret);
       }
       expect(log.mode & 0o777).toBe(0o600);
+    }),
+);
+
+it.live.skipIf(process.platform === "win32")(
+  "[parity:F9] a login that died is switched away from at once, and the agents say so",
+  () =>
+    Effect.gen(function* () {
+      // Account A has plenty of room: only its dead login can make the engine leave it.
+      const { engine, call, api, store } = yield* makeAccountsFork(
+        {
+          A: { email: "first@example.com", five: 5, week: 5 },
+          B: { email: "second@example.com", five: 10, week: 10 },
+        },
+        { AGENTVILLE_SAMPLE_MS: "500" },
+      );
+      const post = Effect.fnUntraced(function* (path: string, body: unknown = {}) {
+        const response = yield* call(path, { body });
+        expect(response.status, `${path}: ${response.body}`).toBe(200);
+        return response.body;
+      });
+      const signedInAs = () => NodeFS.readFileSync(store, "utf8");
+      const [first, second] = [signedInAs(), api.cred("B")];
+      // Off while the accounts are set up: the home starts on the pool, which it would leave itself.
+      yield* post("/autoswitch", { enabled: false });
+      yield* post("/accounts/capture");
+      yield* post("/accounts/add/start");
+      NodeFS.writeFileSync(store, second);
+      yield* post("/accounts/add/finish");
+      const { confirm } = JSON.parse((yield* call("/account")).body) as { confirm: string };
+      yield* post("/account/switch", { to: UUID.A, confirm });
+      expect(signedInAs()).toBe(first);
+
+      // Claude Code could not renew the login: it is long past its end, and agents worked since.
+      const login = JSON.parse(first) as { claudeAiOauth: Record<string, unknown> };
+      const now = DateTime.toEpochMillis(yield* DateTime.now);
+      const expiresAt = now - 20 * 60_000;
+      NodeFS.writeFileSync(
+        store,
+        JSON.stringify({ claudeAiOauth: { ...login.claudeAiOauth, expiresAt } }),
+      );
+      yield* post("/autoswitch", { enabled: true });
+      const report = yield* Effect.promise(() =>
+        engine.until<{ autoSwitch: { last: { why: string } | null } }>(
+          "/spend",
+          ({ autoSwitch }) => autoSwitch.last?.why === "login_expired",
+        ),
+      );
+      // As the page reads it: the reason, and that no job restarts (each picks up the new login).
+      const shown = yield* decodeSpend(JSON.parse((yield* call("/spend")).body));
+      expect(report.autoSwitch.last).toMatchObject({ from: UUID.A, to: UUID.B, restored: false });
+      expect(shown.autoSwitch.last).toMatchObject({
+        why: "login_expired",
+        fromLabel: "first@example.com",
+        toLabel: "second@example.com",
+        respawned: 0,
+      });
+      expect(signedInAs()).toBe(second);
+      yield* Effect.promise(() =>
+        engine.until<{ agents: ReadonlyArray<{ notice?: { message: string } | null }> }>(
+          "/agents",
+          ({ agents }) =>
+            agents.some((agent) =>
+              agent.notice?.message.includes(
+                "Login for first@example.com expired; switched to second@example.com.",
+              ),
+            ),
+        ),
+      );
     }),
 );

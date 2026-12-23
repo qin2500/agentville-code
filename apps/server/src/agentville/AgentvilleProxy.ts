@@ -598,17 +598,18 @@ const artifactHandler = Effect.gen(function* () {
  * Handlers take their services from the serving context, so the engine is captured when the layer
  * is built and provided to each handler; the server root never has to provide it.
  */
-export const makeRoutesLayer = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) =>
-  Layer.unwrap(
-    Effect.gen(function* () {
-      const engine = yield* AgentvilleEngine.AgentvilleEngine;
-      const withEngine = Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine);
-      return Layer.mergeAll(
-        HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler)),
-        HttpRouter.add("*", `${AGENTVILLE_ROUTE_PREFIX}/*`, withEngine(makeProxyHandler(routes))),
-        HttpRouter.add("*", `${ARTIFACT_VIEW_PREFIX}/*`, withEngine(artifactHandler)),
-      );
-    }),
-  );
-
-export const routesLayer = makeRoutesLayer();
+export const routesLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const engine = yield* AgentvilleEngine.AgentvilleEngine;
+    const withEngine = Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine);
+    return Layer.mergeAll(
+      HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler)),
+      HttpRouter.add(
+        "*",
+        `${AGENTVILLE_ROUTE_PREFIX}/*`,
+        withEngine(makeProxyHandler(ENGINE_ROUTES)),
+      ),
+      HttpRouter.add("*", `${ARTIFACT_VIEW_PREFIX}/*`, withEngine(artifactHandler)),
+    );
+  }),
+);
