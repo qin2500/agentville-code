@@ -23,6 +23,7 @@ export const DAY = 24 * HOUR;
 /** Every fake secret starts with this, so a test can look for leaks. */
 export const SECRET_MARK = "tok-SECRET-";
 export const POOL_TOKEN = `${SECRET_MARK}pool`;
+const LOGIN_TEXT = "Failed to authenticate: this login reached its time limit";
 export const LIMIT_TEXT = "You've hit your weekly limit · resets Dec 25 at 9am";
 
 export interface FakeAccount {
@@ -116,6 +117,8 @@ export interface FakeJob {
   readonly working: () => void;
   /** Stops it on Claude's usage limit, as the CLI records it. */
   readonly hitLimit: (text?: string) => void;
+  /** Stops it because Claude refused the login, as the CLI records it. */
+  readonly loginRefused: () => void;
 }
 
 const uuidFor = (n: number) =>
@@ -379,6 +382,15 @@ export async function startScenario(options: ScenarioOptions = {}): Promise<Scen
           message: { model: "<synthetic>", content: [{ type: "text", text }] },
         });
         record({ state: "blocked", tempo: "blocked", detail: text }, "idle");
+      },
+      loginRefused: () => {
+        write({
+          type: "assistant",
+          isApiErrorMessage: true,
+          error: "authentication_failed",
+          message: { model: "<synthetic>", content: [{ type: "text", text: LOGIN_TEXT }] },
+        });
+        record({ state: "blocked", tempo: "blocked", detail: LOGIN_TEXT }, "idle");
       },
     };
     jobs.set(id, job);

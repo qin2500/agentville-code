@@ -253,3 +253,26 @@ test("[parity:B12] the previous-pane key stays in the terminal", async ({ page }
   await page.keyboard.press(mac ? "Meta+BracketLeft" : "Control+Shift+BracketLeft");
   await expect(panes.first()).toHaveAttribute("data-focused", "");
 });
+
+test("[parity:B12] [parity:B15] a row dragged from the Team panel opens beside the pane it is dropped on", async ({
+  page,
+  engine,
+}) => {
+  await openVillage(page);
+  await open(page);
+  const panes = page.locator("[data-mux-pane]");
+  await expect(panes).toHaveCount(1);
+
+  const to = (await panes.first().boundingBox())!;
+  await row(page, CI).hover(); // scrolls it out from under the terminal first
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width * 0.9, to.y + to.height / 2, { steps: 12 });
+  await expect(page.locator("[data-mux-drop]")).toHaveAttribute("data-mux-drop", "right");
+  await page.mouse.up();
+
+  await expect(panes).toHaveCount(2);
+  await expect(panes.first()).toHaveAttribute("data-mux-pane", DB);
+  await expect(panes.nth(1)).toHaveAttribute("data-mux-pane", CI);
+  await expect(screen(page, CI)).toContainText("fake-claude>");
+  expect(attaches(engine, "leadCi")).toBe(1);
+});

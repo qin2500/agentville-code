@@ -93,7 +93,7 @@ const makeFork = Effect.fn("makeFork")(function* (options: SandboxOptions = {}) 
     expect(response.status, response.body).toBe(200);
     return new Map((JSON.parse(response.body) as Agents).agents.map((a) => [a.id, a]));
   });
-  return { engine, call, agents };
+  return { engine, call, agents, proxy };
 });
 
 const transcriptOf = (engine: SandboxEngine, name: string) =>
@@ -450,7 +450,7 @@ it.live("[parity:J3] page-only actions need the page's header, which Agentville 
 it.live("a waiting message's countdown stops while the page says the pointer is on it", () =>
   Effect.gen(function* () {
     const createdAt = DateTime.toEpochMillis(yield* DateTime.now);
-    const { engine, call } = yield* makeFork({
+    const { engine, call, proxy } = yield* makeFork({
       home: (dir) => {
         const env = home.makeHome(dir);
         const data = NodePath.join(dir, "data");
@@ -501,6 +501,17 @@ it.live("a waiting message's countdown stops while the page says the pointer is 
     expect(direct.status, "without the page's header").toBe(403);
     expect((yield* pause({ ids: ["o-1", "unknown"], paused: true })).status).toBe(200);
     yield* shows(["o-1"]);
+    // Another program with a valid token, or the desktop app, may neither end the pause nor start one.
+    const { token } = yield* proxy.issue(ALL_SCOPES);
+    for (const paused of [false, true]) {
+      const refused = yield* proxy.send("/api/agentville/gateway/outbox/pause", {
+        method: "POST",
+        token,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids: ["o-1"], paused }),
+      });
+      expect(refused.status).toBe(403);
+    }
     expect((yield* pause({ ids: ["o-1"], paused: "yes" })).status).toBe(400);
     expect((yield* pause({ ids: ["o-1"], paused: false })).status).toBe(200);
     yield* shows([]);

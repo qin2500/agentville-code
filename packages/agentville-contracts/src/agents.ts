@@ -1,7 +1,7 @@
 /**
  * `GET /api/agents`, as `server/classify.mjs` and `server/serve.mjs` in Agentville build it.
  * Agents are read one by one, and values the engine may extend stay open strings, so nothing
- * about one agent fails the whole snapshot.
+ * about one agent fails the whole snapshot. A fleet of which none can be read does fail it.
  */
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -162,15 +162,17 @@ const issuesOf = SchemaIssue.makeFormatterStandardSchemaV1();
 /** Problems already logged: the page polls every two seconds. */
 const logged = new Set<string>();
 
+const idOf = (raw: unknown) =>
+  typeof raw === "object" && raw !== null && "id" in raw && typeof raw.id === "string"
+    ? raw.id
+    : null;
+
 /** Logs a dropped agent's id and the field that failed. Never a value: it may be the user's text. */
 const logDropped = Effect.fn("agentsSnapshot.logDropped")(function* (
   raw: unknown,
   cause: Cause.Cause<Schema.SchemaError>,
 ) {
-  const id =
-    typeof raw === "object" && raw !== null && "id" in raw && typeof raw.id === "string"
-      ? raw.id.slice(0, 200)
-      : "(no id)";
+  const id = idOf(raw)?.slice(0, 200) ?? "(no id)";
   const error = Option.getOrUndefined(Cause.findErrorOption(cause));
   const field = error ? issuesOf(error.issue).issues[0]?.path?.join(".") : undefined;
   const line = `Agentville left out agent ${id}: could not read ${field || "it"}`;
@@ -179,27 +181,6 @@ const logDropped = Effect.fn("agentsSnapshot.logDropped")(function* (
   logged.add(line);
   yield* Effect.logWarning(line);
 });
-
-const readAgents = Effect.fn("agentsSnapshot.readAgents")(function* (raws: ReadonlyArray<unknown>) {
-  const agents: Agent[] = [];
-  for (const raw of raws) {
-    const exit = decodeAgent(raw);
-    if (Exit.isSuccess(exit)) agents.push(exit.value);
-    else yield* logDropped(raw, exit.cause);
-  }
-  return agents;
-});
-
-/** One agent this build can't read is left out; the others, and the rest of the snapshot, stay. */
-const ReadableAgents = Schema.Array(Schema.Unknown).pipe(
-  Schema.decodeTo(
-    Schema.Array(Schema.toType(Agent)),
-    SchemaTransformation.transformEffect<ReadonlyArray<Agent>, ReadonlyArray<unknown>>({
-      decode: readAgents,
-      encode: Effect.succeed,
-    }),
-  ),
-);
 
 export const AgentCounts = Schema.Struct({
   building: Schema.Number,
@@ -264,11 +245,10 @@ export const InstructionSize = Schema.Struct({
 });
 export type InstructionSize = typeof InstructionSize.Type;
 
-export const AgentsSnapshot = Schema.Struct({
+const snapshotFields = {
   serverTime: Schema.Number,
   build: Schema.optionalKey(Schema.NullOr(Schema.String)),
   counts: AgentCounts,
-  agents: ReadableAgents,
   /** Which providers were scanned. */
   sources: Schema.Record(Schema.String, Schema.Boolean),
   warnings: Schema.Array(Schema.String),
@@ -285,5 +265,56 @@ export const AgentsSnapshot = Schema.Struct({
   term: Schema.optionalKey(TerminalSummary),
   /** A notice for the Account button (a free reset about to end), not tied to an agent. */
   accountNotice: Schema.optionalKey(Schema.NullOr(AgentNotice)),
+};
+
+const ReadSnapshot = Schema.Struct({
+  ...snapshotFields,
+  agents: Schema.Array(Agent),
+  /** Agents the engine sent and this build can't read: they exist, so nothing of theirs is stale. */
+  unreadAgentIds: Schema.optionalKey(Schema.Array(Schema.String)),
 });
+type ReadSnapshot = typeof ReadSnapshot.Type;
+const SentSnapshot = Schema.Struct({ ...snapshotFields, agents: Schema.Array(Schema.Unknown) });
+type SentSnapshot = typeof SentSnapshot.Type;
+
+/**
+ * Leaves out each agent this build can't read, with a warning. When that is every agent, the answer
+ * is refused: an empty village would look healthy.
+ */
+const readSnapshot = Effect.fn("agentsSnapshot.read")(function* (sent: SentSnapshot) {
+  const agents: Agent[] = [];
+  const unread: Array<string | null> = [];
+  for (const raw of sent.agents) {
+    const exit = decodeAgent(raw);
+    if (Exit.isSuccess(exit)) agents.push(exit.value);
+    else {
+      yield* logDropped(raw, exit.cause);
+      unread.push(idOf(raw));
+    }
+  }
+  if (unread.length === 0) return { ...sent, agents };
+  if (agents.length === 0) {
+    return yield* Effect.fail(
+      new SchemaIssue.InvalidValue({ message: "None of the engine's agents could be read" }),
+    );
+  }
+  const warning =
+    unread.length === 1 ? "1 agent couldn't be read" : `${unread.length} agents couldn't be read`;
+  return {
+    ...sent,
+    agents,
+    unreadAgentIds: unread.filter((id) => id !== null),
+    warnings: [...sent.warnings, warning],
+  };
+});
+
+export const AgentsSnapshot = SentSnapshot.pipe(
+  Schema.decodeTo(
+    Schema.toType(ReadSnapshot),
+    SchemaTransformation.transformEffect<ReadSnapshot, SentSnapshot>({
+      decode: readSnapshot,
+      encode: Effect.succeed,
+    }),
+  ),
+);
 export type AgentsSnapshot = typeof AgentsSnapshot.Type;

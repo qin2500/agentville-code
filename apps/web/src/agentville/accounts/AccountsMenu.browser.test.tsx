@@ -899,6 +899,25 @@ describe("claude.ai free reset and account notice", () => {
     await expect.element(page.getByCss("[data-acct-watch]")).toMatchTextContent(text);
   });
 
+  it("names the new account as soon as an automatic switch is announced [parity:F9]", async () => {
+    const other: SavedAccount = { ...list.accounts[0]!, id: "B", label: "Side", active: false };
+    const { state, api } = createMockBackend({
+      list: { ...list, accounts: [list.accounts[0]!, other] },
+      usage: usage(40),
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    const button = page.getByCss("[data-acct-trigger]");
+    await expect.element(button).toMatchTextContent("Work");
+
+    state.list = {
+      ...state.list,
+      active: "B",
+      accounts: state.list.accounts.map((a) => ({ ...a, active: a.id === "B" })),
+    };
+    window.dispatchEvent(new CustomEvent("va:account-changed"));
+    await expect.element(button).toMatchTextContent("Side");
+  });
+
   it("marks the Account button for a notice until the menu is opened, then clears it [parity:F16]", async () => {
     const message = "Unused free limit reset. Work: ends Dec 23, 1:05 PM";
     const clears: Array<unknown> = [];
@@ -1106,7 +1125,7 @@ describe("account rows and the switch preview", () => {
     expect(dotBox.bottom).toBeLessThan(nameBox.bottom);
     expect(dotBox.right).toBeLessThanOrEqual(nameBox.left);
     const pills = row.getByCss("[data-acct-pills]").element().getBoundingClientRect();
-    expect(nameBox.right).toBeLessThanOrEqual(pills.right);
+    expect(nameBox.right).toBeLessThanOrEqual(pills.right + 0.5); // sub-pixel rounding
   });
 
   it("asks for a name when a rename is empty, without calling the engine [parity:F3]", async () => {

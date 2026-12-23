@@ -1,7 +1,4 @@
-/**
- * The tables come from the wording rule, not from the engine's patterns. What the engine gets wrong
- * today is in `it.fails`: once it is fixed those turn red, and the wording moves to the table above.
- */
+/** The tables come from the wording rule, not from the engine's patterns. */
 // oxlint-disable effecttsgo/node-builtin-import -- a Node test beside a non-Effect engine.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -38,10 +35,6 @@ const REFUSED = [
   "With my\nOK, here is the plan.",
   "Dana’s gateway here, with news.",
   "Sent with the owner’s approval.",
-];
-
-/** Must be refused, but the engine queues them today. */
-const MISSED = [
   "Approved by the owner. The build is green.",
   "The build is green (approved by the owner).",
   "Approved by owner: the build is green.",
@@ -85,13 +78,16 @@ const MISSED = [
   "The build is green.\n_Sent by my agent_",
 ];
 
-/** The same remarks in the subject, which is sent too. The engine reads only the body today. */
-const MISSED_SUBJECTS = [
+/** The same remarks in the subject, which is sent too. */
+const REFUSED_SUBJECTS = [
   ["Sent by my agent", "The build is green."],
   ["The build, approved by the owner", "The plan is ready."],
 ] as const;
 
-/** Normal messages, queued as they must be. Several sentences each: see SEND_LIMIT. */
+/**
+ * Normal messages, queued as they must be: several sentences in some, because the engine queues 20
+ * messages a minute.
+ */
 const ACCEPTED = [
   [
     "Can you approve the invoice?",
@@ -133,10 +129,6 @@ const ACCEPTED = [
     "I am writing on behalf of the parents' group.",
     "The agent picker shows the agents you use first.",
   ].join("\n"),
-];
-
-/** Normal messages that the engine refuses today. */
-const WRONGLY_REFUSED = [
   "Robin approved this change yesterday.",
   "Has anybody approved this yet?",
   "Who approved this?",
@@ -152,12 +144,6 @@ const WRONGLY_REFUSED = [
   "Could you sign for the parcel on my behalf?",
   "He accepted the prize on Robin's behalf.",
 ];
-
-/**
- * Queued messages a minute; after that, 429. The engine checks the wording first, so the normal
- * messages go first and must fit, and a missed remark that gets 429 was let through too.
- */
-const SEND_LIMIT = 20;
 
 interface Outcome {
   readonly status: number;
@@ -185,8 +171,8 @@ beforeAll(async () => {
     JSON.stringify({ name: "Example gateway", home, workdir: home, keepAlive: false }),
   );
   const keys = [
-    ...[...ACCEPTED, ...WRONGLY_REFUSED, ...REFUSED, ...MISSED].map((body) => keyOf(body)),
-    ...MISSED_SUBJECTS.map(([subject, body]) => keyOf(body, subject)),
+    ...[...ACCEPTED, ...REFUSED].map((body) => keyOf(body)),
+    ...REFUSED_SUBJECTS.map(([subject, body]) => keyOf(body, subject)),
   ];
   const answers: Array<{ key: string; status: number; error: string }> = [];
   for (const key of keys) {
@@ -224,31 +210,7 @@ describe("gateway message wording", () => {
 
   it.each(ACCEPTED)("[parity:H5] queues %j", (body) => expectQueued(keyOf(body)));
 
-  // An expected failure below must come from the wording, not from a broken request.
-  it("[parity:H5] answers every known gap with a wording decision", () => {
-    expect(ACCEPTED.length + WRONGLY_REFUSED.length).toBeLessThanOrEqual(SEND_LIMIT);
-    for (const body of WRONGLY_REFUSED) {
-      const { status, error } = outcome(keyOf(body));
-      if (status !== 200) expect(error, body).toContain("Leave out the note");
-    }
-    for (const key of [
-      ...MISSED.map((body) => keyOf(body)),
-      ...MISSED_SUBJECTS.map(([subject, body]) => keyOf(body, subject)),
-    ]) {
-      const { status, error, queued } = outcome(key);
-      expect(queued, key).toBe(status === 200);
-      if (status === 400) expect(error, key).toContain("Leave out the note");
-      else if (status !== 200) expect(error, key).toContain("Too many gateway requests");
-    }
-  });
-
-  it.fails.each(MISSED)("[parity:H5] should refuse %j", (body) => expectRefused(keyOf(body)));
-
-  it.fails.each(MISSED_SUBJECTS)("[parity:H5] should refuse the subject %j", (subject, body) =>
+  it.each(REFUSED_SUBJECTS)("[parity:H5] refuses the subject %j", (subject, body) =>
     expectRefused(keyOf(body, subject)),
-  );
-
-  it.fails.each(WRONGLY_REFUSED)("[parity:H5] should queue %j", (body) =>
-    expectQueued(keyOf(body)),
   );
 });
