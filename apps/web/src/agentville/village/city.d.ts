@@ -1,5 +1,9 @@
 declare module "@matthxie/switchboard-city" {
-  export function webStore(storage: Storage): unknown;
+  export function webStore(storage: Storage): {
+    get(key: string, fallback?: unknown): unknown;
+    set(key: string, value: unknown): void;
+  };
+  export function listWorlds(): { id: string; name: string }[];
   export function registerWorlds(worlds: unknown[]): void;
   export function createVillage(
     host: {
@@ -8,6 +12,7 @@ declare module "@matthxie/switchboard-city" {
       showQuiet(): void;
       menu(id: string, at: { x: number; y: number }): void;
       activate(id: string, at: { x: number; y: number }): void;
+      openPanel?(href?: string | null): void;
     },
     options: {
       elements: {
@@ -23,6 +28,9 @@ declare module "@matthxie/switchboard-city" {
       moverFps: number;
     },
   ): {
+    key(key: string): void;
+    setBubbles(on: boolean): void;
+    showAllTags(on: boolean): void;
     setActive(active: boolean): void;
     setFps(fps: number): void;
     setSelected(id: string | null, options?: { pan?: boolean }): void;
@@ -31,6 +39,8 @@ declare module "@matthxie/switchboard-city" {
     destroy(): void;
     describe(): {
       selected: string | null;
+      camera: { x: number; y: number; z: number };
+      projects: { name: string; tiles: { x: number; y: number; w: number; h: number } }[];
       agents: { id: string; rect: { x: number; y: number; w: number; h: number } | null }[];
       loop: { active: boolean; frames: number; fps: number; moverFrames: number };
     };
@@ -39,7 +49,12 @@ declare module "@matthxie/switchboard-city" {
 declare module "@matthxie/switchboard-city/adapters/agentville" {
   export function toSnapshot(
     payload: unknown,
-    options: { reduceMotion: boolean; hideQuiet: boolean; selected?: string | null },
+    options: {
+      showHidden?: boolean;
+      reduceMotion: boolean;
+      hideQuiet: boolean;
+      selected?: string | null;
+    },
   ): unknown;
 }
 declare module "virtual:village-mods" {

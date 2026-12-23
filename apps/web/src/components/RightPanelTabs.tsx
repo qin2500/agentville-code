@@ -7,7 +7,7 @@ import {
   preloadThreadPullRequestsPanel,
 } from "./chat/rightPanelSurfacePreload";
 import type { MessageResolver } from "../i18n/messages";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
@@ -44,6 +44,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  House,
   Bot,
   CircleDotIcon,
   Smartphone,
@@ -67,6 +68,8 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
+  lazy,
+  Suspense,
   useEffect,
   useEffectEvent,
   useImperativeHandle,
@@ -78,7 +81,13 @@ import {
 import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
-import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
+import { villageAvailable } from "~/agentville/prefs";
+import { usePrimaryEnvironmentId } from "~/state/environments";
+import {
+  useRightPanelStore,
+  isPreviewFileSurface,
+  type RightPanelSurface,
+} from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
 import { issueStatePresentation } from "~/components/issue/issuePresentation";
 import { issueEnvironment } from "~/state/issues";
@@ -681,6 +690,8 @@ function surfaceTitle(
       return `#${surface.number}`;
     case "pull-requests":
       return resolve(msg("Linked items"));
+    case "village":
+      return resolve(msg("Village"));
     case "subagents":
       return resolve(msg("Subagents"));
     case "issue":
@@ -785,6 +796,8 @@ function SurfaceIcon({
       );
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
+    case "village":
+      return <House className="size-3 shrink-0" />;
     case "subagents":
       return (
         <>
@@ -1293,6 +1306,10 @@ function RightPanelTab(
   );
 }
 
+const VillagePeek = lazy(async () => ({
+  default: (await import("~/agentville/village/VillageCanvas")).VillageCanvas,
+}));
+
 export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -1370,7 +1387,27 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     });
   };
 
+  const primaryId = usePrimaryEnvironmentId();
+  const thread =
+    props.onAddSubagents &&
+    props.selectionScope &&
+    props.environmentId === primaryId &&
+    villageAvailable()
+      ? parseScopedThreadKey(props.selectionScope)
+      : null;
   const addSurfaceActions = [
+    ...(thread
+      ? [
+          {
+            label: msg("Village"),
+            icon: House,
+            shortcut: "V",
+            available: true,
+            disabledReason: messages(msg("Village")),
+            onClick: () => useRightPanelStore.getState().open(thread, "village"),
+          },
+        ]
+      : []),
     {
       label: msg("Browser"),
       icon: Globe2,
@@ -1987,6 +2024,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       </div>
       {/* Positioned for the document panels kept behind the selected tab. */}
       <div className="relative flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
+        {focusedSurface?.kind === "village" && thread && props.open !== false && (
+          <Suspense fallback={null}>
+            <VillagePeek peek />
+          </Suspense>
+        )}
         {props.activeSurfaceId === null ? (
           <RightPanelEmptyState
             open={props.open ?? true}
