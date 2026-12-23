@@ -1,0 +1,210 @@
+import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+import { render } from "../../../test/render";
+import { replaySnapshot } from "../village/replay.fixture";
+import Fleet from "./Fleet";
+// The dialog is only clickable above its backdrop when the app styles are loaded.
+import "../../index.css";
+
+const button = (name: string | RegExp) =>
+  page.getByRole("button", { name, exact: typeof name === "string" });
+const frame = (text: string) =>
+  `<cross-session-message from-name="Agentville">\n${text}\n</cross-session-message>`;
+
+// No passthrough. Even unexpected requests can only reach this in-memory fixture.
+function fixture(restoreRun?: () => Response) {
+  const base = replaySnapshot();
+  const agents = ["Orchid", "Willow", "Cedar", "Self", "Closed"].map((name, i) => ({
+    ...base.agents[0]!,
+    name,
+    id: name,
+    owner: "engine",
+    t3: undefined,
+    harness: "claude-code",
+    role: i === 0 ? "boss" : i === 1 ? "lead" : "solo",
+    bucket: i === 1 ? "stalled" : "building",
+    self: i === 3,
+    messageWhy: i === 4 ? "Not running" : "",
+  }));
+  const fleet = {
+    mode: "send",
+    blocked: "",
+    last: null,
+    pending: null,
+    restore: { lost: 1, sessions: 0, boot: 10, at: 1, dismissed: false },
+  };
+  const writes: { path: string; body: unknown }[] = [];
+  const engine = { restored: false };
+  const request = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
+    const path = String(url).replace("/api/agentville/", "");
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (path === "agents") return Response.json({ ...base, agents, fleet });
+    if (path === "restore")
+      return Response.json({
+        jobs: engine.restored ? [] : [{ id: "lost", name: "Lost job", crown: true }],
+        sessions: [],
+        codex: [],
+        excluded: {},
+      });
+    writes.push({ path, body });
+    const common = { text: body.text, sent: frame(body.text), confirm: "fixture" };
+    switch (path) {
+      case "message/preview":
+        return Response.json({ ...common, id: body.id, name: body.id });
+      case "message/send":
+        return Response.json({ id: "Orchid", status: "delivered" });
+      case "broadcast/preview":
+        return Response.json({
+          ...common,
+          recipients: body.ids.map((id: string) => ({ id, name: id })),
+        });
+      case "broadcast/send":
+        return new Response(
+          [
+            ...body.ids.map((id: string) => ({
+              id,
+              status: id === "Cedar" ? "sent-unconfirmed" : "delivered",
+            })),
+            { done: true },
+          ]
+            .map((e) => JSON.stringify(e) + "\n")
+            .join(""),
+        );
+      case "fleet/preview":
+        return Response.json({
+          confirm: "prep",
+          template: "Pause",
+          targets: [
+            { id: "Orchid", name: "Orchid", text: "Pause", problem: "" },
+            { id: "Closed", name: "Closed", problem: "Not running", reach: {} },
+          ],
+          excluded: { hidden: 0, resting: 0 },
+          relayed: [],
+          commands: [],
+        });
+      case "restore/run":
+        return restoreRun!();
+      case "restore/preview":
+        return Response.json({
+          confirm: "restart",
+          jobs: [
+            {
+              id: "lost",
+              name: "Lost job",
+              command: "example restart",
+              fallback: { unavailable: "Unavailable" },
+            },
+          ],
+          message: { to: ["lost"], text: "Example recovery message" },
+        });
+      default:
+        throw new Error("Unexpected request " + path);
+    }
+  });
+  return { agents, writes, engine, [Symbol.dispose]: () => request.mockRestore() };
+}
+async function menu(name: string) {
+  await button(/^Fleet/).click();
+  await button(name).click();
+}
+it("[parity:B17] filters, reviews exact recipients and frame, and renders individual receipts", async () => {
+  using engine = fixture();
+  await using _screen = await render(<Fleet />);
+  await menu("Message agents");
+  await expect.element(page.getByText("3 agents will get it")).toBeVisible();
+  await page.getByText(/Unavailable/).click();
+  await expect.element(page.getByText(/This is the session/)).toBeVisible();
+  await expect.element(page.getByText(/Not running/)).toBeVisible();
+  await button(/^Lead/).click();
+  await button(/^Boss/).click();
+  await expect.element(page.getByText("2 agents will get it")).toBeVisible();
+  await button(/^Needs you/).click();
+  await expect.element(page.getByRole("checkbox", { name: /Willow/ })).toBeVisible();
+  await expect.element(page.getByRole("checkbox")).toHaveLength(1);
+  await button("Everyone").click();
+  await page.getByRole("searchbox").fill("RCH");
+  await expect.element(page.getByRole("checkbox", { name: /Orchid/ })).toBeVisible();
+  await button("Everyone").click();
+  await button("Review").click();
+  await expect.element(page.getByText("Write the message first.")).toBeVisible();
+  await page.getByRole("textbox").fill("Example");
+  await button("Review").click();
+  await expect.element(page.getByRole("heading", { name: "Send this to 3 agents?" })).toBeVisible();
+  expect(document.querySelector("[data-fleet] pre")?.textContent).toBe(frame("Example"));
+  expect(engine.writes.map((w) => w.path)).toEqual(["broadcast/preview"]);
+  await button("Send").click();
+  await expect.element(page.getByText("Delivered to 2 of 3")).toBeVisible();
+  await expect.element(page.getByText(/no receipt in 10 s/)).toBeVisible();
+  expect(engine.writes.at(-1)).toEqual({
+    path: "broadcast/send",
+    body: { confirm: "fixture", ids: ["Cedar", "Orchid", "Willow"], text: "Example" },
+  });
+});
+it("[parity:B17] unticked and departed agents require review of the reduced set", async () => {
+  using engine = fixture();
+  await using _screen = await render(<Fleet />);
+  await menu("Message agents");
+  await page.getByRole("checkbox", { name: /Cedar/ }).click();
+  await page.getByRole("textbox").fill("Example");
+  await button("Review").click();
+  await expect.element(page.getByText("Send this to 2 agents?")).toBeVisible();
+  engine.agents.splice(1, 1);
+  await expect.element(button("Review again"), { timeout: 10000 }).toBeVisible();
+  await expect.element(button("Send")).not.toBeInTheDocument();
+  await button("Review again").click();
+  await button("Send").click();
+  expect(engine.writes.at(-1)?.body).toEqual({
+    ids: ["Orchid"],
+    text: "Example",
+    confirm: "fixture",
+  });
+});
+it("[parity:B16] sends only the reviewed single-session token", async () => {
+  using engine = fixture();
+  await using _screen = await render(<Fleet />);
+  await menu("Message one agent");
+  await page.getByRole("radio", { name: /Orchid/ }).click();
+  await page.getByRole("textbox").fill("Example");
+  await button("Review").click();
+  expect(engine.writes).toHaveLength(1);
+  await button("Send").click();
+  await expect.element(page.getByText("Delivered to 1 of 1")).toBeVisible();
+  expect(engine.writes.at(-1)).toEqual({ path: "message/send", body: { confirm: "fixture" } });
+});
+it("[parity:B18] excludes unreachable targets and retires the preview on edit", async () => {
+  using engine = fixture();
+  await using _screen = await render(<Fleet />);
+  await menu("Resume");
+  await expect.element(page.getByRole("checkbox", { name: /Closed/ })).toBeDisabled();
+  await page.getByRole("textbox").fill("");
+  await expect.element(button(/^Send/)).toBeDisabled();
+  expect(engine.writes.every((w) => w.path === "fleet/preview")).toBe(true);
+  await button("Reset to default").click();
+});
+it("[parity:B19] reviews restart commands and crown message before running", async () => {
+  using engine = fixture();
+  await using _screen = await render(<Fleet />);
+  await menu("Restore after crash (1)");
+  await button(/^Review/).click();
+  await expect.element(page.getByText("example restart")).toBeVisible();
+  await expect.element(page.getByText("Example recovery message")).toBeVisible();
+  expect(engine.writes).toEqual([{ path: "restore/preview", body: { ids: ["lost"] } }]);
+});
+it("[parity:B19] a restore that times out stays pending until the jobs are back", async () => {
+  using engine = fixture(() => Response.json({ health: "down" }, { status: 503 }));
+  await using _screen = await render(<Fleet />);
+  await menu("Restore after crash (1)");
+  await button(/^Review/).click();
+  await button("Restart (1)").click();
+  await expect.element(page.getByText(/Still restoring/)).toBeVisible();
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  await button("Close").click();
+  await menu("Restore after crash (1)");
+  await expect.element(page.getByText(/Still restoring/)).toBeVisible();
+  await expect.element(button(/^(Review|Restart)/)).not.toBeInTheDocument();
+  engine.engine.restored = true;
+  await expect
+    .element(page.getByText("Every chosen job is running again."), { timeout: 10000 })
+    .toBeVisible();
+  expect(engine.writes.filter((w) => w.path === "restore/run")).toHaveLength(1);
+});

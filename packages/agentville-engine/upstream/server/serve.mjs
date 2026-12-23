@@ -22,6 +22,7 @@ import { ACTIONS, createFleetStore, currentPending, preview, continuable } from 
 import { awaitReceipts, deliver, dryRun, inboxProblem, sendingBlocked, wrap } from './inbox.mjs'
 import { createObservers, observerPrompt, observerMessage, recentContext, searchContext, TOOL as OBSERVER_TOOL } from './observers.mjs'
 import { createGateway, TOOL as GATEWAY_TOOL } from './gateway.mjs'
+import { createGatewayKeeper, CHECK_MS as GATEWAY_KEEP_MS } from './gateway-keeper.mjs'
 import { approvalNote, APPROVAL_NOTE_ERROR } from './approval-note.mjs'
 import { autoSendSeconds as autoSendOf, autoAt, dueNow, MAX_SECONDS as AUTO_SEND_MAX } from './auto-send.mjs'
 import { createMailbox } from './gateway-mail.mjs'
@@ -138,6 +139,8 @@ export async function openCommand(a) {
   const cwd = a.cwd && path.isAbsolute(a.cwd) && fs.statSync(a.cwd, { throwIfNoEntry: false })?.isDirectory() ? a.cwd : null
   if (!cwd) throw refuse(409, "Its folder no longer exists")
   if (a.harness === 'codex') {
+    // Live = a turn is open (server/codex.mjs): resuming it would be a second process on one conversation.
+    if (a.live) throw refuse(409, 'Already running in another terminal')
     const codexBin = await findExecutable('codex', CODEX_DIRS)
     if (!codexBin) throw refuse(409, 'Codex CLI not found')
     return { argv: [codexBin, 'resume', a.id.slice('codex:'.length)], cwd }
@@ -160,7 +163,9 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
   const owners = createOwnerRegistry({ dataDir }).open()
   // The Agentville Code bridge (t3-bridge.mjs): on only with AGENTVILLE_ENGINE_BRIDGE=1. Token next to the engine lock.
   const tokenFile = bridgeTokenPath(process.env, dataDir)
-  const t3 = createT3Bridge({ owners, tokenFile })
+  // The last login change waits in t3-switch.json until the fork answers it; late reports go to the fleet log.
+  const t3 = createT3Bridge({ owners, tokenFile, stateFile: path.join(dataDir, 't3-switch.json'),
+    onSwitchNote: (entry) => { logFleet({ at: Date.now(), ...entry }).catch(logSafely) } })
   const store = createStore(dataDir)
   const worldPlan = worldPlanRoute(createWorldPlan(dataDir)) // D5: GET/PUT /api/world-plan
   const loops = createLoops(dataDir)
@@ -464,8 +469,12 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
   vpn.check().catch(logSafely)
   const account = createAccount({ dataDir, claudeHome: claude.home, onReading: research.usage, network,
     onProfile: (to) => vpn.onProfile(to),
-    // Agentville Code releases its sessions so their next turn starts on the new login (t3-bridge.mjs).
-    onSwitched: (info) => t3.accountSwitched(info),
+    // Agentville Code releases its sessions so their next turn starts on the new login (t3-bridge.mjs); its report is
+    // the switch result's `t3` list (F6). Its threads stopped on a usage limit carry limitStopAt like a job, so the
+    // nudge after an automatic switch or limit-resume sends each one "continue" (F17), never a third path.
+    onLoginChanged: (info) => t3.noteSwitch(info),
+    onSwitched: async (info) => t3.switchResults(await t3.accountSwitched(info)),
+    t3Plan: () => t3.switchPlan(),
     // Switches refuse while a permission-mode switch runs; permSwitch is built just below, so ask it lazily.
     permBusy: () => typeof permSwitch?.isBusy === 'function' && permSwitch.isBusy(),
     permBusyJob: (short) => typeof permSwitch?.busyJob === 'function' && permSwitch.busyJob() === short,
@@ -857,7 +866,13 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       for (const id of ids) {
         if (sent.has(id)) continue
         if (!limitStops.get(id) && !fresh.has(id)) continue // resumed since: its limit stop is gone from the fresh scan
+        // An owned agent's send can take a while (the fork answers): limit-resume is told first, so a tick in between
+        // never sends a second "continue". Put back when it didn't go out.
+        const prev = limitResume.info().told[id] || 0
+        const noted = Date.now()
+        await limitResume.noteSent([id], noted)
         const owned = await ownedDelivery(id, 'continue', { intent: 'continue', source: 'autoswitch' })
+        if (!owned?.ok) await limitResume.unnote(id, noted, prev) // not sent here (or not owned: delivered below)
         if (owned) { if (owned.ok) sent.add(id); continue }
         const a = snap.agents.find((x) => x.id === id)
         const inbox = inboxes.get(id)
@@ -887,6 +902,13 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
         : await routeOrRefuse(hit, intent === 'continue' ? 'thread.continue' : 'thread.deliver', { text })
     await logFleet({ at: Date.now(), action: 'owned-session', source, intent, results: [{ id, status: r.ok ? 'routed' : r.skipped ? 'skipped' : 'refused', ...(r.detail && { detail: r.detail }) }] })
     return r
+  }
+  /** Stop an Agentville Code thread (B3): thread.stop to the fork when it is connected, refused otherwise. */
+  async function ownedStop(id) {
+    const a = lastAgents.find((x) => x.id === id)
+    const hit = t3.hitFor(id) || ownerOfAgent(id, a?.jobId, a?.reopened)
+    if (!hit) return { ok: false, detail: 'No longer managed by Agentville Code' }
+    return routeOrRefuse(hit, 'thread.stop')
   }
   const logFleet = async (entry) => {
     await fsp.mkdir(dataDir, { recursive: true }).catch(() => {})
@@ -1860,6 +1882,17 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
         const body = await readBody(req)
         const snap = await snapshot()
         const a = typeof body?.id === 'string' ? snap.agents.find((x) => x.id === body.id) : null
+        // An Agentville Code thread: Stop goes to the fork as thread.stop (B3), never `claude stop`; Fork is refused (B4).
+        const ownedHit = a && ['stop', 'fork'].includes(body?.kind) ? (a.owner === 't3' ? { entry: true } : ownerOfAgent(a.id, a.jobId, a.reopened)) : null
+        // The owner list can't be read: nothing says it is Agentville Code's, and nothing may act on it either.
+        if (ownedHit && !ownedHit.entry) return send(res, 409, { error: BROKEN })
+        if (ownedHit) {
+          if (body.kind === 'fork') return send(res, 409, { error: MANAGED })
+          if (a.kind === 'job' && /^[0-9a-f]{8}$/.test(a.jobId || '')) { /* a job: its `claude stop` is routed by launch() */ } else {
+            const p = { kind: 'stop', provider: 'claude', owned: true, id: a.id, name: a.name, cwd: null }
+            return send(res, 200, { kind: 'stop', provider: 'claude', id: a.id, name: a.name, command: 'Stop the thread in Agentville Code', cwd: null, blocked: t3.connected() ? '' : `${MANAGED} (not connected)`, confirm: token(p) })
+          }
+        }
         // New agents: `provider` (default: defaultProvider, §5). Stop/fork: the agent's own provider.
         const provider = body?.kind === 'start' ? (typeof body.provider === 'string' && body.provider ? body.provider : providerSettings.defaultProvider())
           : a ? providerOfAgent(a) || 'claude' : 'claude'
@@ -1890,6 +1923,14 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
         // The plan names its provider (set at preview); a token from before providers is Claude's.
         const held = typeof body?.confirm === 'string' && oneOffs.get(body.confirm)
         const provider = held?.provider || 'claude'
+        if (held?.owned) { // an Agentville Code thread's Stop (preview above): nothing runs here
+          const plan = redeem(body?.confirm, ['stop'])
+          limit(runs, 10, 'starts and stops')
+          const r = await ownedStop(plan.id)
+          await logFleet({ at: Date.now(), action: 'stop', id: plan.id, owned: true, ok: r.ok, ...(r.detail && { error: r.detail }) })
+          cached = null
+          return send(res, r.ok ? 200 : 502, r.ok ? { ok: true, kind: 'stop', provider, jobId: null, id: plan.id, name: plan.name } : { error: r.detail })
+        }
         const blocked = await blockedFor(provider)
         if (blocked) return send(res, 501, { error: blocked })
         const plan = redeem(body?.confirm, ['start', 'stop', 'fork'])
@@ -2091,6 +2132,12 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     const oEvery = setInterval(() => autoSendOutbox(), 2000)
     gFirst.unref(); gEvery.unref(); oEvery.unref()
     server.on('close', () => { clearTimeout(gFirst); clearInterval(gEvery); clearInterval(oEvery) })
+    // The gateway's session stays running while Agentville runs (gateway-keeper.mjs): checked once a minute.
+    const gatewayKeeper = createGatewayKeeper({ gateway, sessionOf: gatewaySession, log: (m) => console.log(m) })
+    const kFirst = setTimeout(() => { gatewayKeeper.tick().catch(logSafely) }, 20_000)
+    const kEvery = setInterval(() => { gatewayKeeper.tick().catch(logSafely) }, GATEWAY_KEEP_MS)
+    kFirst.unref(); kEvery.unref()
+    server.on('close', () => { clearTimeout(kFirst); clearInterval(kEvery) })
     // DNS self-heal (dns-heal.mjs): once a minute, on a real server only (not tests).
     const dnsEvery = setInterval(() => { dnsHeal.check().catch(logSafely) }, 60_000)
     dnsEvery.unref()
@@ -2120,7 +2167,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     Promise.resolve().then(() => sampler.park('shutdown')).catch(() => {}),
     new Promise((r) => setTimeout(r, ms).unref?.()),
   ]))
-  Object.assign(server, { beforeExit, owners, t3, ownedDelivery, sampler, samplers, providerSwitch, handoffs, providerSettings, launches, spend, terms, updater, subLimit, usagePause, limitResume, prewarm: () => snapshot().catch(() => {}) })
+  Object.assign(server, { beforeExit, owners, t3, ownedDelivery, nudgeAgents, limitResumeAgents: async () => { cached = null; return agentsOf('claude') }, sampler, samplers, providerSwitch, handoffs, providerSettings, launches, spend, terms, updater, subLimit, usagePause, limitResume, prewarm: () => snapshot().catch(() => {}) })
   return server
 }
 

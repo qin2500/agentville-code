@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { claudeSignInRefusal } from "../agentville/AgentvilleBridgeAuthGuard.ts";
 
 /**
  * Sign-in runs the unmodified `claude auth login` and only passes the one-time code from claude.ai
@@ -124,6 +125,11 @@ export const makeClaudeAuth = Effect.fn("ClaudeAuth.make")(function* (options: {
       detail,
       ...(cause === undefined ? {} : { cause }),
     });
+  // Agentville Code: an Agentville engine with saved accounts owns the default Claude login.
+  const agentvilleGuard = Effect.fnUntraced(function* (operation: string) {
+    const refusal = yield* claudeSignInRefusal({ environment: options.environment });
+    if (refusal !== undefined) return yield* failure(operation, refusal);
+  });
 
   const spawnClaude = Effect.fnUntraced(function* (
     args: ReadonlyArray<string>,
@@ -173,6 +179,7 @@ export const makeClaudeAuth = Effect.fn("ClaudeAuth.make")(function* (options: {
     methodId: string,
     context: ProviderAuthFlow.ProviderAuthFlowContext,
   ) {
+    yield* agentvilleGuard("start");
     // "server": the client's browser runs on this machine, so the CLI's localhost callback works.
     // Anything else gets claude.ai's code page, and the client pastes the code back.
     const sameMachine = context.callbackMode === "server";
@@ -365,6 +372,7 @@ export const makeClaudeAuth = Effect.fn("ClaudeAuth.make")(function* (options: {
   });
 
   const logout = Effect.gen(function* () {
+    yield* agentvilleGuard("logout");
     const result = yield* runAuthCommand(["auth", "logout"]).pipe(
       Effect.mapError((cause) => failure("logout", "Could not sign out of Claude Code.", cause)),
     );

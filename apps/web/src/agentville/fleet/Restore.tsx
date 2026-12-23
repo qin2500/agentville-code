@@ -1,0 +1,283 @@
+import { useGT } from "gt-react";
+import { useEffect, useState } from "react";
+import { EngineRequestError } from "@t3tools/agentville-client";
+import { api, type Recipient, type Result } from "./api";
+import { Copy, Outcome, toggle } from "./shared";
+
+type Job = Recipient & { project: string; important: boolean; crown: boolean };
+type Lost = {
+  blocked: string;
+  jobs: Job[];
+  sessions: (Job & { command: string })[];
+  codex: (Job & { note: string })[];
+  excluded: Record<string, number>;
+};
+type Preview = {
+  confirm: string;
+  blocked: string;
+  sendBlocked: string;
+  jobs: (Job & {
+    command: string;
+    fallback: { command?: string; unavailable?: string; envKeys?: string[] };
+  })[];
+  message: { to: string[]; text: string } | null;
+};
+
+/**
+ * A run that has no answer yet. It lives outside the dialog so that reopening it can't start the
+ * same restore twice. The engine answers only when every job is done, so without an answer the
+ * jobs that leave the lost list are the only progress there is.
+ */
+let pending: { jobs: (Recipient & Job)[]; until: number; crown: boolean } | undefined;
+/** The engine gives one job two start attempts and two waits: about six minutes. */
+const PER_JOB_MS = 7 * 60_000;
+const POLL_MS = 3000;
+/** The engine said no, so nothing started. Anything else may have. */
+const refused = (e: unknown) =>
+  e instanceof EngineRequestError && (e.status < 500 || e.status === 501);
+
+function Unconfirmed({ onStop }: { onStop: () => void }) {
+  const gt = useGT();
+  const [run] = useState(() => pending!);
+  const [lost, setLost] = useState(() => run.jobs.map((j) => j.id));
+  const [late, setLate] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Poll the engine only while this view is open.
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const data = await api<Lost>("restore");
+        if (!active) return;
+        const ids = data.jobs.map((j) => j.id);
+        const left = run.jobs.map((j) => j.id).filter((id) => ids.includes(id));
+        setLost(left);
+        if (!left.length) {
+          pending = undefined;
+          return;
+        }
+      } catch {
+        /* Keep asking: the engine may be busy or away. */
+      }
+      if (!active) return;
+      setLate(Date.now() > run.until);
+      timer = setTimeout(poll, POLL_MS);
+    }
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [run]);
+  return (
+    <div role="status">
+      <p>
+        {!lost.length
+          ? gt`Every chosen job is running again.`
+          : late
+            ? gt`The engine never confirmed this restore. Check these agents before you try again.`
+            : gt`Still restoring. No answer from the engine yet, so don't start it again.`}
+      </p>
+      {run.crown && <p>{gt`Check that the restarted boss received its message.`}</p>}
+      {run.jobs.map((j) => (
+        <p key={j.id}>
+          {j.name} · {lost.includes(j.id) ? gt`Waiting` : gt`Running`}
+        </p>
+      ))}
+      {late && !!lost.length && (
+        <button
+          onClick={() => {
+            pending = undefined;
+            onStop();
+          }}
+        >{gt`Back to the list`}</button>
+      )}
+    </div>
+  );
+}
+
+export function Restore() {
+  const [waiting, setWaiting] = useState(() => !!pending);
+  return waiting ? <Unconfirmed onStop={() => setWaiting(false)} /> : <Review />;
+}
+
+function Review() {
+  const gt = useGT();
+  const [lost, setLost] = useState<Lost>();
+  const [checked, setChecked] = useState<string[]>([]);
+  const [preview, setPreview] = useState<Preview>();
+  const [busy, setBusy] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [error, setError] = useState("");
+  const [out, setOut] = useState<{ results: Result[]; messages: Result[] }>();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the lost-job request scoped to the open restore dialog and discard late responses.
+  useEffect(() => {
+    let active = true;
+    void api<Lost>("restore")
+      .then((data) => {
+        if (active) {
+          setLost(data);
+          setChecked(data.jobs.map((j) => j.id));
+        }
+      })
+      .catch((e) => {
+        if (active) setError(String(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  async function review() {
+    if (!lost || lost.blocked || !checked.length || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      setPreview(await api<Preview>("restore/preview", { ids: checked }));
+    } catch (e) {
+      setError(String(e));
+    }
+    setBusy(false);
+  }
+  async function run() {
+    if (!preview?.confirm || preview.blocked || !preview.jobs.length || busy || out) return;
+    setBusy(true);
+    setError("");
+    // Set before the request: closing the dialog mid-run must not offer the same jobs again.
+    const attempt = {
+      jobs: preview.jobs,
+      until: Date.now() + preview.jobs.length * PER_JOB_MS,
+      crown: !!preview.message,
+    };
+    pending = attempt;
+    try {
+      const done = await api<{ results: Result[]; messages: Result[] }>("restore/run", {
+        confirm: preview.confirm,
+      });
+      pending = undefined;
+      setOut(done);
+    } catch (e) {
+      if (refused(e)) {
+        pending = undefined;
+        setError(String(e));
+        setPreview(undefined);
+      } else setUnconfirmed(true);
+    }
+    setBusy(false);
+  }
+  const name = (j: Job) => (
+    <>
+      {j.name} · {j.project} {j.crown && gt`Boss`} {j.important && gt`★ Important`}
+    </>
+  );
+  if (unconfirmed)
+    return (
+      <Unconfirmed
+        onStop={() => {
+          setPreview(undefined);
+          setUnconfirmed(false);
+        }}
+      />
+    );
+  return (
+    <>
+      {error && <p role="alert">{error}</p>}
+      {lost && !preview && (
+        <>
+          <p>
+            {gt`Select the background jobs to restart.`} {lost.blocked}
+          </p>
+          {lost.jobs.map((j) => (
+            <label key={j.id}>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={checked.includes(j.id)}
+                onChange={() => setChecked(toggle(checked, j.id))}
+              />
+              {name(j)}
+            </label>
+          ))}
+          {Object.entries(lost.excluded).map(([why, n]) => (
+            <small key={why}>
+              {why} · {n}{" "}
+            </small>
+          ))}
+          {!!lost.jobs.length && (
+            <button
+              data-primary=""
+              onClick={review}
+              disabled={busy || !!lost.blocked || !checked.length}
+            >
+              {gt`Review`} ({checked.length})
+            </button>
+          )}
+        </>
+      )}
+      {preview && !out && (
+        <>
+          <p>
+            {gt`Check the commands. Jobs restart one at a time in their own folders.`}{" "}
+            {preview.blocked}
+          </p>
+          {preview.jobs.map((j) => (
+            <section key={j.id}>
+              {name(j)}
+              <pre>{j.command}</pre>
+              {gt`If that fails`}
+              <pre>
+                {j.fallback.unavailable ?? j.fallback.command} {j.fallback.envKeys?.join(", ")}
+              </pre>
+            </section>
+          ))}
+          {preview.message && (
+            <>
+              <h3>
+                {gt`Then send this message to`}{" "}
+                {preview.message.to
+                  .map((id) => preview.jobs.find((j) => j.id === id)?.name ?? id)
+                  .join(", ")}
+              </h3>
+              <pre>{preview.message.text}</pre>
+              <p>{preview.sendBlocked}</p>
+            </>
+          )}
+          <button disabled={busy} onClick={() => setPreview(undefined)}>{gt`Back`}</button>
+          <button data-primary="" disabled={busy || !!preview.blocked} onClick={run}>
+            {busy ? gt`Restarting…` : gt`Restart`} ({preview.jobs.length})
+          </button>
+        </>
+      )}
+      {out && (
+        <div role="status">
+          {out.results.map((r) => (
+            <p key={r.id}>
+              {lost?.jobs.find((j) => j.id === r.id)?.name} <Outcome result={r} />{" "}
+              {out.messages
+                .filter((m) => m.id === r.id)
+                .map((m) => (
+                  <Outcome key={m.id} result={m} />
+                ))}
+            </p>
+          ))}
+        </div>
+      )}
+      {(!preview || out) && lost && (
+        <>
+          {!!lost.sessions.length && <h3>{gt`Resume these sessions manually in a terminal`}</h3>}
+          {lost.sessions.map((s) => (
+            <div key={s.id}>
+              {name(s)}
+              <pre>{s.command}</pre>
+              <Copy text={s.command} />
+            </div>
+          ))}
+          {lost.codex.map((c) => (
+            <p key={c.id}>
+              {name(c)} · {c.note}
+            </p>
+          ))}
+        </>
+      )}
+    </>
+  );
+}

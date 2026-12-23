@@ -10,8 +10,8 @@ declare module "@matthxie/switchboard-city" {
       visible(): boolean;
       select(id: string | null, options?: { pan?: boolean }): void;
       showQuiet(): void;
-      activate(id: string): void;
-      menu?(id: string, at: { x: number; y: number }): void;
+      menu(id: string, at: { x: number; y: number }): void;
+      activate(id: string, at: { x: number; y: number }): void;
       openPanel?(href?: string | null): void;
     },
     options: {

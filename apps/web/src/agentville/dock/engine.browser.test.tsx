@@ -56,7 +56,14 @@ function mount(fixture: { name: string }, query = "total=0", cap = 40) {
     },
   };
   const village = createVillage(
-    { visible: () => true, select: vi.fn(), activate: vi.fn(), showQuiet: vi.fn(), openPanel },
+    {
+      visible: () => true,
+      select: vi.fn(),
+      menu: vi.fn(),
+      activate: vi.fn(),
+      showQuiet: vi.fn(),
+      openPanel,
+    },
     options,
   ) as ReturnType<typeof createVillage> & {
     debug(): Debug;

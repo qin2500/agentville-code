@@ -4,6 +4,9 @@
  * only content headers, and adds the UI header only on routes that opt in.
  */
 import {
+  AuthPreviewOperateScope,
+  AuthOrchestrationOperateScope,
+  AuthProvidersManageScope,
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
@@ -11,6 +14,7 @@ import {
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
 import type { ServerAuthSessionMethod } from "@t3tools/contracts";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as NodeNet from "node:net";
@@ -27,7 +31,11 @@ import {
 import * as Socket from "effect/socket/Socket";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 
-import { authenticateMediaRequest, failEnvironmentInternal } from "../auth/http.ts";
+import {
+  authenticateMediaRequest,
+  failEnvironmentInternal,
+  failEnvironmentScopeRequired,
+} from "../auth/http.ts";
 import { INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT } from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import { deriveAuthClientMetadata } from "../auth/utils.ts";
@@ -53,6 +61,15 @@ export interface EngineRoute {
    * route that reads the header, with a comment on the entry saying which check it unlocks.
    */
   readonly ui?: true;
+  /** How long to wait for the engine's answer, for a route that outlasts the default. */
+  readonly timeout?: Duration.Input;
+  /**
+   * A decision only the person at the page may make: the request needs a browser session cookie
+   * and an Origin, so bearer and DPoP clients are refused. Writes only.
+   */
+  readonly humanOnly?: true;
+  /** A second scope the session needs, for a route that acts in two domains. */
+  readonly alsoScope?: AuthEnvironmentScope;
 }
 
 const READ_SCOPES: ReadonlySet<AuthEnvironmentScope> = new Set([
@@ -70,7 +87,7 @@ const route = (
   method: EngineRouteMethod,
   path: string,
   scope: AuthEnvironmentScope,
-  options: { readonly ui?: true } = {},
+  options: Pick<EngineRoute, "ui" | "humanOnly" | "timeout" | "alsoScope"> = {},
 ): EngineRoute => ({ method, path, scope, ...options });
 
 /**
@@ -82,12 +99,107 @@ const route = (
 export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/engine", AuthOrchestrationReadScope),
   route("GET", "/agents", AuthOrchestrationReadScope),
+  // Opening an agent clears the notice it pushed. Pushing one stays with local tools, off this proxy.
+  route("POST", "/notify/clear", AuthOrchestrationOperateScope),
+  route("GET", "/artifacts", AuthOrchestrationReadScope),
+  route("WS", "/browsers/live", AuthPreviewOperateScope),
+  // The engine only accepts browser-open acknowledgements from its own page.
+  route("POST", "/browser/open/ack", AuthPreviewOperateScope, { ui: true }),
+  route("GET", "/providers", AuthOrchestrationReadScope),
+  // The engine requires the page header to enable agent starts, which only a person may do.
+  route("PUT", "/providers/settings", AuthSettingsWriteScope, { ui: true, humanOnly: true }),
+  route("GET", "/accounts", AuthProvidersManageScope),
+  route("POST", "/accounts/add/start", AuthProvidersManageScope),
+  route("POST", "/accounts/add/finish", AuthProvidersManageScope),
+  route("POST", "/accounts/add/cancel", AuthProvidersManageScope),
+  route("GET", "/handoffs", AuthOrchestrationReadScope),
+  route("POST", "/handoffs/:id/approve", AuthOrchestrationOperateScope),
+  route("POST", "/handoffs/:id/retry", AuthOrchestrationOperateScope),
+  route("POST", "/handoffs/:id/dismiss", AuthOrchestrationOperateScope),
+  route("POST", "/handoffs/:id/undo", AuthOrchestrationOperateScope),
+  route("POST", "/account/undo", AuthProvidersManageScope),
+  route("PATCH", "/accounts/:id", AuthProvidersManageScope),
+  route("GET", "/spend", AuthOrchestrationReadScope),
+  route("GET", "/usage-pause", AuthOrchestrationReadScope),
+  route("GET", "/network", AuthOrchestrationReadScope),
+  route("GET", "/vpn", AuthOrchestrationReadScope),
+  route("GET", "/sub-limit", AuthOrchestrationReadScope),
+  route("GET", "/switch-compact", AuthOrchestrationReadScope),
+  route("GET", "/pool-pressure", AuthOrchestrationReadScope),
+  route("GET", "/acted-stops", AuthOrchestrationReadScope),
+  route("POST", "/autoswitch", AuthSettingsWriteScope),
+  route("POST", "/usage-pause", AuthSettingsWriteScope),
+  route("POST", "/network/work", AuthSettingsWriteScope),
+  route("POST", "/vpn/setup", AuthSettingsWriteScope),
+  route("POST", "/vpn/enabled", AuthSettingsWriteScope),
+  route("POST", "/sub-limit", AuthSettingsWriteScope),
+  route("POST", "/switch-compact", AuthSettingsWriteScope),
+  route("POST", "/broadcast/preview", AuthOrchestrationOperateScope),
+  route("POST", "/broadcast/send", AuthOrchestrationOperateScope),
+  route("POST", "/fleet/preview", AuthOrchestrationOperateScope),
+  route("POST", "/fleet/send", AuthOrchestrationOperateScope),
+  route("GET", "/restore", AuthOrchestrationReadScope),
+  // A restore starts terminals and messages the restarted agents, so it needs both scopes.
+  route("POST", "/restore/preview", AuthTerminalOperateScope, {
+    alsoScope: AuthOrchestrationOperateScope,
+  }),
+  // The engine restarts jobs one at a time and waits for each to come back before it answers.
+  route("POST", "/restore/run", AuthTerminalOperateScope, {
+    alsoScope: AuthOrchestrationOperateScope,
+    timeout: "15 minutes",
+  }),
+  route("POST", "/restore/dismiss", AuthOrchestrationOperateScope),
+  route("GET", "/gateway/status", AuthOrchestrationReadScope),
+  route("GET", "/gateway/routes", AuthOrchestrationReadScope),
+  // The engine checks the UI header to list the owner’s complete outbox.
+  route("GET", "/gateway/outbox", AuthOrchestrationOperateScope, { ui: true }),
+  // The engine checks the UI header to open the gateway terminal.
+  route("POST", "/gateway/terminal", AuthTerminalOperateScope, { ui: true }),
+  // The engine checks the UI header to edit routing hints.
+  route("POST", "/gateway/routes", AuthSettingsWriteScope, { ui: true }),
+  // The engine checks the UI header to change automatic deadlines.
+  route("POST", "/gateway/route/settings", AuthSettingsWriteScope, { ui: true, humanOnly: true }),
+  // The engine checks the UI header to override the judge.
+  route("POST", "/gateway/route/decide", AuthOrchestrationOperateScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+  }),
+  // The engine checks the UI header to hold a pending message.
+  route("POST", "/gateway/outbox/hold", AuthOrchestrationOperateScope, { ui: true }),
+  // The engine checks the UI header to approve or reject a message.
+  route("POST", "/gateway/outbox/decide", AuthOrchestrationOperateScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+  }),
+  route("GET", "/models", AuthOrchestrationReadScope),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
+  route("PATCH", "/overrides/:id", AuthSettingsWriteScope),
+  route("GET", "/act/options", AuthOrchestrationReadScope),
+  route("POST", "/act/preview", AuthOrchestrationOperateScope),
+  route("POST", "/act/run", AuthOrchestrationOperateScope),
+  route("POST", "/agents/:id/bypass", AuthOrchestrationOperateScope),
+  route("POST", "/open/:id", AuthTerminalOperateScope),
+  // The engine requires its page header before showing a native folder picker.
+  route("POST", "/pick-folder", AuthOrchestrationOperateScope, { ui: true }),
+  route("GET", "/account", AuthOrchestrationReadScope),
+  route("POST", "/account/switch", AuthProvidersManageScope),
+  route("GET", "/accounts/usage", AuthOrchestrationReadScope),
+  route("POST", "/accounts/capture", AuthProvidersManageScope),
+  // The engine refuses a free reset without the UI header: spending one is the person's choice.
+  route("POST", "/accounts/free-reset", AuthProvidersManageScope, { ui: true, humanOnly: true }),
+  route("DELETE", "/accounts/:id", AuthProvidersManageScope),
+  route("POST", "/message/preview", AuthTerminalOperateScope),
+  route("POST", "/message/send", AuthTerminalOperateScope),
   route("GET", "/term/:id/job", AuthTerminalReadScope),
   route("POST", "/term/:id", AuthTerminalOperateScope),
   route("DELETE", "/term/:id", AuthTerminalOperateScope),
   route("WS", "/term/ws", AuthTerminalOperateScope),
+  route("POST", "/term/:id/popout", AuthTerminalOperateScope),
+  route("POST", "/termlayout/popout", AuthTerminalOperateScope),
+  route("POST", "/term-plain", AuthTerminalOperateScope),
+  // The engine opens an observer (a side Claude) only when its page asks: a person's action.
+  route("POST", "/observer", AuthTerminalOperateScope, { ui: true }),
 ];
 
 interface CompiledRoute extends EngineRoute {
@@ -100,6 +212,10 @@ export const compileRoutes = (routes: ReadonlyArray<EngineRoute>): ReadonlyArray
       throw new Error(
         `Agentville route ${entry.method} ${entry.path} changes state or acts as the page; give it an operate scope.`,
       );
+    }
+    // Reads are not Origin-checked, and browsers omit Origin on same-origin ones.
+    if (entry.humanOnly && entry.method === "GET") {
+      throw new Error(`Agentville route GET ${entry.path} cannot be human-only.`);
     }
     if (!/^(\/([a-z0-9-]+|:[a-z]+))+$/i.test(entry.path)) {
       throw new Error(`Agentville route path ${entry.path} is not a plain path.`);
@@ -280,6 +396,7 @@ const proxyHttp = Effect.fn("AgentvilleProxy.proxyHttp")(function* (
   upstreamUrl: string,
   headers: Record<string, string>,
   contentSecurityPolicy: string,
+  timeout: Duration.Input = UPSTREAM_TIMEOUT,
 ) {
   const method = request.method;
   if (!HttpMethod.isHttpMethod(method)) {
@@ -298,7 +415,7 @@ const proxyHttp = Effect.fn("AgentvilleProxy.proxyHttp")(function* (
     .execute(upstreamRequest)
     .pipe(
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-      Effect.timeout(UPSTREAM_TIMEOUT),
+      Effect.timeout(timeout),
       Effect.option,
     );
   if (Option.isNone(response)) return engineDown();
@@ -384,14 +501,26 @@ const makeProxyHandler = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) =>
     if (writes && !isAllowedOrigin(request)) return refuse(403, "Cross-origin request refused.");
     const session = yield* authenticateLocal(match.route.scope);
     if (Option.isNone(session)) return refuseRemote();
+    const also = match.route.alsoScope;
+    if (also && !session.value.scopes.includes(also)) {
+      return yield* failEnvironmentScopeRequired(also);
+    }
     if (writes && request.headers.origin === undefined && !mayOmitOrigin(session.value.method)) {
       return refuse(403, "Cross-origin request refused.");
+    }
+    if (
+      match.route.humanOnly &&
+      (session.value.method !== "browser-session-cookie" || request.headers.origin === undefined)
+    ) {
+      return refuse(403, "Do this in a browser signed in to Agentville Code on this machine.");
     }
 
     const engine = yield* AgentvilleEngine.AgentvilleEngine;
     const headers = engineRequestHeaders(request, engine.baseUrl, match.route.ui === true);
     const upstreamUrl = `${engine.baseUrl}/api${enginePath}${engineSearch(url.value)}`;
-    if (!upgrade) return yield* proxyHttp(request, upstreamUrl, headers, API_CSP);
+    if (!upgrade) {
+      return yield* proxyHttp(request, upstreamUrl, headers, API_CSP, match.route.timeout);
+    }
 
     // A revoked session closes its engine terminal too.
     const sessions = yield* SessionStore.SessionStore;

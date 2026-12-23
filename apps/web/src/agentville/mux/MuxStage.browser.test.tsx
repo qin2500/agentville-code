@@ -1,0 +1,318 @@
+/**
+ * The split view in a real browser (B12–B15), ports of Agentville's `e2e/mux.spec.mjs` and
+ * `e2e/mux-drag.spec.mjs`: drop to split, Ghostty's keys, dividers, swapping panes, pop-out,
+ * plain panes and observers. The engine and its actions are in-page fakes; nothing opens a window.
+ */
+import { isMacPlatform } from "@t3tools/shared/keybindings";
+import { expect, it, vi } from "vite-plus/test";
+import { commands, page, userEvent } from "vite-plus/test/browser";
+
+import { render } from "../../../test/render";
+import { replaySnapshot } from "../village/replay.fixture";
+import { configureTerminals, resetTerminals } from "../terminal/registry";
+import { createFakeEngine } from "../terminal/testing/fakeEngine";
+import { configureEngineActions, type EngineActions } from "./actions";
+import { setAgentDragData } from "./drag";
+import { leaves } from "./model";
+import { MuxStage } from "./MuxStage";
+import { openAgentTerminal, resetMux, useMux } from "./store";
+import "../../index.css";
+
+const mac = isMacPlatform(navigator.platform);
+/** Ghostty's split keys as Playwright key strings, for this host. */
+const KEYS = {
+  right: mac
+    ? "{Meta>}{Alt>}{ArrowRight}{/Alt}{/Meta}"
+    : "{Control>}{Alt>}{ArrowRight}{/Alt}{/Control}",
+  next: mac ? "{Meta>}]{/Meta}" : "{Control>}{Shift>}]{/Shift}{/Control}",
+  nudgeRight: mac
+    ? "{Meta>}{Control>}{ArrowRight}{/Control}{/Meta}"
+    : "{Control>}{Shift>}{ArrowRight}{/Shift}{/Control}",
+  equalize: mac ? "{Meta>}{Control>}={/Control}{/Meta}" : "{Control>}{Shift>}={/Shift}{/Control}",
+  close: mac ? "{Meta>}{Shift>}w{/Shift}{/Meta}" : "{Control>}{Shift>}w{/Shift}{/Control}",
+};
+
+const agent = (id: string, name: string) => ({
+  ...replaySnapshot().agents[0]!,
+  id,
+  name,
+  harness: "claude-code",
+  owner: "agentville",
+  provider: "anthropic",
+  t3: null,
+  kind: "job",
+});
+
+/** A fake engine, fake engine actions and an agents snapshot, for one test. */
+function stageFixture(terminal: string | null = "ghostty") {
+  const fake = createFakeEngine();
+  configureTerminals({ transport: fake.transport });
+  const calls: Array<{ readonly action: string; readonly body: unknown }> = [];
+  const plain: Array<{ id: string; kind: string; title: string; cwd: null; agentId: null }> = [];
+  const actions: EngineActions = {
+    popout: async (id) => {
+      calls.push({ action: "popout", body: id });
+      return { _tag: "Done", value: { ok: true, terminal: "ghostty", closed: true } };
+    },
+    popoutLayout: async (body) => {
+      calls.push({ action: "popoutLayout", body });
+      return {
+        _tag: "Done",
+        value: {
+          ok: true,
+          terminal: "ghostty",
+          panes: leaves(body.layout as never).length,
+          closed: [],
+        },
+      };
+    },
+    openPlain: async (kind) => {
+      const id = `shell:${kind}-${plain.length}`;
+      plain.push({ id, kind, title: `Shell — ~`, cwd: null, agentId: null });
+      calls.push({ action: "openPlain", body: kind });
+      return { _tag: "Done", value: { id, kind, name: "Shell — ~", cwd: null } };
+    },
+    openObserver: async (target) => {
+      calls.push({ action: "openObserver", body: target });
+      return { _tag: "Done", value: { id: "shell:observer", name: "Observer · Alpha", target } };
+    },
+    end: async (id) => {
+      calls.push({ action: "end", body: id });
+    },
+  };
+  configureEngineActions(actions);
+  const snapshot = {
+    ...replaySnapshot(),
+    agents: [agent("a", "Alpha"), agent("b", "Beta"), agent("c", "Gamma")],
+    open: { terminal },
+    term: { available: true, running: [], plain },
+  };
+  const original = window.fetch.bind(window);
+  const request = vi
+    .spyOn(window, "fetch")
+    .mockImplementation((url, options) =>
+      String(url) === "/api/agentville/agents"
+        ? Promise.resolve(Response.json(snapshot))
+        : original(url, options),
+    );
+  return {
+    fake,
+    calls,
+    [Symbol.dispose]: () => {
+      request.mockRestore();
+      resetMux();
+      resetTerminals();
+      configureEngineActions(null);
+    },
+  };
+}
+
+async function renderStage() {
+  // Drops and drags find panes by point, and only points inside the viewport hit anything.
+  await page.viewport(1100, 700);
+  const container = document.createElement("div");
+  container.style.cssText = "width: 1000px; height: 600px; display: flex; flex-direction: column;";
+  return render(<MuxStage />, { container, router: false });
+}
+
+const pane = (root: HTMLElement, id: string) =>
+  root.querySelector<HTMLElement>(`[data-mux-pane="${id}"]`)!;
+
+const live = (fake: ReturnType<typeof createFakeEngine>, id: string) =>
+  vi.waitFor(() => expect(fake.socket(id)?.readyState).toBe(1), { timeout: 5000 });
+
+/** An agent dragged from a list and dropped at a point of `target`'s pane (fractions of it). */
+async function dropAgent(root: HTMLElement, id: string, target: string, fx: number, fy: number) {
+  const r = pane(root, target).getBoundingClientRect();
+  const at = { clientX: r.left + fx * r.width, clientY: r.top + fy * r.height };
+  const data = new DataTransfer();
+  setAgentDragData(data, id);
+  const over = new DragEvent("dragover", {
+    dataTransfer: data,
+    bubbles: true,
+    cancelable: true,
+    ...at,
+  });
+  pane(root, target).dispatchEvent(over);
+  const zone = await vi.waitFor(() => {
+    const shownZone = root.querySelector<HTMLElement>("[data-mux-drop]");
+    if (!shownZone) throw new Error("no drop zone yet");
+    return shownZone;
+  });
+  const shown = { side: zone.dataset.muxDrop ?? null, label: zone.textContent };
+  pane(root, target).dispatchEvent(
+    new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, ...at }),
+  );
+  await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toContain(id));
+  return { accepted: over.defaultPrevented, ...shown };
+}
+
+it("dropping an agent on a pane splits it on the nearest edge; the first pane is not re-attached", async () => {
+  using env = stageFixture();
+  await using screen = await renderStage();
+  openAgentTerminal("a", "Alpha");
+  await live(env.fake, "a");
+  const drop = await dropAgent(screen.container, "b", "a", 0.9, 0.5);
+  expect(drop).toEqual({ accepted: true, side: "right", label: "Split right" });
+  await live(env.fake, "b");
+  expect(leaves(useMux.getState().layout)).toEqual(["a", "b"]);
+  expect(useMux.getState().focus).toBe("b");
+  expect((await dropAgent(screen.container, "c", "b", 0.5, 0.95)).side).toBe("bottom");
+  await live(env.fake, "c");
+  expect(useMux.getState().layout).toMatchObject({ dir: "row", b: { dir: "column" } });
+  expect(env.fake.opens.filter((open) => open.agentId === "a")).toHaveLength(1);
+  const a = pane(screen.container, "a").getBoundingClientRect();
+  const b = pane(screen.container, "b").getBoundingClientRect();
+  expect(a.right).toBeLessThanOrEqual(b.left);
+});
+
+it("Ghostty's keys move the focus, the dividers and close a pane; nothing reaches the PTY", async () => {
+  using env = stageFixture();
+  await using screen = await renderStage();
+  openAgentTerminal("a", "Alpha");
+  await live(env.fake, "a");
+  await dropAgent(screen.container, "b", "a", 0.9, 0.5);
+  await live(env.fake, "b");
+  await userEvent.click(pane(screen.container, "a"));
+  await vi.waitFor(() => expect(useMux.getState().focus).toBe("a"));
+  await userEvent.keyboard(KEYS.right);
+  await vi.waitFor(() => expect(useMux.getState().focus).toBe("b"));
+  await userEvent.keyboard(KEYS.next);
+  await vi.waitFor(() => expect(useMux.getState().focus).toBe("a"));
+  await userEvent.keyboard(KEYS.nudgeRight);
+  await vi.waitFor(() => expect(useMux.getState().layout).toMatchObject({ ratio: 0.55 }));
+  await userEvent.keyboard(KEYS.equalize);
+  await vi.waitFor(() => expect(useMux.getState().layout).toMatchObject({ ratio: 0.5 }));
+  await userEvent.keyboard(KEYS.close);
+  await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toEqual(["b"]));
+  expect(useMux.getState().focus).toBe("b");
+  expect(env.fake.socket("a")!.typed).toEqual([]);
+  expect(env.fake.socket("b")!.typed).toEqual([]);
+  // Alone again, the same keys are the terminal's.
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBe(screen.container.querySelector("textarea")),
+  );
+  await userEvent.keyboard(KEYS.next);
+  await vi.waitFor(() => expect(env.fake.socket("b")!.typed.length).toBeGreaterThan(0));
+});
+
+it("a divider drags and moves with the arrow keys", async () => {
+  using env = stageFixture();
+  await using screen = await renderStage();
+  openAgentTerminal("a", "Alpha");
+  await live(env.fake, "a");
+  await dropAgent(screen.container, "b", "a", 0.9, 0.5);
+  await live(env.fake, "b");
+  // The new pane takes the keyboard once attached; only then can the divider have it.
+  await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("TEXTAREA"));
+  const divider = screen.container.querySelector<HTMLElement>("[data-mux-divider]")!;
+  expect(divider.getAttribute("aria-valuenow")).toBe("50");
+  divider.focus();
+  await userEvent.keyboard("{ArrowLeft}");
+  await vi.waitFor(() => expect(divider.getAttribute("aria-valuenow")).toBe("45"));
+  await userEvent.keyboard("{ArrowUp}"); // across its axis: nothing
+  expect(divider.getAttribute("aria-valuenow")).toBe("45");
+  const grid = screen.container.querySelector<HTMLElement>("[data-mux-grid]")!;
+  const box = grid.getBoundingClientRect();
+  await userEvent.hover(divider);
+  await commands.pointerDown();
+  await userEvent.hover(grid, {
+    position: { x: Math.round(box.width * 0.3), y: Math.round(box.height / 2) },
+  });
+  await commands.pointerUp();
+  await vi.waitFor(() => expect(Number(divider.getAttribute("aria-valuenow"))).toBeLessThan(35));
+});
+
+it("dragging a pane's bar onto another swaps them; both sessions stay attached", async () => {
+  using env = stageFixture();
+  await using screen = await renderStage();
+  openAgentTerminal("a", "Alpha");
+  await live(env.fake, "a");
+  await dropAgent(screen.container, "b", "a", 0.9, 0.5);
+  await live(env.fake, "b");
+  const bar = pane(screen.container, "a").querySelector<HTMLElement>("[data-mux-bar]")!;
+  await userEvent.hover(bar, { position: { x: 30, y: 8 } });
+  await commands.pointerDown();
+  await userEvent.hover(pane(screen.container, "b"));
+  await vi.waitFor(() =>
+    expect(screen.container.querySelector("[data-mux-drop]")?.textContent).toBe("Swap with Beta"),
+  );
+  await commands.pointerUp();
+  await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toEqual(["b", "a"]));
+  expect(screen.container.querySelector("[data-mux-drop]")).toBeNull();
+  expect(env.fake.opens.map((open) => open.agentId)).toEqual(["a", "b"]);
+  expect(env.fake.socket("a")!.readyState).toBe(1);
+});
+
+it("pop out: one pane goes to the terminal app; a split layout goes whole to Ghostty", async () => {
+  using env = stageFixture();
+  await using screen = await renderStage();
+  openAgentTerminal("a", "Alpha");
+  await live(env.fake, "a");
+  const button = () =>
+    [...screen.container.querySelectorAll("button")].find((b) =>
+      b.textContent?.startsWith("Pop out"),
+    )!;
+  await vi.waitFor(() => expect(button().textContent).toBe("Pop out to Ghostty"));
+  await dropAgent(screen.container, "b", "a", 0.5, 0.9);
+  await live(env.fake, "b");
+  await vi.waitFor(() => expect(button().textContent).toBe("Pop out layout to Ghostty"));
+  await userEvent.click(button());
+  await vi.waitFor(() => expect(useMux.getState().open).toBe(false));
+  expect(env.calls).toHaveLength(1);
+  const sent = env.calls[0]!.body as {
+    layout: unknown;
+    focus: string;
+    cell?: { w: number; h: number };
+    size: { w: number; h: number };
+  };
+  expect(env.calls[0]!.action).toBe("popoutLayout");
+  expect(sent.layout).toEqual({ dir: "column", ratio: 0.5, a: { id: "a" }, b: { id: "b" } });
+  expect(sent.focus).toBe("b");
+  expect(sent.cell!.w).toBeGreaterThan(3);
+  expect(sent.cell!.h).toBeGreaterThan(8);
+  expect(sent.size.w).toBeGreaterThan(500);
+  expect(useMux.getState().layout).toBeNull();
+});
+
+it("a single pane pops out on its own to a terminal app without splits", async () => {
+  using env = stageFixture("terminal");
+  await using screen = await renderStage();
+  openAgentTerminal("a", "Alpha");
+  await live(env.fake, "a");
+  await dropAgent(screen.container, "b", "a", 0.9, 0.5);
+  await live(env.fake, "b");
+  const button = () =>
+    [...screen.container.querySelectorAll("button")].find((b) =>
+      b.textContent?.startsWith("Pop out"),
+    )!;
+  await vi.waitFor(() => expect(button().textContent).toBe("Pop out to Terminal"));
+  await userEvent.click(button());
+  await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toEqual(["a"]));
+  expect(env.calls).toEqual([{ action: "popout", body: "b" }]);
+});
+
+it("+ Terminal opens a plain pane; Observe opens an observer on the right of its agent", async () => {
+  using env = stageFixture();
+  await using screen = await renderStage();
+  openAgentTerminal("a", "Alpha");
+  await live(env.fake, "a");
+  const named = (text: string) =>
+    [...screen.container.querySelectorAll("button")].find((b) => b.textContent === text)!;
+  await vi.waitFor(() => expect(named("Observe")).toBeTruthy());
+  await userEvent.click(named("Observe"));
+  await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toEqual(["a", "shell:observer"]));
+  expect(useMux.getState().layout).toMatchObject({ dir: "row" });
+  await live(env.fake, "shell:observer");
+  await userEvent.click(named("+ Terminal"));
+  await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toEqual(["a", "shell:shell-0"]));
+  expect(env.calls.map((call) => call.action)).toEqual(["openObserver", "openPlain"]);
+  // Its × ends the shell, as closing a window would.
+  const close = pane(screen.container, "shell:shell-0").querySelector<HTMLElement>(
+    'button[aria-label^="Close the"]',
+  )!;
+  await userEvent.click(close);
+  await vi.waitFor(() =>
+    expect(env.calls.at(-1)).toEqual({ action: "end", body: "shell:shell-0" }),
+  );
+});

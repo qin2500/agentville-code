@@ -4,21 +4,14 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
 import { DateTime, Effect } from "effect";
 import { it } from "@effect/vitest";
 import { expect } from "vite-plus/test";
 import { BridgeThread } from "@t3tools/agentville-contracts";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import {
-  connect,
-  engineProvider,
-  fact,
-  inbound,
-  publisher,
-  readMetadata,
-} from "./AgentvilleBridge.ts";
+import { connect, engineProvider, fact, publisher, readMetadata } from "./AgentvilleBridge.ts";
 
 const thread = {
   lineage: {
@@ -62,6 +55,7 @@ it("replaces on attach, suppresses unchanged rows and patches changes and remova
     runStatus: "running",
     settled: false,
     needsYou: null,
+    limitStopAt: 0,
   };
   expect(frames).toEqual([
     { type: "threads.replace", environmentId: "local", threads: [fact] },
@@ -92,10 +86,6 @@ it("never serializes message, prompt-derived title, tool output or inbound detai
     };
     publish([row], [{ ...metadata, chosenTitle: null }]);
     expect(frames[i]).not.toContain(text);
-    expect(inbound(JSON.stringify({ type: "thread.deliver", text }))).not.toContain(text);
-    expect(inbound(JSON.stringify({ type: "release.result", ok: false, detail: text }))).toBe(
-      "Agentville release failed",
-    );
   }
   expect(frames).toHaveLength(100);
 });
@@ -114,6 +104,26 @@ it("sends exactly the BridgeThread fields, and nothing for a fact that would not
     [metadata],
   );
   expect(frames).toEqual([{ type: "threads.replace", environmentId: "local", threads: [] }]);
+});
+
+it("reports when a thread stopped on a usage limit, and only then", () => {
+  const completed = DateTime.makeUnsafe(5000);
+  const limited = {
+    ...thread,
+    status: "failed",
+    lastErrorClass: "usage_limit",
+    latestRunId: RunId.make("run-1"),
+    latestRunCompletedAt: completed,
+  } as const;
+  expect(fact("local", limited, metadata)?.limitStopAt).toBe(5000);
+  expect(fact("local", { ...limited, latestRunCompletedAt: null }, metadata)?.limitStopAt).toBe(
+    1000,
+  );
+  expect(
+    fact("local", { ...limited, lastErrorClass: "provider_error" }, metadata)?.limitStopAt,
+  ).toBe(0);
+  expect(fact("local", { ...limited, status: "idle" }, metadata)?.limitStopAt).toBe(0);
+  expect(fact("local", thread, metadata)?.limitStopAt).toBe(0);
 });
 
 it.layer(SqlitePersistence.layerMemory)("metadata query", (it) => {

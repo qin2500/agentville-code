@@ -13,6 +13,9 @@ import { VillagePage } from "../shell/VillagePage";
 import { replaySnapshot } from "./replay.fixture";
 import "../../index.css";
 
+// The first frame and the screenshot take longer than the default wait on a loaded machine.
+const slow = { timeout: 5000 };
+
 type Canvas = HTMLCanvasElement & Pick<ReturnType<typeof createVillage>, "describe">;
 
 // Share of the screenshot's width and height covered by anything that is not open sea.
@@ -80,12 +83,12 @@ it("[parity:C14] keeps legacy's minimum zoom, where the island stays visible", a
     const element = screen.container.querySelector("canvas") as Canvas | null;
     if (!element?.describe?.().projects.length) throw new Error("Waiting for the town");
     return element;
-  });
+  }, slow);
   const zoomOut =
     canvas.parentElement!.querySelector<HTMLButtonElement>('[aria-label="Zoom out"]')!;
   for (let i = 0; i < 12; i++) zoomOut.click();
   // Legacy stops at its Map level, the largest of 1/2, 1/4 and 1/8 that shows the whole town.
-  await vi.waitFor(() => expect(canvas.describe().camera.z).toBe(0.5));
+  await vi.waitFor(() => expect(canvas.describe().camera.z).toBe(0.5), slow);
   zoomOut.click();
   expect(canvas.describe().camera.z).toBe(0.5);
   // Only the drawn town counts: labels and controls sit over the canvas.
@@ -96,5 +99,5 @@ it("[parity:C14] keeps legacy's minimum zoom, where the island stays visible", a
     console.log("island", JSON.stringify(island));
     expect(island.width).toBeGreaterThan(0.25);
     expect(island.height).toBeGreaterThan(0.25);
-  });
+  }, slow);
 });

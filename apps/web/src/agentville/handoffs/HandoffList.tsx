@@ -1,0 +1,71 @@
+import { T, useGT } from "gt-react";
+import { Button } from "../../components/ui/button";
+import { actions, type Handoffs } from "./model";
+
+export function HandoffList({
+  records,
+  run,
+}: {
+  records: typeof Handoffs.Type.handoffs;
+  run: (path: string, body: object) => void;
+}) {
+  const gt = useGT();
+  const labels: Record<string, string> = {
+    approve: gt`Approve`,
+    retry: gt`Retry`,
+    undo: gt`Undo`,
+    dismiss: gt`Dismiss`,
+  };
+  const states: Record<string, string> = {
+    planned: gt`Planned`,
+    waiting_idle: gt`Waiting for a turn boundary`,
+    noted: gt`Note written`,
+    starting: gt`Starting`,
+    started: gt`Running`,
+    stopping: gt`Stopping old agent`,
+    done: gt`Done`,
+    failed: gt`Failed`,
+    cancelled: gt`Cancelled`,
+    undone: gt`Undone`,
+  };
+  const rows = records.filter((h) => !h.dismissed);
+  if (!rows.length) return null;
+  return (
+    <details>
+      <summary className="cursor-pointer font-medium">
+        <T>Handoffs</T> · {rows.length}
+      </summary>
+      <ul>
+        {rows.map((h) => (
+          <li key={h.id} className="space-y-1 border-t py-3 break-words">
+            <strong>
+              {h.from.name || h.from.agentId} ({h.from.provider}) →{" "}
+              {h.to.name || h.to.agentId || h.to.provider}
+            </strong>
+            <p>{states[h.state] ?? h.state}</p>
+            {h.noteUrl && /^https?:\/\//i.test(h.noteUrl) ? (
+              <a className="underline" href={h.noteUrl} target="_blank" rel="noopener noreferrer">
+                <T>Note</T>
+              </a>
+            ) : (
+              <code className="break-all">{h.notePath}</code>
+            )}
+            <p>{[h.note, h.warning, h.error].filter(Boolean).join(" · ")}</p>
+            <div className="flex gap-2">
+              {actions(h.state).map((action) => (
+                <Button
+                  key={action}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => run("handoffs/" + h.id + "/" + action, {})}
+                >
+                  {labels[action]}
+                </Button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}

@@ -1,10 +1,13 @@
 import { createVillage, webStore } from "@matthxie/switchboard-city";
 import { toSnapshot } from "@matthxie/switchboard-city/adapters/agentville";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T, useGT } from "gt-react";
 import { DockSheet } from "../dock/DockSheet";
+import { activateAgent } from "../menu/activate";
+import { openAgentMenu, readAgentHash, selectAgent } from "../menu/events";
+import { openAgentNotice, useNoticeStore, visibleSnapshot } from "../notify/noticeStore";
 import { initialWorld, WorldPicker } from "../worlds/WorldPicker";
 import { useTown, TownConflict } from "../worlds/town";
 import { stillVillage } from "../prefs";
@@ -16,7 +19,7 @@ import "./village.css";
 type PanelState = {
   selectedId: string | null;
   filters: { showHidden: boolean };
-  selectAgent(id: string | null, notice?: unknown): void;
+  selectAgent(id: string | null): void;
 };
 const [panel] = Object.values(
   import.meta.glob<{
@@ -24,25 +27,13 @@ const [panel] = Object.values(
     subscribe(listener: () => void): () => void;
   }>("../panel/panelStore.ts", { eager: true, import: "usePanelStore" }),
 );
-const [terminal] = Object.values(
-  import.meta.glob<{
-    openAgentTerminal(id: string, name?: string): void;
-    useTerminalStage: {
-      getState(): { agentId: string | null };
-      subscribe(listener: () => void): () => void;
-    };
-  }>("../terminal/store.ts", { eager: true }),
-);
-const subscribeTerminal = (listener: () => void) =>
-  terminal?.useTerminalStage.subscribe(listener) ?? (() => {});
-const terminalOpen = () => Boolean(terminal?.useTerminalStage.getState().agentId);
-
 type Props = { covered?: boolean; peek?: boolean };
 
-export function VillageCanvas(props: Props) {
+export function VillageCanvas({ covered = false, peek = false }: Props) {
+  // The canvas mounts at once; the renderer waits for the saved plan, which it reads only once.
   // With layout sync on, useTown hydrates and mirrors the plan itself.
   const [ready, setReady] = useState(() => webStore(localStorage).get("va.planSync") === true);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The renderer reads the plan once, at construction.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fetch the saved plan before the first renderer.
   useEffect(() => {
     if (ready) return;
     const controller = new AbortController();
@@ -51,22 +42,10 @@ export function VillageCanvas(props: Props) {
     });
     return () => controller.abort();
   }, [ready]);
-  return ready ? <Town {...props} /> : null;
-}
-
-function selectedAgent() {
-  try {
-    return location.hash.startsWith("#agent=") ? decodeURIComponent(location.hash.slice(7)) : null;
-  } catch {
-    return null;
-  }
-}
-
-function Town({ covered = false, peek = false }: Props) {
   const town = useTown();
   const [world, setWorld] = useState(initialWorld);
   const [dock, setDock] = useState<string | null | undefined>(undefined);
-  const selectAgent = useRef<(id: string) => void>(null);
+  const pickFromDock = useRef<(id: string) => void>(null);
   const gt = useGT();
   const navigate = useNavigate();
   // State, not a ref: moving into or out of the portal mounts a new node, which needs a new village.
@@ -78,19 +57,19 @@ function Town({ covered = false, peek = false }: Props) {
   const [bubbles, setBubbles] = useState(() => localStorage.getItem("va.bubbles") !== "0");
   const [still, setStill] = useState(stillVillage);
 
-  const inTerminal = useSyncExternalStore(subscribeTerminal, terminalOpen);
-  const obscured = !peek && (covered || inTerminal);
+  const obscured = !peek && covered;
   const paused = obscured && !column && !zen;
   const isPeek = peek || (obscured && column && !zen);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Own the imperative canvas, renderer subscriptions and visibility observers until unmount.
   useEffect(() => {
-    if (!town || !root) return;
+    if (!town || !root || !ready) return;
     const canvas = root.querySelector("canvas")!;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const fps = () => villageFps(still, motion.matches, isPeek);
 
-    let selected = peek ? null : (panel?.getState().selectedId ?? selectedAgent());
+    let selected = peek ? null : (panel?.getState().selectedId ?? readAgentHash());
+    let pendingReveal = Boolean(selected);
     let showHidden = panel?.getState().filters.showHidden ?? false;
     let hideQuiet = localStorage.getItem("va.hideQuiet") !== "false";
     const visible = () =>
@@ -99,39 +78,33 @@ function Town({ covered = false, peek = false }: Props) {
       document.visibilityState === "visible" &&
       root.isConnected;
     function select(id: string | null, options?: { pan?: boolean }) {
+      pendingReveal = false;
       selected = id;
       village.setSelected(id, options);
       if (peek) return;
-      const hash = id ? "#agent=" + encodeURIComponent(id) : "";
-      history.replaceState(history.state, "", location.pathname + location.search + hash);
-      const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
-      panel?.getState().selectAgent(id, agent?.notice);
+      selectAgent(id);
+      panel?.getState().selectAgent(id);
+      if (id) openAgentNotice(id);
     }
     const village = createVillage(
       {
         visible,
         select,
-        menu(id, at) {
-          window.dispatchEvent(new CustomEvent("agentville:menu", { detail: { id, at } }));
-        },
+        menu: openAgentMenu,
         openPanel: (href = null) => setDock(href),
         showQuiet() {
           hideQuiet = false;
           localStorage.setItem("va.hideQuiet", "false");
           update();
         },
-        activate(id) {
+        activate(id, at) {
           const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
-          const target = agent?.t3;
-          if (agent?.owner === "t3" && target?.environmentId && target.threadId) {
-            void navigate({
-              to: "/$environmentId/$threadId",
-              params: { environmentId: target.environmentId, threadId: target.threadId },
-            });
-          } else if (agent && agent.owner !== "t3") {
-            if (terminal) terminal.openAgentTerminal(id, agent.name);
-            else window.dispatchEvent(new CustomEvent("agentville:menu", { detail: { id } }));
-          }
+          if (!agent) return;
+          activateAgent(
+            agent,
+            at,
+            (params) => void navigate({ to: "/$environmentId/$threadId", params }),
+          );
         },
       },
       {
@@ -150,7 +123,7 @@ function Town({ covered = false, peek = false }: Props) {
     );
     controls.current = village;
     village.setBubbles(localStorage.getItem("va.bubbles") !== "0");
-    selectAgent.current = (id) => {
+    pickFromDock.current = (id) => {
       // Redraw first so a hidden or quiet agent exists before the camera pans to it.
       selected = id;
       update();
@@ -161,21 +134,31 @@ function Town({ covered = false, peek = false }: Props) {
     const update = () => {
       const { snapshot, error } = villageStore.getState();
       setUnavailable(error !== null);
-      if (snapshot)
-        village.update(
-          toSnapshot(snapshot, { selected, showHidden, hideQuiet, reduceMotion: fps() === 0 }),
-        );
+      if (!snapshot) return;
+      village.update(
+        toSnapshot(visibleSnapshot(snapshot), {
+          selected,
+          showHidden,
+          hideQuiet,
+          reduceMotion: fps() === 0,
+        }),
+      );
+      if (pendingReveal && snapshot.agents.some((item) => item.id === selected)) {
+        village.setSelected(selected, { pan: true });
+        pendingReveal = false;
+      }
     };
     function changeMotion() {
       village.setFps(fps());
       update();
     }
     function reveal() {
-      selected = selectedAgent();
+      selected = readAgentHash();
+      pendingReveal = Boolean(selected);
       if (paused) setColumn(true);
       panel?.getState().selectAgent(selected);
+      if (!selected) village.setSelected(null);
       update();
-      village.setSelected(selected, { pan: true });
     }
     function clearTags() {
       village.showAllTags(false);
@@ -222,21 +205,22 @@ function Town({ covered = false, peek = false }: Props) {
           village.setSelected(selected);
         });
     const unsubscribe = villageStore.subscribe(update);
+    const unsubscribeNotices = useNoticeStore.subscribe(update);
     update();
-    if (selected) village.setSelected(selected, { pan: false });
     // `describe()` is read-only; browser tests and acceptance runs use it.
     if (import.meta.env.DEV) Object.assign(canvas, { describe: village.describe });
     return () => {
-      selectAgent.current = null;
+      pickFromDock.current = null;
       controls.current = null;
       listeners.abort();
       stopPanel?.();
       unsubscribe();
+      unsubscribeNotices();
       stop();
       motion.removeEventListener("change", changeMotion);
       village.destroy();
     };
-  }, [navigate, still, paused, isPeek, peek, root, town, world]);
+  }, [navigate, still, paused, isPeek, peek, root, town, world, ready]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the imperative overlay in sync with both the button and B.
   useEffect(() => {
@@ -336,7 +320,7 @@ function Town({ covered = false, peek = false }: Props) {
           <DockSheet
             href={dock}
             close={() => setDock(undefined)}
-            select={(id) => selectAgent.current?.(id)}
+            select={(id) => pickFromDock.current?.(id)}
           />
         )}
         {unavailable && (
