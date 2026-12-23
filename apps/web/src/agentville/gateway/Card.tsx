@@ -1,25 +1,46 @@
 import * as S from "effect/Schema";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { T } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { toastManager } from "../../components/ui/toast";
 import { villageClient, villageStore } from "../village/store";
-import { clock, destination, Mail, verdict, type Item, type Agent } from "./mail";
+import { clock, errorText, Mail, title, verdict, type Item, type Agent } from "./mail";
 import { Picker } from "./Picker";
 
 const readMail = S.decodeUnknownSync(Mail);
 export function idOf(item: Item) {
   return "id" in item ? "out:" + item.id : "in:" + item.key;
 }
-export function title(item: Item) {
+
+type Decision = "hold" | "approve" | "send" | "reject" | "keep";
+const Result = S.Struct({
+  status: S.Literals(["sent", "rejected", "kept", "failed"]),
+  error: S.optionalKey(S.String),
+  detail: S.optionalKey(S.String),
+});
+async function submit(item: Item, decision: Decision, agentId: string | null, note: string) {
+  if ("id" in item && decision === "hold") {
+    await villageClient.post(
+      "gateway/outbox/hold",
+      { id: item.id },
+      S.Struct({ held: S.Literal(true) }),
+    );
+    return null;
+  }
   return "id" in item
-    ? `${item.agentName} wants to send ${destination(item)}`
-    : `Message from ${item.from}`;
+    ? villageClient.post("gateway/outbox/decide", { id: item.id, decision }, Result)
+    : villageClient.post(
+        "gateway/route/decide",
+        { key: item.key, decision, agentId, comment: note },
+        Result,
+      );
 }
 
 function Clock({ item, active }: { item: Item; active: boolean }) {
+  const m = useMessages();
   const [now, setNow] = useState(Date.now);
   const timed = "id" in item ? !item.held && item.autoAt : item.deadline;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps a one-second countdown timer in step with the page being visible
   useEffect(() => {
     if (!active || !timed) return;
     let timer: number | undefined;
@@ -41,7 +62,7 @@ function Clock({ item, active }: { item: Item; active: boolean }) {
       document.removeEventListener("visibilitychange", sync);
     };
   }, [active, timed]);
-  return <small className="tabular-nums text-muted-foreground">{clock(item, now)}</small>;
+  return <small className="tabular-nums text-muted-foreground">{clock(item, now, m)}</small>;
 }
 
 export function Card({
@@ -55,6 +76,8 @@ export function Card({
   active: boolean;
   onDone: () => void;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const incoming = "id" in item ? null : item;
   const [chosen, choose] = useState(incoming?.agentId ?? "");
   const [note, setNote] = useState("");
@@ -63,64 +86,43 @@ export function Card({
   const [held, setHeld] = useState(false);
   const agent = agents.find((a) => a.id === chosen);
   const current = "id" in item && held ? { ...item, held: true, autoAt: null } : item;
-  async function decide(decision: "hold" | "approve" | "send" | "reject" | "keep") {
+  function decide(decision: Decision) {
     if (busy) return;
     setBusy(decision);
     setError("");
-    try {
-      if ("id" in item && decision === "hold") {
-        await villageClient.post(
-          "gateway/outbox/hold",
-          { id: item.id },
-          S.Struct({ held: S.Literal(true) }),
-        );
-        setHeld(true);
+    const failed = gt`Decision failed`;
+    void submit(item, decision, agent?.id ?? null, note).then(
+      (result) => {
+        if (result === null) {
+          setHeld(true);
+          setBusy("");
+          return;
+        }
+        if (result.error || result.status === "failed") {
+          setBusy("");
+          setError(result.error || result.detail || failed);
+          return;
+        }
+        onDone();
+        toastManager.add({ title: outcome(decision) });
+      },
+      (cause: unknown) => {
         setBusy("");
-        return;
-      }
-      const payload =
-        "id" in item
-          ? { id: item.id, decision }
-          : { key: item.key, decision, agentId: agent?.id ?? null, comment: note };
-      const result = await villageClient.post(
-        incoming ? "gateway/route/decide" : "gateway/outbox/decide",
-        payload,
-        S.Struct({
-          status: S.Literals(["sent", "rejected", "kept", "failed"]),
-          error: S.optionalKey(S.String),
-          detail: S.optionalKey(S.String),
-        }),
-      );
-      if (result.error || result.status === "failed")
-        throw new Error(result.error || result.detail || "Decision failed");
-      onDone();
-      toastManager.add({
-        title:
-          decision === "reject"
-            ? "Rejected"
-            : decision === "keep"
-              ? "Kept in the mailbox"
-              : incoming
-                ? `Sent to ${agent?.name}`
-                : "Sent",
-      });
-    } catch (e) {
-      setBusy("");
-      setError(
-        e instanceof TypeError
-          ? "The Agentville server isn't reachable."
-          : e instanceof Error
-            ? e.message
-            : "Decision failed",
-      );
-    }
+        setError(errorText(cause, failed, m));
+      },
+    );
+  }
+  function outcome(decision: Decision) {
+    if (decision === "reject") return gt`Rejected`;
+    if (decision === "keep") return gt`Kept in the mailbox`;
+    return incoming ? gt`Sent to ${{ agent: String(agent?.name) }}` : gt`Sent`;
   }
   return (
-    <article role="dialog" aria-label={title(item)} className="grid gap-2 border-t p-3">
-      <strong>{title(item)}</strong>
+    <article role="dialog" aria-label={title(item, m)} className="grid gap-2 border-t p-3">
+      <strong>{title(item, m)}</strong>
       {incoming && (
         <div className="rounded bg-muted p-2">
-          {verdict(incoming)}
+          {verdict(incoming, m)}
           {incoming.reason && <p className="text-xs">{incoming.reason}</p>}
         </div>
       )}
@@ -134,7 +136,7 @@ export function Card({
       <fieldset disabled={!!busy} className="grid min-w-0 gap-2">
         {incoming && (
           <>
-            <span>{agent ? `Going to ${agent.name}` : "No agent chosen yet"}</span>
+            <span>{agent ? gt`Going to ${{ agent: agent.name }}` : gt`No agent chosen yet`}</span>
             <Picker
               agents={agents}
               value={agent?.id ?? ""}
@@ -143,8 +145,8 @@ export function Card({
             />
             <textarea
               className="rounded border p-2"
-              aria-label="Add a note for the agent (optional)"
-              placeholder="Add a note for the agent (optional)"
+              aria-label={gt`Add a note for the agent (optional)`}
+              placeholder={gt`Add a note for the agent (optional)`}
               rows={2}
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -167,24 +169,24 @@ export function Card({
             type="button"
             className="rounded bg-primary px-3 py-1 text-primary-foreground disabled:opacity-50"
             disabled={!!incoming && !agent}
-            onClick={() => void decide(incoming ? "send" : "approve")}
+            onClick={() => decide(incoming ? "send" : "approve")}
           >
             {incoming ? <T>Send to agent</T> : <T>Approve and send</T>}
           </button>
           {incoming ? (
-            <button type="button" onClick={() => void decide("keep")}>
+            <button type="button" onClick={() => decide("keep")}>
               <T>Keep</T>
             </button>
           ) : (
             "id" in current &&
             !!current.autoAt &&
             !current.held && (
-              <button type="button" onClick={() => void decide("hold")}>
+              <button type="button" onClick={() => decide("hold")}>
                 <T>Hold</T>
               </button>
             )
           )}
-          <button className="text-destructive" type="button" onClick={() => void decide("reject")}>
+          <button className="text-destructive" type="button" onClick={() => decide("reject")}>
             <T>Reject</T>
           </button>
         </div>
@@ -196,5 +198,5 @@ export function Card({
 export function useMail() {
   const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
   const gateway = snapshot?.gateway;
-  return useMemo(() => (gateway ? readMail(gateway) : null), [gateway]);
+  return gateway ? readMail(gateway) : null;
 }

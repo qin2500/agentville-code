@@ -1,67 +1,84 @@
-import { useEffect, useRef, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { T } from "gt-react";
-import { Card, idOf, title, useMail } from "./Card";
-import { destination, verdict } from "./mail";
+import { msg, T, useGT, useMessages } from "gt-react";
+import { villageStore } from "../village/store";
+import { Card, idOf, useMail } from "./Card";
+import { destination, title, verdict, type Item } from "./mail";
 import { GatewaySettings } from "./Settings";
 export default function Gateway() {
+  const gt = useGT();
+  const m = useMessages();
   const mail = useMail();
   const [collapsed, collapse] = useState(false);
   const [settings, showSettings] = useState(false);
   const [done, setDone] = useState<string[]>([]);
   const previous = useRef<Set<string> | null>(null);
   const requested = useRef(false);
-  const items = useMemo(() => (mail ? [...mail.awaiting, ...mail.outbox] : []), [mail]);
+  const items: readonly Item[] = mail ? [...mail.awaiting, ...mail.outbox] : [];
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the engine store: a new message opens the pop-up and notifies
   useEffect(() => {
-    if (!mail) return;
-    const ids = new Set(items.map(idOf));
-    const before = previous.current;
-    previous.current = ids;
-    setDone((old) => (old.some((id) => !ids.has(id)) ? old.filter((id) => ids.has(id)) : old));
-    if (!items.some((item) => !before?.has(idOf(item)))) return;
-    let seen = new Set<string>();
-    try {
-      seen = new Set(JSON.parse(localStorage.getItem("va.gwSeen") ?? "[]"));
-    } catch {
-      /* Private browsing */
-    }
-    for (const item of items) {
-      const id = idOf(item);
-      if (before?.has(id)) continue;
-      collapse(false);
-      showSettings(false);
-      const known = seen.has(id);
-      seen.add(id);
-      if (!before || known || typeof Notification === "undefined") continue;
+    function arrive() {
+      const gateway = villageStore.getState().snapshot?.gateway as
+        | { readonly awaiting?: readonly Item[]; readonly outbox?: readonly Item[] }
+        | null
+        | undefined;
+      if (!gateway) return;
+      const items = [...(gateway.awaiting ?? []), ...(gateway.outbox ?? [])];
+      const ids = new Set(items.map(idOf));
+      const before = previous.current;
+      previous.current = ids;
+      if (!items.some((item) => !before?.has(idOf(item)))) return;
+      let seen = new Set<string>();
       try {
-        if (Notification.permission === "default" && !requested.current) {
-          requested.current = true;
-          void Notification.requestPermission().catch(() => {});
-        } else if (Notification.permission === "granted") {
-          const detail =
-            "id" in item
-              ? destination(item) +
-                (item.autoAt ? " · sends by itself in a few seconds unless you hold it" : "")
-              : verdict(item);
-          const alert = new Notification(
-            "id" in item ? `${item.agentName} wants to send` : title(item),
-            { body: `${item.subject ?? ""} · ${detail}`, tag: "va-gw:" + id },
-          );
-          alert.onclick = () => {
-            window.focus();
-            collapse(false);
-          };
-        }
+        seen = new Set(JSON.parse(localStorage.getItem("va.gwSeen") ?? "[]"));
       } catch {
-        /* Desktop notifications are optional. */
+        /* Private browsing */
+      }
+      for (const item of items) {
+        const id = idOf(item);
+        if (before?.has(id)) continue;
+        collapse(false);
+        showSettings(false);
+        const known = seen.has(id);
+        seen.add(id);
+        if (!before || known || typeof Notification === "undefined") continue;
+        try {
+          if (Notification.permission === "default" && !requested.current) {
+            requested.current = true;
+            void Notification.requestPermission().catch(() => {});
+          } else if (Notification.permission === "granted") {
+            const detail =
+              "id" in item
+                ? destination(item, m) +
+                  (item.autoAt
+                    ? ` · ${m(msg("sends by itself in a few seconds unless you hold it"))}`
+                    : "")
+                : verdict(item, m);
+            const alert = new Notification(
+              "id" in item
+                ? m(msg`${{ agent: String(item.agentName) }} wants to send`)
+                : title(item, m),
+              { body: `${item.subject ?? ""} · ${detail}`, tag: "va-gw:" + id },
+            );
+            alert.onclick = () => {
+              window.focus();
+              collapse(false);
+            };
+          }
+        } catch {
+          /* Desktop notifications are optional. */
+        }
+      }
+      try {
+        localStorage.setItem("va.gwSeen", JSON.stringify([...seen].slice(-300)));
+      } catch {
+        /* Private browsing */
       }
     }
-    try {
-      localStorage.setItem("va.gwSeen", JSON.stringify([...seen].slice(-300)));
-    } catch {
-      /* Private browsing */
-    }
-  }, [mail, items]);
+    const unsubscribe = villageStore.subscribe(arrive);
+    queueMicrotask(arrive);
+    return unsubscribe;
+  }, [m]);
   if (!mail) return null;
   const pending = items.filter((item) => !done.includes(idOf(item)));
   const count = pending.length;
@@ -79,12 +96,12 @@ export default function Gateway() {
         createPortal(
           <section
             id="gw-popup"
-            aria-label="Gateway"
+            aria-label={gt`Gateway`}
             className="fixed right-3 bottom-3 z-50 max-h-[80vh] max-w-[calc(100vw-24px)] overflow-auto overscroll-contain rounded-xl border bg-popover text-sm text-popover-foreground shadow-xl wrap-anywhere"
           >
             {count > 0 && collapsed && (
               <button type="button" className="px-4 py-2" onClick={() => collapse(false)}>
-                ✉ {count} waiting
+                ✉ {gt`${{ count }} waiting`}
               </button>
             )}
             <div hidden={!!count && collapsed} className="w-95 max-w-full">

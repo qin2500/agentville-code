@@ -1,9 +1,10 @@
 import * as S from "effect/Schema";
 import { useEffect, useState } from "react";
-import { T } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { villageClient as client } from "../village/store";
 import { Picker } from "./Picker";
 import { Card, useMail } from "./Card";
+import { errorText } from "./mail";
 
 // TERM ships independently. Resolve its stage before asking the engine to start a PTY.
 const terminalStage = import.meta.glob<{ openAgentTerminal: (id: string, name: string) => void }>(
@@ -39,28 +40,52 @@ async function load(signal: AbortSignal) {
   ]);
   return { ...status, routes, recent: items.filter((i) => i.status !== "pending").slice(0, 3) };
 }
+type State = Awaited<ReturnType<typeof load>>;
+type SavePath = "terminal" | "routes" | "route/settings";
+async function apply(path: SavePath, body: unknown, unavailable: string) {
+  if (path === "routes") return client.post("gateway/routes", body, Routes);
+  if (path === "route/settings")
+    return client.post(
+      "gateway/route/settings",
+      body,
+      S.Struct({ autoMinutes: S.Number, autoSendSeconds: S.Number }),
+    );
+  const loadStage = terminalStage["../terminal/store.ts"];
+  if (!loadStage) throw new Error(unavailable);
+  const stage = await loadStage();
+  const terminal = await client.post(
+    "gateway/terminal",
+    {},
+    S.Struct({ id: S.String, name: S.String }),
+  );
+  stage.openAgentTerminal(terminal.id, terminal.name);
+  return {};
+}
 export function GatewaySettings() {
+  const gt = useGT();
+  const m = useMessages();
   const mail = useMail();
-  const [state, setState] = useState<Awaited<ReturnType<typeof load>>>();
+  const [state, setState] = useState<State>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [chosen, choose] = useState("");
   const [about, describe] = useState("");
-  const [version, refresh] = useState(0);
   const [done, setDone] = useState<string[]>([]);
   const name = mail?.name;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the engine's gateway state once while the panel is mounted
   useEffect(() => {
     if (!name) return;
     const controller = new AbortController();
-    void load(controller.signal)
-      .then((data) => {
+    void load(controller.signal).then(
+      (data) => {
         if (!controller.signal.aborted) setState(data);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(String(e));
-      });
+      },
+      (cause: unknown) => {
+        if (!controller.signal.aborted) setError(String(cause));
+      },
+    );
     return () => controller.abort();
-  }, [name, version]);
+  }, [name]);
   if (!mail) return null;
   if (!state)
     return error ? (
@@ -71,39 +96,32 @@ export function GatewaySettings() {
       </p>
     );
   const agent = mail.agents.find((a) => a.id === chosen);
-  async function save(path: "terminal" | "routes" | "route/settings", body: unknown) {
+  const unavailable = gt`The terminal panel is unavailable.`;
+  const failed = gt`Gateway update failed`;
+  function report(cause: unknown) {
+    setError(errorText(cause, failed, m));
+  }
+  function refresh() {
+    void load(new AbortController().signal).then(setState, report);
+  }
+  function save(path: SavePath, body: unknown) {
     setBusy(true);
     setError("");
-    try {
-      if (path === "terminal") {
-        const loadStage = terminalStage["../terminal/store.ts"];
-        if (!loadStage) throw new Error("The terminal panel is unavailable.");
-        const stage = await loadStage();
-        const terminal = await client.post(
-          "gateway/terminal",
-          {},
-          S.Struct({ id: S.String, name: S.String }),
-        );
-        stage.openAgentTerminal(terminal.id, terminal.name);
-      } else if (path === "routes") {
-        const result = await client.post("gateway/routes", body, Routes);
-        setState((old) => old && { ...old, ...result });
-        describe("");
-        choose("");
-      } else {
-        const result = await client.post(
-          "gateway/route/settings",
-          body,
-          S.Struct({ autoMinutes: S.Number, autoSendSeconds: S.Number }),
-        );
-        setState((old) => old && { ...old, ...result });
-      }
-      refresh((v) => v + 1);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Gateway update failed");
-    } finally {
-      setBusy(false);
-    }
+    void apply(path, body, unavailable).then(
+      (patch) => {
+        setState((old) => old && { ...old, ...patch });
+        if (path === "routes") {
+          describe("");
+          choose("");
+        }
+        setBusy(false);
+        refresh();
+      },
+      (cause: unknown) => {
+        report(cause);
+        setBusy(false);
+      },
+    );
   }
   return (
     <section className="grid gap-3 p-3 text-sm">
@@ -116,7 +134,9 @@ export function GatewaySettings() {
         </p>
       )}
       <p>
-        {name} · {state.live ? "running" : "not running"} · {state.unread} unread · receives only
+        {state.live
+          ? gt`${{ name: String(name) }} · running · ${{ count: state.unread }} unread · receives only`
+          : gt`${{ name: String(name) }} · not running · ${{ count: state.unread }} unread · receives only`}
       </p>
       {!state.live && (
         <button type="button" disabled={busy} onClick={() => void save("terminal", {})}>
@@ -133,14 +153,18 @@ export function GatewaySettings() {
             active
             onDone={() => {
               setDone((ids) => [...ids, item.id]);
-              refresh((v) => v + 1);
+              refresh();
             }}
           />
         ))}
       <ul>
         {state.recent.map((i) => (
           <li key={i.id}>
-            {i.id} · {i.kind === "ask" ? `to ${i.to}` : `reply ${i.key}`} · {i.status}
+            {i.id} ·{" "}
+            {i.kind === "ask"
+              ? gt`to ${{ recipient: String(i.to) }}`
+              : gt`reply ${{ message: String(i.key) }}`}{" "}
+            · {i.status}
           </li>
         ))}
       </ul>
@@ -178,11 +202,11 @@ export function GatewaySettings() {
         ))}
         <Picker agents={mail.agents} value={agent?.id ?? ""} onChange={choose} />
         <input
-          aria-label="What the agent handles"
+          aria-label={gt`What the agent handles`}
           maxLength={300}
           value={about}
           onChange={(e) => describe(e.target.value)}
-          placeholder="What it handles, e.g. billing and invoices"
+          placeholder={gt`What it handles, e.g. billing and invoices`}
         />
         <button
           type="button"

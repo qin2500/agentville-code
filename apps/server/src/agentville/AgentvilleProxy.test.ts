@@ -619,7 +619,9 @@ it.live("lets only a browser session with an Origin make human-only decisions", 
       const before = engine.seen.length;
       expect((yield* post({}, bearer.token)).status, `${path} bearer`).toBe(403);
       expect((yield* post({ origin: own }, bearer.token)).status, `${path} bearer`).toBe(403);
-      expect((yield* post({ cookie: cookie(browser.token) })).status, `${path} no Origin`).toBe(403);
+      expect((yield* post({ cookie: cookie(browser.token) })).status, `${path} no Origin`).toBe(
+        403,
+      );
       expect(engine.seen.length, "a refused decision never reaches the engine").toBe(before);
       expect((yield* post({ cookie: cookie(browser.token), origin: own })).status, path).toBe(200);
     }

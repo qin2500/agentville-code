@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import { useState } from "react";
 import { groups, type Agent } from "./mail";
 export function Picker({
@@ -11,11 +12,13 @@ export function Picker({
   suggested?: string | null | undefined;
   onChange: (id: string) => void;
 }) {
+  const gt = useGT();
   const [all, setAll] = useState(false);
   const lists = groups(agents, value, suggested);
+  const labels = [gt`Your agents`, gt`Running`, gt`Stopped`];
   return (
     <select
-      aria-label="Send to"
+      aria-label={gt`Send to`}
       className="w-full rounded border bg-background p-2"
       value={value}
       onChange={(e) => {
@@ -24,27 +27,27 @@ export function Picker({
         else onChange(id);
       }}
     >
-      <option value="">Choose an agent…</option>
+      <option value="">{gt`Choose an agent…`}</option>
       {lists.map(
         (list, i) =>
           list.length > 0 &&
           (i === 0 || all) && (
-            <optgroup key={i} label={["Your agents", "Running", "Stopped"][i]}>
+            <optgroup key={labels[i]} label={labels[i]}>
               {list.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                   {a.project && ` · ${a.project}`}
-                  {!a.live && " (stopped)"}
+                  {!a.live && ` ${gt`(stopped)`}`}
                 </option>
               ))}
             </optgroup>
           ),
       )}
       {all ? (
-        <option value="__few">Show fewer</option>
+        <option value="__few">{gt`Show fewer`}</option>
       ) : (
         lists[0].length < agents.length && (
-          <option value="__all">Show all agents ({agents.length})…</option>
+          <option value="__all">{gt`Show all agents (${{ count: agents.length }})…`}</option>
         )
       )}
     </select>

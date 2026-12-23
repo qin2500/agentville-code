@@ -10,7 +10,7 @@ const item: Outgoing = {
   kind: "ask",
   to: "Test",
   held: false,
-  autoAt: Date.now() + 15000,
+  autoAt: 4_102_444_800_000,
 };
 it("[parity:H3] holds once, ignores a stale poll, then approves explicitly", async () => {
   using request = vi

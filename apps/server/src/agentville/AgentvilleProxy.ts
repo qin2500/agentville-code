@@ -99,11 +99,17 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   // The engine checks the UI header to change automatic deadlines.
   route("POST", "/gateway/route/settings", AuthSettingsWriteScope, { ui: true, humanOnly: true }),
   // The engine checks the UI header to override the judge.
-  route("POST", "/gateway/route/decide", AuthOrchestrationOperateScope, { ui: true, humanOnly: true }),
+  route("POST", "/gateway/route/decide", AuthOrchestrationOperateScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+  }),
   // The engine checks the UI header to hold a pending message.
   route("POST", "/gateway/outbox/hold", AuthOrchestrationOperateScope, { ui: true }),
   // The engine checks the UI header to approve or reject a message.
-  route("POST", "/gateway/outbox/decide", AuthOrchestrationOperateScope, { ui: true, humanOnly: true }),
+  route("POST", "/gateway/outbox/decide", AuthOrchestrationOperateScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+  }),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
   route("PUT", "/world-plan", AuthSettingsWriteScope),
   route("GET", "/term/:id/job", AuthTerminalReadScope),
