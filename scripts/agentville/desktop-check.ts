@@ -76,9 +76,13 @@ async function attach(target: Target) {
     waiting.get(message.id)?.(message);
   });
   const send = (method: string, params: object = {}) =>
-    new Promise<any>((resolve) => {
+    new Promise<any>((resolve, reject) => {
       const id = ++nextId;
-      waiting.set(id, (message) => resolve(message.result));
+      waiting.set(id, (message) =>
+        message.error
+          ? reject(new Error(`${method}: ${JSON.stringify(message.error)}`))
+          : resolve(message.result),
+      );
       socket.send(JSON.stringify({ id, method, params }));
     });
   const evaluate = async (expression: string) => {
