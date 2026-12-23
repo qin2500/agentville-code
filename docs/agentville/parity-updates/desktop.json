@@ -15,7 +15,7 @@
       "apps/desktop/src/window/DesktopWindow.test.ts",
       "scripts/agentville/desktop-check.ts"
     ],
-    "note": "Browser tabs keep T3's sandboxed picker preload; legacy had none. Chat pages have no browser panel, so their links open in the default browser."
+    "note": "Browser tabs keep T3's sandboxed picker preload; legacy had none. Chat pages have no browser panel, so their links open in the default browser. Known difference outside this item: the panel unmounts inactive tabs, so they reload when selected; legacy kept them alive."
   },
   "I8": {
     "status": "wip",

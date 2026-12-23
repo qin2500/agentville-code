@@ -16,6 +16,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 
 const ROOT = NodePath.resolve(import.meta.dirname, "../..");
 const POLL_MS = 200;
+const ANSWER_MS = 5_000;
 const POLLS = 300;
 
 const executable = process.argv[2];
@@ -75,9 +76,10 @@ async function attach(target: Target) {
     const message = JSON.parse(String(event.data));
     waiting.get(message.id)?.(message);
   });
-  const send = (method: string, params: object = {}) =>
-    new Promise<any>((resolve, reject) => {
-      const id = ++nextId;
+  // A page that navigates can drop a call without an answer.
+  const send = (method: string, params: object = {}) => {
+    const id = ++nextId;
+    const answer = new Promise<any>((resolve, reject) => {
       waiting.set(id, (message) =>
         message.error
           ? reject(new Error(`${method}: ${JSON.stringify(message.error)}`))
@@ -85,6 +87,13 @@ async function attach(target: Target) {
       );
       socket.send(JSON.stringify({ id, method, params }));
     });
+    const deadline = NodeTimersPromises.setTimeout(ANSWER_MS, undefined, { ref: false }).then(
+      () => {
+        throw new Error(`${method}: no answer.`);
+      },
+    );
+    return Promise.race([answer, deadline]);
+  };
   const evaluate = async (expression: string) => {
     const answer = await send("Runtime.evaluate", {
       expression,
@@ -190,6 +199,11 @@ try {
     await village.evaluate(`void window.open(${JSON.stringify(url)}, "_blank", "${features}")`);
   }
   const tab = await attach(await target("webview", `${siteUrl}/panel`));
+  // A new tab is listed before its page can run a script.
+  await until("the tab's page", async () => {
+    const state = await tab.evaluate("location.href + document.readyState").catch(() => "");
+    return state === `${siteUrl}/panelcomplete` || undefined;
+  });
   await until("the outside links", () => printed("open-external").length >= 3 || undefined);
   NodeAssert.deepEqual(printed("open-external").toSorted(), [
     `${engineUrl}/`,
@@ -221,7 +235,8 @@ try {
     "Open in Default Browser",
     "separator",
   ]);
-  await tab.evaluate(`document.querySelector("#next").click()`);
+  // The panel keeps only the selected tab's page, so this one can go before it answers.
+  await tab.evaluate(`document.querySelector("#next").click()`).catch(() => undefined);
   await target("webview", `${siteUrl}/next`);
 
   await village.evaluate(`document.body.insertAdjacentHTML("beforeend",
