@@ -1,4 +1,14 @@
 {
+  "D13": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/palette/useAgentGroup.browser.test.tsx",
+      "apps/web/src/agentville/palette/agentSearch.test.ts",
+      "apps/web/src/components/CommandPalette.browser.test.tsx",
+      "apps/web/src/agentville/panel/panelKeys.browser.test.tsx"
+    ],
+    "note": "Cmd/Ctrl+K stays the T3 Code command palette and now also finds agents by the \"/\" search's rules, up to eight, in their own group below T3's results. Enter selects the agent as a click in the tree does. The other keys are in the menus update."
+  },
   "G6": {
     "status": "done",
     "evidence": [

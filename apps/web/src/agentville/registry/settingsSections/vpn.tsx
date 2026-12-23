@@ -4,7 +4,10 @@ import { engine, useReading } from "../../usage/engine";
 
 const pollSetup = (v: typeof VpnStatus.Type) =>
   ["building", "waiting-permission"].includes(v.setup.state) ? 1000 : 0;
-const tunnel = { up: "Connected", down: "Disconnected" } as Record<string, string>;
+const tunnel: Record<string, string> = {
+  up: msg("Connected"),
+  down: msg("Disconnected"),
+};
 export default function Vpn() {
   const { data: v, error, saving, save } = useReading("vpn", VpnStatus, pollSetup);
   if (!v?.supported || !v.app) return null;
@@ -32,7 +35,7 @@ export default function Vpn() {
       <p>
         {v.enabled ? (
           <>
-            <T>Off on the pool, on otherwise · now</T> {tunnel[v.tunnel] ?? "unknown"}
+            <T>Off on the pool, on otherwise · now</T> {mSource(tunnel[v.tunnel] ?? msg("unknown"))}
           </>
         ) : v.helper.trusted ? (
           <T>Automation is off</T>

@@ -1,3 +1,4 @@
+import { useAgentGroup } from "../agentville/palette/useAgentGroup";
 import { commands } from "../agentville/registry";
 import { villageAvailable } from "../agentville/prefs";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -669,6 +670,7 @@ function OpenCommandPaletteDialog(props: {
   });
   const currentView = viewStack.at(-1)?.view ?? null;
   const threadSearchQuery = currentView === null && !isActionsOnly ? deferredQuery : "";
+  const agentGroup = useAgentGroup(threadSearchQuery);
   const [previousThreadSearchQuery, setPreviousThreadSearchQuery] = useState(threadSearchQuery);
   if (previousThreadSearchQuery !== threadSearchQuery) {
     setPreviousThreadSearchQuery(threadSearchQuery);
@@ -3104,7 +3106,7 @@ function OpenCommandPaletteDialog(props: {
           },
         ];
 
-  let displayedGroups: CommandPaletteView["groups"] = filteredGroups;
+  let displayedGroups: CommandPaletteView["groups"] = [...filteredGroups, ...agentGroup];
   if (newProjectFlow !== null) {
     displayedGroups = [
       ...(newProjectMachineGroup ? [newProjectMachineGroup] : []),
