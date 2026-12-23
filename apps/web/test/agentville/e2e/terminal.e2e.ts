@@ -245,7 +245,6 @@ test("[parity:B12] [parity:B15] split panes: keys move focus, the divider resize
 test("[parity:B12] the previous-pane key stays in the terminal", async ({ page }) => {
   await openVillage(page);
   const mac = await page.evaluate(() => navigator.platform.startsWith("Mac"));
-  test.fail(mac, "Cmd+[ also goes Back: the app does not know this terminal has the keyboard.");
   await open(page);
   await stage(page, "DB Lead").getByRole("button", { name: "Observe", exact: true }).click();
   const panes = page.locator("[data-mux-pane]");
@@ -253,4 +252,28 @@ test("[parity:B12] the previous-pane key stays in the terminal", async ({ page }
   await panes.nth(1).locator("textarea.t3-ghostty-input").focus();
   await page.keyboard.press(mac ? "Meta+BracketLeft" : "Control+Shift+BracketLeft");
   await expect(panes.first()).toHaveAttribute("data-focused", "");
+});
+
+test("[parity:B12] [parity:B15] a row dragged from the Team panel opens beside the pane it is dropped on", async ({
+  page,
+  engine,
+}) => {
+  await openVillage(page);
+  await open(page);
+  const panes = page.locator("[data-mux-pane]");
+  await expect(panes).toHaveCount(1);
+
+  const from = (await row(page, CI).boundingBox())!;
+  const to = (await panes.first().boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width * 0.9, to.y + to.height / 2, { steps: 12 });
+  await expect(page.locator("[data-mux-drop]")).toHaveAttribute("data-mux-drop", "right");
+  await page.mouse.up();
+
+  await expect(panes).toHaveCount(2);
+  await expect(panes.first()).toHaveAttribute("data-mux-pane", DB);
+  await expect(panes.nth(1)).toHaveAttribute("data-mux-pane", CI);
+  await expect(screen(page, CI)).toContainText("fake-claude>");
+  expect(attaches(engine, "leadCi")).toBe(1);
 });

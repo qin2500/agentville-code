@@ -57,6 +57,40 @@ describe.skipIf(isWindows)("running out of usage, through the proxy", () => {
       expect(s.signedInAs()).toBe("B");
     }));
 
+  it("leaves a dead login although it has room, and continues the agents it stopped once [parity:F9] [parity:F17]", () =>
+    withScenario({ accounts: { A: {}, B: {} }, jobs: [ONE, TWO] }, async (s) => {
+      await s.saveAccounts("A", "B");
+      await letRun(s, 2 * MINUTE);
+      expect(s.signedInAs()).toBe("A");
+
+      s.accounts.A!.status = 401;
+      s.job(ONE).loginRefused();
+      await switchedTo(s, "B");
+      const [switched] = s.auditLog("switch").filter((entry) => entry.auto);
+      expect(switched).toMatchObject({ restored: false, why: { reason: "login_expired" } });
+      await s.until("the continue", () => texts(s, ONE).length === 1);
+      expect(texts(s, ONE)).toEqual(["continue"]);
+      // Not before Claude's credential cache has let go of the dead login.
+      expect(s.job(ONE).messages[0]!.at - switched!.at).toBeGreaterThan(15_000);
+
+      s.job(ONE).idle();
+      await letRun(s, 20 * MINUTE);
+      expect(texts(s, ONE)).toHaveLength(1);
+      expect(texts(s, TWO)).toEqual([]); // it never stopped
+      expect(s.claudeRuns("respawn")).toEqual([]);
+      expect(s.signedInAs()).toBe("B");
+    }));
+
+  it("stays on an account that answers 403: that is not a dead login [parity:F9]", () =>
+    withScenario({ accounts: { A: {}, B: {} }, jobs: [ONE] }, async (s) => {
+      await s.saveAccounts("A", "B");
+      s.accounts.A!.status = 403;
+      await letRun(s, 15 * MINUTE);
+      expect(s.signedInAs()).toBe("A");
+      expect(s.auditLog("switch").filter((entry) => entry.auto)).toEqual([]);
+      expect(texts(s, ONE)).toEqual([]);
+    }));
+
   it("continues an agent left stopped on the limit once its account has room again [parity:F18] [parity:F25]", () =>
     withScenario({ accounts: { A: {} }, jobs: [ONE, TWO] }, async (s) => {
       await s.saveAccounts("A");

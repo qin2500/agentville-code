@@ -263,7 +263,6 @@ test.describe("automatic switching", () => {
   });
 
   test("[parity:F9] the account button names the new account at once", async ({ page, engine }) => {
-    test.fail(true, "Nothing listens for va:account-changed, so the button waits two minutes.");
     await runOut(page, engine);
     await expect(trigger(page)).toContainText("c@example.com");
   });

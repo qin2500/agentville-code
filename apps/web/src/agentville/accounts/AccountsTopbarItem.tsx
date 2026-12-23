@@ -177,8 +177,12 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     }, BACKGROUND_POLL_MS);
     const onOpenMenu = () => setMenuOpen(true);
     window.addEventListener(OPEN_ACCOUNTS_MENU_EVENT, onOpenMenu);
+    // An automatic switch or its Undo (usage/announce.ts): name the new account now, not at the next poll.
+    const onChanged = () => void refreshAll(true, api);
+    window.addEventListener("va:account-changed", onChanged);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("va:account-changed", onChanged);
       window.removeEventListener(OPEN_ACCOUNTS_MENU_EVENT, onOpenMenu);
     };
   }, [api, refreshAll]);

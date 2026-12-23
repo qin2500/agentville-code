@@ -25,6 +25,7 @@ The legacy specs are in `packages/agentville-engine/upstream/e2e`.
 | fleet, broadcast, restore                                           | `fleet`       |                                                                    |
 | term, term-feel, mux, mux-drag                                      | `terminal`    | `EngineTerminalPane.browser`, `session.engine`, `MuxStage.browser` |
 | account, spend                                                      | `accounts`    | `AccountsMenu.browser`, `usage.browser`                            |
+| gateway-hover                                                       | `gateway`     | `Gateway.popup.browser`                                            |
 | engine, engine-harbour, engine-city-cap, plan-sync, world-picker    | `village`     | `VillageCanvas.browser`                                            |
 | `e2e-app`                                                           |               | the desktop package's tests                                        |
 | `tools/artpass`, `tools/perf`                                       | `art`, `perf` |                                                                    |
