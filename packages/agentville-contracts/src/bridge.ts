@@ -83,20 +83,35 @@ export const BridgeThreadRelease = Schema.Struct({
   threadId: Schema.optionalKey(Schema.String),
 });
 
+/**
+ * Sessions kept busy at a switch whose turn never ended within the fork's wait: they move to the
+ * new login only when their session restarts.
+ */
+export const BridgeSwitchGaveUp = Schema.Struct({
+  type: Schema.Literal("switch.gaveUp"),
+  environmentId: Schema.String,
+  threadIds: Schema.Array(Schema.String),
+});
+
 export const BridgeClientMessage = Schema.Union([
   BridgeThreadsReplace,
   BridgeThreadsPatch,
   BridgeResult,
   BridgeThreadRelease,
+  BridgeSwitchGaveUp,
 ]);
 export type BridgeClientMessage = typeof BridgeClientMessage.Type;
 
 // Engine -> Agentville Code
 
-/** The default Claude login changed. With an `id`, answer with a `result` carrying the switch report. */
+/**
+ * The default Claude login changed. With an `id`, answer with a `result` carrying the switch
+ * report. `seq` grows with each change; an unanswered change is sent again on reconnect.
+ */
 export const BridgeAccountSwitched = Schema.Struct({
   type: Schema.Literal("account.switched"),
   id: Schema.optionalKey(Schema.String),
+  seq: Schema.optionalKey(Schema.Number),
   at: Schema.Number,
   profile: Schema.NullOr(Schema.String),
   reason: Schema.String,

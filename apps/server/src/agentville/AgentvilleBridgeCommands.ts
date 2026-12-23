@@ -23,11 +23,12 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type { ProjectionStoreV2Shape } from "../orchestration-v2/ProjectionStore.ts";
+import type { ThreadManagementServiceShape } from "../orchestration-v2/ThreadManagementService.ts";
 import type { ProviderSessionManagerV2Shape } from "../orchestration-v2/ProviderSessionManager.ts";
 
 /** The engine waits 15 seconds for an answer; ours comes sooner, refused when it would not. */
 const ANSWER_WITHIN = "12 seconds";
-/** The engine waits 5 seconds for the switch report. */
+/** The engine waits 5 seconds for the switch report: every release shares this one budget. */
 const RELEASE_REPORT_WITHIN = "3 seconds";
 /** How often sessions kept busy at a switch are tried again, and for how long. */
 const RETRY_EVERY = "2 seconds";
@@ -35,8 +36,6 @@ const RETRY_FOR_MS = 6 * 60 * 60 * 1000;
 const REFUSED = "Agentville Code couldn't do that";
 const RELEASE_DETAIL =
   "The Claude account changed in Agentville; the next turn starts on the new login.";
-/** T3's own limit continuation (usageLimitRecovery.ts) sends the same words. */
-const LIMIT_CONTINUE_TEXT = "Continue where you left off.";
 
 const decodeFrame = Schema.decodeUnknownOption(Schema.fromJsonString(BridgeEngineMessage));
 
@@ -53,7 +52,11 @@ export interface BridgeActions {
     requestId: string,
     text: string,
   ) => Effect.Effect<string | undefined>;
-  readonly accountSwitched: Effect.Effect<ReadonlyArray<BridgeSwitchOutcome>>;
+  /** `at` and `seq` name the change; an older one than the newest handled releases nothing. */
+  readonly accountSwitched: (change: {
+    readonly at: number;
+    readonly seq?: number;
+  }) => Effect.Effect<ReadonlyArray<BridgeSwitchOutcome>>;
 }
 
 /** One engine frame in, at most one answer out. Unknown or malformed frames are ignored. */
@@ -72,7 +75,10 @@ export const handleEngineFrame = Effect.fn("AgentvilleBridge.handleEngineFrame")
     );
   }
   if (message.type === "account.switched") {
-    const threads = yield* actions.accountSwitched;
+    const threads = yield* actions.accountSwitched({
+      at: message.at,
+      ...(message.seq === undefined ? {} : { seq: message.seq }),
+    });
     if (message.id !== undefined) reply({ type: "result", id: message.id, ok: true, threads });
     return;
   }
@@ -118,7 +124,7 @@ type Shell = Pick<
   | "deletedAt"
 >;
 
-/** A failed run stopped on a usage limit: T3's own limit continuation applies. */
+/** A failed run stopped on a usage limit (reported to the engine as `limitStopAt`). */
 export const limitStopped = (thread: {
   readonly status: Shell["status"];
   readonly lastErrorClass?: Shell["lastErrorClass"];
@@ -134,6 +140,7 @@ const busy = (thread: Pick<Shell, "status" | "activityRunStatus">) =>
 
 /** The services the live actions use; tests pass the same shapes. */
 export interface ThreadOps<ReadError, SendError, DispatchError> {
+  // `thread.stop` only: a "continue" is a plain message (see `resume`).
   readonly shell: (threadId: ThreadId) => Effect.Effect<Shell | null, ReadError>;
   readonly send: (input: {
     readonly thread: Shell;
@@ -141,28 +148,37 @@ export interface ThreadOps<ReadError, SendError, DispatchError> {
     readonly messageId: MessageId;
     readonly text: string;
   }) => Effect.Effect<void, SendError>;
-  readonly dispatch: (
-    command:
-      | {
-          readonly type: "thread.stop";
-          readonly commandId: CommandId;
-          readonly threadId: ThreadId;
-          readonly reason: string;
-        }
-      | {
-          readonly type: "message.dispatch";
-          readonly commandId: CommandId;
-          readonly messageId: MessageId;
-          readonly threadId: ThreadId;
-          readonly usageLimitContinuationOfRunId: NonNullable<Shell["latestRunId"]>;
-          readonly text: string;
-          readonly attachments: readonly [];
-          readonly dispatchMode: { readonly type: "start_immediately" };
-          readonly createdBy: "agent";
-          readonly creationSource: "server";
-        },
-  ) => Effect.Effect<void, DispatchError>;
+  readonly dispatch: (command: {
+    readonly type: "thread.stop";
+    readonly commandId: CommandId;
+    readonly threadId: ThreadId;
+    readonly reason: string;
+  }) => Effect.Effect<void, DispatchError>;
 }
+
+/** The live services: send through T3's own send path, stop through `thread.stop`. */
+export const liveThreadOps = (input: {
+  readonly projections: Pick<ProjectionStoreV2Shape, "getThreadShell">;
+  readonly threads: Pick<ThreadManagementServiceShape, "sendToThread" | "dispatch">;
+}) =>
+  ({
+    shell: (threadId) => input.projections.getThreadShell(threadId),
+    send: ({ thread, commandId, messageId, text }) =>
+      input.threads
+        .sendToThread({
+          projectId: thread.projectId,
+          commandId,
+          threadId: thread.id,
+          messageId,
+          text,
+          attachments: [],
+          mode: "auto",
+          createdBy: "agent",
+          creationSource: "server",
+        })
+        .pipe(Effect.asVoid),
+    dispatch: (command) => input.threads.dispatch(command).pipe(Effect.asVoid),
+  }) satisfies ThreadOps<unknown, unknown, unknown>;
 
 /** A failure is a refusal; its cause is never sent, since it could quote the message. */
 const refuseOnFailure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -209,8 +225,9 @@ export function threadActions<ReadError, SendError, DispatchError>(
     });
     return undefined;
   });
-  // After a switch: a thread stopped on a usage limit resumes through T3's limit continuation;
-  // a running one needs nothing; any other gets the text as a message.
+  // A running thread needs nothing; any other, one stopped on a usage limit included, gets the
+  // text as a plain message. T3's own limit continuation is not used: it is armed for the reset of
+  // the account that ran out, which is still ahead after a switch, so it would drop the request.
   const resume = Effect.fn("AgentvilleBridge.continue")(function* (
     threadId: ThreadId,
     requestId: string,
@@ -219,22 +236,7 @@ export function threadActions<ReadError, SendError, DispatchError>(
     const thread = yield* usable(threadId);
     if (typeof thread === "string") return thread;
     if (busy(thread)) return undefined;
-    if (!limitStopped(thread) || thread.latestRunId === null) {
-      return yield* deliver(threadId, requestId, text);
-    }
-    yield* ops.dispatch({
-      type: "message.dispatch",
-      commandId: CommandId.make(`agentville:continue:${requestId}`),
-      messageId: MessageId.make(`agentville:${requestId}`),
-      threadId,
-      usageLimitContinuationOfRunId: thread.latestRunId,
-      text: LIMIT_CONTINUE_TEXT,
-      attachments: [],
-      dispatchMode: { type: "start_immediately" },
-      createdBy: "agent",
-      creationSource: "server",
-    });
-    return undefined;
+    return yield* deliver(threadId, requestId, text);
   });
   return {
     deliver: (threadId, requestId, text) => refuseOnFailure(deliver(threadId, requestId, text)),
@@ -262,14 +264,24 @@ export const makeSwitchRelease = Effect.fn("AgentvilleBridge.makeSwitchRelease")
   readonly projections: Pick<ProjectionStoreV2Shape, "getShellSnapshot" | "getThreadRecords">;
   /** Instances whose Claude login is the one the engine switches. */
   readonly onSwitchedLogin: Effect.Effect<ReadonlySet<ProviderInstanceId>>;
+  /** Busy sessions waited on for RETRY_FOR_MS without their turn ending: the engine is told. */
+  readonly onGaveUp: (threadIds: ReadonlyArray<ThreadId>) => Effect.Effect<void>;
+  /** How long a busy session is waited on (tests shorten it). */
+  readonly retryForMs?: number;
 }) {
+  const retryForMs = input.retryForMs ?? RETRY_FOR_MS;
   const scope = yield* Effect.scope;
+  // Every session open now was opened after any change made before this point.
+  const startedAt = yield* Clock.currentTimeMillis;
   // Sessions kept busy at a switch, and whether the retry loop runs: one Ref, so the loop never
   // stops while a session is being added.
   const state = yield* Ref.make({
     waiting: new Map<ProviderSessionId, Candidate & { readonly since: number }>(),
     retrying: false,
   });
+  // The newest change handled (`at`, then `seq`): frames are handled concurrently, so an older
+  // one can arrive after a newer one; and the engine sends an unanswered one again on reconnect.
+  const handled = yield* Ref.make({ at: startedAt, seq: Number.NEGATIVE_INFINITY });
 
   const candidates = Effect.gen(function* () {
     const instances = yield* input.onSwitchedLogin;
@@ -334,22 +346,25 @@ export const makeSwitchRelease = Effect.fn("AgentvilleBridge.makeSwitchRelease")
       })
       .pipe(Effect.orElseSucceed(() => false));
 
-  /** One pass over the sessions still waiting: released, gone or too old ones leave the list. */
+  /**
+   * One pass over the sessions still waiting: released or gone ones leave the list; ones waited on
+   * too long leave it too, and the engine is told they stay on the old login until they restart.
+   */
   const retryNow = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
+    const gaveUp: Array<ThreadId> = [];
     for (const [id, entry] of (yield* Ref.get(state)).waiting) {
-      const done =
-        now - entry.since > RETRY_FOR_MS ||
-        !(yield* input.sessions.isLive(id)) ||
-        (yield* release(entry));
-      if (done) {
-        yield* Ref.update(state, (current) => {
-          const next = new Map(current.waiting);
-          next.delete(id);
-          return { ...current, waiting: next };
-        });
-      }
+      const expired = now - entry.since > retryForMs;
+      const done = !(yield* input.sessions.isLive(id)) || (!expired && (yield* release(entry)));
+      if (!done && !expired) continue;
+      if (!done) gaveUp.push(entry.threadId);
+      yield* Ref.update(state, (current) => {
+        const next = new Map(current.waiting);
+        next.delete(id);
+        return { ...current, waiting: next };
+      });
     }
+    if (gaveUp.length > 0) yield* input.onGaveUp(gaveUp);
   });
 
   const retryLoop = Effect.gen(function* () {
@@ -365,44 +380,62 @@ export const makeSwitchRelease = Effect.fn("AgentvilleBridge.makeSwitchRelease")
     }
   });
 
-  const accountSwitched: Effect.Effect<ReadonlyArray<BridgeSwitchOutcome>> = Effect.gen(
-    function* () {
-      const list = yield* candidates.pipe(Effect.orElseSucceed((): ReadonlyArray<Candidate> => []));
-      const fibers = yield* Effect.forEach(list, (candidate) =>
-        release(candidate).pipe(Effect.forkIn(scope)),
-      );
-      const outcomes: Array<BridgeSwitchOutcome> = [];
-      const now = yield* Clock.currentTimeMillis;
-      for (const [index, fiber] of fibers.entries()) {
-        const candidate = list[index]!;
-        // A teardown past the wait goes on by itself: the session is on its way out.
-        const released = yield* Fiber.join(fiber).pipe(Effect.timeoutOption(RELEASE_REPORT_WITHIN));
-        const outcome = Option.isNone(released) || released.value ? "released" : "waiting";
-        outcomes.push({
-          environmentId: input.environmentId,
-          threadId: candidate.threadId,
-          outcome,
-        });
-        if (outcome === "released") continue;
-        const start = yield* Ref.modify(
-          state,
-          (current) =>
-            [
-              !current.retrying,
-              {
-                waiting: new Map(current.waiting).set(candidate.providerSessionId, {
-                  ...candidate,
-                  since: now,
-                }),
-                retrying: true,
-              },
-            ] as const,
-        );
-        if (start) yield* retryLoop.pipe(Effect.forkIn(scope));
-      }
-      return outcomes;
-    },
-  );
+  const wait = (candidate: Candidate, since: number) =>
+    Ref.modify(
+      state,
+      (current) =>
+        [
+          !current.retrying,
+          {
+            waiting: new Map(current.waiting).set(candidate.providerSessionId, {
+              ...candidate,
+              since,
+            }),
+            retrying: true,
+          },
+        ] as const,
+    ).pipe(
+      Effect.flatMap((start) => (start ? retryLoop.pipe(Effect.forkIn(scope)) : Effect.void)),
+      Effect.asVoid,
+    );
+
+  const accountSwitched = Effect.fn("AgentvilleBridge.accountSwitched")(function* (change: {
+    readonly at: number;
+    readonly seq?: number;
+  }) {
+    const seq = change.seq ?? Number.NEGATIVE_INFINITY;
+    const fresh = yield* Ref.modify(handled, (last) =>
+      change.at > last.at || (change.at === last.at && seq > last.seq)
+        ? ([true, { at: change.at, seq }] as const)
+        : ([false, last] as const),
+    );
+    // Handled already, or older than this server's sessions: nothing on the old login is left.
+    if (!fresh) return [];
+    const list = yield* candidates.pipe(Effect.orElseSucceed((): ReadonlyArray<Candidate> => []));
+    const fibers = yield* Effect.forEach(list, (candidate) =>
+      release(candidate).pipe(Effect.forkIn(scope)),
+    );
+    const now = yield* Clock.currentTimeMillis;
+    // All at once, within one budget. A release still running then goes on by itself; it counts as
+    // waiting, and the retry loop sees it gone.
+    const results = yield* Effect.forEach(
+      fibers,
+      (fiber) => Fiber.join(fiber).pipe(Effect.timeoutOption(RELEASE_REPORT_WITHIN)),
+      { concurrency: "unbounded" },
+    );
+    const outcomes: Array<BridgeSwitchOutcome> = [];
+    for (const [index, result] of results.entries()) {
+      const candidate = list[index]!;
+      const released = Option.isSome(result) && result.value;
+      outcomes.push({
+        environmentId: input.environmentId,
+        threadId: candidate.threadId,
+        outcome: released ? "released" : "waiting",
+      });
+      if (!released) yield* wait(candidate, now);
+    }
+    return outcomes;
+  });
 
   return {
     accountSwitched,

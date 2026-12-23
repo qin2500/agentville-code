@@ -25,6 +25,7 @@ import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.t
 import {
   handleEngineFrame,
   limitStopped,
+  liveThreadOps,
   makeSwitchRelease,
   threadActions,
 } from "./AgentvilleBridgeCommands.ts";
@@ -252,6 +253,8 @@ export const layer = Layer.effectDiscard(
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const environmentId = yield* (yield* ServerEnvironmentIdentity).getEnvironmentId;
+    // The open connection's sender, for what the fork reports on its own (a give-up); none while away.
+    let sendToEngine: ((frame: BridgeClientMessage) => void) | undefined;
     const switchRelease = yield* makeSwitchRelease({
       environmentId,
       sessions,
@@ -260,26 +263,13 @@ export const layer = Layer.effectDiscard(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
       ),
+      onGaveUp: (threadIds) =>
+        Effect.sync(() =>
+          sendToEngine?.({ type: "switch.gaveUp", environmentId, threadIds: [...threadIds] }),
+        ),
     });
     const actions = {
-      ...threadActions({
-        shell: (threadId) => projections.getThreadShell(threadId),
-        send: ({ thread, commandId, messageId, text }) =>
-          threads
-            .sendToThread({
-              projectId: thread.projectId,
-              commandId,
-              threadId: thread.id,
-              messageId,
-              text,
-              attachments: [],
-              mode: "auto",
-              createdBy: "agent",
-              creationSource: "server",
-            })
-            .pipe(Effect.asVoid),
-        dispatch: (command) => threads.dispatch(command).pipe(Effect.asVoid),
-      }),
+      ...threadActions(liveThreadOps({ projections, threads })),
       accountSwitched: switchRelease.accountSwitched,
     };
     let delay = 1000;
@@ -300,6 +290,15 @@ export const layer = Layer.effectDiscard(
         socket.onclose = socket.onerror = () => resume(Effect.void);
         if (socket.readyState !== WebSocket.OPEN) resume(Effect.void);
       });
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          sendToEngine = reply;
+        }),
+        () =>
+          Effect.sync(() => {
+            if (sendToEngine === reply) sendToEngine = undefined;
+          }),
+      );
       const publish = publisher(environmentId, (frame) => socket.send(JSON.stringify(frame)));
       const refresh = Effect.gen(function* () {
         const snapshot = yield* projections.getShellSnapshot();

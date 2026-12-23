@@ -23,6 +23,7 @@ import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
@@ -51,10 +52,11 @@ const recordingActions = () => {
     stop: (threadId) => Effect.sync(() => void calls.push(`stop ${threadId}`)),
     continue: (threadId, _requestId, text) =>
       Effect.sync(() => void calls.push(`continue ${threadId} ${text}`)),
-    accountSwitched: Effect.sync(() => {
-      calls.push("switched");
-      return [{ environmentId: "local", threadId: "thread-1", outcome: "released" as const }];
-    }),
+    accountSwitched: (change) =>
+      Effect.sync(() => {
+        calls.push(`switched ${change.at} ${change.seq ?? "-"}`);
+        return [{ environmentId: "local", threadId: "thread-1", outcome: "released" as const }];
+      }),
   };
   return { calls, actions };
 };
@@ -132,7 +134,7 @@ it.effect("answers account.switched with the switch report when it has an id", (
   Effect.gen(function* () {
     const { calls, actions } = recordingActions();
     const switched = { type: "account.switched", at: 1, profile: "personal", reason: "switch" };
-    assert.deepStrictEqual(yield* run(actions, { ...switched, id: "sw-1" }), [
+    assert.deepStrictEqual(yield* run(actions, { ...switched, id: "sw-1", seq: 4 }), [
       {
         type: "result",
         id: "sw-1",
@@ -142,7 +144,7 @@ it.effect("answers account.switched with the switch report when it has an id", (
     ]);
     // An engine before the switch report sends no id: the release still happens, unanswered.
     assert.deepStrictEqual(yield* run(actions, switched), []);
-    assert.deepStrictEqual(calls, ["switched", "switched"]);
+    assert.deepStrictEqual(calls, ["switched 1 4", "switched 1 -"]);
   }),
 );
 
@@ -235,37 +237,29 @@ it.effect("stop dispatches T3's thread.stop", () =>
   }),
 );
 
-it.effect("continue: a usage-limit stop resumes through T3's limit continuation", () =>
-  Effect.gen(function* () {
-    const limited = fakeOps(shell({ status: "failed", lastErrorClass: "usage_limit" }));
-    assert.strictEqual(
-      yield* limited.actions.continue(ThreadId.make("thread-1"), "r3", "continue"),
-      undefined,
-    );
-    assert.deepStrictEqual(limited.dispatched, [
-      {
-        type: "message.dispatch",
-        commandId: "agentville:continue:r3",
-        messageId: "agentville:r3",
-        threadId: "thread-1",
-        usageLimitContinuationOfRunId: "run-1",
-        text: "Continue where you left off.",
-        attachments: [],
-        dispatchMode: { type: "start_immediately" },
-        createdBy: "agent",
-        creationSource: "server",
-      },
-    ]);
-    assert.deepStrictEqual(limited.sent, []);
-    // Running: nothing to do. Any other stop: the text as a message.
-    const running = fakeOps(shell({ status: "running", activityRunStatus: "running" }));
-    yield* running.actions.continue(ThreadId.make("thread-1"), "r4", "continue");
-    assert.deepStrictEqual([running.sent, running.dispatched], [[], []]);
-    const errored = fakeOps(shell({ status: "failed", lastErrorClass: "provider_error" }));
-    yield* errored.actions.continue(ThreadId.make("thread-1"), "r5", "continue");
-    assert.deepStrictEqual(errored.dispatched, []);
-    assert.lengthOf(errored.sent, 1);
-  }),
+it.effect(
+  "continue: a plain message, a usage-limit stop included; nothing for a running thread",
+  () =>
+    Effect.gen(function* () {
+      // The real Orchestrator path for a usage-limit stop is in AgentvilleBridgeContinue.test.ts.
+      const limited = fakeOps(shell({ status: "failed", lastErrorClass: "usage_limit" }));
+      assert.strictEqual(
+        yield* limited.actions.continue(ThreadId.make("thread-1"), "r3", "continue"),
+        undefined,
+      );
+      assert.deepStrictEqual(limited.sent, [
+        {
+          thread: "thread-1",
+          commandId: "agentville:deliver:r3",
+          messageId: "agentville:r3",
+          text: "continue",
+        },
+      ]);
+      assert.deepStrictEqual(limited.dispatched, []);
+      const running = fakeOps(shell({ status: "running", activityRunStatus: "running" }));
+      yield* running.actions.continue(ThreadId.make("thread-1"), "r4", "continue");
+      assert.deepStrictEqual([running.sent, running.dispatched], [[], []]);
+    }),
 );
 
 // The account-switch release, against the real session manager.
@@ -274,14 +268,17 @@ const claude = ProviderInstanceId.make("claudeAgent");
 const driver = ProviderDriverKind.make("claudeAgent");
 const modelSelection = { instanceId: claude, model: "claude-sonnet-4-6" };
 
-const sessionAdapter = (onRelease: () => void): ProviderAdapter.ProviderAdapter["Service"] => ({
+const sessionAdapter = (
+  onRelease: () => void,
+  releaseGate: Effect.Effect<void>,
+): ProviderAdapter.ProviderAdapter["Service"] => ({
   instanceId: claude,
   driver,
   getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: (openInput) =>
     Effect.gen(function* () {
-      yield* Effect.addFinalizer(() => Effect.sync(onRelease));
+      yield* Effect.addFinalizer(() => releaseGate.pipe(Effect.andThen(Effect.sync(onRelease))));
       const unsupported = () => Effect.die("unused in AgentvilleBridgeCommands.test");
       const runtime: ProviderAdapter.ProviderAdapterSessionRuntime = {
         instanceId: claude,
@@ -389,11 +386,15 @@ const withSessions = <A, E>(
     E,
     ProjectionStore.ProjectionStoreV2 | ProviderSessionManager.ProviderSessionManagerV2
   >,
+  /** Each session's teardown waits for this first (a slow release). */
+  releaseGate: Effect.Effect<void> = Effect.void,
 ) => {
   let released = 0;
   const layer = ProviderReplayHarness.layerWithRegistry(
     { name: "agentville-switch" },
-    ProviderAdapterRegistry.layerFromAdapters([sessionAdapter(() => void (released += 1))]),
+    ProviderAdapterRegistry.layerFromAdapters([
+      sessionAdapter(() => void (released += 1), releaseGate),
+    ]),
     {
       databaseLayer: SqlitePersistence.layerMemory,
       runEffectWorker: false,
@@ -403,15 +404,24 @@ const withSessions = <A, E>(
   return body(() => released).pipe(Effect.provide(layer));
 };
 
-const switchRelease = (instances: ReadonlySet<ProviderInstanceId>) =>
+const switchRelease = (
+  instances: ReadonlySet<ProviderInstanceId>,
+  options: { readonly gaveUp?: Array<string>; readonly retryForMs?: number } = {},
+) =>
   Effect.gen(function* () {
     return yield* makeSwitchRelease({
       environmentId: "local",
       sessions: yield* ProviderSessionManager.ProviderSessionManagerV2,
       projections: yield* ProjectionStore.ProjectionStoreV2,
       onSwitchedLogin: Effect.succeed(instances),
+      onGaveUp: (threadIds) => Effect.sync(() => void options.gaveUp?.push(...threadIds)),
+      ...(options.retryForMs === undefined ? {} : { retryForMs: options.retryForMs }),
     });
   });
+
+/** A login change after the release was made (its sessions are older than this). */
+const change = (seq: number) =>
+  Clock.currentTimeMillis.pipe(Effect.map((at) => ({ at: at + 1, seq })));
 
 it.live(
   "[parity:F6] a switch releases an idle session at once and a busy one at its turn end",
@@ -437,7 +447,7 @@ it.live(
         yield* Deferred.await(turnStarted);
 
         const release = yield* switchRelease(new Set([claude]));
-        const report = yield* release.accountSwitched;
+        const report = yield* release.accountSwitched(yield* change(1));
         assert.deepStrictEqual(
           report.toSorted((a, b) => a.threadId.localeCompare(b.threadId)),
           [
@@ -470,9 +480,103 @@ it.live("a switch leaves sessions on another Claude login alone", () =>
       const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const thread = yield* seedThread(3);
       const release = yield* switchRelease(new Set());
-      assert.deepStrictEqual(yield* release.accountSwitched, []);
+      assert.deepStrictEqual(yield* release.accountSwitched(yield* change(1)), []);
       assert.strictEqual(released(), 0);
       assert.isTrue(yield* sessions.isLive(thread.providerSessionId));
+    }).pipe(Effect.scoped),
+  ),
+);
+
+it.live(
+  "a change handled already, an older one, or one from before this server started releases nothing",
+  () =>
+    withSessions((released) =>
+      Effect.gen(function* () {
+        yield* seedThread(4);
+        const release = yield* switchRelease(new Set([claude]));
+        const now = yield* Clock.currentTimeMillis;
+        assert.deepStrictEqual(yield* release.accountSwitched({ at: now - 60_000, seq: 9 }), []);
+        assert.strictEqual(released(), 0, "every open session is newer than that change");
+        const first = { at: now + 1, seq: 2 };
+        assert.lengthOf(yield* release.accountSwitched(first), 1);
+        assert.strictEqual(released(), 1);
+        // The same change again (sent again on reconnect), and an older one arriving late.
+        const fresh = yield* seedThread(5);
+        assert.deepStrictEqual(yield* release.accountSwitched(first), []);
+        assert.deepStrictEqual(yield* release.accountSwitched({ at: now + 1, seq: 1 }), []);
+        assert.strictEqual(released(), 1);
+        // A newer one (an Undo) releases what opened since.
+        assert.deepStrictEqual(yield* release.accountSwitched({ at: now + 1, seq: 3 }), [
+          { environmentId: "local", threadId: fresh.threadId, outcome: "released" },
+        ]);
+        assert.strictEqual(released(), 2);
+      }).pipe(Effect.scoped),
+    ),
+);
+
+it.live(
+  "releases share one 3 second budget; one still tearing down is reported waiting, then leaves the list",
+  () =>
+    Effect.gen(function* () {
+      const gate = yield* Deferred.make<void>();
+      yield* withSessions(
+        (released) =>
+          Effect.gen(function* () {
+            const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+            const slow = [yield* seedThread(6), yield* seedThread(7)];
+            const release = yield* switchRelease(new Set([claude]));
+            // Two teardowns blocked: serial waits would take 6 seconds, past the engine's 5.
+            const report = yield* release
+              .accountSwitched(yield* change(1))
+              .pipe(Effect.timeoutOption("4500 millis"));
+            assert.isTrue(Option.isSome(report), "answered within the engine's window");
+            assert.deepStrictEqual(
+              Option.getOrThrow(report).map((item) => item.outcome),
+              ["waiting", "waiting"],
+              "not claimed released before it is",
+            );
+            assert.strictEqual(yield* release.waiting, 2);
+            yield* Deferred.succeed(gate, undefined);
+            // The teardowns started at the switch finish by themselves.
+            yield* Effect.promise(() => expect.poll(released, { timeout: 5_000 }).toBe(2));
+            for (const thread of slow)
+              assert.isFalse(yield* sessions.isLive(thread.providerSessionId));
+            yield* release.retryNow;
+            assert.strictEqual(yield* release.waiting, 0);
+            assert.strictEqual(released(), 2);
+          }).pipe(Effect.scoped),
+        Deferred.await(gate),
+      );
+    }),
+);
+
+it.live("a busy session waited on too long leaves the list, and the engine is told", () =>
+  withSessions(() =>
+    Effect.gen(function* () {
+      const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const busy = yield* seedThread(8);
+      const turnStarted = yield* Deferred.make<void>();
+      yield* sessions
+        .holdForTurnStart(
+          {
+            providerSessionId: busy.providerSessionId,
+            providerThreadId: busy.providerThreadId,
+            runOrdinal: 1,
+          },
+          Deferred.succeed(turnStarted, undefined).pipe(Effect.andThen(Effect.never)),
+        )
+        .pipe(Effect.forkScoped);
+      yield* Deferred.await(turnStarted);
+      const gaveUp: Array<string> = [];
+      const release = yield* switchRelease(new Set([claude]), { gaveUp, retryForMs: -1 });
+      assert.deepStrictEqual(
+        (yield* release.accountSwitched(yield* change(1))).map((item) => item.outcome),
+        ["waiting"],
+      );
+      yield* release.retryNow;
+      assert.deepStrictEqual(gaveUp, [busy.threadId]);
+      assert.strictEqual(yield* release.waiting, 0);
+      assert.isTrue(yield* sessions.isLive(busy.providerSessionId), "never torn down mid-turn");
     }).pipe(Effect.scoped),
   ),
 );
@@ -490,7 +594,11 @@ interface AccountHome {
 }
 interface EngineInfo {
   readonly pid?: number;
-  readonly bridge?: { readonly enabled: boolean; readonly threads?: number };
+  readonly bridge?: {
+    readonly enabled: boolean;
+    readonly connected?: boolean;
+    readonly threads?: number;
+  };
 }
 
 async function freePort() {
@@ -630,34 +738,39 @@ it.live.skipIf(!clone)(
           }),
           accountSwitched: release.accountSwitched,
         };
-        const socket = yield* connect(
-          {
-            baseUrl: engine.baseUrl,
-            status: Effect.promise(async () => {
-              const info = await engine.info();
-              return {
-                health: "ok",
-                engine: info?.bridge ? { bridge: { enabled: info.bridge.enabled } } : null,
-              };
+        // One connection to the engine, answered by this side's real handling.
+        const attach = Effect.gen(function* () {
+          const socket = yield* connect(
+            {
+              baseUrl: engine.baseUrl,
+              status: Effect.promise(async () => {
+                const info = await engine.info();
+                return {
+                  health: "ok",
+                  engine: info?.bridge ? { bridge: { enabled: info.bridge.enabled } } : null,
+                };
+              }),
+            },
+            NodePath.join(engine.dataDir, "engine-bridge.token"),
+          );
+          if (!socket) return yield* Effect.die("Dev bridge idle");
+          const reply = (message: BridgeClientMessage) => {
+            if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
+          };
+          yield* Stream.callback<unknown>((queue) =>
+            Effect.sync(() => {
+              socket.onmessage = (event) => void Queue.offerUnsafe(queue, event.data);
             }),
-          },
-          NodePath.join(engine.dataDir, "engine-bridge.token"),
-        );
-        if (!socket) return yield* Effect.die("Dev bridge idle");
-        const reply = (message: BridgeClientMessage) => {
-          if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
-        };
-        yield* Stream.callback<unknown>((queue) =>
-          Effect.sync(() => {
-            socket.onmessage = (event) => void Queue.offerUnsafe(queue, event.data);
-          }),
-        ).pipe(
-          Stream.runForEach((data) => handleEngineFrame("local", actions, data, reply)),
-          Effect.forkScoped,
-        );
-        yield* Effect.callback<void>((resume) => {
-          socket.onopen = () => resume(Effect.void);
-        }).pipe(Effect.timeout("3 seconds"));
+          ).pipe(
+            Stream.runForEach((data) => handleEngineFrame("local", actions, data, reply)),
+            Effect.forkScoped,
+          );
+          yield* Effect.callback<void>((resume) => {
+            socket.onopen = () => resume(Effect.void);
+          }).pipe(Effect.timeout("3 seconds"));
+          return socket;
+        });
+        const socket = yield* attach;
         const at = yield* Clock.currentTimeMillis;
         const fact = (
           threadId: string,
@@ -735,6 +848,27 @@ it.live.skipIf(!clone)(
         yield* Deferred.succeed(turnEnds, undefined);
         yield* Effect.promise(() => expect.poll(released, { timeout: 10_000 }).toBe(2));
         assert.isFalse(yield* sessions.isLive(busy.providerSessionId));
+
+        // A change while this side is away (an Undo with the bridge down) reaches it on reconnect.
+        const later = yield* seedThread(9);
+        socket.close();
+        yield* Effect.promise(() =>
+          expect
+            .poll(async () => (await engine.info())?.bridge?.connected, { timeout: 10_000 })
+            .toBe(false),
+        );
+        const undone = yield* Effect.promise(() => engine.post("/api/account/undo", {}));
+        assert.strictEqual(undone.status, 200, JSON.stringify(undone.body));
+        assert.isTrue(yield* sessions.isLive(later.providerSessionId), "nobody told it yet");
+        yield* attach;
+        yield* Effect.promise(() => expect.poll(released, { timeout: 10_000 }).toBe(3));
+        assert.isFalse(yield* sessions.isLive(later.providerSessionId));
+        const kept = yield* Effect.promise(async () =>
+          JSON.parse(
+            await NodeFSP.readFile(NodePath.join(engine.dataDir, "t3-switch.json"), "utf8"),
+          ),
+        );
+        assert.deepInclude(kept, { reason: "undo", acked: true });
 
         // T3 sign-out is refused while this engine keeps saved accounts, allowed with none.
         const guard = claudeSignInRefusal({

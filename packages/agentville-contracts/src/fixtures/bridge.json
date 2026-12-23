@@ -74,6 +74,11 @@
     "providerThreadId": "session-5"
   },
   {
+    "type": "switch.gaveUp",
+    "environmentId": "local",
+    "threadIds": ["thread-2"]
+  },
+  {
     "type": "account.switched",
     "at": 1700000000000,
     "profile": null,
@@ -84,7 +89,8 @@
     "id": "switch-1",
     "at": 1700000000000,
     "profile": "personal",
-    "reason": "switch"
+    "reason": "switch",
+    "seq": 3
   },
   {
     "type": "thread.deliver",
