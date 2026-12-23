@@ -271,17 +271,19 @@
     "evidence": []
   },
   "D2": {
-    "status": "done",
+    "status": "wip",
     "wp": "PANEL-B",
     "evidence": [
       "apps/web/src/agentville/tree/legacy.browser.test.tsx",
       "apps/web/src/agentville/tree/AgentTree.browser.test.tsx"
-    ]
+    ],
+    "note": "component-tested; not wired into the app, no live visual check yet"
   },
   "D3": {
-    "status": "done",
+    "status": "wip",
     "wp": "PANEL-B",
-    "evidence": ["apps/web/src/agentville/models/legacy.browser.test.tsx"]
+    "evidence": ["apps/web/src/agentville/models/legacy.browser.test.tsx"],
+    "note": "component-tested; not wired into the app, no live visual check yet"
   },
   "D4": {
     "status": "todo",
@@ -564,9 +566,10 @@
     "evidence": []
   },
   "G5": {
-    "status": "done",
+    "status": "wip",
     "wp": "PANEL-B",
-    "evidence": ["apps/web/src/agentville/models/ModelsView.browser.test.tsx"]
+    "evidence": ["apps/web/src/agentville/models/ModelsView.browser.test.tsx"],
+    "note": "component-tested; not wired into the app, no live visual check yet"
   },
   "G6": {
     "status": "todo",
