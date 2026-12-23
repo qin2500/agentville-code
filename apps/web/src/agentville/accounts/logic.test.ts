@@ -1,0 +1,342 @@
+import type {
+  Agent,
+  AccountUsageEntry,
+  FreeResetGrant,
+  SavedAccount,
+} from "@t3tools/agentville-client";
+import { mSource } from "gt-react";
+import { describe, expect, it, vi } from "vite-plus/test";
+
+import accountActions, { OPEN_ACCOUNTS_MENU_EVENT } from "../registry/agentActions/act-accounts";
+import {
+  accountMenuItems,
+  accountTally,
+  computeTrouble,
+  expiresText,
+  formatTallyText,
+  formatTallyTip,
+  kindLabel,
+  lastResortNote,
+  LOW_PRIORITY_OUT_AT,
+  LOW_PRIORITY_TIP,
+  needsSignIn,
+  RESERVE_TIP,
+  reserveValidation,
+  resetGlow,
+  resetSummary,
+  WINDOW_MS,
+} from "./logic";
+
+const HOUR = 3_600_000;
+
+describe("free-reset-view logic [parity:F16]", () => {
+  const now = new Date(2026, 11, 22, 13, 5).getTime();
+  const grant: FreeResetGrant = {
+    id: "g1",
+    type: "full",
+    label: "Holiday gift",
+    left: 1,
+    total: 1,
+    usableNow: true,
+    endsAt: null,
+  };
+  const summary = (...grants: ReadonlyArray<FreeResetGrant>) => resetSummary({ grants }, now);
+
+  it("omits pill for missing, empty, or spent grants", () => {
+    expect(resetSummary(undefined, now)).toBeNull();
+    expect(summary()).toBeNull();
+    expect(summary({ ...grant, left: 0 })).toBeNull();
+  });
+
+  it("renders a singular undated reset with full tooltip", () => {
+    expect(summary(grant)).toEqual({
+      count: 1,
+      soonest: null,
+      expires: "",
+      pill: "Free reset",
+      usable: true,
+      urgent: false,
+      tip: "Holiday gift: 1 of 1 left\nAgentville uses one automatically before the shared pool when every account is out.",
+    });
+  });
+
+  it("sums multiple grants and chooses the soonest deadline", () => {
+    const s = summary(
+      { ...grant, id: "a", left: 2, total: 3, usableNow: false, endsAt: now + 72 * HOUR },
+      { ...grant, id: "b", endsAt: now + HOUR },
+      grant,
+    );
+    expect(s?.count).toBe(4);
+    expect(s?.pill).toBe("4 free resets · 1h left");
+    expect(s?.soonest).toBe(now + HOUR);
+    expect(s?.usable).toBe(true);
+    expect(s?.tip.split("\n")).toHaveLength(4);
+    expect(s?.tip).toMatch(/use by Dec 22, 2:05 pm/);
+  });
+
+  it("ignores expired and spent grants", () => {
+    const expired = { ...grant, endsAt: now };
+    expect(summary(expired, { ...grant, endsAt: now - 1 })).toBeNull();
+    expect(summary(expired, { ...grant, left: 0, endsAt: now + 1 }, grant)).toEqual(summary(grant));
+  });
+
+  it("marks urgent only within 48 hours", () => {
+    expect(summary({ ...grant, endsAt: now + 48 * HOUR })?.urgent).toBe(false);
+    expect(summary({ ...grant, endsAt: now + 48 * HOUR - 1 })?.urgent).toBe(true);
+  });
+
+  it("formats deadlines as 'until Dec 25', '5h left', and '40m left'", () => {
+    expect(summary({ ...grant, endsAt: new Date(2026, 11, 25, 23, 59).getTime() })?.pill).toBe(
+      "Free reset · until Dec 25",
+    );
+    expect(summary({ ...grant, endsAt: now + 5 * HOUR + 59 * 60_000 })?.pill).toBe(
+      "Free reset · 5h left",
+    );
+    expect(expiresText(now + 40 * 60_000, now)).toBe("40m left");
+    expect(expiresText(now + 10_000, now)).toBe("1m left");
+    expect(expiresText(now - 1, now)).toBe("");
+    expect(expiresText(null, now)).toBe("");
+    expect(
+      ["full", "weekly", "five_hour", "fable", "other"].map((type) => kindLabel(type)),
+    ).toEqual([
+      "full reset (5-hour and weekly)",
+      "weekly reset",
+      "5-hour reset",
+      "Fable reset",
+      "reset",
+    ]);
+  });
+});
+
+describe("resetGlow and accountTally [parity:F5]", () => {
+  const now = 1_800_000_000_000;
+
+  it("matches upstream glow thresholds, curves, and low-priority reserve", () => {
+    expect(
+      resetGlow(
+        { fiveHour: { used: 90, resetsAt: now + HOUR }, weekly: { used: 50, resetsAt: null } },
+        now,
+      ),
+    ).toBeNull();
+    const five = resetGlow(
+      { fiveHour: { used: 100, resetsAt: now + 2 * HOUR }, weekly: { used: 10, resetsAt: null } },
+      now,
+    );
+    expect(five?.state).toBe("five");
+    expect(five?.progress).toBeCloseTo(0.6, 5);
+
+    const weekDay = resetGlow({ weekly: { used: 100, resetsAt: now + 24 * HOUR } }, now);
+    expect(weekDay?.state).toBe("week");
+    expect(weekDay?.progress).toBeCloseTo(0.75, 5);
+
+    expect(LOW_PRIORITY_OUT_AT).toBe(87);
+    const lp = resetGlow(
+      {
+        weekly: { used: 87, resetsAt: now + 4 * 24 * HOUR },
+        fiveHour: { used: 10, resetsAt: null },
+      },
+      now,
+      { lowPriority: true },
+    );
+    expect(lp).toMatchObject({ state: "week", reserved: true });
+
+    const fiveBeatsWeekLow = resetGlow(
+      {
+        fiveHour: { used: 100, resetsAt: now + HOUR },
+        weekly: { used: 93, resetsAt: now + 48 * HOUR },
+      },
+      now,
+    );
+    expect(fiveBeatsWeekLow?.state).toBe("five");
+    expect(fiveBeatsWeekLow?.low).toBeUndefined();
+
+    expect(
+      resetGlow({ fiveHour: { used: 100, resetsAt: now + WINDOW_MS.fiveHour * 3 } }, now)?.progress,
+    ).toBe(0);
+    expect(resetGlow({ fiveHour: { used: 100, resetsAt: now - HOUR } }, now)?.progress).toBe(1);
+  });
+
+  it("counts available accounts and formats tally text", () => {
+    const win = (used: number) => ({ used, resetsAt: now + HOUR });
+    const reading = (id: string, five: number, week: number): AccountUsageEntry => ({
+      id,
+      fiveHour: win(five),
+      weekly: win(week),
+    });
+    const acct = (id: string, over: Partial<SavedAccount> = {}): SavedAccount => ({
+      id,
+      label: id,
+      email: `${id}@example.com`,
+      orgKind: "personal",
+      ...over,
+    });
+    const accounts = [acct("a"), acct("b"), acct("c"), acct("d")];
+    const usage = new Map<string, AccountUsageEntry>([
+      ["a", reading("a", 10, 20)],
+      ["b", reading("b", 95, 20)],
+      ["c", reading("c", 99, 20)],
+      ["d", reading("d", 10, 99)],
+    ]);
+    const tally = accountTally(accounts, usage, now);
+    expect(tally).toEqual({ total: 4, up: 2, known: 4 });
+    expect(formatTallyText(tally)).toBe("2 of 4 up");
+    expect(formatTallyText({ total: 2, up: 0, known: 0 })).toBe("2 accounts");
+    expect(formatTallyTip({ total: 5, up: 3, known: 4 })).toContain("Usage not loaded yet for 1.");
+  });
+});
+
+describe("accountMenuItems and helpers [parity:F3] [parity:F4]", () => {
+  const base = {
+    quarantine: false,
+    lowPriority: false,
+    weeklyReserve: 0,
+    signedIn: false,
+  };
+
+  it("produces legacy menu items and hides Remove for signed-in accounts", () => {
+    const labels = (a: Parameters<typeof accountMenuItems>[0]) =>
+      accountMenuItems(a).map((i) => (i.sep ? "---" : i.label));
+    expect(labels(base)).toEqual([
+      "Rename",
+      "Quarantine",
+      "Low priority",
+      "Reserve weekly usage…",
+      "Sign in again…",
+      "---",
+      "Remove",
+    ]);
+    expect(labels({ ...base, signedIn: true, freeReset: true, weeklyReserve: 20 })).toEqual([
+      "Rename",
+      "Quarantine",
+      "Low priority",
+      "Weekly reserve: 20%…",
+      "Sign in again…",
+      "Use free reset…",
+    ]);
+    const lpItem = accountMenuItems(base).find((i) => !i.sep && i.act === "lowpriority");
+    const rsvItem = accountMenuItems(base).find((i) => !i.sep && i.act === "reserve");
+    expect(lpItem && !lpItem.sep ? lpItem.title : "").toBe(mSource(LOW_PRIORITY_TIP));
+    expect(rsvItem && !rsvItem.sep ? rsvItem.title : "").toBe(mSource(RESERVE_TIP));
+  });
+
+  it("validates reserve inputs, sign-in errors, trouble, and company seat notes", () => {
+    expect(reserveValidation("20")).toMatchObject({ ok: true, n: 20 });
+    expect(reserveValidation("0")).toMatchObject({ ok: true, n: 0, hint: "No reserve" });
+    expect(reserveValidation("95").ok).toBe(false);
+    expect(reserveValidation("12.5").ok).toBe(false);
+
+    expect(needsSignIn({ error: "Login expired — sign in again" })).toBe(true);
+    expect(needsSignIn({ error: "Saved login is missing — add the account again" })).toBe(true);
+    expect(needsSignIn({ error: "Couldn't reach Anthropic" })).toBe(false);
+
+    const trouble = computeTrouble(
+      null,
+      new Map([
+        [
+          "a",
+          { id: "a", fiveHour: { used: 96, resetsAt: null }, weekly: { used: 20, resetsAt: null } },
+        ],
+      ]),
+      "a",
+    );
+    expect(trouble.text).toContain("Active account almost out: 5-hour 96%");
+
+    const co: SavedAccount = {
+      id: "co",
+      label: "Acme",
+      email: "a@acme.example",
+      orgKind: "company",
+      orgName: "Acme",
+    };
+    expect(lastResortNote(co, { id: "co", extraUsage: { enabled: false } })).toEqual({
+      text: "last resort",
+      never: false,
+    });
+    expect(lastResortNote(co, { id: "co", extraUsage: { enabled: true } }).never).toBe(true);
+  });
+});
+
+describe("act-accounts agentActions seam [parity:F17]", () => {
+  const baseAgent = {
+    id: "agent-1",
+    harness: "claude-code",
+    provider: "claude",
+    kind: "job",
+    jobId: "aaaa0001",
+    name: "API Lead",
+    safeName: "api-lead",
+    shortName: "API",
+    title: "API Lead",
+    project: "demo",
+    cwd: "/tmp/demo",
+    role: "lead",
+    roleSource: "auto",
+    parentId: null,
+    childIds: [],
+    bucket: "stalled",
+    reason: "Usage limit",
+    reasonSource: "auto",
+    severity: "error",
+    prompt: null,
+    limitStop: { at: 1_800_000_000_000, resetsAt: null, kind: "5h" },
+    subsStopped: null,
+    since: 1_800_000_000_000,
+    lastActivityAt: 1_800_000_000_000,
+    sizeBytes: 100,
+    color: null,
+    live: true,
+    prs: [],
+    ask: null,
+    resume: null,
+    reopened: null,
+    neverStarted: false,
+    replacedBy: null,
+    olderCopies: 0,
+    hidden: false,
+    important: false,
+    overrides: null,
+    handoff: null,
+    handedOffFrom: null,
+    startedBy: null,
+  } satisfies Agent;
+
+  it("offers Continue after limit and Switch account in the account group", () => {
+    const continueAct = accountActions.find((a) => a.id === "account.continue");
+    const switchAct = accountActions.find((a) => a.id === "account.switch");
+    expect(continueAct?.group).toBe("account");
+    expect(switchAct?.group).toBe("account");
+
+    expect(continueAct?.when({ agent: baseAgent, surface: "menu" })).toBe(true);
+    expect(
+      continueAct?.when({
+        agent: { ...baseAgent, limitStop: null, severity: null },
+        surface: "menu",
+      }),
+    ).toBe(false);
+    expect(
+      continueAct?.when({
+        agent: { ...baseAgent, messageWhy: "No inbox socket" },
+        surface: "menu",
+      }),
+    ).toBe(false);
+    expect(switchAct?.when({ agent: { ...baseAgent, harness: "codex" }, surface: "menu" })).toBe(
+      false,
+    );
+    expect(switchAct?.when({ agent: baseAgent, surface: "menu" })).toBe(true);
+  });
+
+  it("dispatches open-accounts-menu event when Switch account runs", () => {
+    const switchAct = accountActions.find((a) => a.id === "account.switch");
+    const listener = vi.fn();
+    const fakeWindow = new EventTarget();
+    const prevWindow = globalThis.window;
+    Object.defineProperty(globalThis, "window", { value: fakeWindow, configurable: true });
+    fakeWindow.addEventListener(OPEN_ACCOUNTS_MENU_EVENT, listener);
+    try {
+      void switchAct?.run({ agent: baseAgent, surface: "menu" });
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(globalThis, "window", { value: prevWindow, configurable: true });
+    }
+  });
+});

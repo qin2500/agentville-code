@@ -1,0 +1,681 @@
+import {
+  createAccountsApi,
+  type AccountsListResponse,
+  type AccountStatusResponse,
+  type AccountSwitchResponse,
+  type AccountUsageEntry,
+  type SavedAccount,
+} from "@t3tools/agentville-client";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { locators, page, userEvent, type Locator } from "vite-plus/test/browser";
+
+import { render } from "../../../test/render";
+import { AccountsTopbarItem } from "./AccountsTopbarItem";
+import "../../index.css";
+
+declare module "vite-plus/test/browser" {
+  interface LocatorSelectors {
+    getByCss: (css: string) => Locator;
+  }
+}
+
+locators.extend({ getByCss: (css: string) => `css=${css}` });
+
+interface MockBackendState {
+  list: AccountsListResponse;
+  usage: Array<AccountUsageEntry>;
+  status: AccountStatusResponse;
+  switchHandler?: ((to: string, confirm: string) => Response) | undefined;
+  undoHandler?: (() => Response) | undefined;
+  patches: Array<{ id: string; body: Record<string, unknown> }>;
+  addStarts: Array<Record<string, unknown>>;
+  freeResets: Array<string>;
+}
+
+const FIXED_NOW = new Date(2026, 11, 22, 13, 5).getTime();
+
+function createMockBackend(initial: Partial<MockBackendState> = {}): {
+  state: MockBackendState;
+  api: ReturnType<typeof createAccountsApi>;
+} {
+  const state: MockBackendState = {
+    list: initial.list ?? {
+      active: "pool",
+      accounts: [],
+      pool: { available: true },
+      login: { present: true, id: null },
+      adding: false,
+      network: null,
+      autoSwitch: null,
+    },
+    usage: initial.usage ?? [],
+    status: initial.status ?? {
+      profile: "pool",
+      personalReady: true,
+      poolStashed: true,
+      blocked: "",
+      plan: {
+        jobs: [
+          { id: "aaaa0001", name: "API Lead", live: true },
+          { id: "aaaa0002", name: "aaaa0002", live: true },
+        ],
+        sessions: [
+          {
+            id: "sess-1",
+            name: "Interactive 1",
+            cwd: "/tmp/work",
+            resume: "claude --resume sess-1",
+          },
+          {
+            id: "sess-2",
+            name: "Interactive 2",
+            cwd: "/tmp/work",
+            resume: "claude --resume sess-2",
+          },
+        ],
+      },
+      confirm: "confirm-1",
+      restarts: [],
+    },
+    switchHandler: initial.switchHandler,
+    undoHandler: initial.undoHandler,
+    patches: [],
+    addStarts: [],
+    freeResets: [],
+  };
+
+  const mockFetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input), "http://127.0.0.1");
+    const method = init?.method ?? "GET";
+    const body =
+      typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+
+    if (url.pathname === "/api/agentville/accounts" && method === "GET") {
+      return Response.json(state.list);
+    }
+    if (url.pathname === "/api/agentville/accounts/usage" && method === "GET") {
+      return Response.json({ accounts: state.usage });
+    }
+    if (url.pathname === "/api/agentville/providers" && method === "GET") {
+      return Response.json({ providers: [] });
+    }
+    if (url.pathname === "/api/agentville/account" && method === "GET") {
+      return Response.json(state.status);
+    }
+    if (url.pathname === "/api/agentville/account/switch" && method === "POST") {
+      if (state.switchHandler) {
+        return state.switchHandler(String(body.to), String(body.confirm));
+      }
+      const to = String(body.to);
+      state.list = {
+        ...state.list,
+        active: to === "personal" ? "unknown" : to,
+        accounts: state.list.accounts.map((a) => ({
+          ...a,
+          active: a.id === to,
+          signedIn: a.id === to,
+        })),
+      };
+      const out: AccountSwitchResponse = {
+        to,
+        restored: false,
+        verified: true,
+        results:
+          state.status.plan?.jobs.map((j) => ({
+            id: j.id,
+            status: "respawned",
+            verified: "reply seen",
+          })) ?? [],
+        sessions: state.status.plan?.sessions ?? [],
+      };
+      return Response.json(out);
+    }
+    if (url.pathname === "/api/agentville/account/undo" && method === "POST") {
+      if (state.undoHandler) return state.undoHandler();
+      state.list = { ...state.list, active: "pool" };
+      return Response.json({ profile: "pool", restoredFrom: "switch to personal" });
+    }
+    if (url.pathname === "/api/agentville/accounts/capture" && method === "POST") {
+      const saved: SavedAccount = {
+        id: "A",
+        label: "work@example.com",
+        email: "work@example.com",
+        subscriptionType: "max",
+        orgKind: "personal",
+        quarantine: false,
+        lowPriority: false,
+        weeklyReserve: 0,
+        active: false,
+        signedIn: true,
+      };
+      state.list = {
+        ...state.list,
+        login: { present: true, id: "A" },
+        accounts: [...state.list.accounts, saved],
+      };
+      return Response.json({ account: saved });
+    }
+    if (url.pathname === "/api/agentville/accounts/add/start" && method === "POST") {
+      state.addStarts.push(body);
+      state.list = { ...state.list, adding: true };
+      return Response.json({ command: "claude auth login", opened: true, terminal: "Terminal" });
+    }
+    if (url.pathname === "/api/agentville/accounts/add/finish" && method === "POST") {
+      const label = typeof body.label === "string" && body.label ? body.label : "side@example.com";
+      const added: SavedAccount = {
+        id: "B",
+        label,
+        email: "side@example.com",
+        subscriptionType: "max",
+        orgKind: "personal",
+        quarantine: false,
+        lowPriority: false,
+        weeklyReserve: 0,
+        active: false,
+        signedIn: false,
+      };
+      state.list = {
+        ...state.list,
+        adding: false,
+        accounts: [...state.list.accounts.filter((a) => a.id !== "B"), added],
+      };
+      return Response.json({ account: added, restored: true });
+    }
+    if (url.pathname === "/api/agentville/accounts/free-reset" && method === "POST") {
+      const id = String(body.id);
+      state.freeResets.push(id);
+      state.usage = state.usage.map((u) => (u.id === id ? { ...u, resets: null } : u));
+      return Response.json({
+        outcome: "used",
+        message: "Free reset used on Work: its limits are refilled",
+      });
+    }
+    if (url.pathname === "/api/agentville/network/work" && method === "POST") {
+      const work = Boolean(body.work);
+      state.list = {
+        ...state.list,
+        network: {
+          current: { id: "gw:0a:0b:0c:0d:0e:0f", work },
+          work: work ? [{ id: "gw:0a:0b:0c:0d:0e:0f" }] : [],
+        },
+      };
+      return Response.json(state.list.network);
+    }
+    if (url.pathname.startsWith("/api/agentville/accounts/") && method === "PATCH") {
+      const id = decodeURIComponent(url.pathname.slice("/api/agentville/accounts/".length));
+      state.patches.push({ id, body });
+      state.list = {
+        ...state.list,
+        accounts: state.list.accounts.map((a) => (a.id === id ? { ...a, ...body } : a)),
+      };
+      return Response.json({ ok: true });
+    }
+    return Response.json({ error: `Unhandled ${method} ${url.pathname}` }, { status: 404 });
+  };
+
+  return {
+    state,
+    api: createAccountsApi({ baseUrl: "/api/agentville", fetch: mockFetch }),
+  };
+}
+
+describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () => {
+  it("switches to personal, shows plan & per-job results, updates top bar, and Undoes [parity:F6] [parity:F7]", async () => {
+    const { api } = createMockBackend();
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+
+    const trigger = page.getByCss("[data-acct-trigger]");
+    await expect.element(trigger).toMatchTextContent(/Pool/);
+    await trigger.click();
+
+    const menu = page.getByCss("[data-acct-menu-pop]");
+    await expect.element(menu.getByCss('[data-active="true"]')).toMatchTextContent(/Pool/);
+    // The controls float over the row and only take clicks once it is hovered or focused.
+    await menu.hover();
+    // Hover first: the floating controls only take clicks once the row is hovered or focused.
+    await page.getByCss('[data-row="personal"]').hover();
+    await menu.getByRole("button", { name: "Switch to your personal account" }).click();
+
+    const dialog = page.getByCss("[data-acct-dialog]");
+    await expect
+      .element(dialog.getByRole("heading", { level: 2 }))
+      .toMatchTextContent("Switch to your personal account");
+    await expect
+      .element(dialog)
+      .toMatchTextContent("2 background jobs restart with full context on your personal account");
+    await expect.element(dialog.getByCss("[data-switch-sessions] li")).toHaveLength(2);
+    await expect.element(dialog).toMatchTextContent("aaaa0001");
+    await expect.element(dialog).not.toMatchTextContent("aaaa0003");
+
+    // The controls float over the row and only take clicks once it is hovered or focused.
+    await dialog.hover();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click();
+    await expect
+      .element(dialog.getByRole("heading", { level: 2 }))
+      .toMatchTextContent("Now on your personal account");
+    await expect
+      .element(dialog.getByCss('[data-acct-results] li[data-status="respawned"]'))
+      .toHaveLength(2);
+    await expect.element(dialog).toMatchTextContent("verified: reply seen");
+    await expect.element(trigger).toMatchTextContent(/Personal/);
+
+    await dialog.getByRole("button", { name: "Undo" }).click();
+    await expect
+      .element(dialog.getByRole("heading", { level: 2 }))
+      .toMatchTextContent("Settings restored: Pool");
+    await expect.element(dialog.getByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    await expect.element(trigger).toMatchTextContent(/Pool/);
+
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+  });
+
+  it("shows rollback results with no Undo button when first respawn fails [parity:F6]", async () => {
+    const { api } = createMockBackend({
+      switchHandler: () =>
+        Response.json({
+          to: "personal",
+          restored: true,
+          reason: "first respawn failed",
+          results: [
+            { id: "aaaa0001", status: "failed", detail: "Respawn failed (exit 7)" },
+            {
+              id: "aaaa0002",
+              status: "skipped",
+              detail: "Not attempted after the first respawn failed",
+            },
+          ],
+          sessions: [],
+        }),
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+
+    await page.getByCss("[data-acct-trigger]").click();
+    // Hover first: the floating controls only take clicks once the row is hovered or focused.
+    await page.getByCss('[data-row="personal"]').hover();
+    await page
+      .getByCss("[data-acct-menu-pop]")
+      .getByRole("button", { name: "Switch to your personal account" })
+      .click();
+    const dialog = page.getByCss("[data-acct-dialog]");
+    // The controls float over the row and only take clicks once it is hovered or focused.
+    await dialog.hover();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click();
+
+    await expect
+      .element(dialog.getByRole("heading", { level: 2 }))
+      .toMatchTextContent("Nothing changed: the switch was rolled back");
+    await expect
+      .element(dialog.getByCss('li[data-status="failed"]'))
+      .toMatchTextContent("Respawn failed (exit 7)");
+    await expect
+      .element(dialog.getByCss('li[data-status="skipped"]'))
+      .toMatchTextContent("Not attempted after the first respawn failed");
+    await expect.element(dialog.getByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    await expect.element(page.getByCss("[data-acct-trigger]")).toMatchTextContent(/Pool/);
+  });
+
+  it("shows unknown personal login tip with Copy and recovers from 409 expired preview [parity:F6]", async () => {
+    let attempts = 0;
+    const { state, api } = createMockBackend({
+      status: {
+        profile: "pool",
+        personalReady: "unknown",
+        poolStashed: true,
+        blocked: "",
+        plan: { jobs: [{ id: "aaaa0001", name: "API Lead", live: true }], sessions: [] },
+        confirm: "confirm-old",
+      },
+      switchHandler: () => {
+        attempts += 1;
+        if (attempts === 1) {
+          state.status = { ...state.status, confirm: "confirm-fresh" };
+          return Response.json(
+            { error: "This preview has expired. Open it again." },
+            { status: 409 },
+          );
+        }
+        state.list = { ...state.list, active: "unknown" };
+        return Response.json({
+          to: "personal",
+          restored: false,
+          results: [{ id: "aaaa0001", status: "respawned" }],
+          sessions: [],
+        });
+      },
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+
+    await page.getByCss("[data-acct-trigger]").click();
+    // Hover first: the floating controls only take clicks once the row is hovered or focused.
+    await page.getByCss('[data-row="personal"]').hover();
+    await page
+      .getByCss("[data-acct-menu-pop]")
+      .getByRole("button", { name: "Switch to your personal account" })
+      .click();
+
+    const dialog = page.getByCss("[data-acct-dialog]");
+    const tip = dialog.getByCss("[data-acct-login]");
+    await expect.element(tip).toMatchTextContent("claude auth login");
+    await tip.getByRole("button", { name: "Copy" }).click();
+    await expect.element(tip.getByRole("button", { name: /Copied|Couldn't copy/ })).toBeVisible();
+
+    // The controls float over the row and only take clicks once it is hovered or focused.
+    await dialog.hover();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click();
+    await expect
+      .element(dialog.getByCss("[data-acct-err]"))
+      .toMatchTextContent("Couldn't switch: This preview has expired. Open it again.");
+    await expect.element(dialog.getByRole("button", { name: "Switch to Personal" })).toBeEnabled();
+
+    // The controls float over the row and only take clicks once it is hovered or focused.
+    await dialog.hover();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click();
+    await expect
+      .element(dialog.getByRole("heading", { level: 2 }))
+      .toMatchTextContent("Now on your personal account");
+  });
+
+  it("saves login, adds second account, renames inline, switches account-to-account, and hides Remove on signed-in [parity:F1] [parity:F3] [parity:F4] [parity:F5]", async () => {
+    const { state, api } = createMockBackend({
+      usage: [
+        {
+          id: "A",
+          fiveHour: { used: 12, resetsAt: FIXED_NOW + 2 * 3_600_000 },
+          weekly: { used: 40, resetsAt: FIXED_NOW + 3 * 86_400_000 },
+        },
+        {
+          id: "B",
+          fiveHour: { used: 75, resetsAt: FIXED_NOW + 2 * 3_600_000 },
+          weekly: { used: 93, resetsAt: FIXED_NOW + 3 * 86_400_000 },
+        },
+      ],
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+
+    const trigger = page.getByCss("[data-acct-trigger]");
+    await trigger.click();
+    const menu = page.getByCss("[data-acct-menu-pop]");
+
+    await menu.getByRole("button", { name: "Save" }).click();
+    const workRow = menu.getByCss('[data-row="A"]');
+    await expect.element(workRow).toMatchTextContent("work@example.com");
+    await expect.element(workRow.getByCss("[data-usage-bar]")).toHaveLength(2);
+    await expect
+      .element(workRow.getByCss("[data-usage-bar]").first())
+      .toMatchTextContent(/12% · resets in 2h/);
+    await expect.element(workRow.getByRole("meter").nth(1)).toHaveAttribute("aria-valuenow", "40");
+
+    // Add second account.
+    await menu.getByRole("button", { name: /Add account/ }).click();
+    await expect.element(menu.getByCss("[data-acct-add]")).toMatchTextContent("claude auth login");
+    const addInput = menu.getByCss("#acct-add-label");
+    await expect.element(addInput).toHaveFocus();
+    await userEvent.fill(addInput, "Side");
+    await menu.getByRole("button", { name: "I've logged in" }).click();
+
+    const sideRow = menu.getByCss('[data-row="B"]');
+    await expect.element(sideRow).toMatchTextContent("Side");
+    await expect.element(sideRow.getByCss('[data-pill="plan"]')).toMatchTextContent("Max");
+    await expect.element(sideRow.getByCss('[data-usage-bar][data-level="hi"]')).toHaveLength(1);
+
+    // Rename inline via row right-click menu.
+    await sideRow.click({ button: "right" });
+    await page.getByCss("[data-acct-ctx]").getByRole("menuitem", { name: "Rename" }).click();
+    const renameInput = menu.getByCss("#acct-rename");
+    await userEvent.clear(renameInput);
+    await userEvent.fill(renameInput, "Side job");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(sideRow).toMatchTextContent("Side job");
+    expect(state.patches.some((p) => p.id === "B" && p.body.label === "Side job")).toBe(true);
+
+    // Switch to Side job.
+    // The controls float over the row and only take clicks once it is hovered or focused.
+    await sideRow.hover();
+    await sideRow.getByRole("button", { name: "Switch to Side job" }).click();
+    const dialog = page.getByCss("[data-acct-dialog]");
+    await expect
+      .element(dialog.getByRole("heading", { level: 2 }))
+      .toMatchTextContent("Switch to Side job");
+    await expect.element(dialog).toMatchTextContent("Claude Code's login becomes Side job");
+    // The controls float over the row and only take clicks once it is hovered or focused.
+    await dialog.hover();
+    await dialog.getByRole("button", { name: "Switch to Side job" }).click();
+    await expect
+      .element(dialog.getByRole("heading", { level: 2 }))
+      .toMatchTextContent("Now on Side job");
+    await expect.element(trigger).toMatchTextContent(/Side job/);
+    await dialog.getByRole("button", { name: "Done" }).click();
+
+    // Signed-in account has no Remove item in its right-click menu.
+    await trigger.click();
+    await menu.getByCss('[data-row="B"]').click({ button: "right" });
+    await expect
+      .element(page.getByCss("[data-acct-ctx]").getByRole("menuitem", { name: "Remove" }))
+      .not.toBeInTheDocument();
+  });
+
+  it("handles quarantine + work Wi-Fi, Shift+F10, Low priority, Weekly reserve, and expired Sign in again [parity:F3] [parity:F5]", async () => {
+    const { state, api } = createMockBackend({
+      list: {
+        active: "A",
+        pool: { available: false },
+        login: { present: true, id: "A" },
+        network: { current: { id: "gw:0a:0b:0c:0d:0e:0f", work: false }, work: [] },
+        autoSwitch: { enabled: true, blocked: null, headroom: null },
+        accounts: [
+          {
+            id: "A",
+            label: "Work",
+            email: "work@example.com",
+            subscriptionType: "max",
+            orgKind: "personal",
+            quarantine: false,
+            lowPriority: false,
+            weeklyReserve: 0,
+            active: true,
+            signedIn: true,
+          },
+          {
+            id: "B",
+            label: "Side",
+            email: "someone@example.com",
+            subscriptionType: "pro",
+            orgKind: "personal",
+            quarantine: false,
+            lowPriority: false,
+            weeklyReserve: 0,
+            active: false,
+            signedIn: false,
+          },
+          {
+            id: "C",
+            label: "Other",
+            email: "other@example.com",
+            subscriptionType: "pro",
+            orgKind: "personal",
+            quarantine: false,
+            lowPriority: false,
+            weeklyReserve: 0,
+            active: false,
+            signedIn: false,
+          },
+        ],
+      },
+      usage: [
+        {
+          id: "A",
+          fiveHour: { used: 10, resetsAt: FIXED_NOW + 2 * 3_600_000 },
+          weekly: { used: 20, resetsAt: FIXED_NOW + 3 * 86_400_000 },
+        },
+        { id: "B", error: "Login expired — sign in again" },
+        { id: "C", error: "Couldn't reach Anthropic" },
+      ],
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+
+    await page.getByCss("[data-acct-trigger]").click();
+    const menu = page.getByCss("[data-acct-menu-pop]");
+    const sideRow = menu.getByCss('[data-row="B"]');
+
+    // Expired login shows inline Sign in again only on B.
+    const againBtns = menu.getByRole("button", { name: /Sign in again/ });
+    await expect.element(againBtns).toHaveLength(1);
+    await expect.element(sideRow.getByRole("button", { name: /Sign in again/ })).toBeVisible();
+
+    // Right-click menu -> Quarantine, then mark work Wi-Fi.
+    await sideRow.click({ button: "right" });
+    await page.getByCss("[data-acct-ctx]").getByRole("menuitem", { name: "Quarantine" }).click();
+    await expect.element(sideRow.getByCss('[data-pill="q"]')).toMatchTextContent("Quarantine");
+
+    // Choosing a menu item must not count as a click on the row (which would start a switch).
+    await expect.element(page.getByCss("[data-acct-dialog]")).not.toBeInTheDocument();
+    await expect.element(menu).toBeVisible();
+
+    await menu.getByRole("button", { name: "This is the work Wi-Fi" }).click();
+    await expect
+      .element(menu.getByCss("[data-acct-net]"))
+      .toMatchTextContent("Work Wi-Fi · quarantine accounts are off limits here");
+    await expect.element(sideRow).toMatchTextContent("Not on the work Wi-Fi");
+    await expect
+      .element(sideRow.getByRole("button", { name: "Switch to Side" }))
+      .not.toBeInTheDocument();
+
+    // Keyboard Shift+F10 on focused row -> Low priority PATCH.
+    (sideRow.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await page.getByCss("[data-acct-ctx]").getByRole("menuitem", { name: "Low priority" }).click();
+    await expect.element(sideRow.getByCss('[data-pill="lp"]')).toMatchTextContent("Low priority");
+    expect(state.patches).toContainEqual({ id: "B", body: { lowPriority: true } });
+
+    // Weekly reserve inline editor -> Keeps 20% pill.
+    await sideRow.click({ button: "right" });
+    await page
+      .getByCss("[data-acct-ctx]")
+      .getByRole("menuitem", { name: "Reserve weekly usage…" })
+      .click();
+    await menu.getByRole("button", { name: "20", exact: true }).click();
+    await menu.getByRole("button", { name: "Save" }).click();
+    await expect.element(sideRow.getByCss('[data-pill="rsv"]')).toMatchTextContent("Keeps 20%");
+    expect(state.patches).toContainEqual({ id: "B", body: { weeklyReserve: 20 } });
+
+    // Inline Sign in again starts login flow for B.
+    await sideRow.getByRole("button", { name: /Sign in again/ }).click();
+    await expect.element(menu).toMatchTextContent("Sign in as someone@example.com");
+    expect(state.addStarts).toHaveLength(1);
+  });
+
+  it("renders free-reset pills (Dec 25 + urgent ring 5h left), wraps pills onto second line without clipping, and spends a free reset [parity:F16]", async () => {
+    const { state, api } = createMockBackend({
+      list: {
+        active: "A",
+        pool: { available: false },
+        login: { present: true, id: "A" },
+        network: null,
+        autoSwitch: null,
+        accounts: [
+          {
+            id: "A",
+            label: "Enterprise Main Account With Long Name",
+            email: "main@example.com",
+            subscriptionType: "max",
+            orgKind: "company",
+            orgName: "Acme",
+            quarantine: true,
+            lowPriority: true,
+            weeklyReserve: 25,
+            active: true,
+            signedIn: true,
+          },
+          {
+            id: "B",
+            label: "Urgent Reset Account",
+            email: "urgent@example.com",
+            subscriptionType: "pro",
+            orgKind: "personal",
+            quarantine: false,
+            lowPriority: false,
+            weeklyReserve: 0,
+            active: false,
+            signedIn: false,
+          },
+        ],
+      },
+      usage: [
+        {
+          id: "A",
+          fiveHour: { used: 30, resetsAt: FIXED_NOW + 2 * 3_600_000 },
+          weekly: { used: 50, resetsAt: FIXED_NOW + 3 * 86_400_000 },
+          extraUsage: { enabled: false },
+          resets: {
+            grants: [
+              {
+                id: "g-dec25",
+                type: "full",
+                label: "Holiday gift",
+                left: 1,
+                total: 1,
+                usableNow: true,
+                endsAt: new Date(2026, 11, 25, 23, 59).getTime(),
+              },
+            ],
+          },
+        },
+        {
+          id: "B",
+          fiveHour: { used: 100, resetsAt: FIXED_NOW + 2 * 3_600_000 },
+          weekly: { used: 80, resetsAt: FIXED_NOW + 3 * 86_400_000 },
+          resets: {
+            grants: [
+              {
+                id: "g-5h",
+                type: "five_hour",
+                label: "5-hour reset",
+                left: 1,
+                total: 1,
+                usableNow: true,
+                endsAt: FIXED_NOW + 5 * 3_600_000 + 30 * 60_000,
+              },
+            ],
+          },
+        },
+      ],
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+
+    await page.getByCss("[data-acct-trigger]").click();
+    const menu = page.getByCss("[data-acct-menu-pop]");
+
+    const rowA = menu.getByCss('[data-row="A"]');
+    const pillA = rowA.getByCss('[data-pill="reset"]');
+    await expect.element(pillA).toMatchTextContent("Free reset · until Dec 25");
+    await expect.element(pillA).not.toHaveAttribute("data-urgent");
+
+    // Verify all pills wrap inside the row without horizontal clipping.
+    const rowRect = rowA.element().getBoundingClientRect();
+    const pillsWrap = rowA.getByCss("[data-acct-pills]").element() as HTMLElement;
+    expect(pillsWrap.scrollWidth).toBeLessThanOrEqual(pillsWrap.clientWidth + 1);
+    for (const pill of pillsWrap.querySelectorAll("[data-pill]")) {
+      const rect = pill.getBoundingClientRect();
+      expect(rect.right).toBeLessThanOrEqual(rowRect.right + 1);
+      expect(rect.width).toBeGreaterThan(0);
+    }
+
+    const rowB = menu.getByCss('[data-row="B"]');
+    const pillB = rowB.getByCss('[data-pill="reset"]');
+    await expect.element(pillB).toMatchTextContent("Free reset · 5h left");
+    await expect.element(pillB).toHaveAttribute("data-urgent", "true");
+    // Urgent (< 48h) adds legacy's inset ring in the pill's own colour.
+    expect(getComputedStyle(pillB.element()).boxShadow).toContain("inset");
+    expect(getComputedStyle(pillA.element()).boxShadow).not.toContain("inset");
+
+    // Spend free reset via right-click menu + inline confirm.
+    await rowB.click({ button: "right" });
+    await page
+      .getByCss("[data-acct-ctx]")
+      .getByRole("menuitem", { name: "Use free reset…" })
+      .click();
+    await rowB.getByRole("button", { name: "Use free reset" }).click();
+    await vi.waitFor(() => expect(state.freeResets).toEqual(["B"]));
+  });
+});

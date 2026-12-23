@@ -167,12 +167,7 @@ const layerAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
-/** Test-only routes so the scope matrix covers every operate domain. */
-const TEST_ROUTES: ReadonlyArray<AgentvilleProxy.EngineRoute> = [
-  ...AgentvilleProxy.ENGINE_ROUTES,
-  // Test-only: proves an opted-in route gets X-Agentville-UI.
-  { method: "POST", path: "/account/switch", scope: AuthProvidersManageScope, ui: true },
-];
+const TEST_ROUTES: ReadonlyArray<AgentvilleProxy.EngineRoute> = [...AgentvilleProxy.ENGINE_ROUTES];
 
 const makeFixture = Effect.fn("makeFixture")(function* (
   options: FakeEngineOptions & { readonly engineUrl?: string } = {},
@@ -370,10 +365,27 @@ const MATRIX: ReadonlyArray<{
   },
   { method: "GET", path: "/world-plan", scope: AuthOrchestrationReadScope, ui: false },
   { method: "PUT", path: "/world-plan", scope: AuthSettingsWriteScope, ui: false },
+  { method: "GET", path: "/providers", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/account", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/account/switch", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/account/undo", scope: AuthProvidersManageScope, ui: false },
+  { method: "GET", path: "/accounts", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "GET", path: "/accounts/usage", scope: AuthOrchestrationReadScope, ui: false },
+  { method: "POST", path: "/accounts/capture", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/accounts/add/start", scope: AuthProvidersManageScope, ui: true },
+  { method: "POST", path: "/accounts/add/finish", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/accounts/add/cancel", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/accounts/free-reset", scope: AuthProvidersManageScope, ui: true },
+  { method: "PATCH", path: "/accounts/acct-1", scope: AuthProvidersManageScope, ui: false },
+  { method: "DELETE", path: "/accounts/acct-1", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/autoswitch", scope: AuthProvidersManageScope, ui: false },
+  { method: "POST", path: "/network/work", scope: AuthSettingsWriteScope, ui: false },
+  { method: "POST", path: "/open/agent-1", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/message/preview", scope: AuthTerminalOperateScope, ui: false },
+  { method: "POST", path: "/message/send", scope: AuthTerminalOperateScope, ui: false },
   { method: "GET", path: "/term/a1/job", scope: AuthTerminalReadScope, ui: false },
   { method: "POST", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
   { method: "DELETE", path: "/term/a1", scope: AuthTerminalOperateScope, ui: false },
-  { method: "POST", path: "/account/switch", scope: AuthProvidersManageScope, ui: true },
 ];
 
 it.live("each route needs exactly its own scope; only opted-in routes get the UI header", () =>
@@ -419,7 +431,7 @@ it.live("refuses unlisted routes, wrong methods and missing credentials before t
     const before = engine.seen.length;
     for (const path of [
       "/api/agentville/engine/release",
-      "/api/agentville/accounts",
+      "/api/agentville/unlisted",
       "/api/agentville/term/a1/popout",
       "/api/agentville/../agents",
       "/api/agentville/%2e%2e/engine",
@@ -470,11 +482,7 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
   ).toEqual([]);
   expect(
     AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.ui).map((entry) => entry.path),
-  ).toEqual(
-    MATRIX.filter((entry) => entry.ui && entry.path !== "/account/switch").map(
-      (entry) => entry.path,
-    ),
-  );
+  ).toEqual(MATRIX.filter((entry) => entry.ui).map((entry) => entry.path));
 });
 
 it("rejects a table entry that changes state with a read scope", () => {
@@ -599,7 +607,11 @@ it.live("checks Origin on writes and sockets, since the engine only sees the pro
 it.live("lets only a browser session with an Origin make human-only decisions", () =>
   Effect.gen(function* () {
     const { engine, issue, issueBrowser, cookie, send, port } = yield* makeFixture();
-    const scopes = [AuthOrchestrationOperateScope, AuthSettingsWriteScope];
+    const scopes = [
+      AuthOrchestrationOperateScope,
+      AuthSettingsWriteScope,
+      AuthProvidersManageScope,
+    ];
     const browser = yield* issueBrowser(scopes);
     const bearer = yield* issue(scopes);
     const own = `http://127.0.0.1:${port}`;
@@ -608,6 +620,8 @@ it.live("lets only a browser session with an Origin make human-only decisions", 
       "/gateway/route/settings",
       "/gateway/route/decide",
       "/gateway/outbox/decide",
+      "/accounts/add/start",
+      "/accounts/free-reset",
     ]);
     for (const { path } of humanOnly) {
       const post = (headers: Record<string, string>, token?: string) =>

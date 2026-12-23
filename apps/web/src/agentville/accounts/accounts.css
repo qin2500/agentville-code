@@ -1,0 +1,62 @@
+/* Runtime reset-proximity glow gradients and urgent free-reset pill accent (mirrors legacy styles.css .acct-*). */
+[data-acct-row] {
+  --av-glow-five: #f59e42;
+  --av-glow-week: #e0245e;
+  --av-glow-ready: #5b9cf6;
+  --av-glow-active: #6cc98a;
+}
+
+[data-acct-row][data-glow] {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--glow-c0, var(--glow-c)) 13%, transparent) 0,
+    color-mix(in srgb, var(--glow-c) 8%, transparent) calc(var(--glow-p, 0%) - 12%),
+    transparent calc(var(--glow-p, 0%) + 10%)
+  );
+  border-color: color-mix(in srgb, var(--glow-c) 18%, transparent);
+}
+
+[data-acct-row][data-glow="five"] {
+  --glow-c: var(--av-glow-five);
+}
+
+[data-acct-row][data-glow="week"] {
+  --glow-c0: var(--av-glow-week);
+  --glow-c: color-mix(in oklch, var(--av-glow-week), var(--av-glow-ready) var(--glow-p, 0%));
+}
+
+[data-acct-row][data-glow="ready"],
+[data-acct-row][data-glow="active"] {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--glow-c) 9%, transparent),
+    color-mix(in srgb, var(--glow-c) 9%, transparent)
+  );
+  border-color: color-mix(in srgb, var(--glow-c) 18%, transparent);
+}
+
+[data-acct-row][data-glow="ready"] {
+  --glow-c: var(--av-glow-ready);
+}
+
+[data-acct-row][data-glow="active"] {
+  --glow-c: var(--av-glow-active);
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--glow-c) 13%, transparent),
+    color-mix(in srgb, var(--glow-c) 13%, transparent)
+  );
+  border-color: color-mix(in srgb, var(--glow-c) 32%, transparent);
+}
+
+[data-acct-back] {
+  color: color-mix(in srgb, var(--glow-c, currentColor) 78%, var(--muted-foreground));
+}
+
+[data-pill="reset"][data-urgent="true"] {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-acct-row] {
+    transition: none;
+  }
+}

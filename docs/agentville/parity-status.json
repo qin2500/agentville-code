@@ -405,39 +405,65 @@
     "evidence": []
   },
   "F1": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F2": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F3": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/accounts/logic.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F4": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F5": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/accounts/logic.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F6": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F7": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F8": {
     "status": "todo",
@@ -480,14 +506,22 @@
     "evidence": []
   },
   "F16": {
-    "status": "todo",
+    "status": "done",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/logic.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ]
   },
   "F17": {
-    "status": "todo",
+    "status": "wip",
     "wp": "ACCT-A",
-    "evidence": []
+    "evidence": [
+      "apps/web/src/agentville/accounts/logic.test.ts",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ]
   },
   "F18": {
     "status": "todo",
