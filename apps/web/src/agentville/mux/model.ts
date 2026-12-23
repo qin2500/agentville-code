@@ -24,7 +24,7 @@ export interface UnitRect {
 
 export const MIN_RATIO = 0.08;
 export const MAX_RATIO = 0.92;
-export const MAX_DEPTH = 24;
+const MAX_DEPTH = 24;
 
 const SIDES: Record<DropSide, { readonly dir: MuxSplit["dir"]; readonly first: boolean }> = {
   left: { dir: "row", first: true },
@@ -125,7 +125,7 @@ export function swap(tree: MuxTree, a: string, b: string): MuxTree {
 }
 
 /** The node at `path` ('' is the root; 'a'/'b' steps down), or null. */
-export function at(tree: MuxTree, path: string): MuxNode | null {
+function at(tree: MuxTree, path: string): MuxNode | null {
   let n = tree;
   for (const step of path) {
     if (!n || isLeaf(n) || (step !== "a" && step !== "b")) return null;

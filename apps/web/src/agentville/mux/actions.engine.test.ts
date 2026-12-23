@@ -65,7 +65,9 @@ const running = async () =>
 
 describe("engine terminal actions", () => {
   it("pop out one pane: the embedded PTY ends first, then the terminal app gets the same command", async () => {
-    const { s } = await attach(job);
+    const { s, screen } = await attach(job);
+    // The fake attach client is ready (its hang-up handling installed) once it prints its prompt.
+    await expect.poll(() => screen.text, { timeout: 10_000 }).toContain("fake-claude>");
     const before = engine.opened().length;
     const outcome = await actions.popout(job);
     expect(outcome).toEqual({ _tag: "Done", value: { ok: true, terminal: "kitty", closed: true } });

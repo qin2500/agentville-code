@@ -98,7 +98,8 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
     setHandles((current) => {
       if (next) return current[id] === next ? current : { ...current, [id]: next };
       if (!(id in current)) return current;
-      const { [id]: _gone, ...rest } = current;
+      const rest = { ...current };
+      delete rest[id];
       return rest;
     });
 
