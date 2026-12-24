@@ -169,7 +169,7 @@ const runUsage = Effect.fn("cli.usage")(
     const state = yield* readLiveServerRuntimeState(config.serverRuntimeStatePath);
     if (Option.isNone(state)) {
       return yield* new UsageCommandError({
-        message: "Usage requires a running T3 Code server. Start t3 or select its --base-dir.",
+        message: "Usage requires a running T3 Code server. Start avcode or select its --base-dir.",
       });
     }
     const url = new URL("/ws", state.value.origin);
@@ -186,7 +186,7 @@ const runUsage = Effect.fn("cli.usage")(
         auth.issueSession({
           scopes: [name === "limits" ? AuthOrchestrationReadScope : AuthDiagnosticsReadScope],
           subject: "cli",
-          label: "t3 usage cli",
+          label: "avcode usage cli",
           ttl: Duration.minutes(1),
         }),
         (session) =>
