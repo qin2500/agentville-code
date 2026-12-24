@@ -1,5 +1,5 @@
 import { useGT, useMessages } from "gt-react";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { EngineRequestError } from "@t3tools/agentville-client";
 import { Deliberate } from "../deliberate";
 import { failureReason } from "../menu/events";
@@ -116,6 +116,8 @@ function Review() {
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [error, setError] = useState("");
   const [out, setOut] = useState<{ results: Result[]; messages: Result[] }>();
+  // Not in the effect's list: another language must not fetch again and undo what was chosen.
+  const unread = useEffectEvent((e: unknown) => setError(failureReason(e, m)));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the lost-job request scoped to the open restore dialog and discard late responses.
   useEffect(() => {
     let active = true;
@@ -127,12 +129,12 @@ function Review() {
         }
       })
       .catch((e) => {
-        if (active) setError(failureReason(e, m));
+        if (active) unread(e);
       });
     return () => {
       active = false;
     };
-  }, [m]);
+  }, []);
   async function review() {
     if (!lost || lost.blocked || !checked.length || busy) return;
     setBusy(true);

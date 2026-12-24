@@ -10,7 +10,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -89,6 +89,8 @@ function LaunchForm({ request }: { request: Request }) {
         ? gt`Fork agent`
         : gt`Stop job`;
 
+  // Not in the effect's list: another language must not fetch again and undo what was chosen.
+  const unread = useEffectEvent((e: unknown) => setError(failureReason(e, m)));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- load server choices only while the launch dialog is open.
   useEffect(() => {
     if (request.kind !== "start") return;
@@ -110,10 +112,10 @@ function LaunchForm({ request }: { request: Request }) {
         );
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(failureReason(e, m));
+        if (!controller.signal.aborted) unread(e);
       });
     return () => controller.abort();
-  }, [request, m]);
+  }, [request]);
 
   async function perform(action: () => Promise<void>) {
     if (busy) return;
