@@ -14,6 +14,7 @@ import { WidthGrip } from "../shell/WidthGrip";
 import { usePeekStore } from "../village/peekStore";
 import { villageStore } from "../village/store";
 import { AddressRefused } from "./AddressRefused";
+import { addPage, setPages, useBrowser, type Page } from "./browserStore";
 import { LiveView, type LiveTab } from "./LiveView";
 import { LoadFailed, type LoadFailure } from "./LoadFailed";
 import { normalizeUrl, webUrl } from "./model";
@@ -23,16 +24,6 @@ declare global {
   interface Window {
     vaBrowser?: { open: (url: string, options?: { from?: string }) => boolean };
   }
-}
-
-interface Page {
-  id: string;
-  url: string;
-  title: string;
-  /** Titled after the agent that opened it, until it goes to another address. */
-  named: boolean;
-  /** The agent that opened it, whose next page comes here too. */
-  agent: string | null;
 }
 
 /** What the address row needs from a page; the iframe and the desktop view move differently. */
@@ -97,6 +88,7 @@ function AddressBar({ url, controls }: { url: string; controls: Controls }) {
 interface Change {
   readonly url?: string;
   readonly title?: string;
+  readonly trail?: Page["trail"];
   /** The person typed an address or went into the page: from now on the tab is theirs. */
   readonly used?: boolean;
 }
@@ -262,17 +254,13 @@ export function DesktopTab({
 
 function WebPage(props: PageProps) {
   const { tab, update } = props;
-  const [history, setHistory] = useState(tab.url ? [tab.url] : []);
-  const [index, setIndex] = useState(tab.url ? 0 : -1);
+  const { urls, at } = tab.trail ?? { urls: tab.url ? [tab.url] : [], at: tab.url ? 0 : -1 };
   const [generation, reload] = useState(0);
-  function move(i: number) {
-    setIndex(i);
-    update({ url: history[i]! });
+  function move(to: number) {
+    update({ url: urls[to]!, trail: { urls, at: to } });
   }
   function go(url: string) {
-    setHistory([...history.slice(0, index + 1), url]);
-    setIndex(index + 1);
-    update({ url });
+    update({ url, trail: { urls: [...urls.slice(0, at + 1), url], at: at + 1 } });
   }
   const frame = useRef<HTMLIFrameElement>(null);
   usePage(
@@ -285,8 +273,8 @@ function WebPage(props: PageProps) {
       <AddressBar
         url={tab.url}
         controls={{
-          back: index > 0 ? () => move(index - 1) : null,
-          forward: index < history.length - 1 ? () => move(index + 1) : null,
+          back: at > 0 ? () => move(at - 1) : null,
+          forward: at < urls.length - 1 ? () => move(at + 1) : null,
           reload: () => reload(generation + 1),
           go: (url) => {
             update({ used: true });
@@ -309,9 +297,10 @@ function WebPage(props: PageProps) {
   );
 }
 
-function changed(page: Page, { url, title, used }: Change): Page {
+function changed(page: Page, { url, title, trail, used }: Change): Page {
   if (used) return page.agent ? { ...page, agent: null } : page;
-  if (url && url !== page.url) return { ...page, url, title: new URL(url).host, named: false };
+  if (url && url !== page.url)
+    return { ...page, url, trail, title: new URL(url).host, named: false };
   return title && !page.named ? { ...page, title } : page;
 }
 
@@ -359,13 +348,9 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   const gt = useGT();
   const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden);
   const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
-  const [pages, setPages] = useState<Page[]>([]);
-  const [dismissed, setDismissed] = useState<string[]>([]);
-  const [selected, select] = useState("");
-  // "waiting": an agent opened a page while someone was using the list that would give way to it.
-  const [state, setState] = useState<"closed" | "waiting" | "open">("closed");
+  const { pages, dismissed, selected, state } = useBrowser();
   const shown = state === "open";
-  const show = (on: boolean) => setState(on ? "open" : "closed");
+  const show = (on: boolean) => useBrowser.setState({ state: on ? "open" : "closed" });
   const [expanded, setExpanded] = useState(() => recall(EXPANDED_KEY) === "1");
   const [width, setWidth] = useState(() => Number(recall(WIDTH_KEY)) || DEFAULT_WIDTH);
   const [ackError, setAckError] = useState(false);
@@ -433,7 +418,6 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
     };
   }, [shown, mounted, activeId]);
 
-  const nextId = useRef(0);
   const visits = useRef(new Map<string, Visit>());
   const register = useStableCallback((id: string, visit: Visit | null) => {
     if (visit) visits.current.set(id, visit);
@@ -444,7 +428,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
     (url: string, from?: { agent: string | null; own?: Page | undefined }) => {
       const { agent = null, own } = from ?? {};
       const busy = !!from && panelInUse();
-      let id = "page-" + nextId.current++;
+      let id: string;
       if (own && !(busy && own === active)) {
         id = own.id;
         visits.current.get(id)?.(url);
@@ -453,12 +437,14 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
         );
       } else {
         const title = agent ?? (url ? new URL(url).host : gt`New tab`);
-        setPages((old) => [...old, { id, url, title, named: !!agent, agent }]);
+        id = addPage({ url, title, named: !!agent, agent });
       }
-      // Said out loud: without a choice the first tab is shown, and that may now be another one.
-      select(busy && active ? active.id : id);
       const next = from && takesList && listInUse() ? "waiting" : "open";
-      setState((old) => (old === "open" ? old : next));
+      useBrowser.setState((old) => ({
+        // Said out loud: without a choice the first tab is shown, and that may now be another one.
+        selected: busy && active ? active.id : id,
+        state: old.state === "open" ? "open" : next,
+      }));
     },
   );
 
@@ -526,7 +512,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
       // On the panel's own button, the person is about to open it themselves.
       const { activeElement } = document;
       if (takesList && (listInUse() || activeElement === toggle.current)) return;
-      setState("open");
+      useBrowser.setState({ state: "open" });
     };
     // Between leaving one element and reaching the next, the focus is nowhere.
     let timer = window.setTimeout(look);
@@ -543,14 +529,14 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
     };
   }, [state, takesList]);
 
-  function close(id: string) {
-    if (live.some((t) => t.id === id)) setDismissed((old) => [...old, id]);
-    else setPages((old) => old.filter((t) => t.id !== id));
-    if (tabs.length === 1) hide();
-  }
   function hide() {
     show(false);
     toggle.current?.focus();
+  }
+  function close(id: string) {
+    if (live.some((t) => t.id === id)) useBrowser.setState({ dismissed: [...dismissed, id] });
+    else setPages((old) => old.filter((t) => t.id !== id));
+    if (tabs.length === 1) hide();
   }
   const both = !tight && (mode === "docked" || (mode === "full" && peek));
   // Agentville's limits: at most 60%, and the village keeps 360 px where the window allows.
@@ -561,7 +547,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The agent panel is another tree; it shows its rail while this holds.
   useLayoutEffect(() => {
     if (!showing || !tight) return;
-    usePanelStore.setState({ makeRoom: () => setState("closed") });
+    usePanelStore.setState({ makeRoom: () => useBrowser.setState({ state: "closed" }) });
     return () => usePanelStore.setState({ makeRoom: null });
   }, [showing, tight]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The village page beside the panel makes room for it, as in Agentville.
@@ -619,7 +605,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
                       className="max-w-40 min-w-0 truncate aria-pressed:bg-muted"
                       aria-label={t.title}
                       aria-pressed={active === t}
-                      onClick={() => select(t.id)}
+                      onClick={() => useBrowser.setState({ selected: t.id })}
                     >
                       {t.title}
                     </button>
@@ -657,7 +643,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
             <button
               aria-label={gt`Close browser`}
               onClick={() => {
-                setPages([]);
+                setPages(() => []);
                 hide();
               }}
             >

@@ -6,9 +6,15 @@ import { createBrowserHistory, createHashHistory } from "@tanstack/react-router"
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-import { installFakeEnvironment } from "../../test/fakeEnvironment";
+import {
+  ENVIRONMENT_ID,
+  installFakeEnvironment,
+  threadWithHistory,
+  type FakeThread,
+} from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
 import { clearWorldLink, readWorldLink } from "./address";
+import { useBrowser } from "./browser/browserStore";
 import { usePanelStore } from "./panel/panelStore";
 import { goToAgent } from "./panel/useAgentHash";
 // Loaded with the file, so the first test does not wait for the routes' code: 580 files with the
@@ -26,8 +32,8 @@ const selected = () =>
 const row = (id: string) =>
   document.querySelector<HTMLElement>(`[data-av-row][data-id="${CSS.escape(id)}"]`)!;
 
-function engine() {
-  const environment = installFakeEnvironment([]);
+function engine(chats: readonly FakeThread[] = []) {
+  const environment = installFakeEnvironment(chats);
   const snapshot = paritySnapshot();
   const original = window.fetch.bind(window);
   const requests: string[] = [];
@@ -62,6 +68,7 @@ describe.each([
     localStorage.setItem("va.panel", '"docked"');
     localStorage.setItem("agentville.still", "true");
     usePanelStore.getState().hydrateFromStorage();
+    useBrowser.setState(useBrowser.getInitialState(), true);
     await page.viewport(1440, 900);
     const routerHistory = createHistory();
     const app = await openApp(routerHistory);
@@ -165,6 +172,36 @@ describe.each([
     {
       await using _app = await open(reloaded);
       await vi.waitFor(() => expect(selected()).toBe("waiting"), slow);
+    }
+  });
+
+  it("[parity:E6] finding M112: the browser panel is as it was after Settings or a chat", async () => {
+    localStorage.clear();
+    const chat = threadWithHistory("beside-the-village", 1);
+    using _server = engine([chat]);
+    await using app = await open(at("/village"));
+    await listed();
+    const tabs = () =>
+      [...document.querySelectorAll<HTMLIFrameElement>("aside [data-browser-page] iframe")].map(
+        (frame) => (frame.checkVisibility() ? "*" : "") + new URL(frame.src).search,
+      );
+    for (const name of ["one", "two"])
+      window.vaBrowser!.open(location.origin + "/favicon.ico?" + name);
+    await vi.waitFor(() => expect(tabs()).toEqual(["?one", "*?two"]));
+    const pages = [
+      () => app.navigate({ to: "/settings/general" }),
+      () =>
+        app.navigate({
+          to: "/$environmentId/$threadId",
+          params: { environmentId: ENVIRONMENT_ID, threadId: chat.id },
+        }),
+    ];
+    for (const visit of pages) {
+      await visit();
+      await vi.waitFor(() => expect(canvas()).toBeNull(), slow);
+      expect(tabs()).toEqual([]);
+      await app.navigate({ to: "/village" });
+      await vi.waitFor(() => expect(tabs()).toEqual(["?one", "*?two"]), slow);
     }
   });
 
