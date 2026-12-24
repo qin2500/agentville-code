@@ -18,5 +18,14 @@
       "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"
     ],
     "note": "Click and list selection both ways, right-click menu, Alt name tags; selection, menu and names also on the real vendored engine's fleet. Show in village flies to the agent from every way in, on purpose unlike Agentville (DECISIONS.md)."
+  },
+  "D10": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/panel/classifyMatrix.browser.test.tsx",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx",
+      "apps/web/src/agentville/village/parity.browser.test.tsx"
+    ],
+    "note": "In a row of 900 px or less the docked panel leaves the village 340 px, down to its own 320 px minimum: beside the app's sidebar at 800 px that is 272 px of village with the whole island in view. Agentville lays the panel over the village there."
   }
 }
