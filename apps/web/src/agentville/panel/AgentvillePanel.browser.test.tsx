@@ -537,12 +537,13 @@ describe("AgentvillePanel and TopbarCounters", () => {
     await vi.waitFor(() => expect(tooltip()).toBe("DB Lead"));
   });
 
-  it.each([220, 254, 320])(
+  it.each([220, 254, 320, 360])(
     "finding V40: a list of %i px cuts off no count, with every state in three digits",
     async (width) => {
-      // The village keeps its 260 px, and the list gets the rest.
-      await page.viewport(width + 260, 900);
+      // The village keeps its 260 px, and the list gets the rest. A wider list is set by hand.
+      await page.viewport(width > 320 ? 1500 : width + 260, 900);
       resetPanelState("docked");
+      usePanelStore.getState().setPanelWidth(width);
       const states: Record<string, Partial<Agent>> = {
         error: { bucket: "stalled", severity: "error" },
         stalled: { bucket: "stalled", severity: "attention" },
@@ -556,12 +557,17 @@ describe("AgentvillePanel and TopbarCounters", () => {
             makeAgent({ ...agent, id: `${role}-${state}-${i}`, role, parentId }),
           ),
         );
+      // A chain of command six levels deep, with the crowd below its last one.
+      const chain = ["boss", "lead", "level-2", "level-3", "level-4", "level-5", "level-6"];
       const agents = [
-        makeAgent({ id: "boss", role: "boss" }),
-        makeAgent({ id: "lead", role: "lead", parentId: "boss" }),
-        makeAgent({ id: "worker", role: "sub", parentId: "lead" }),
-        makeAgent({ id: "helper", role: "sub", parentId: "worker" }),
-        ...hundreds("sub", "helper"),
+        ...chain.map((id, level) =>
+          makeAgent({
+            id,
+            role: id === "boss" || id === "lead" ? id : "sub",
+            parentId: chain[level - 1] ?? null,
+          }),
+        ),
+        ...hundreds("sub", "level-6"),
         ...hundreds("solo", null),
       ];
       const store = createMockAgentsStore({
@@ -580,8 +586,8 @@ describe("AgentvillePanel and TopbarCounters", () => {
       await vi.waitFor(() => expect(panel.getBoundingClientRect().width).toBe(width));
 
       const all = [101, 101, 101, 101, 101];
-      const crowns = [101, 101, 101, 105, 101];
-      expect(counts(list)).toEqual([crowns, [101, 101, 101, 104, 101], all]);
+      const crowns = [101, 101, 101, 108, 101];
+      expect(counts(list)).toEqual([crowns, [101, 101, 101, 107, 101], all]);
       expect(cutCounts(list)).toEqual([]);
       const headings = [...list.querySelectorAll("h2")];
       expect(headings.map((heading) => heading.textContent)).toEqual([
@@ -590,17 +596,24 @@ describe("AgentvillePanel and TopbarCounters", () => {
       ]);
       expect(headings.map(headingLines)).toEqual([1, 1]);
 
-      // A folded team far down has less room for its counts.
-      for (const id of ["boss", "lead", "worker"]) {
-        const caret = () => list.querySelector<HTMLElement>(`[data-av-chev][data-id="${id}"]`);
-        await vi.waitFor(() => expect(caret()).toBeTruthy());
-        caret()!.click();
+      // The further down a folded team is, the less room it has for its counts.
+      for (const [level, id] of chain.slice(0, -1).entries()) {
+        list.querySelector<HTMLElement>(`[data-av-chev][data-id="${id}"]`)!.click();
+        const folded = [101, 101, 101, 106 - level, 101];
+        await vi.waitFor(() => expect(counts(list)).toEqual([crowns, folded, all]));
+        expect(cutCounts(list), `a folded team ${level + 1} levels down`).toEqual([]);
       }
-      await vi.waitFor(() => expect(counts(list)).toEqual([crowns, all, all]));
-      expect(cutCounts(list)).toEqual([]);
+      // Yet every level goes in from the one above, the first three as far as ever from 320 px up.
+      const lefts = chain.map(
+        (id) =>
+          list.querySelector(`[data-av-row][data-id="${id}"] svg`)!.getBoundingClientRect().left,
+      );
+      expect(lefts.slice(1).map((left, i) => Math.round(left - lefts[i]!))).toEqual(
+        width < 320 ? [35, 9, 9, 9, 9, 9] : [35, 51, 67, 9, 9, 9],
+      );
 
       await screen.getByRole("button", { name: "Tree", exact: true }).click();
-      await vi.waitFor(() => expect(counts(panel)).toEqual([[101, 101, 101, 105]]));
+      await vi.waitFor(() => expect(counts(panel)).toEqual([[101, 101, 101, 108]]));
       expect(cutCounts(panel)).toEqual([]);
       expect(cutProjects(panel)).toEqual([]);
       // With the team folded, Solo comes into view. Its counts stand beside "+101 resting".

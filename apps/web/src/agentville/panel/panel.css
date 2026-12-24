@@ -75,8 +75,10 @@
   padding-left: calc(12px + var(--depth, 0) * 16px);
 }
 
+/* From the fourth level down each level goes in only 9 px, its line included: a folded team there still
+   has room for its counts. */
 [data-av-tw] [data-av-row] {
-  padding-left: calc(4px + var(--depth, 0) * 16px);
+  padding-left: calc(4px + min(var(--depth, 0), 3) * 16px);
 }
 
 [data-av-card] ul [data-av-row] {
@@ -84,11 +86,12 @@
 }
 
 [data-av-kids] {
-  margin-left: calc(18px + var(--depth, 0) * 16px);
+  margin-left: calc(
+    18px + min(var(--depth, 0), 2) * 16px - clamp(0, var(--depth, 0) - 2, 1) * 42px
+  );
 }
 
-/* In a list narrower than 320 px, border included, each level below the first goes in only a little,
-   so a folded team deep down still has room for its counts. */
+/* In a list narrower than 320 px, border included, that begins at the second level. */
 @container (width < 319px) {
   [data-av-tw] [data-av-row] {
     padding-left: calc(4px + min(var(--depth, 0), 1) * 16px);

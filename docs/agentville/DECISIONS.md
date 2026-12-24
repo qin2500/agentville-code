@@ -124,6 +124,10 @@ text left in English. For the owner to decide: change that rule to "translate in
   or no longer listed, the line says so and the entry is left out. "Switch account…" and "Switch to bypass
   permissions…" are not offered there: both could start the old session again beside the current one. "Open in
   terminal" stays, because it asks first. The list of hidden agents marks such a copy, because nobody hid it by hand.
+- **The docked list cuts off no count** (2026-12-24). Agentville hides the counts that don't fit beside a heading or a
+  folded team. Here they go to a second line. Its indents also grow with every level, so four levels down a list of
+  320 px has no room left for one count. Here each level from the fourth on goes in only 9 px, and below 320 px each one
+  from the second on. The first three levels are as in Agentville from 320 px up.
 
 ## When a village counts as in view (2026-12-24)
 
