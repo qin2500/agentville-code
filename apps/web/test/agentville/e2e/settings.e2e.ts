@@ -6,7 +6,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import type { Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 
 import { claudeId, expect, openVillage, test, upstreamModule } from "./fixtures.ts";
 
@@ -33,6 +33,14 @@ test.use({
 
 const box = (page: Page, name: string) => page.getByRole("checkbox", { name });
 
+/** Flips a setting. The control changes only once the engine has answered, so wait for that. */
+async function flip(control: Locator, to: boolean) {
+  await expect(control).toBeEnabled();
+  await expect(control).toBeChecked({ checked: !to });
+  await control.click();
+  await expect(control).toBeChecked({ checked: to });
+}
+
 /** Opens the palette, types and waits for the row it should run. */
 async function search(page: Page, query: string, row: RegExp) {
   await page.keyboard.press("ControlOrMeta+k");
@@ -51,11 +59,11 @@ test("changes on the settings page reach the engine and are there after a reload
   const autoSwitch = page.getByRole("switch", { name: "Auto-switch" });
   await expect(autoSwitch).toBeVisible({ timeout: 90_000 });
 
-  await box(page, "Helper (Haiku)").check();
+  await flip(box(page, "Helper (Haiku)"), true);
   await expect.poll(() => enabled("/helper")).toBe(true);
   const spend = () => engine.json<{ autoSwitch: { enabled: boolean } }>("/spend?minutes=60");
   const before = (await spend()).autoSwitch.enabled;
-  await autoSwitch.setChecked(!before);
+  await flip(autoSwitch, !before);
   await expect.poll(async () => (await spend()).autoSwitch.enabled).toBe(!before);
   for (const [name, path] of [
     ["Pause agents when all accounts are out", "/usage-pause"],
@@ -63,11 +71,14 @@ test("changes on the settings page reach the engine and are there after a reload
     ["Compact large idle jobs when switching", "/switch-compact"],
   ] as const) {
     const was = await enabled(path);
-    await box(page, name).setChecked(!was);
+    await flip(box(page, name), !was);
     await expect.poll(() => enabled(path), name).toBe(!was);
   }
 
+  // A test engine runs no timers, so it reads its gateway file only when something asks for it.
+  await engine.json("/gateway/status");
   const seconds = page.getByRole("spinbutton", { name: /^Messages your agents send/ });
+  await expect(seconds).toBeEnabled({ timeout: 15_000 });
   await seconds.fill("40");
   await seconds.press("Enter");
   await expect
@@ -77,7 +88,8 @@ test("changes on the settings page reach the engine and are there after a reload
     )
     .toBe(40);
 
-  await page.getByRole("button", { name: "Providers", exact: true }).click();
+  // The settings sidebar has a Providers button too.
+  await page.locator("#agentville-providers").getByRole("button", { name: "Providers" }).click();
   const dialog = page.getByRole("dialog", { name: "Providers and handoffs" });
   await dialog.getByLabel("Handoff when out").selectOption("ask");
   await expect
