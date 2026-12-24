@@ -14,6 +14,7 @@ import { goToAgent } from "./panel/useAgentHash";
 // Loaded with the file, so the first test does not wait for the route's code.
 import "./shell/VillagePage";
 import { paritySnapshot } from "./village/parity.fixture";
+import type { Canvas } from "./village/testing/mountVillage";
 import "../index.css";
 
 const slow = { timeout: 8000 };
@@ -190,6 +191,32 @@ describe.each([
       expect(selected()).toBeUndefined();
     }
   });
+
+  it.each(["first", "again", "full panel"])(
+    "[parity:D13] a notification or the palette on another page flies to its agent, %s",
+    async (visit) => {
+      localStorage.clear();
+      using _server = engine();
+      await using app = await open(at("/settings/general"));
+      if (visit === "full panel") usePanelStore.getState().setPanelMode("full");
+      if (visit === "again") {
+        await app.navigate({ to: "/village" });
+        await listed();
+        row("waiting").click();
+        await vi.waitFor(() => expect(selected()).toBe("waiting"));
+        await app.navigate({ to: "/settings/general" });
+        await vi.waitFor(() => expect(canvas()).toBeNull(), slow);
+      }
+      await goToAgent(app.navigate, "waiting");
+      await vi.waitFor(() => expect(selected()).toBe("waiting"), slow);
+      await vi.waitFor(() => {
+        const town = (canvas() as Canvas).describe();
+        expect(town.selected).toBe("waiting");
+        expect(town.camera.z).toBe(2);
+        expect(usePanelStore.getState().panelMode).toBe("docked");
+      }, slow);
+    },
+  );
 
   it("[parity:C18] a world link is read, and dropped without touching the rest", () => {
     const before = address();

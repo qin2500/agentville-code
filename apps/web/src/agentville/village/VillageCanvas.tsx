@@ -7,7 +7,7 @@ import { icon } from "../../../../../packages/agentville-engine/upstream/web/src
 import { observeResize } from "../../lib/observeResize";
 import { DockSheet } from "../dock/DockSheet";
 import { activateAgent, switchOpenTerminal } from "../menu/activate";
-import { openedAgent } from "../panel/useAgentHash";
+import { openedAgent, takeArrival } from "../panel/useAgentHash";
 import { OPEN_DIALOG, OWNS_KEYS } from "../panel/usePanelKeys";
 import { onAgentHash, readAgentHash, selectAgent } from "../address";
 import { openAgentMenu } from "../menu/events";
@@ -188,6 +188,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       update();
     }
     function reveal() {
+      takeArrival();
       const id = readAgentHash();
       const { snapshot } = villageStore.getState();
       selected = !snapshot || snapshot.agents.some((item) => item.id === id) ? id : null;
@@ -262,6 +263,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     const unsubscribe = villageStore.subscribe(update);
     const unsubscribeNotices = useNoticeStore.subscribe(update);
     update();
+    if (!peek && takeArrival()) reveal();
     // `describe()` is read-only; browser tests and acceptance runs use it.
     if (import.meta.env.DEV) {
       const { describe, debug } = village as typeof village & { debug?: () => unknown };

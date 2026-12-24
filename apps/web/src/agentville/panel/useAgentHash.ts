@@ -44,10 +44,20 @@ export function useAgentHash(
   }, [ready, linked]);
 }
 
+let arriving = false;
+
+/** Whether `goToAgent` opened this village. Its event comes before a village that still loads. */
+export function takeArrival() {
+  const arrived = arriving;
+  arriving = false;
+  return arrived;
+}
+
 /** Opens the village on an agent, from any page. From the village itself, Back still leaves it. */
 export async function goToAgent(navigate: ReturnType<typeof useNavigate>, id: string) {
   usePanelStore.getState().selectAgent(id);
   const hash = `agent=${encodeURIComponent(id)}`;
+  arriving = !onVillage();
   await navigate({ to: "/village", hash, replace: onVillage() });
   // The router changes the address silently; an open village follows this event.
   window.dispatchEvent(new HashChangeEvent("hashchange"));
