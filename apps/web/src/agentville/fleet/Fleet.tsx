@@ -68,6 +68,8 @@ export default function Fleet() {
       )}
       <Dialog
         open={!!view}
+        // A click beside a message loses nothing that was typed.
+        disablePointerDismissal={view === "one" || view === "many"}
         onOpenChange={(value, details) => {
           if (value) return;
           // Held down, it would go on from the review and close the dialog.
