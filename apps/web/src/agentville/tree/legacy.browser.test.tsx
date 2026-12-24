@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { clickAt, middle } from "../clicks.fixture";
 import { inTheme, lowestContrast } from "../panel/contrast.fixture";
 import { AgentTree } from "./AgentTree";
 import { engine, key } from "./legacy.fixture";
@@ -267,6 +268,45 @@ it("gives a narrow screen an indented outline that the arrows walk", async () =>
   await press("ArrowLeft", () => expect(boss().getAttribute("aria-expanded")).toBe("false"));
   await press("ArrowRight", () => expect(boss().getAttribute("aria-expanded")).toBe("true"));
 });
+
+it.each([390, 960])(
+  "a click on a node cut off at an edge leaves the tree where it is, at %i px; the keys still scroll",
+  async (width) => {
+    await using t = await open(width);
+    const lead = () => t.card("API Lead")!;
+    const top = Number.parseFloat(lead().style.top);
+    (t.root.firstElementChild as HTMLElement).style.height = "160px";
+    await vi.waitFor(() => expect(t.tree.clientHeight).toBeLessThan(160));
+    const fold = () => lead().querySelector<HTMLElement>("button[aria-label]")!;
+    for (const edge of ["lower", "upper"]) {
+      key(t.tree, "Home");
+      await vi.waitFor(() => expect(t.focused().textContent).toContain("demo-app"));
+      // 35 of its 50 px are in view, with its name and its fold button.
+      const at = edge === "lower" ? top + 35 - t.tree.clientHeight : top + 15;
+      expect(at).toBeGreaterThan(0);
+      t.tree.scrollTop = at;
+      expect(t.tree.scrollTop).toBe(at);
+      await vi.waitFor(() => expect(lead()).not.toBeNull());
+
+      clickAt(middle(lead()));
+      await vi.waitFor(() => expect(t.focused()).toBe(lead()));
+      expect(t.tree.scrollTop, `a click at the ${edge} edge`).toBe(at);
+      for (const expanded of ["false", "true"]) {
+        clickAt(middle(fold()));
+        await vi.waitFor(() => expect(lead().getAttribute("aria-expanded")).toBe(expanded));
+        expect(t.tree.scrollTop, `its fold button at the ${edge} edge`).toBe(at);
+      }
+      expect(t.focused()).toBe(lead());
+    }
+    // The next key goes on from there, to a node above the edge, and brings it into view.
+    const above = t.card("Big Boss")!;
+    key(t.tree, "ArrowUp");
+    await vi.waitFor(() => expect(t.focused()).toBe(above));
+    const [box, port] = [above.getBoundingClientRect(), t.tree.getBoundingClientRect()];
+    expect(box.top).toBeGreaterThanOrEqual(port.top);
+    expect(box.bottom).toBeLessThanOrEqual(port.bottom);
+  },
+);
 
 it("zooms with the buttons, keys and ctrl+wheel, fits, and pans by dragging", async () => {
   await using t = await open(960);

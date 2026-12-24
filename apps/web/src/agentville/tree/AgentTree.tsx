@@ -104,6 +104,11 @@ export function AgentTree({
   });
   const current = visible.find((v) => v.row.id === focus) ?? visible[0];
   const fit = () => setZoom(clampZoom(Math.min(1, (view.w - 24) / width, (view.h - 24) / height)));
+  /** Makes a node the active one where it is: what someone clicked is in view already. */
+  function setActive(id: string) {
+    setFocus(id);
+    port.current!.focus({ preventScroll: true });
+  }
   function move(id: string | null | undefined, to = model) {
     if (!id) return;
     const index = to.rows.findIndex((r) => r.id === id);
@@ -115,8 +120,7 @@ export function AgentTree({
     if (top < view.y || top + 54 * scale > view.y + view.h) el.scrollTop = top - view.h / 2;
     if (box && (left < view.x || left + box.w * scale > view.x + view.w))
       el.scrollLeft = left - view.w / 2 + (box.w * scale) / 2;
-    setFocus(id);
-    el.focus({ preventScroll: true });
+    setActive(id);
   }
   // Down or Right into the reports: a folded team unfolds and a closed resting pill opens.
   function into(row: (typeof rows)[number]) {
@@ -323,7 +327,7 @@ export function AgentTree({
                     } as CSSProperties
                   }
                   onClick={() => {
-                    move(id);
+                    setActive(id);
                     if (a) {
                       setSelected(id);
                       onSelect?.(a);
@@ -344,7 +348,7 @@ export function AgentTree({
                       aria-label={node.collapsed ? gt`Expand reports` : gt`Fold reports`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        move(id);
+                        setActive(id);
                         setCollapsed(toggle(collapsed, id));
                       }}
                     >
@@ -409,7 +413,7 @@ export function AgentTree({
                       aria-expanded={pill.open}
                       onClick={(e) => {
                         e.stopPropagation();
-                        move(id);
+                        setActive(id);
                         setOpen(toggle(open, id));
                       }}
                     >
