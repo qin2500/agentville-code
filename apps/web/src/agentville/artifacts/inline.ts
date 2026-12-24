@@ -1,8 +1,7 @@
 /**
- * A sandboxed snapshot has an opaque origin, so the browser sends no session cookie with its
- * requests (and in the desktop app relative URLs resolve against the app, not the engine). The app
- * fetches the snapshot's own files with its credentials and puts them into the document: scripts and
- * stylesheets as inline text (the desktop policy refuses data URLs for those), the rest as data URLs.
+ * A snapshot's opaque origin gets no session cookie, so the app fetches its own files and puts them
+ * into the page: scripts and stylesheets as text (the desktop policy refuses data URLs for scripts),
+ * the rest as data URLs, also a stylesheet that another one imports.
  */
 export type SnapshotFetch = (path: string) => Promise<Response>;
 

@@ -10,8 +10,8 @@ import {
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, Var } from "gt-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { T, useGT, useMessages, Var } from "gt-react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -33,6 +33,7 @@ import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { selectAgent } from "../address";
 import { Deliberate } from "../deliberate";
+import { useKept } from "../kept";
 import { failureReason } from "../menu/events";
 import { openPlainPaneFromList } from "../panes/open";
 import { villageClient, villageStore } from "../village/store";
@@ -52,11 +53,12 @@ export default function LaunchDialog() {
       </Button>
       {request?.kind === "bypass" ? (
         <BypassDialog
+          key={request.agent.id}
           agent={request.agent}
           isOpen={() => useLaunch.getState().request === request}
         />
       ) : (
-        request && <LaunchForm request={request} />
+        request && <LaunchForm key={formOf(request)} request={request} />
       )}
     </>
   );
@@ -65,6 +67,7 @@ export default function LaunchDialog() {
 /** Asks before restarting a job with its permissions bypassed, and stays to say it is waiting. */
 function BypassDialog({ agent, isOpen }: { agent: Agent; isOpen: () => boolean }) {
   const gt = useGT();
+  const m = useMessages();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { id, name } = agent;
@@ -78,7 +81,7 @@ function BypassDialog({ agent, isOpen }: { agent: Agent; isOpen: () => boolean }
       toastManager.add({ type: "success", title: gt`${{ name }} now bypasses permissions` });
       if (isOpen()) close();
     } catch (e) {
-      const reason = failureReason(e);
+      const reason = failureReason(e, m);
       if (isOpen()) setError(reason);
       else {
         toastManager.add({
@@ -107,7 +110,7 @@ function BypassDialog({ agent, isOpen }: { agent: Agent; isOpen: () => boolean }
                 <T>In the middle of a turn, it gets up to 2 minutes to finish that first.</T>
               </p>
             ) : (
-              <p role="alert" className="text-destructive text-sm">
+              <p role="alert" className="text-destructive-foreground text-sm">
                 {error}
               </p>
             )}
@@ -137,8 +140,13 @@ type Request = Exclude<LaunchRequest, { kind: "bypass" }>;
 
 const previewStop = (agent: Agent) => previewAction(villageClient, { kind: "stop", id: agent.id });
 
+/** A name typed for one agent's fork has nothing to do with another's, or with a new agent. */
+const formOf = (request: Request) =>
+  `launch:${request.kind}:${request.kind === "start" ? "" : request.agent.id}:`;
+
 function LaunchForm({ request }: { request: Request }) {
   const gt = useGT();
+  const m = useMessages();
   const navigate = useNavigate();
   const environmentId = usePrimaryEnvironmentId();
   const projects = useProjects().filter((p) => p.environmentId === environmentId);
@@ -151,7 +159,11 @@ function LaunchForm({ request }: { request: Request }) {
   });
   const [options, setOptions] = useState<LaunchOptions>();
   const [provider, setProvider] = useState("");
-  const [folder, setFolder] = useState("");
+  const kept = formOf(request);
+  const cwd = request.kind === "start" ? (request.cwd ?? "") : "";
+  const [folder, setFolder] = useKept(kept + "folder:" + cwd, "");
+  const [prompt, setPrompt] = useKept(kept + "prompt", "");
+  const [name, setName] = useKept(kept + "name", "");
   const [project, setProject] = useState("");
   const [thread, setThread] = useState(false);
   const [preview, setPreview] = useState<ActionPreview>();
@@ -168,6 +180,8 @@ function LaunchForm({ request }: { request: Request }) {
         ? gt`Fork agent`
         : gt`Stop job`;
 
+  // Not in the effect's list: another language must not fetch again and undo what was chosen.
+  const unread = useEffectEvent((e: unknown) => setError(failureReason(e, m)));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- load server choices only while the launch dialog is open.
   useEffect(() => {
     if (request.kind !== "start") return;
@@ -189,7 +203,7 @@ function LaunchForm({ request }: { request: Request }) {
         );
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(failureReason(e));
+        if (!controller.signal.aborted) unread(e);
       });
     return () => controller.abort();
   }, [request]);
@@ -201,7 +215,7 @@ function LaunchForm({ request }: { request: Request }) {
     void previewStop(request.agent)
       .then(
         (next) => current && setPreview(next),
-        (e: unknown) => current && setError(failureReason(e)),
+        (e: unknown) => current && unread(e),
       )
       .finally(() => current && setBusy(false));
     return () => {
@@ -238,7 +252,7 @@ function LaunchForm({ request }: { request: Request }) {
     try {
       await action();
     } catch (e) {
-      setError(failureReason(e));
+      setError(failureReason(e, m));
       // A stop has no form to go back to, only its command with a new confirmation.
       setPreview(
         request.kind === "stop"
@@ -253,25 +267,25 @@ function LaunchForm({ request }: { request: Request }) {
     if (preview) {
       try {
         setDone(await runAction(villageClient, preview));
+        setPrompt("");
+        setName("");
       } catch (e) {
         throw new Error(
           e instanceof EngineRequestError && e.status === 409
             ? gt`That confirmation expired. Check the command again.`
-            : failureReason(e),
+            : failureReason(e, m),
           { cause: e },
         );
       }
       return;
     }
     const value = (key: string) => String(data.get(key) ?? "");
-    const name = value("name");
     if (request.kind !== "start") {
       setPreview(
         await previewAction(villageClient, { kind: request.kind, id: request.agent.id, name }),
       );
       return;
     }
-    const prompt = value("prompt");
     if (!prompt.trim()) throw new Error(gt`Write a prompt for the new agent.`);
     if (thread) {
       const selected = projects.find((p) => p.id === value("project"));
@@ -293,6 +307,8 @@ function LaunchForm({ request }: { request: Request }) {
       const title = name.trim();
       if (title)
         await rename({ environmentId, input: { threadId: command.input.threadId, title } });
+      setPrompt("");
+      setName("");
       close();
       await navigate({
         to: "/$environmentId/$threadId",
@@ -321,6 +337,8 @@ function LaunchForm({ request }: { request: Request }) {
   return (
     <Dialog
       open
+      // A click beside it loses nothing that was typed.
+      disablePointerDismissal={request.kind !== "stop"}
       onOpenChange={(open) => {
         if (!open && !locked) close();
       }}
@@ -404,7 +422,7 @@ function LaunchForm({ request }: { request: Request }) {
                               const result = await villageClient
                                 .post("pick-folder", { start }, FolderChoice)
                                 .catch((e: unknown) => {
-                                  const reason = failureReason(e);
+                                  const reason = failureReason(e, m);
                                   throw new Error(gt`Couldn't pick a folder: ${{ reason }}`, {
                                     cause: e,
                                   });
@@ -454,6 +472,8 @@ function LaunchForm({ request }: { request: Request }) {
                     <Textarea
                       required
                       name="prompt"
+                      value={prompt}
+                      onChange={(e) => setPrompt(e.target.value)}
                       rows={5}
                       maxLength={thread ? undefined : choices?.promptMax}
                     />
@@ -463,7 +483,12 @@ function LaunchForm({ request }: { request: Request }) {
               {request.kind !== "stop" && (
                 <label data-slot="field">
                   <T>Name (optional)</T>
-                  <Input name="name" maxLength={thread ? 80 : (choices?.nameMax ?? 80)} />
+                  <Input
+                    name="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    maxLength={thread ? 80 : (choices?.nameMax ?? 80)}
+                  />
                 </label>
               )}
             </fieldset>

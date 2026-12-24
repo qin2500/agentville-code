@@ -5,7 +5,8 @@ import { Deliberate } from "../deliberate";
 import { villageClient as client } from "../village/store";
 import { Picker } from "./Picker";
 import { useMail } from "./popup";
-import { errorText } from "./mail";
+import { failureReason } from "../menu/events";
+import { whyUnread } from "../usage/engine";
 
 // TERM ships independently. Resolve its stage before asking the engine to start a PTY.
 const terminalStage = import.meta.glob<{ openAgentTerminal: (id: string, name: string) => void }>(
@@ -43,6 +44,7 @@ async function load(signal: AbortSignal) {
 }
 type State = Awaited<ReturnType<typeof load>>;
 type SavePath = "terminal" | "routes" | "route/settings";
+type Minutes = "autoMinutes" | "autoSendSeconds";
 async function apply(path: SavePath, body: unknown, unavailable: string) {
   if (path === "routes") return client.post("gateway/routes", body, Routes);
   if (path === "route/settings")
@@ -69,7 +71,9 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
   const answer = useMail();
   const mail = answer === "unreadable" ? null : answer;
   const [state, setState] = useState<State>();
-  const [error, setError] = useState("");
+  const [unread, setUnread] = useState("");
+  // Beside what it is about: the section is taller than the window.
+  const [error, setError] = useState<{ at: SavePath | Minutes; text: string }>();
   const [busy, setBusy] = useState(false);
   const [chosen, choose] = useState("");
   const [about, describe] = useState("");
@@ -80,21 +84,32 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
   useEffect(() => {
     if (requests === undefined) return;
     const controller = new AbortController();
-    void load(controller.signal).then(
-      (data) => {
-        if (!controller.signal.aborted) setState(data);
-      },
-      (cause: unknown) => {
-        if (!controller.signal.aborted) setError(String(cause));
-      },
-    );
-    return () => controller.abort();
-  }, [requests]);
+    let again: number | undefined;
+    function read() {
+      void load(controller.signal).then(
+        (data) => {
+          if (controller.signal.aborted) return;
+          setState(data);
+          setUnread("");
+        },
+        (cause: unknown) => {
+          if (controller.signal.aborted) return;
+          setUnread(whyUnread(cause, m));
+          again = window.setTimeout(read, 15_000);
+        },
+      );
+    }
+    read();
+    return () => {
+      controller.abort();
+      window.clearTimeout(again);
+    };
+  }, [requests, m]);
   if (!mail) return null;
   if (!state)
-    return error ? (
+    return unread ? (
       <p role="alert" className="text-destructive-foreground">
-        {error}
+        {unread}
       </p>
     ) : (
       <p>
@@ -103,16 +118,19 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
     );
   const agent = mail.agents.find((a) => a.id === chosen);
   const unavailable = gt`The terminal panel is unavailable.`;
-  const failed = gt`Gateway update failed`;
-  function report(cause: unknown) {
-    setError(errorText(cause, failed, m));
-  }
   function refresh() {
-    void load(new AbortController().signal).then(setState, report);
+    void load(new AbortController().signal).then(setState, (cause) =>
+      setUnread(whyUnread(cause, m)),
+    );
   }
-  function save(path: SavePath, body: unknown) {
+  function save(
+    path: SavePath,
+    body: unknown,
+    failed: (reason: string) => string,
+    at: SavePath | Minutes = path,
+  ) {
     setBusy(true);
-    setError("");
+    setError(undefined);
     void apply(path, body, unavailable).then(
       (patch) => {
         setState((old) => old && { ...old, ...patch });
@@ -124,11 +142,18 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
         refresh();
       },
       (cause: unknown) => {
-        report(cause);
+        setError({ at, text: failed(failureReason(cause, m)) });
         setBusy(false);
       },
     );
   }
+  const routesFailed = (reason: string) => gt`Couldn't save the routes: ${{ reason }}`;
+  const failure = (at: SavePath | Minutes) =>
+    error?.at === at && (
+      <p role="alert" className="text-destructive-foreground">
+        {error.text}
+      </p>
+    );
   return (
     <section className="grid gap-3 p-3 text-sm">
       {heading && (
@@ -136,9 +161,9 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
           <T>Gateway</T>
         </h4>
       )}
-      {error && (
+      {unread && (
         <p role="alert" className="text-destructive-foreground">
-          {error}
+          {unread}
         </p>
       )}
       <p>
@@ -147,10 +172,17 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
           : gt`${{ name: String(name) }} · not running · ${{ count: state.unread }} unread · receives only`}
       </p>
       {!state.live && (
-        <button type="button" disabled={busy} onClick={() => void save("terminal", {})}>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            save("terminal", {}, (reason) => gt`Couldn't open the terminal: ${{ reason }}`)
+          }
+        >
           <T>Open terminal</T>
         </button>
       )}
+      {failure("terminal")}
       {waiting > 0 && (
         <p>{gt`${{ count: waiting }} waiting for your approval. Unless you hold them, they send by themselves after the time set below.`}</p>
       )}
@@ -193,7 +225,11 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
               <button
                 type="button"
                 onClick={() =>
-                  void save("routes", { routes: state.routes.filter((row) => row.id !== r.id) })
+                  save(
+                    "routes",
+                    { routes: state.routes.filter((row) => row.id !== r.id) },
+                    routesFailed,
+                  )
                 }
               >
                 <T>Remove</T>
@@ -213,27 +249,38 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
           type="button"
           onClick={() => {
             if (!agent || !about.trim()) {
-              setError(gt`Choose an agent and say what it handles.`);
+              setError({ at: "routes", text: gt`Choose an agent and say what it handles.` });
               return;
             }
-            save("routes", {
-              routes: [
-                ...state.routes,
-                { agentId: agent.id, agentName: agent.name, about: about.trim() },
-              ],
-            });
+            save(
+              "routes",
+              {
+                routes: [
+                  ...state.routes,
+                  { agentId: agent.id, agentName: agent.name, about: about.trim() },
+                ],
+              },
+              routesFailed,
+            );
           }}
         >
           <T>Add</T>
         </button>
+        {failure("routes")}
         {(["autoMinutes", "autoSendSeconds"] as const).map((field) => (
           <form
             key={field}
             onSubmit={(e) => {
               e.preventDefault();
-              void save("route/settings", {
-                [field]: Number(new FormData(e.currentTarget).get(field)),
-              });
+              save(
+                "route/settings",
+                { [field]: Number(new FormData(e.currentTarget).get(field)) },
+                (reason) =>
+                  field === "autoMinutes"
+                    ? gt`Couldn't save the minutes, still ${{ value: state.autoMinutes }}: ${{ reason }}`
+                    : gt`Couldn't save the seconds, still ${{ value: state.autoSendSeconds }}: ${{ reason }}`,
+                field,
+              );
             }}
           >
             <label>
@@ -261,6 +308,7 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
             <button type="submit">
               <T>Save</T>
             </button>
+            {failure(field)}
           </form>
         ))}
         <p>

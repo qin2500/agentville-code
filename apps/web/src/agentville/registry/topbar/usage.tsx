@@ -1,4 +1,4 @@
-import { T, mSource, msg } from "gt-react";
+import { T, useMessages, msg } from "gt-react";
 import { useSwitchAnnouncement } from "../../usage/announce";
 import { SpendReport, UsagePause } from "@t3tools/agentville-client";
 import { useState } from "react";
@@ -19,10 +19,11 @@ import Vpn from "../settingsSections/vpn";
 import Dns from "../settingsSections/dns";
 
 export default function Usage() {
+  const m = useMessages();
   const [minutes, setMinutes] = useState(60);
   const reading = useReading("spend?minutes=" + minutes, SpendReport, 5000);
   const pause = useReading("usage-pause", UsagePause, 30000);
-  const message = banner(pause.data);
+  const message = banner(pause.data, m);
   const report = reading.data;
   useSwitchAnnouncement(report?.autoSwitch.last);
   const b = report?.projection?.binding;
@@ -35,7 +36,7 @@ export default function Usage() {
       >
         <PopoverTrigger
           className="whitespace-nowrap"
-          aria-description={mSource(msg("Token spend and usage settings"))}
+          aria-description={m(msg("Token spend and usage settings"))}
         >
           <span className="flex items-center gap-1 text-xs tabular-nums">
             {report ? (
@@ -48,12 +49,12 @@ export default function Usage() {
                   <>
                     {" "}
                     · {b.window === "weekly" ? "week" : "5h"}{" "}
-                    {b.state === "out" ? mSource(msg("out of usage")) : "out ≈ " + time(b.at)}
+                    {b.state === "out" ? m(msg("out of usage")) : "out ≈ " + time(b.at)}
                   </>
                 )}
               </>
             ) : (
-              mSource(msg("Usage"))
+              m(msg("Usage"))
             )}{" "}
             ▾
           </span>

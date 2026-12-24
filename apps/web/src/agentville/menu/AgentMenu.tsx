@@ -1,6 +1,13 @@
 import type { Agent } from "@t3tools/agentville-client";
 import { T, useGT, useMessages, Var, type Msg } from "gt-react";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Spinner } from "../../components/ui/spinner";
 import { agentActions } from "../registry";
 import type { AgentAction, AgentActionContext } from "../registry/agentActions/types";
@@ -15,6 +22,8 @@ import {
 } from "../panel/model";
 import { Deliberate } from "../deliberate";
 import { villageStore } from "../village/store";
+import { isCommandPaletteOpen } from "../../commandPaletteBus";
+import { useKept } from "../kept";
 import { failureReason, openAgentMenu, patchAgent, type Offer } from "./events";
 import { PrChips } from "./PrChips";
 import "../panel/panel.css";
@@ -187,9 +196,11 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   const messages = useMessages();
   const gt = useGT();
   const { at } = offer;
+  // Not in the effect's list: another language must not load the items again and move the focus.
+  const unloaded = useEffectEvent((err: unknown) => setError(failureReason(err, messages)));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Load registry chunks on demand, including later action packages.
   useEffect(() => {
-    if (!offer.edit) void loadActions().then(setActions, (err) => setError(String(err)));
+    if (!offer.edit) void loadActions().then(setActions, (err: unknown) => unloaded(err));
   }, [offer.edit]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Native modal focus, dismissal and viewport placement.
   useEffect(() => {
@@ -219,7 +230,8 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   }, [at, error]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move focus once lazy action buttons exist.
   useEffect(() => {
-    if (agent?.id && actions.length)
+    // The command palette can have been opened over the menu before they came.
+    if (agent?.id && actions.length && !isCommandPaletteOpen())
       dialog.current
         ?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')
         ?.focus();
@@ -243,7 +255,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       await pending;
       close();
     } catch (err) {
-      setError(failureReason(err));
+      setError(failureReason(err, messages));
       setBusy(undefined);
     }
   }
@@ -259,7 +271,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       await patchAgent(agentId, { color: name || null });
     } catch (err) {
       setPicked(undefined);
-      const reason = failureReason(err);
+      const reason = failureReason(err, messages);
       setError(gt`Couldn't save: ${{ reason }}`);
     }
   }
@@ -283,7 +295,8 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
         dismiss();
       }}
       onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
+        // A click beside the form loses nothing that was typed.
+        if (offer.edit || event.target !== event.currentTarget) return;
         const rect = event.currentTarget.getBoundingClientRect();
         if (
           event.clientX < rect.left ||
@@ -521,6 +534,24 @@ function EditAgent({
 }) {
   const messages = useMessages();
   const current = agent.overrides;
+  const saved = {
+    name: current?.name ?? "",
+    role: current?.role ?? "",
+    parent: current?.parentId ?? "__auto",
+  };
+  // Only what the person changed: the rest follows the agent, so saving undoes nobody's change.
+  const [changed, setChanged] = useKept<Partial<Record<keyof typeof saved, string | undefined>>>(
+    "edit:" + agent.id,
+    {},
+  );
+  const value = {
+    name: changed.name ?? saved.name,
+    role: changed.role ?? saved.role,
+    parent: changed.parent ?? saved.parent,
+  };
+  function change(key: keyof typeof saved, next: string) {
+    setChanged({ ...changed, [key]: next === saved[key] ? undefined : next });
+  }
   const parents = new Map(agents.map((item) => [item.id, item.parentId]));
   const options = agents
     .filter((item) => {
@@ -558,12 +589,18 @@ function EditAgent({
           name="name"
           maxLength={80}
           placeholder={agent.name}
-          defaultValue={current?.name ?? ""}
+          value={value.name}
+          onChange={(event) => change("name", event.target.value)}
         />
       </label>
       <label>
         <T>Role</T>
-        <select className={field} name="role" defaultValue={current?.role ?? ""}>
+        <select
+          className={field}
+          name="role"
+          value={value.role}
+          onChange={(event) => change("role", event.target.value)}
+        >
           <option value="">
             <T>Auto (detected)</T>
           </option>
@@ -576,7 +613,12 @@ function EditAgent({
       </label>
       <label>
         <T>Parent</T>
-        <select className={field} name="parent" defaultValue={parent ?? "__auto"}>
+        <select
+          className={field}
+          name="parent"
+          value={value.parent}
+          onChange={(event) => change("parent", event.target.value)}
+        >
           <option value="__auto">
             <T>Auto (detected)</T>
           </option>

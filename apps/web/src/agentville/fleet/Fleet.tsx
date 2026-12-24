@@ -1,4 +1,4 @@
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { useState, useSyncExternalStore } from "react";
 import { Dialog, DialogPopup, DialogTitle } from "../../components/ui/dialog";
 import { villageStore } from "../village/store";
@@ -6,12 +6,16 @@ import { Messages } from "./Messages";
 import { useFleetNudge } from "./nudge";
 import { Prep, type Action } from "./Prep";
 import { Restore } from "./Restore";
+import { failureReason } from "../menu/events";
 import "./fleet.css";
 
 type View = "menu" | "one" | "many" | "restore" | Action;
+/** The views with a message to write. */
+const TYPED: readonly View[] = ["one", "many", "offline", "reboot", "resume"];
 
 export default function Fleet() {
   const gt = useGT();
+  const m = useMessages();
   const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
   const [view, open] = useState<View>();
   const [error, setError] = useState("");
@@ -53,7 +57,7 @@ export default function Fleet() {
           <button onClick={() => open(nudge.kind)}>
             {nudge.kind === "resume" ? titles.resume : gt`Restore`}
           </button>
-          <button onClick={() => void nudge.dismiss().catch((e) => setError(String(e)))}>
+          <button onClick={() => void nudge.dismiss().catch((e) => setError(failureReason(e, m)))}>
             {nudge.kind === "resume" ? gt`Not now` : gt`Dismiss`}
           </button>
           {error && <span role="alert">{error}</span>}
@@ -61,6 +65,8 @@ export default function Fleet() {
       )}
       <Dialog
         open={!!view}
+        // A click beside a message loses nothing that was typed.
+        disablePointerDismissal={!!view && TYPED.includes(view)}
         onOpenChange={(value) => {
           if (!value) open(undefined);
         }}

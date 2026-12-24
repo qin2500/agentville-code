@@ -1,9 +1,10 @@
-import { mSource, msg } from "gt-react";
+import { getMessages, msg, useMessages } from "gt-react";
 import type { SpendReport } from "@t3tools/agentville-client";
 import * as S from "effect/Schema";
 import { useEffect } from "react";
 import { toastManager } from "../../components/ui/toast";
 import { deliberateAction } from "../deliberate";
+import { failureReason } from "../menu/events";
 import { engine } from "./engine";
 
 const reasons: Record<string, string> = {
@@ -27,22 +28,24 @@ function switchReason(last: Last) {
   }. ${jobs} job${jobs === 1 ? "" : "s"} restarted.`;
 }
 async function undo() {
+  const m = await getMessages();
   try {
     await engine.post("account/undo", {}, S.Unknown);
     toastManager.add({
-      title: mSource(msg("Account settings restored")),
-      description: mSource(msg("Running jobs move back when they next restart.")),
+      title: m(msg("Account settings restored")),
+      description: m(msg("Running jobs move back when they next restart.")),
     });
     window.dispatchEvent(new CustomEvent("va:account-changed"));
   } catch (error) {
     toastManager.add({
       type: "error",
-      title: mSource(msg("Could not undo the switch")),
-      description: String(error),
+      title: m(msg("Could not undo the switch")),
+      description: failureReason(error, m),
     });
   }
 }
 export function useSwitchAnnouncement(last: Last | null | undefined) {
+  const m = useMessages();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Announce only new engine events across village remounts.
   useEffect(() => {
     if (!last || last.at <= Number(localStorage.getItem("va.autoswitch.seen"))) return;
@@ -61,11 +64,11 @@ export function useSwitchAnnouncement(last: Last | null | undefined) {
       ...(failure
         ? { type: "error" as const }
         : {
-            actionProps: deliberateAction("undo", mSource(msg("Undo")), () => {
+            actionProps: deliberateAction("undo", m(msg("Undo")), () => {
               toastManager.close(id);
               void undo();
             }),
           }),
     });
-  }, [last]);
+  }, [last, m]);
 }

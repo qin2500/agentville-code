@@ -53,7 +53,7 @@ export async function openInTerminalApp(agent: Agent): Promise<string | null> {
   } catch (error) {
     if (error instanceof TypeError)
       return m(msg("Couldn't open: the Agentville server isn't reachable."));
-    return failureReason(error);
+    return failureReason(error, m);
   } finally {
     opening = false;
   }

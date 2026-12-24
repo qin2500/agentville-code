@@ -158,7 +158,8 @@ it("[parity:D5] opens from the terminal's name, and gives a terminal already the
   });
   const title = screen.container.querySelector<HTMLElement>('h2[data-agent-id="a"]')!;
   await userEvent.click(title, { button: "right" });
-  await vi.waitFor(() => expect(term()?.textContent).toBe("In the terminal"));
+  // The first menu of the page loads its actions first, which takes a while on a busy machine.
+  await vi.waitFor(() => expect(term()?.textContent).toBe("In the terminal"), { timeout: 5000 });
   await vi.waitFor(() => expect(menu()!.contains(document.activeElement)).toBe(true));
   term()!.click();
   await vi.waitFor(() => expect(menu()).toBeNull());

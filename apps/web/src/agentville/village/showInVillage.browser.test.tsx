@@ -1,7 +1,9 @@
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
 import { openAgentMenu } from "../menu/events";
+import { closeAgentTerminal, openAgentTerminal, resetMux } from "../mux/store";
 import { usePanelStore } from "../panel/panelStore";
+import { configureTerminals, resetTerminals } from "../terminal/registry";
+import { createFakeEngine } from "../terminal/testing/fakeEngine";
 import { paritySnapshot } from "./parity.fixture";
 import {
   button,
@@ -128,13 +130,90 @@ it("[parity:C4] Show in village flies to the same agent again", async () => {
   await expectAt(view);
 });
 
-it("[parity:C4] a resize after Show in village still fits the island, as before", async () => {
+function fakeTerminals() {
+  configureTerminals({ transport: createFakeEngine().transport });
+  return {
+    [Symbol.dispose]: () => {
+      resetMux();
+      resetTerminals();
+    },
+  };
+}
+/** The terminal takes a part of the village's room, or gives it back. */
+async function terminal(view: View, change: () => void) {
+  const { height } = (await view.canvas()).getBoundingClientRect();
+  change();
+  await vi.waitFor(async () =>
+    expect((await view.canvas()).getBoundingClientRect().height).not.toBe(height),
+  );
+}
+
+it("a flight to an agent holds when a terminal opens and closes", async () => {
   setup();
-  await using view = await mount({ panel: "full" });
+  using _terminals = fakeTerminals();
+  await using view = await mount({ panel: "docked" });
+  await fitted(await view.canvas());
   await showInVillage();
   await expectAt(view);
-  await page.viewport(1200, 900);
+  await terminal(view, () => openAgentTerminal(agent.id, agent.name));
+  await expectAt(view);
+  await terminal(view, closeAgentTerminal);
+  await expectAt(view);
+});
+
+it("a flight to an agent holds when a terminal opens before it has landed", async () => {
+  usePanelStore.getState().selectAgent(null);
+  setup();
+  using _terminals = fakeTerminals();
+  await using view = await mount({ panel: "docked" });
   await fitted(await view.canvas());
+  // The first click of a double click on its row flies there, the second opens the terminal.
+  usePanelStore.getState().selectAgent(agent.id);
+  await terminal(view, () => openAgentTerminal(agent.id, agent.name));
+  await expectAt(view);
+});
+
+it("a flight to an agent leaves the view set by hand for the next visit", async () => {
+  const forget = () => usePanelStore.getState().selectAgent(null);
+  forget();
+  setup();
+  using _terminals = fakeTerminals();
+  const camera = async (view: View) => (await view.canvas()).describe().camera;
+  let byHand: Awaited<ReturnType<typeof camera>>;
+  {
+    await using view = await mount({ panel: "docked" });
+    await fitted(await view.canvas());
+    while ((await camera(view)).z < 2) button(await view.canvas(), "Zoom in").click();
+    await settled(await view.canvas());
+    byHand = await camera(view);
+    await showInVillage();
+    await expectAt(view);
+    expect(await camera(view)).not.toEqual(byHand);
+    await terminal(view, () => openAgentTerminal(agent.id, agent.name));
+    await terminal(view, closeAgentTerminal);
+    await expectAt(view);
+  }
+  forget();
+  history.replaceState(history.state, "", location.pathname + location.search);
+  await using again = await mount({ panel: "docked" });
+  await settled(await again.canvas());
+  expect(await camera(again)).toEqual(byHand);
+});
+
+it("a village nobody has moved shows the whole island beside a terminal", async () => {
+  setup();
+  using _terminals = fakeTerminals();
+  await using view = await mount({ panel: "docked" });
+  await fitted(await view.canvas());
+  // Looked at an agent, then at the whole island again.
+  await showInVillage();
+  await expectAt(view);
+  button(await view.canvas(), "Recenter").click();
+  await fitted(await view.canvas());
+  await settled(await view.canvas());
+  const { z } = (await view.canvas()).describe().camera;
+  await terminal(view, () => openAgentTerminal(agent.id, agent.name));
+  await vi.waitFor(async () => expect((await view.canvas()).describe().camera.z).toBeLessThan(z));
 });
 
 it("[parity:C4] making room for the village without Show in village fits the island", async () => {

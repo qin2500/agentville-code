@@ -715,7 +715,8 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
 
       <div
         data-av-pbody=""
-        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        // Rows: the notice, the head, the list. The popovers are placed in the list's row.
+        className="relative grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden"
         onPointerEnter={() => {
           setPointerIn(true);
           updateEngagement(true, kbFocus, scrollHeld);
@@ -740,7 +741,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
             id="banner"
             data-av-banner=""
             role="status"
-            className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-foreground"
+            className="row-start-1 flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-foreground"
           >
             <span>
               {agentsState.updatedAt ? (
@@ -766,7 +767,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
           </div>
         )}
 
-        <div className="relative grid gap-2 border-b border-border p-3">
+        <div className="row-start-2 grid gap-2 border-b border-border p-3">
           <div className="flex min-w-0 items-center gap-2">
             <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-muted/40 px-2 text-muted-foreground focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
               <span aria-hidden="true">⌕</span>
@@ -1024,37 +1025,37 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
               )}
             </div>
           )}
-
-          {activePopover === "filters" && (
-            <FiltersPopover
-              allAgents={rawAgents}
-              filters={filters}
-              compact={compact}
-              onToggleFilterItem={toggleFilterItem}
-              onSetShowHidden={setShowHidden}
-              onSetCompact={setCompact}
-            />
-          )}
-
-          {activePopover === "hidden" && index.hidden.length > 0 && (
-            <HiddenAgentsPopover
-              allAgents={rawAgents}
-              hiddenAgents={index.hidden}
-              onUnhidden={(ids) => {
-                if (ids.length === 1) {
-                  const unhidden = index.hidden.find((a) => a.id === ids[0]);
-                  if (unhidden) announce(gt`${{ name: unhidden.name }} is shown again`);
-                } else {
-                  announce(gt`${{ count: ids.length }} agents shown again`);
-                }
-                if (ids.length >= index.hidden.length) {
-                  setActivePopover(null);
-                  searchRef.current?.focus();
-                }
-              }}
-            />
-          )}
         </div>
+
+        {activePopover === "filters" && (
+          <FiltersPopover
+            allAgents={rawAgents}
+            filters={filters}
+            compact={compact}
+            onToggleFilterItem={toggleFilterItem}
+            onSetShowHidden={setShowHidden}
+            onSetCompact={setCompact}
+          />
+        )}
+
+        {activePopover === "hidden" && index.hidden.length > 0 && (
+          <HiddenAgentsPopover
+            allAgents={rawAgents}
+            hiddenAgents={index.hidden}
+            onUnhidden={(ids) => {
+              if (ids.length === 1) {
+                const unhidden = index.hidden.find((a) => a.id === ids[0]);
+                if (unhidden) announce(gt`${{ name: unhidden.name }} is shown again`);
+              } else {
+                announce(gt`${{ count: ids.length }} agents shown again`);
+              }
+              if (ids.length >= index.hidden.length) {
+                setActivePopover(null);
+                searchRef.current?.focus();
+              }
+            }}
+          />
+        )}
 
         <div
           ref={listRef}
@@ -1062,7 +1063,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
           tabIndex={-1}
           data-compact={compact ? "true" : undefined}
           data-full={full ? "true" : undefined}
-          className="min-h-0 flex-1 overflow-auto outline-none"
+          className="row-start-3 overflow-auto outline-none"
           onScroll={() => {
             setScrollHeld(true);
             updateEngagement(pointerIn, kbFocus, true);
