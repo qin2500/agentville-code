@@ -34,12 +34,27 @@ const agents = [
   }),
 ];
 
-async function renderAll() {
+/** Big Boss's team starts folded; Asking waits for a click, so it shows as a pinned row below it. */
+const foldedTeam = [
+  makeAgent({ id: "boss", name: "Big Boss", role: "boss" }),
+  makeAgent({ id: "early", name: "Early", parentId: "boss", lastActivityAt: FIXTURE_NOW - 9e6 }),
+  makeAgent({
+    id: "asking",
+    name: "Asking",
+    parentId: "boss",
+    bucket: "stalled",
+    prompt: "permission prompt",
+  }),
+];
+
+async function renderAll(more: ReturnType<typeof makeAgent>[] = []) {
   await page.viewport(1200, 700);
   resetPanelState("docked");
   const fake = createFakeEngine();
   configureTerminals({ transport: fake.transport });
-  const snapshot = makeSnapshot(agents, { term: { available: true, running: [], plain: [] } });
+  const snapshot = makeSnapshot([...agents, ...more], {
+    term: { available: true, running: [], plain: [] },
+  });
   const store = createMockAgentsStore({ snapshot, error: null, updatedAt: FIXTURE_NOW });
   const spy = vi.spyOn(villageStore, "getState").mockReturnValue(store.getState());
   const screen = await render(
@@ -175,6 +190,17 @@ it("[parity:D5] says why a subagent or a live session can't open", async () => {
     await userEvent.keyboard("{Escape}");
     await vi.waitFor(() => expect(menu()).toBeNull());
   }
+});
+
+it("[parity:D1] opens the agent under the first click, whatever a double click moves under the pointer", async () => {
+  await using screen = await renderAll(foldedTeam);
+  expect(screen.row("early")).toBeNull();
+  // Selecting the pinned row unfolds its team, and Early takes its place before the second click.
+  await userEvent.dblClick(screen.row("asking"));
+  await vi.waitFor(() => expect(screen.row("early")).toBeTruthy());
+  await vi.waitFor(() => expect(useMux.getState().focus).toBe("asking"));
+  expect(leaves(useMux.getState().layout)).toEqual(["asking"]);
+  expect(screen.row("asking").getAttribute("aria-current")).toBe("true");
 });
 
 it("[parity:B12] switches the open terminal on a single click, but not to one that can't open", async () => {

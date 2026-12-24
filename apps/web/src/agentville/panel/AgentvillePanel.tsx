@@ -58,6 +58,10 @@ const SEARCH_DEBOUNCE_MS = 250;
 const INTERACTIVE_SELECTOR =
   "button, a, input, select, textarea, label, summary, details, [data-av-row], [data-av-card], [data-av-chip], [data-act], [data-href], [data-open], [data-menu], [role=tree], [role=treegrid]";
 
+/** The agent whose own row or card this is; null for anything else, a button on a row included. */
+const rowAgent = (target: EventTarget) =>
+  (target as Element).closest("button, a, [data-agent-id]")?.getAttribute("data-agent-id") ?? null;
+
 const panelOrderTracker = createOrderTracker();
 const awakeAtTracker = new Map<string, number>();
 
@@ -124,6 +128,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
+  const firstClicked = useRef<string | null>(null);
   const lastInputKind = useRef<"mouse" | "kb">("mouse");
   const scrollHoldTimer = useRef<number | undefined>(undefined);
   const dragState = useRef<{ snap: boolean; savedWidth: number | null } | null>(null);
@@ -1033,6 +1038,20 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
           }}
           onPointerDown={(event) => {
             pointerDownPos.current = { x: event.clientX, y: event.clientY };
+          }}
+          // The first click can move rows (it unfolds the team of the agent it selects), and so can a
+          // poll. The rest of a double click still acts on the agent under the first one, in every view.
+          onClickCapture={(event) => {
+            const id = rowAgent(event.target);
+            if (event.detail === 1) firstClicked.current = id;
+            else if (event.detail > 1 && id !== firstClicked.current) event.stopPropagation();
+          }}
+          onDoubleClickCapture={(event) => {
+            const first = firstClicked.current;
+            if (rowAgent(event.target) === first) return;
+            event.stopPropagation();
+            const agent = first ? index.byId.get(first) : undefined;
+            if (agent) handleActivate(agent, { x: event.clientX, y: event.clientY });
           }}
           onClick={(event) => {
             const target = event.target as HTMLElement | null;
