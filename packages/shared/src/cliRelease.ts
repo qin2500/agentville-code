@@ -128,10 +128,9 @@ export function desktopUpdateChannelOf(version: string): "latest" | "nightly" {
   return cliReleaseChannelOf(version) === "nightly" ? "nightly" : "latest";
 }
 
-export function desktopDownloadPage(channel: "latest" | "nightly"): string {
-  return channel === "nightly"
-    ? "https://t3.codes/download?channel=nightly"
-    : "https://t3.codes/download";
+/** Where a copy that can't update itself gets a release. The update feed that asks for it is ours. */
+export function desktopDownloadPage(_channel: "latest" | "nightly"): string {
+  return cliReleasesPageUrl();
 }
 
 /**

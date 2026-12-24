@@ -52,7 +52,7 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
 import { useCloudLinkState } from "../../cloud/cloudLinkState";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
-import { PRIVACY_POLICY_URL } from "../../legalLinks";
+import { PRIVACY_URL } from "../../legalLinks";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
@@ -355,7 +355,9 @@ export function WelcomePage({
                 )}
               </div>
             ) : null}
-            {projectsOpen && showPhone ? <PhoneSection environmentId={environmentId} /> : null}
+            {projectsOpen && showPhone && MOBILE_APP_URL !== null ? (
+              <PhoneSection environmentId={environmentId} appUrl={MOBILE_APP_URL} />
+            ) : null}
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
               {projectsOpen ? (
                 <span />
@@ -452,15 +454,14 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
     <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
       {telemetryOff === undefined ? (
         <T>
-          T3 Code collects pseudonymous product usage data to improve the app. To change the level
-          or turn it off, open Settings. For details, see the{" "}
+          T3 Code sends no usage data unless you turn it on in Settings. For details, see the{" "}
           <a
             className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
-            href={PRIVACY_POLICY_URL}
+            href={PRIVACY_URL}
             target="_blank"
             rel="noreferrer noopener"
           >
-            privacy policy
+            privacy notes
           </a>
           .
         </T>
@@ -471,11 +472,11 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
             See the{" "}
             <a
               className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
-              href={PRIVACY_POLICY_URL}
+              href={PRIVACY_URL}
               target="_blank"
               rel="noreferrer noopener"
             >
-              privacy policy
+              privacy notes
             </a>
             .
           </T>
@@ -1237,7 +1238,13 @@ function ProjectsSection({
   );
 }
 
-function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId }) {
+function PhoneSection({
+  environmentId,
+  appUrl,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly appUrl: string;
+}) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
   return (
@@ -1270,7 +1277,7 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
             {/* One code for both stores: the link opens the store that matches the phone. */}
             <div className="shrink-0 rounded-lg bg-white p-1.5">
               <QRCodeSvg
-                value={MOBILE_APP_URL}
+                value={appUrl}
                 size={124}
                 level="M"
                 marginSize={2}

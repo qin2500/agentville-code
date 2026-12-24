@@ -87,6 +87,36 @@ describe("upstream releases", () => {
     expect(naming).toEqual(["apps/server/src/triage/triagePrompt.ts"]);
   });
 
+  // T3 Code's site, installers and phone app are not ours to send people to.
+  it("is not what the app links to", () => {
+    const linking = NodeChildProcess.execFileSync(
+      "git",
+      [
+        "grep",
+        "--untracked",
+        "-lIE",
+        "https://([a-z.]*t3\\.codes|apps\\.apple\\.com|play\\.google\\.com)|npmjs\\.org/t3/",
+        "--",
+        "apps/web/src",
+        "apps/desktop/src",
+        "apps/server/src",
+        "packages/*/src/*",
+        ":!packages/agentville-engine",
+        ":!*.test.ts",
+        ":!*.test.tsx",
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
+    expect(linking.trim().split("\n").toSorted()).toEqual([
+      // The custom frontend window's guide and terms, which DECISIONS.md lists as unsettled.
+      "apps/desktop/src/window/DesktopFrontendPages.ts",
+      // Asked only once we publish releases.
+      "apps/server/src/cloud/npmRelease.ts",
+      // The schema's name in a t3.json, a file both apps read.
+      "packages/contracts/src/t3ProjectFile.ts",
+    ]);
+  });
+
   it.each(["setAgentvilleCodeReleaseRepoForTesting", "setAgentvilleCodeReportRepoForTesting"])(
     "lets only tests call %s",
     (setter) => {

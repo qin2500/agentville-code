@@ -71,3 +71,31 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
   camera leaves after the new size is fitted, from every way in, and stops at 2x on the agent with
   its name tag, as it does from the docked panel. A later resize, and the first fit when nobody
   asked for an agent, work as in Agentville.
+
+## What still points at T3 Code (2026-12-23)
+
+- **Reports are off.** Triage, agent feedback, bug report links and the star prompt act on T3 Code's public
+  project with the person's own GitHub account, so no build has them. `AGENTVILLE_CODE_REPORT_REPO`
+  (`agentvilleCodeIdentity.ts`) is `null`; giving it a repository of ours turns them on again.
+- **No download is offered** while `AGENTVILLE_CODE_RELEASE_REPO` is `null`: no install command, no download
+  page, no update track, and no lookup of the npm package `t3`, which is T3 Code's.
+- **The names providers get are still T3 Code's.** Claude's entrypoint, Codex's client name, the ChatGPT
+  consent hint and the ACP client info are one constant each in `agentvilleCodeIdentity.ts`. The owner decides
+  whether they change: OpenAI fits Codex's model list to the name, so a new one may show fewer models.
+- **The model list comes from T3 Code's repository** (`ModelManifest.ts`), about once an hour while the app
+  is in use, or every five minutes while someone looks at the models. The request is a plain download from
+  GitHub: no account, no name, and no data about the person or the app, only random trace IDs.
+  - A file that is missing, too slow (10 s), invalid or older than ours changes nothing: the last good copy or
+    the bundled list stays.
+  - A valid file is trusted. It can add and hide models, change a provider's default model, and rate a
+    provider version as unsupported (a warning) or broken (it doesn't start). It can't run code or change
+    where requests go. The ratings are chosen by T3 Code's version number, so check them when ours
+    moves away from upstream's.
+  - Turning off "Provider update checks" stops the download. Our own copy would need someone to keep it
+    current, so for now we use theirs.
+
+## Before anyone outside gets a build
+
+- **Terms and liability.** The custom frontend window links to T3 Tools' terms of service and their limit of
+  liability (`DesktopFrontendPages.ts`). Those terms don't cover this fork. We need our own text, or none,
+  first.
