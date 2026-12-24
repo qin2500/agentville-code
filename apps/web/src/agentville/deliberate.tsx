@@ -32,14 +32,17 @@ type Place = { at: number; box: DOMRect };
 
 /** What each button does at this moment. */
 const acts = new WeakMap<Element, string>();
-const watched = new WeakSet<Document>();
+/** The buttons followed in each document. */
+const followed = new WeakMap<Document, Set<Watcher>>();
 let series: Series | undefined;
 /** A key is held down, so what it clicks now is not what it was pressed for. */
 let keyRepeats = false;
 
 function watch(doc: Document) {
-  if (watched.has(doc)) return;
-  watched.add(doc);
+  const known = followed.get(doc);
+  if (known) return known;
+  const watchers = new Set<Watcher>();
+  followed.set(doc, watchers);
   const early = { capture: true };
   doc.addEventListener(
     "click",
@@ -55,6 +58,11 @@ function watch(doc: Document) {
   );
   doc.addEventListener("keydown", (event) => void (keyRepeats = event.repeat), early);
   doc.addEventListener("keyup", () => void (keyRepeats = false), early);
+  // Zooming the page resizes it too.
+  doc.defaultView?.addEventListener("resize", () => {
+    for (const watcher of watchers) watcher.resized();
+  });
+  return watchers;
 }
 
 const covers = ({ box }: Place, x: number, y: number) =>
@@ -65,6 +73,7 @@ class Watcher {
   private button: HTMLElement | undefined;
   private places: Place[] = [];
   private observer: IntersectionObserver | undefined;
+  private watchers: Set<Watcher> | undefined;
 
   constructor(private act?: string) {}
 
@@ -77,7 +86,10 @@ class Watcher {
       this.rename(this.act);
     }
     this.follow();
-    return () => this.observer?.disconnect();
+    return () => {
+      this.observer?.disconnect();
+      this.watchers?.delete(this);
+    };
   };
 
   /** A button that starts to do something else is as good as a new one. */
@@ -104,6 +116,15 @@ class Watcher {
   }
 
   /**
+   * The observed area keeps its distance to each of the window's edges, so in a window that grows
+   * it grows as well, and a button that moves along with an edge never leaves it.
+   */
+  resized() {
+    this.measure();
+    this.follow();
+  }
+
+  /**
    * Hears of every move without a timer: the observed area is just the button's own place, so
    * leaving it changes how much of the button is in there. Out of sight, it waits to be seen.
    */
@@ -112,7 +133,9 @@ class Watcher {
     const button = this.button;
     if (!button) return;
     const doc = button.ownerDocument;
-    watch(doc);
+    const watchers = watch(doc);
+    if (this.watchers !== watchers) this.watchers?.delete(this);
+    this.watchers = watchers.add(this);
     const { left, top, right, bottom } = button.getBoundingClientRect();
     const { clientWidth, clientHeight } = doc.documentElement;
     const place = [top, clientWidth - right, clientHeight - bottom, left];
