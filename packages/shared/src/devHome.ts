@@ -8,7 +8,7 @@ import * as Path from "effect/Path";
 import { AGENTVILLE_CODE_HOME_DIR_NAME } from "./agentvilleCodeIdentity.ts";
 
 // Match worktrees/<name>; bare repos and GIT_COMMON_DIR need not use a directory named .git.
-const pointsAtLinkedWorktree = (gitFileContents: string, path: Path.Path): boolean => {
+export const pointsAtLinkedWorktree = (gitFileContents: string, path: Path.Path): boolean => {
   const gitdir = gitFileContents
     .split(/\r?\n/)
     .map((line) => line.trim())

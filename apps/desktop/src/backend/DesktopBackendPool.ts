@@ -285,20 +285,27 @@ export const layer = Layer.effect(
           Effect.andThen(desktopWindow.handleBackendNotReady),
         ),
       onPreflightFailed: handlePrimaryPreflightFailure,
-      onStateDirOwned: (run) =>
+      onStateDirOwned: (run, output) => {
+        const refusal = DesktopHomeOwner.upstreamServiceRefusal(output);
         // A WSL primary owns the distro's home, so the desktop home's owner record says nothing about it.
-        (run.runningDistro === undefined
-          ? DesktopHomeOwner.readLiveHomeOwner().pipe(
-              Effect.map((owner) => DesktopHomeOwner.homeOwnedMessage(owner, environment.baseDir)),
-              Effect.provideContext(homeOwnerContext),
-            )
-          : Effect.succeed(DesktopHomeOwner.unknownHomeOwnerMessage(run.wslT3Home ?? null))
-        ).pipe(
+        const message =
+          refusal !== undefined
+            ? Effect.succeed(refusal)
+            : run.runningDistro === undefined
+              ? DesktopHomeOwner.readLiveHomeOwner().pipe(
+                  Effect.map((owner) =>
+                    DesktopHomeOwner.homeOwnedMessage(owner, environment.baseDir),
+                  ),
+                  Effect.provideContext(homeOwnerContext),
+                )
+              : Effect.succeed(DesktopHomeOwner.unknownHomeOwnerMessage(run.wslT3Home ?? null));
+        return message.pipe(
           Effect.flatMap((message) =>
             electronDialog.showErrorBox(m(msg("This T3 home is unavailable")), message),
           ),
           Effect.andThen(electronApp.quit),
-        ),
+        );
+      },
     });
 
     const instancesRef = yield* SynchronizedRef.make<

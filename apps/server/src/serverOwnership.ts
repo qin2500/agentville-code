@@ -22,6 +22,7 @@ import {
   BOOT_SERVICE_PLIST_FILE,
   BOOT_SERVICE_UNIT_FILE,
   bootServiceBaseDirOf,
+  bootServiceUnitPath,
 } from "./cloud/bootService.ts";
 import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
 import {
@@ -83,12 +84,12 @@ export class BootServiceUpdatingError extends Schema.TaggedError<BootServiceUpda
 /** T3 Code and Agentville Code both read `T3CODE_HOME`, so one can be pointed at the other's data. */
 export class T3CodeBootServiceError extends Schema.TaggedError<T3CodeBootServiceError>()(
   "T3CodeBootServiceError",
-  { baseDir: Schema.String },
+  { baseDir: Schema.String, unitPath: Schema.String, stopCommand: Schema.String },
 ) {
   override readonly [Runtime.errorExitCode] = SERVER_EXIT_CODE_STATE_DIR_OWNED;
 
   override get message(): string {
-    return `T3 Code's background service is set up for ${this.baseDir}, and two servers on one data directory can lose threads. To keep both apps, start Agentville Code without T3CODE_HOME and \`--base-dir\`, or with a different directory. To use this directory here, first run \`t3 service uninstall --base-dir ${this.baseDir}\`. No server was stopped.`;
+    return `T3 Code's background service is set up for ${this.baseDir}, and two servers on one data directory can lose threads. To keep both apps, start Agentville Code without T3CODE_HOME and \`--base-dir\`, or with a different directory. To use this directory here, first run \`t3 service uninstall --base-dir "${this.baseDir}"\`. If \`t3\` is no longer installed, run \`${this.stopCommand}\` and delete "${this.unitPath}". No server was stopped.`;
   }
 }
 
@@ -154,6 +155,8 @@ const BOOT_SERVICES: ReadonlyArray<BootServiceNames> = [
 interface InstalledBootService {
   readonly ownApp: boolean;
   readonly baseDir: string;
+  readonly unitPath: string;
+  readonly stopCommand: string;
   readonly loaded: boolean;
 }
 
@@ -173,13 +176,10 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
     const uid = yield* HostProcess.UserId;
     if (platform !== "linux" && (platform !== "darwin" || uid === undefined)) return undefined;
 
-    const homeDir = yield* HostProcess.HomeDirectory;
     const fs = yield* FileSystem.FileSystem;
     const runner = yield* ProcessRunner.ProcessRunner;
-    const unitPath =
-      platform === "darwin"
-        ? NodePath.join(homeDir, "Library", "LaunchAgents", names.plistFile)
-        : NodePath.join(homeDir, ".config", "systemd", "user", names.unitFile);
+    const unitPath = yield* bootServiceUnitPath(names);
+    if (unitPath === undefined) return undefined;
     const baseDir = bootServiceBaseDirOf(yield* fs.readFileString(unitPath));
     if (baseDir === undefined) return undefined;
     const serviceDir = NodePath.join(baseDir, "userdata");
@@ -246,7 +246,11 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
         if (off) return undefined;
       }
     }
-    return { ownApp: names.ownApp, baseDir, loaded };
+    const stopCommand =
+      platform === "darwin"
+        ? `launchctl bootout gui/${uid}/${names.launchdLabel}`
+        : `systemctl --user disable --now ${names.unitFile}`;
+    return { ownApp: names.ownApp, baseDir, unitPath, stopCommand, loaded };
   },
   Effect.orElseSucceed(() => undefined),
 );
@@ -259,9 +263,9 @@ const bootServicesForStateDir = Effect.fn("bootServicesForStateDir")(function* (
 });
 
 const checkBootService = Effect.fn("checkBootService")(
-  function* ({ ownApp, baseDir, loaded }: InstalledBootService) {
+  function* ({ ownApp, baseDir, unitPath, stopCommand, loaded }: InstalledBootService) {
     // Whatever its release: it starts again by itself, and an older one takes no ownership lock.
-    if (!ownApp) return yield* new T3CodeBootServiceError({ baseDir });
+    if (!ownApp) return yield* new T3CodeBootServiceError({ baseDir, unitPath, stopCommand });
     const fs = yield* FileSystem.FileSystem;
     const runtimeDir = NodePath.join(baseDir, "runtime");
     const state = yield* fs.readFileString(NodePath.join(runtimeDir, SERVICE_STATE_FILE));

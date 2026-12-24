@@ -354,8 +354,8 @@ const defaultSystemdUnitDir = (path: Path.Path, homeDir: string, xdgConfigHome: 
 const scheduledTaskPath = (path: Path.Path, localAppData: string) =>
   path.join(localAppData, BOOT_SERVICE_NAME, BOOT_SERVICE_TASK_FILE);
 
-const launchdPlistPath = (path: Path.Path, homeDir: string) =>
-  path.join(homeDir, "Library", "LaunchAgents", BOOT_SERVICE_PLIST_FILE);
+const launchdPlistPath = (path: Path.Path, homeDir: string, plistFile = BOOT_SERVICE_PLIST_FILE) =>
+  path.join(homeDir, "Library", "LaunchAgents", plistFile);
 
 function systemdManager(input: {
   readonly path: Path.Path;
@@ -690,12 +690,17 @@ const readSystemdUnitDirectory = Effect.fn("cloud.boot_service.read_systemd_unit
 );
 
 /** Where this platform's service manager keeps the unit, whether or not one is installed. */
-export const bootServiceUnitPath = Effect.fn("cloud.boot_service.unit_path")(function* () {
+export const bootServiceUnitPath = Effect.fn("cloud.boot_service.unit_path")(function* (
+  files: { readonly plistFile: string; readonly unitFile: string } = {
+    plistFile: BOOT_SERVICE_PLIST_FILE,
+    unitFile: BOOT_SERVICE_UNIT_FILE,
+  },
+) {
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
   const homeDir = yield* HostProcess.HomeDirectory;
   if (homeDir === "") return undefined;
-  if (platform === "darwin") return launchdPlistPath(path, homeDir);
+  if (platform === "darwin") return launchdPlistPath(path, homeDir, files.plistFile);
   if (platform === "win32") {
     const localAppData = (yield* HostProcess.Environment).LOCALAPPDATA ?? "";
     return localAppData === "" ? undefined : scheduledTaskPath(path, localAppData);
@@ -704,7 +709,7 @@ export const bootServiceUnitPath = Effect.fn("cloud.boot_service.unit_path")(fun
   const unitDir =
     (yield* readSystemdUnitDirectory(yield* ProcessRunner.ProcessRunner)) ??
     defaultSystemdUnitDir(path, homeDir, (yield* HostProcess.Environment).XDG_CONFIG_HOME ?? "");
-  return path.join(unitDir, BOOT_SERVICE_UNIT_FILE);
+  return path.join(unitDir, files.unitFile);
 });
 
 export class BootServiceUnsupportedError extends Schema.TaggedError<BootServiceUnsupportedError>()(

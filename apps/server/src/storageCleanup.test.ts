@@ -2809,32 +2809,102 @@ describe("orphan worktree reports", () => {
     ),
   );
 
-  // Any home inside a linked worktree may hold copied data, whatever its folder is called.
-  it.live.each([
-    { home: "an installed", worktreeHome: null, customFolderOutcome: "removed" },
+  const WORKTREE_GIT_FILE = "gitdir: /repo/.git/worktrees/dev\n";
+  /**
+   * A home in a folder with these `.git` files, null for a directory. Copied data is possible in
+   * any home inside a linked worktree, whatever its folder is called.
+   */
+  const homes: ReadonlyArray<{
+    readonly home: string;
+    readonly git: Readonly<Record<string, string | null>>;
+    readonly folder: string;
+    readonly linked?: boolean;
+    readonly mayHoldCopiedData: boolean;
+  }> = [
+    { home: "an installed", git: {}, folder: "data", mayHoldCopiedData: false },
+    { home: "a repository's own", git: { ".": null }, folder: "data", mayHoldCopiedData: false },
+    {
+      home: "a repository's submodule's",
+      git: { ".": null, sub: "gitdir: ../.git/modules/sub\n" },
+      folder: "sub/data",
+      mayHoldCopiedData: false,
+    },
     {
       home: "a git worktree's dev",
-      worktreeHome: AGENTVILLE_CODE_HOME_DIR_NAME,
-      customFolderOutcome: "kept",
+      git: { ".": WORKTREE_GIT_FILE },
+      folder: AGENTVILLE_CODE_HOME_DIR_NAME,
+      mayHoldCopiedData: true,
     },
-    { home: "a git worktree's T3 Code", worktreeHome: ".t3", customFolderOutcome: "kept" },
-    { home: "a git worktree's nested", worktreeHome: "data/home", customFolderOutcome: "kept" },
-  ] as const)(
-    "on $home home, a custom worktrees folder ends $customFolderOutcome",
-    ({ worktreeHome, customFolderOutcome }) =>
+    {
+      home: "a git worktree's T3 Code",
+      git: { ".": WORKTREE_GIT_FILE },
+      folder: ".t3",
+      mayHoldCopiedData: true,
+    },
+    {
+      home: "a git worktree's linked",
+      git: { ".": WORKTREE_GIT_FILE },
+      folder: "data",
+      linked: true,
+      mayHoldCopiedData: true,
+    },
+    {
+      home: "a git worktree's submodule's",
+      git: {
+        ".": WORKTREE_GIT_FILE,
+        sub: "gitdir: /repo/.git/worktrees/dev/modules/sub\n",
+      },
+      folder: "sub/data",
+      mayHoldCopiedData: true,
+    },
+    {
+      home: "a repository's inside a git worktree",
+      git: { ".": WORKTREE_GIT_FILE, clone: null },
+      folder: "clone/data",
+      mayHoldCopiedData: true,
+    },
+    {
+      home: "an empty .git file's",
+      git: { ".": "" },
+      folder: "data",
+      mayHoldCopiedData: true,
+    },
+  ];
+  const homeConfig = Effect.fn("test.homeConfig")(function* ({
+    git,
+    folder,
+    linked,
+  }: (typeof homes)[number]) {
+    const fs = yield* FileSystem.FileSystem;
+    const config = yield* ServerConfig.ServerConfig;
+    const checkout = yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-dev-checkout-" });
+    for (const [directory, gitFile] of Object.entries(git)) {
+      const gitPath = `${checkout}/${directory}/.git`;
+      yield* fs.makeDirectory(gitFile === null ? gitPath : `${checkout}/${directory}`, {
+        recursive: true,
+      });
+      if (gitFile !== null) yield* fs.writeFileString(gitPath, gitFile);
+    }
+    let baseDir = `${checkout}/${folder}`;
+    if (linked) {
+      yield* fs.makeDirectory(baseDir, { recursive: true });
+      const link = `${yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-home-link-" })}/home`;
+      yield* fs.symlink(baseDir, link);
+      baseDir = link;
+    }
+    const stateDir = `${baseDir}/userdata`;
+    yield* fs.makeDirectory(stateDir, { recursive: true });
+    return { ...config, baseDir, stateDir, worktreesDir: `${baseDir}/worktrees` };
+  });
+
+  it.live.each(homes)(
+    "on $home home, a custom worktrees folder is cleaned only without copied data",
+    (home) =>
       runCleanupTest(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
-          const config = yield* ServerConfig.ServerConfig;
-          const checkout = yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-dev-checkout-" });
-          yield* fs.writeFileString(`${checkout}/.git`, "gitdir: /repo/.git/worktrees/dev\n");
-          const baseDir = worktreeHome === null ? config.baseDir : `${checkout}/${worktreeHome}`;
           const fixture = yield* cleanupFixture().pipe(
-            Effect.provideService(ServerConfig.ServerConfig, {
-              ...config,
-              baseDir,
-              worktreesDir: `${baseDir}/worktrees`,
-            }),
+            Effect.provideService(ServerConfig.ServerConfig, yield* homeConfig(home)),
           );
           const customFolder = yield* fs.realPath(
             yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-real-worktrees-" }),
@@ -2859,12 +2929,65 @@ describe("orphan worktree reports", () => {
           const { entries } = yield* fixture.service.runNow;
 
           expect(entries.find((entry) => entry.path === realWorktree)?.outcome).toBe(
-            customFolderOutcome,
+            home.mayHoldCopiedData ? "kept" : "removed",
           );
-          expect(yield* fs.exists(realWorktree)).toBe(customFolderOutcome === "kept");
+          expect(yield* fs.exists(realWorktree)).toBe(home.mayHoldCopiedData);
           expect(yield* fs.exists(fixture.worktree)).toBe(false);
         }),
       ),
+  );
+
+  it.live("keeps the real worktrees behind a copied home's worktrees link", () =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const config = yield* homeConfig(homes.find((home) => home.folder === ".t3")!);
+        const real = yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-real-worktrees-" });
+        yield* fs.symlink(real, config.worktreesDir);
+        const fixture = yield* cleanupFixture().pipe(
+          Effect.provideService(ServerConfig.ServerConfig, config),
+        );
+
+        yield* fixture.service.runNow;
+
+        expect(yield* fs.exists(fixture.worktree)).toBe(true);
+      }),
+    ),
+  );
+
+  it.live.each(homes)("on $home home, git metadata is deleted only without copied data", (home) =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        const config = yield* homeConfig(home);
+        const { service, fs, repo, addThread, listRefs } = yield* checkpointCleanupFixture().pipe(
+          Effect.provideService(ServerConfig.ServerConfig, config),
+        );
+        // Deleted here. In the home this data was copied from, the thread still needs its refs.
+        const refs = yield* addThread("deleted", { deleted: true });
+        const adminDir = `${repo}/.git/worktrees/leftover`;
+        yield* fs.makeDirectory(adminDir, { recursive: true });
+        const leftover = {
+          kind: "worktree",
+          outcome: "failed",
+          reason: "Git metadata could not be deleted",
+          path: `${repo}/leftover`,
+          projectPath: null,
+          threadId: null,
+          threadTitle: null,
+          bytes: null,
+          files: null,
+        };
+        yield* fs.writeFileString(
+          `${config.stateDir}/storage-cleanup-leftovers.json`,
+          JSON.stringify([{ adminDir, entry: leftover }]),
+        );
+
+        yield* service.runNow;
+
+        expect(yield* listRefs()).toEqual(home.mayHoldCopiedData ? refs.sort() : []);
+        expect(yield* fs.exists(adminDir)).toBe(home.mayHoldCopiedData);
+      }).pipe(Effect.provide(Sqlite.layerMemory)),
+    ),
   );
 
   it.live.each([["win32", "cwd"]] as const)(

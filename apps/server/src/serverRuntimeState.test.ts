@@ -26,6 +26,37 @@ import * as ProcessRunner from "./processRunner.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
 import * as ServerRuntimeState from "./serverRuntimeState.ts";
 
+/** As T3 Code 0.1.17 writes them, shortened: this app's own renderer says nothing about them. */
+const T3_CODE_UNITS = {
+  darwin: `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.t3tools.t3code.service</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/bin:/bin</string>
+    <key>T3CODE_HOME</key>
+    <string>@@HOME@@</string>
+    <key>T3_BOOT_SERVICE_UNIT</key>
+    <string>com.t3tools.t3code.service.plist</string>
+  </dict>
+</dict>
+</plist>
+`,
+  linux: `[Unit]
+Description=T3 Code server
+
+[Service]
+Type=simple
+WorkingDirectory=%h
+Environment=T3CODE_HOME="@@HOME@@"
+Environment=T3_BOOT_SERVICE_UNIT=t3code.service
+Restart=always
+`,
+};
+
 const startBesideBootService = Effect.fn("test.startBesideBootService")(function* (input: {
   readonly platform: "darwin" | "linux";
   readonly outputs: Readonly<Record<string, { readonly code: number; readonly stdout?: string }>>;
@@ -36,6 +67,7 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   readonly pendingUpdateProtocol?: SupportedLauncherProtocol;
   readonly activeVersion?: string;
   readonly environment?: NodeJS.ProcessEnv;
+  readonly xdgConfigHome?: boolean;
   readonly connected?: boolean;
 }) {
   const fs = yield* FileSystem.FileSystem;
@@ -71,13 +103,16 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   const names = input.t3CodeService
     ? { plist: "com.t3tools.t3code.service.plist", unit: "t3code.service" }
     : { plist: BOOT_SERVICE_PLIST_FILE, unit: BOOT_SERVICE_UNIT_FILE };
-  const [unitPath, unit] =
+  const xdg = path.join(root, "xdg");
+  const unitPath =
     input.platform === "darwin"
-      ? [
-          path.join(root, "Library", "LaunchAgents", names.plist),
-          renderBootServicePlist(plan, { homeDir: root, environmentPath: "" }),
-        ]
-      : [path.join(root, ".config", "systemd", "user", names.unit), renderBootServiceUnit(plan)];
+      ? path.join(root, "Library", "LaunchAgents", names.plist)
+      : path.join(input.xdgConfigHome ? xdg : `${root}/.config`, "systemd", "user", names.unit);
+  const unit = input.t3CodeService
+    ? T3_CODE_UNITS[input.platform].replace("@@HOME@@", serviceHome)
+    : input.platform === "darwin"
+      ? renderBootServicePlist(plan, { homeDir: root, environmentPath: "" })
+      : renderBootServiceUnit(plan);
   yield* fs.makeDirectory(path.dirname(unitPath), { recursive: true });
   yield* fs.writeFileString(unitPath, unit);
 
@@ -86,7 +121,8 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
     run: (run) =>
       Effect.gen(function* () {
         const probe = `${path.basename(run.command)} ${run.args.find((arg) => !arg.startsWith("--"))}`;
-        probes.push(probe);
+        // Asks where units are kept. Unanswered, that is the config folder.
+        if (probe !== "busctl get-property") probes.push(probe);
         const output = input.outputs[probe];
         return yield* output === undefined
           ? Effect.fail(
@@ -115,7 +151,10 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
     Effect.provideService(HostProcess.Platform, input.platform),
     Effect.provideService(HostProcess.UserId, 501),
     Effect.provideService(HostProcess.HomeDirectory, root),
-    Effect.provideService(HostProcess.Environment, input.environment ?? {}),
+    Effect.provideService(HostProcess.Environment, {
+      ...input.environment,
+      ...(input.xdgConfigHome ? { XDG_CONFIG_HOME: xdg } : {}),
+    }),
     Effect.provideService(ServiceLauncherHostProcess, {
       connected: input.connected ?? false,
       send: () => false,
@@ -128,7 +167,12 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
     ["launchctl print", "launchctl print-disabled", "systemctl is-active", "systemctl is-enabled"],
     probes,
   );
-  return { result, t3Home };
+  // Another home's service, and this server's own launcher, are left out before any question.
+  assert.equal(
+    probes.length === 0,
+    input.unitServesOtherHome === true || (input.connected === true && !input.t3CodeService),
+  );
+  return { result, t3Home, unitPath };
 });
 
 describe("server ownership", () => {
@@ -392,6 +436,7 @@ describe("server ownership", () => {
           "systemctl is-active": { code: 3, stdout: "inactive\n" },
           "systemctl is-enabled": { code: 0, stdout: "enabled\n" },
         },
+        xdgConfigHome: true,
       },
       // A manager that does not answer proves nothing, and neither does a missing state file.
       { platform: "darwin", outputs: {} },
@@ -407,7 +452,7 @@ describe("server ownership", () => {
       Effect.gen(function* () {
         // 0.1.0 takes the ownership lock, 0.0.42 does not, and neither may share a home.
         for (const activeVersion of ["0.0.42", "0.1.0"]) {
-          const { result, t3Home } = yield* startBesideBootService({
+          const { result, t3Home, unitPath } = yield* startBesideBootService({
             ...fixture,
             activeVersion,
             t3CodeService: true,
@@ -418,6 +463,14 @@ describe("server ownership", () => {
           assert.equal(Runtime.getErrorExitCode(result.failure), 78);
           assert.include(result.failure.message, t3Home);
           assert.include(result.failure.message, "without T3CODE_HOME");
+          assert.include(result.failure.message, `t3 service uninstall --base-dir "${t3Home}"`);
+          assert.include(
+            result.failure.message,
+            fixture.platform === "darwin"
+              ? "`launchctl bootout gui/501/com.t3tools.t3code.service`"
+              : "`systemctl --user disable --now t3code.service`",
+          );
+          assert.include(result.failure.message, `delete "${unitPath}"`);
         }
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
     );
