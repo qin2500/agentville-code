@@ -31,6 +31,8 @@ interface Page {
   title: string;
   /** Titled after the agent that opened it, until it goes to another address. */
   named: boolean;
+  /** The agent that opened it, whose next page comes here too. */
+  agent: string | null;
 }
 
 /** What the address row needs from a page; the iframe and the desktop view move differently. */
@@ -92,9 +94,30 @@ function AddressBar({ url, controls }: { url: string; controls: Controls }) {
   );
 }
 
+interface Change {
+  readonly url?: string;
+  readonly title?: string;
+  /** The person typed an address: from now on the tab is theirs. */
+  readonly typed?: boolean;
+}
+
+type Visit = (url: string) => void;
+
 interface PageProps {
   readonly tab: Page;
-  readonly update: (change: { url?: string; title?: string }) => void;
+  readonly update: (change: Change) => void;
+  /** Gets the way to open an address in this tab from outside it. */
+  readonly register: (id: string, visit: Visit | null) => void;
+}
+
+function useVisits({ tab, register }: PageProps, visit: Visit) {
+  const { id } = tab;
+  const latest = useStableCallback(visit);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the page keeps its own history, and an agent's next page has to go through it
+  useLayoutEffect(() => {
+    register(id, latest);
+    return () => register(id, null);
+  }, [id, latest, register]);
 }
 
 const ERR_ABORTED = -3;
@@ -125,10 +148,10 @@ function ConfiguredPage({
 }
 
 export function DesktopTab({
-  tab,
-  update,
   config,
+  ...props
 }: PageProps & { readonly config: ReturnType<typeof usePreviewWebviewConfig> }) {
+  const { tab, update } = props;
   // The first address only: writing `src` again would load the page a second time.
   const [first, setFirst] = useState(tab.url);
   const [view, setView] = useState<DesktopView | null>(null);
@@ -181,6 +204,15 @@ export function DesktopTab({
     view.addEventListener("page-title-updated", named, options);
     return () => events.abort();
   }, [view, onUpdate]);
+  function load(url: string) {
+    try {
+      void view!.loadURL(url).catch(() => {});
+    } catch {
+      // Not ready yet, which Electron says by throwing: a new view starts with this address.
+      setFirst(url);
+    }
+  }
+  useVisits(props, load);
   return (
     <>
       <AddressBar
@@ -190,10 +222,10 @@ export function DesktopTab({
           forward: can.forward ? () => view?.goForward() : null,
           reload: () => view?.reload(),
           go: (url) => {
-            if (!first) {
-              setFirst(url);
-              update({ url });
-            } else void view?.loadURL(url).catch(() => {});
+            update({ typed: true });
+            if (first) return load(url);
+            setFirst(url);
+            update({ url });
           },
         }}
       />
@@ -201,6 +233,7 @@ export function DesktopTab({
       {config && first && (
         <div className="relative flex min-h-0 flex-1">
           <webview
+            key={first}
             ref={setView as (element: HTMLElement | null) => void}
             className="min-h-0 flex-1"
             partition={config.partition}
@@ -218,7 +251,8 @@ export function DesktopTab({
   );
 }
 
-function WebPage({ tab, update }: PageProps) {
+function WebPage(props: PageProps) {
+  const { tab, update } = props;
   const [history, setHistory] = useState(tab.url ? [tab.url] : []);
   const [index, setIndex] = useState(tab.url ? 0 : -1);
   const [generation, reload] = useState(0);
@@ -226,6 +260,12 @@ function WebPage({ tab, update }: PageProps) {
     setIndex(i);
     update({ url: history[i]! });
   }
+  function go(url: string) {
+    setHistory([...history.slice(0, index + 1), url]);
+    setIndex(index + 1);
+    update({ url });
+  }
+  useVisits(props, (url) => (url === tab.url ? reload(generation + 1) : go(url)));
   return (
     <>
       <AddressBar
@@ -235,10 +275,8 @@ function WebPage({ tab, update }: PageProps) {
           forward: index < history.length - 1 ? () => move(index + 1) : null,
           reload: () => reload(generation + 1),
           go: (url) => {
-            if (url === tab.url) return;
-            setHistory([...history.slice(0, index + 1), url]);
-            setIndex(index + 1);
-            update({ url });
+            update({ typed: true });
+            if (url !== tab.url) go(url);
           },
         }}
       />
@@ -256,7 +294,8 @@ function WebPage({ tab, update }: PageProps) {
   );
 }
 
-function changed(page: Page, { url, title }: { url?: string; title?: string }): Page {
+function changed(page: Page, { url, title, typed }: Change): Page {
+  if (typed) return { ...page, agent: null };
   if (url && url !== page.url) return { ...page, url, title: new URL(url).host, named: false };
   return title && !page.named ? { ...page, title } : page;
 }
@@ -291,6 +330,10 @@ function recall(key: string) {
 /** The keyboard is in the list, or in a menu or form opened from it. */
 const listInUse = () =>
   document.activeElement?.closest("#panel, dialog[data-av-menu]") instanceof Element;
+
+/** Somebody types an address: what an agent opens leaves the view and the keyboard alone. */
+const typing = () =>
+  document.activeElement?.matches("aside[data-browser-expanded] input[name=address]") === true;
 
 /** Agents' requests already opened. Kept across mounts: the store may still hold an old snapshot. */
 const handled = new Set<string>();
@@ -339,17 +382,43 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   const tabs = [...pages, ...live.filter((t) => !dismissed.includes(t.id))];
   const active = tabs.find((t) => t.id === selected) ?? tabs[0];
 
+  const strip = useRef<HTMLDivElement>(null);
+  const activeId = active?.id;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the tab that is shown into the row of tabs
+  useEffect(() => {
+    if (!shown || !activeId) return;
+    const tab = strip.current?.querySelector("[aria-pressed=true]")?.parentElement;
+    tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [shown, activeId]);
+
   const nextId = useRef(0);
-  const open = useStableCallback((url: string, name?: string | null, byAgent = false) => {
-    const id = "page-" + nextId.current++;
-    setPages((old) => [
-      ...old,
-      { id, url, title: name || (url ? new URL(url).host : gt`New tab`), named: !!name },
-    ]);
-    select(id);
-    const next = byAgent && takesList && listInUse() ? "waiting" : "open";
-    setState((old) => (old === "open" ? old : next));
+  const visits = useRef(new Map<string, Visit>());
+  const register = useStableCallback((id: string, visit: Visit | null) => {
+    if (visit) visits.current.set(id, visit);
+    else visits.current.delete(id);
   });
+  /** `from`: the agent that asked for it, and the tab it already has. */
+  const open = useStableCallback(
+    (url: string, from?: { agent: string | null; own?: Page | undefined }) => {
+      const { agent = null, own } = from ?? {};
+      const busy = !!from && typing();
+      let id = "page-" + nextId.current++;
+      if (own && !(busy && own === active)) {
+        id = own.id;
+        visits.current.get(id)?.(url);
+        setPages((old) =>
+          old.map((t) => (t.id === id ? { ...t, url, title: own.agent!, named: true } : t)),
+        );
+      } else {
+        const title = agent ?? (url ? new URL(url).host : gt`New tab`);
+        setPages((old) => [...old, { id, url, title, named: !!agent, agent }]);
+      }
+      // Said out loud: without a choice the first tab is shown, and that may now be another one.
+      select(busy && active ? active.id : id);
+      const next = from && takesList && listInUse() ? "waiting" : "open";
+      setState((old) => (old === "open" ? old : next));
+    },
+  );
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Terminal links and village anchors enter the same panel.
   useEffect(() => {
@@ -391,15 +460,22 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
     if (!visible || !snapshot) return;
     const requests = snapshot.browserOpen ?? [];
     for (const id of handled) if (!requests.some((item) => item.id === id)) handled.delete(id);
+    const agents = new Set<string>();
+    // The engine lists the newest first.
     for (const item of [...requests].reverse()) {
       if (handled.has(item.id) || !webUrl(item.url)) continue;
+      const agent = item.agentName || null;
+      // An agent's next page goes into the tab of the one before, which has to be there first.
+      if (agent && agents.has(agent)) continue;
+      if (agent) agents.add(agent);
       handled.add(item.id);
-      open(item.url, item.agentName, true);
+      const own = agent ? pages.find((page) => page.agent === agent) : undefined;
+      open(item.url, { agent, own });
       void client
         .post("browser/open/ack", { id: item.id }, Schema.Struct({ ok: Schema.Boolean }))
         .catch(() => setAckError(true));
     }
-  }, [snapshot, visible, open]);
+  }, [snapshot, visible, open, pages]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A waiting page opens once the keyboard has left the list.
   useEffect(() => {
@@ -494,7 +570,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
             />
           )}
           <div className="flex items-center gap-1 border-b p-1">
-            <div className="flex min-w-0 flex-1 overflow-x-auto">
+            <div ref={strip} className="flex min-w-0 flex-1 overflow-x-auto">
               {tabs.map((t) => (
                 <div key={t.id} className="flex shrink-0">
                   <button
@@ -559,6 +635,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
             >
               <PageView
                 tab={page}
+                register={register}
                 update={(change) =>
                   setPages((old) => old.map((t) => (t.id === page.id ? changed(t, change) : t)))
                 }

@@ -212,3 +212,142 @@ it("[parity:E6] the panel starts below the top bar, also when the bar wraps to m
   expect(panel.getBoundingClientRect().left).toBe(0);
   localStorage.removeItem("agentville.browser.expanded");
 });
+
+/** The panel, open on one tab, with an engine that passes on what agents open. */
+async function panelWithAgents() {
+  localStorage.removeItem("agentville.browser.expanded");
+  localStorage.removeItem("agentville.browser.width");
+  let request = 0;
+  const snapshot = { ...replaySnapshot(), browserOpen: [] as object[] };
+  const acknowledged: string[] = [];
+  const fetch = vi.spyOn(window, "fetch").mockImplementation(async (input, init) => {
+    if (!String(input).includes("browser/open/ack")) return Response.json(snapshot);
+    const { id } = JSON.parse(String(init?.body));
+    acknowledged.push(id);
+    snapshot.browserOpen = snapshot.browserOpen.filter((item) => !("id" in item) || item.id !== id);
+    return Response.json({ ok: true });
+  });
+  const screen = await render(<BrowserPanel covered={false} />);
+  await screen.getByRole("button", { name: "Browser" }).click();
+  return {
+    screen,
+    acknowledged,
+    /** Resolves once the panel has taken them. The engine lists the newest first. */
+    async agentOpens(...pages: { agent: string | null; url: string }[]) {
+      const items = pages.map(({ agent, url }) => ({
+        id: `request-${++request}-${url}`,
+        url: location.origin + "/favicon.ico?" + url,
+        agentName: agent,
+        at: request,
+      }));
+      snapshot.browserOpen = items.toReversed();
+      await vi.waitFor(
+        () => expect(acknowledged).toEqual(expect.arrayContaining(items.map(({ id }) => id))),
+        { timeout: 6_000 },
+      );
+    },
+    tabs: () =>
+      [
+        ...document.querySelectorAll('aside button[aria-pressed]:has(+ [aria-label="Close tab"])'),
+      ].map((tab) => (tab.getAttribute("aria-pressed") === "true" ? "*" : "") + tab.textContent),
+    frame: () =>
+      document.querySelector<HTMLIFrameElement>("[data-browser-page]:not([hidden]) iframe")?.src,
+    async [Symbol.asyncDispose]() {
+      await screen[Symbol.asyncDispose]();
+      fetch.mockRestore();
+    },
+  };
+}
+const at = (url: string) => location.origin + "/favicon.ico?" + url;
+
+it("[parity:E9] finding M113: an agent's page leaves the address somebody is typing alone", async () => {
+  await using panel = await panelWithAgents();
+  const { screen } = panel;
+  const address = screen.getByRole("textbox", { name: "Address or search" });
+  await address.click();
+  await userEvent.keyboard("exam");
+  const typing = document.activeElement as HTMLInputElement;
+  await panel.agentOpens({ agent: "Lead", url: "a" });
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["*New tab", "Lead"]));
+  await userEvent.keyboard("ple");
+  expect(document.activeElement).toBe(typing);
+  expect(typing.value).toBe("example");
+
+  // Also when it is the agent's own tab that is being typed in: then the page gets one beside it.
+  await screen.getByRole("button", { name: "Lead", exact: true }).click();
+  await address.click();
+  await userEvent.keyboard("x");
+  const second = document.activeElement as HTMLInputElement;
+  const typed = second.value;
+  await panel.agentOpens({ agent: "Lead", url: "b" });
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["New tab", "*Lead", "Lead"]));
+  expect(document.activeElement).toBe(second);
+  expect(second.value).toBe(typed);
+
+  // Nobody types: the page is shown.
+  second.blur();
+  await panel.agentOpens({ agent: "Other", url: "c" });
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["New tab", "Lead", "Lead", "*Other"]));
+  expect(panel.frame()).toBe(at("c"));
+});
+
+it("[parity:E9] finding M113: an agent's pages share one tab, with the way back", async () => {
+  await using panel = await panelWithAgents();
+  const { screen } = panel;
+  await panel.agentOpens({ agent: "Lead", url: "a" });
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["New tab", "*Lead"]));
+  await screen.getByRole("button", { name: "New tab", exact: true }).first().click();
+  await panel.agentOpens({ agent: "Lead", url: "b" });
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["New tab", "*Lead"]));
+  await vi.waitFor(() => expect(panel.frame()).toBe(at("b")));
+  await screen.getByRole("button", { name: "Back" }).click();
+  await vi.waitFor(() => expect(panel.frame()).toBe(at("a")));
+
+  // Opened again, the same address is loaded again.
+  const frame = document.querySelector("[data-browser-page]:not([hidden]) iframe");
+  await panel.agentOpens({ agent: null, url: "x" }, { agent: null, url: "y" });
+  await vi.waitFor(() => expect(panel.tabs()).toHaveLength(4));
+  await screen.getByRole("button", { name: location.host }).first().click();
+  await vi.waitFor(() => expect(panel.frame()).toBe(at("a")));
+  await panel.agentOpens({ agent: "Lead", url: "a" });
+  await vi.waitFor(() => expect(frame!.isConnected).toBe(false));
+  expect(panel.frame()).toBe(at("a"));
+  expect(panel.tabs()).toHaveLength(4);
+
+  // The person typed an address into it: it is theirs now, and the agent gets another one.
+  await screen.getByRole("textbox", { name: "Address or search" }).fill(at("mine"));
+  await userEvent.keyboard("{Enter}");
+  (document.activeElement as HTMLElement).blur();
+  await vi.waitFor(() => expect(panel.frame()).toBe(at("mine")));
+  await panel.agentOpens({ agent: "Lead", url: "c" }, { agent: "Lead", url: "d" });
+  await vi.waitFor(() => expect(panel.tabs()).toHaveLength(5));
+  expect(panel.tabs().at(-1)).toBe("*Lead");
+  // Both came at once: the later one is shown, and the way back leads to the other.
+  await vi.waitFor(() => expect(panel.frame()).toBe(at("d")));
+  await screen.getByRole("button", { name: "Back" }).click();
+  await vi.waitFor(() => expect(panel.frame()).toBe(at("c")));
+});
+
+it("[parity:E6] finding M42: the tab that is shown is in sight in the row of tabs", async () => {
+  await using panel = await panelWithAgents();
+  const { screen } = panel;
+  const inSight = () => {
+    const tab = document.querySelector('aside div > button[aria-pressed="true"]')!.parentElement!;
+    const row = tab.parentElement!.getBoundingClientRect();
+    const { left, right } = tab.getBoundingClientRect();
+    expect(left).toBeGreaterThanOrEqual(row.left - 1);
+    expect(right).toBeLessThanOrEqual(row.right + 1);
+  };
+  for (let count = 2; count <= 9; count++) {
+    await screen.getByRole("button", { name: "New tab", exact: true }).last().click();
+    await vi.waitFor(() => expect(panel.tabs()).toHaveLength(count));
+    await vi.waitFor(inSight);
+  }
+  await panel.agentOpens({ agent: "A lead with a long name", url: "a" });
+  await vi.waitFor(() => expect(panel.tabs().at(-1)).toBe("*A lead with a long name"));
+  await vi.waitFor(inSight);
+  // Out of sight behind the closed panel, it is in sight when that opens again.
+  await screen.getByRole("button", { name: "Collapse browser" }).click();
+  await screen.getByRole("button", { name: /^Browser \(/ }).click();
+  await vi.waitFor(inSight);
+});

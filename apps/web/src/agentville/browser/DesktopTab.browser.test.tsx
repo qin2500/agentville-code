@@ -11,8 +11,9 @@ it("[parity:E6] the desktop view goes back and forward by its own history and ne
   const changes: unknown[] = [];
   const props = (url: string) => ({
     config,
-    tab: { id: "page", url, title: "Example", named: false },
+    tab: { id: "page", url, title: "Example", named: false, agent: null },
     update: (change: unknown) => void changes.push(change),
+    register: () => {},
   });
   await using screen = await render(<DesktopTab {...props("https://example.com/a")} />);
   const view = document.querySelector("webview")!;
@@ -32,6 +33,7 @@ it("[parity:E6] the desktop view goes back and forward by its own history and ne
   await screen.getByRole("textbox", { name: "Address or search" }).fill("example.com/b");
   await screen.getByRole("button", { name: "Go" }).click();
   expect(calls).toEqual(["load https://example.com/b"]);
+  expect(changes.splice(0)).toEqual([{ typed: true }]);
   at = 1;
   navigated("https://ads.example.com/frame", false);
   navigated("https://example.com/b");
@@ -55,9 +57,14 @@ it("[parity:E6] the desktop view goes back and forward by its own history and ne
 /** The desktop view of a page, with the events Electron's sends when a page loads or fails. */
 async function desktopView(address = "https://example.com/a") {
   const changes: unknown[] = [];
-  const tab = { id: "page", url: address, title: "Example", named: false };
+  const tab = { id: "page", url: address, title: "Example", named: false, agent: null };
   const screen = await render(
-    <DesktopTab config={config} tab={tab} update={(change) => void changes.push(change)} />,
+    <DesktopTab
+      config={config}
+      tab={tab}
+      update={(change) => void changes.push(change)}
+      register={() => {}}
+    />,
   );
   const view = document.querySelector("webview")!;
   const calls: string[] = [];
@@ -92,12 +99,24 @@ async function desktopView(address = "https://example.com/a") {
 
 describe("[parity:E6] a page that can't load", () => {
   it.each([
-    [-105, "ERR_NAME_NOT_RESOLVED", "The address can't be found. Check that it is spelled correctly."],
+    [
+      -105,
+      "ERR_NAME_NOT_RESOLVED",
+      "The address can't be found. Check that it is spelled correctly.",
+    ],
     [-102, "ERR_CONNECTION_REFUSED", "The connection was refused. The server may not be running."],
     [-106, "ERR_INTERNET_DISCONNECTED", "There is no network connection."],
     [-118, "ERR_CONNECTION_TIMED_OUT", "The site took too long to answer."],
-    [-202, "ERR_CERT_AUTHORITY_INVALID", "The site's certificate isn't valid, so the connection wouldn't be safe."],
-    [-201, "ERR_CERT_DATE_INVALID", "The site's certificate isn't valid, so the connection wouldn't be safe."],
+    [
+      -202,
+      "ERR_CERT_AUTHORITY_INVALID",
+      "The site's certificate isn't valid, so the connection wouldn't be safe.",
+    ],
+    [
+      -201,
+      "ERR_CERT_DATE_INVALID",
+      "The site's certificate isn't valid, so the connection wouldn't be safe.",
+    ],
     [-107, "ERR_SSL_PROTOCOL_ERROR", "The site didn't offer a secure connection."],
     [-101, "ERR_CONNECTION_RESET", "The connection was cut off before the page arrived."],
     [-310, "ERR_TOO_MANY_REDIRECTS", "Something went wrong while the page was loading."],
@@ -122,9 +141,7 @@ describe("[parity:E6] a page that can't load", () => {
     page.start();
     page.fail(code, name, "https://ads.example/", isMainFrame);
     page.loaded("https://example.com/b");
-    await expect
-      .poll(() => page.changes)
-      .toEqual([{ url: "https://example.com/b" }]);
+    await expect.poll(() => page.changes).toEqual([{ url: "https://example.com/b" }]);
     expect(page.screen.getByRole("alert").query()).toBeNull();
   });
 
@@ -172,9 +189,7 @@ describe("[parity:E6] a page that can't load", () => {
     const { screen } = page;
     page.can.back = true;
     page.fail(-105, "ERR_NAME_NOT_RESOLVED", "https://nowhere.example/page");
-    await expect
-      .poll(() => page.changes)
-      .toEqual([{ url: "https://nowhere.example/page" }]);
+    await expect.poll(() => page.changes).toEqual([{ url: "https://nowhere.example/page" }]);
     const openExternal = vi.fn(async () => true);
     window.desktopBridge = { openExternal } as unknown as NonNullable<Window["desktopBridge"]>;
     try {
@@ -204,4 +219,50 @@ describe("[parity:E6] a page that can't load", () => {
     // Nothing of the empty page can be reached behind the message.
     expect(page.view.hasAttribute("inert")).toBe(true);
   });
+});
+
+it("[parity:E9] what an agent opens in its tab goes through the desktop view's own history", async () => {
+  using _fetch = stubGlobal("fetch", async () => Response.json(replaySnapshot()));
+  const visits: ((url: string) => void)[] = [];
+  const tab = { id: "page", url: "https://a.example/", title: "Lead", named: true, agent: "Lead" };
+  await using _screen = await render(
+    <DesktopTab
+      config={config}
+      tab={tab}
+      update={() => {}}
+      register={(id, visit) => void (id === "page" && visit && visits.push(visit))}
+    />,
+  );
+  const view = document.querySelector("webview")!;
+  const loaded: string[] = [];
+  Object.assign(view, { loadURL: async (url: string) => void loaded.push(url) });
+  visits.at(-1)!("https://a.example/next");
+  expect(loaded).toEqual(["https://a.example/next"]);
+  expect(document.querySelector("webview")).toBe(view);
+  expect(view.getAttribute("src")).toBe("https://a.example/");
+});
+
+it("[parity:E9] a second page that comes before the desktop view is ready is the one it loads", async () => {
+  using _fetch = stubGlobal("fetch", async () => Response.json(replaySnapshot()));
+  const visits: ((url: string) => void)[] = [];
+  const tab = { id: "page", url: "https://a.example/", title: "Lead", named: true, agent: "Lead" };
+  await using _screen = await render(
+    <DesktopTab
+      config={config}
+      tab={tab}
+      update={() => {}}
+      register={(id, visit) => void (id === "page" && visit && visits.push(visit))}
+    />,
+  );
+  Object.assign(document.querySelector("webview")!, {
+    loadURL: () => {
+      throw new Error("The WebView must be attached to the DOM and the dom-ready event emitted");
+    },
+  });
+  visits.at(-1)!("https://a.example/next");
+  await vi.waitFor(() =>
+    expect(
+      [...document.querySelectorAll("webview")].map((view) => view.getAttribute("src")),
+    ).toEqual(["https://a.example/next"]),
+  );
 });
