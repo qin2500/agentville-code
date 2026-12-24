@@ -311,18 +311,19 @@ describe("Agentville settings page", () => {
     expect(fake.writes).toEqual([]);
   });
 
-  it("keeps the browser-only settings disabled in the desktop app", async () => {
-    using _fake = engine();
+  it("changes account limits, providers and deadlines in the desktop app too", async () => {
+    using fake = engine();
     await using _screen = await render(settings({ desktop: true }));
-    await expect.element(box("Low priority")).toBeDisabled();
-    await expect.element(button("Providers")).toBeDisabled();
+    await expect.element(button("Providers")).toBeEnabled();
+    await box("Low priority").click();
+    await vi.waitFor(() => expect(fake.state.account.lowPriority).toBe(true));
     const seconds = page.getByRole("spinbutton", {
       name: /Seconds before outgoing|go out by themselves/,
     });
-    await expect.element(seconds).toBeDisabled();
-    await expect.element(button("Remove")).toBeEnabled();
-    await expect.element(box("Helper (Haiku)")).toBeEnabled();
-    await expect.element(page.getByText(/Do this in a browser signed in/).first()).toBeVisible();
+    await seconds.fill("60");
+    seconds.element().closest("form")!.querySelector("button")!.click();
+    await vi.waitFor(() => expect(fake.state.autoSendSeconds).toBe(60));
+    await expect.element(page.getByText(/in a browser/)).not.toBeInTheDocument();
   });
 
   it("says why nothing can be changed from another machine", async () => {

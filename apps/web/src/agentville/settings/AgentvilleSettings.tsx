@@ -31,7 +31,6 @@ import { Locked } from "./Locked";
 interface Locks {
   readonly settings: string | null;
   readonly accounts: string | null;
-  readonly browserOnly: string | null;
 }
 
 export function AgentvilleSettings() {
@@ -45,9 +44,6 @@ export function AgentvilleSettingsPage({ access }: { access: SettingsAccess }) {
   const locks: Locks = {
     settings: access.settingsDenied ? denied : null,
     accounts: access.accountsDenied ? denied : null,
-    browserOnly: access.desktop
-      ? gt`Do this in a browser signed in to Agentville Code on this machine.`
-      : null,
   };
 
   // A terminal opened from here (the gateway's) is drawn on the village page.
@@ -88,7 +84,7 @@ export function AgentvilleSettingsPage({ access }: { access: SettingsAccess }) {
       </Section>
       <Section id="agentville-providers" title={gt`Agent providers and handoff`}>
         {engine(
-          <Locked reason={locks.settings ?? locks.browserOnly}>
+          <Locked reason={locks.settings}>
             <p>
               <T>
                 Default provider, handoff when a provider is out, and limits on agents starting
@@ -175,7 +171,7 @@ function Usage({ locks }: { locks: Locks }) {
         )}
         <Autoswitch reading={spend} />
         <Network />
-        <Pool locked={locks.accounts ? null : locks.browserOnly} />
+        <Pool />
       </Locked>
       <Locked reason={locks.settings}>
         <Pause reading={pause} />
@@ -191,10 +187,7 @@ function Gateway({ locks }: { locks: Locks }) {
   if (snapshot?.gateway) {
     return (
       <Locked reason={locks.settings}>
-        <GatewaySettings
-          heading={false}
-          deadlinesLocked={locks.settings ? null : locks.browserOnly}
-        />
+        <GatewaySettings heading={false} />
       </Locked>
     );
   }

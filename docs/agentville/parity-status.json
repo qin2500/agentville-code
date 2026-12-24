@@ -916,7 +916,7 @@
       "apps/web/src/agentville/providers/model.test.ts",
       "packages/agentville-engine/upstream/test/provider-settings.test.mjs"
     ],
-    "note": "Real engine: default, order, handoff mode and wait survive a restart; with starts off an agent is refused, and the hourly limit stops the second start. Changing these needs a browser session: in the desktop app the section is locked and says so."
+    "note": "Real engine: default, order, handoff mode and wait survive a restart; with starts off an agent is refused, and the hourly limit stops the second start. Only a person can change these: in a signed-in browser, or in the desktop app, whose main process sends the change."
   },
   "G7": {
     "status": "done",

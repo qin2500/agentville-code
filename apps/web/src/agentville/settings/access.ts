@@ -15,7 +15,7 @@ export interface SettingsAccess {
   readonly settingsDenied: boolean;
   /** Lacks the permission to manage accounts. */
   readonly accountsDenied: boolean;
-  /** The desktop app signs in with a token; some settings need a signed-in browser. */
+  /** Runs in the desktop app, which offers its own updates. */
   readonly desktop: boolean;
 }
 
