@@ -112,7 +112,7 @@ export function MuxGrid(props: MuxGridProps) {
   return (
     <div
       ref={wrap}
-      className="relative flex min-h-0 flex-1"
+      className="relative flex min-h-0 min-w-0 flex-1"
       data-mux-grid=""
       onDragOver={(event) => {
         if (!isAgentDrag(event.dataTransfer)) return;

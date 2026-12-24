@@ -556,7 +556,7 @@ function EditAgent({
         <input
           className={field}
           name="name"
-          maxLength={120}
+          maxLength={80}
           placeholder={agent.name}
           defaultValue={current?.name ?? ""}
         />
