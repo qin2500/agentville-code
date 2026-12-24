@@ -94,6 +94,13 @@ async function villager(page: Page, id: string) {
 }
 
 type Agent = Record<string, unknown> & { id: string; project: string };
+const GAPS = [0, 40, 80, 120, 160, 220, 300, 400]; // ms between the clicks of a double click
+/** One press; `clickCount` 2 is the second of a double click, wherever the pointer is by then. */
+async function press(page: Page, { x, y }: { x: number; y: number }, clickCount: number) {
+  await page.mouse.move(x, y);
+  await page.mouse.down({ clickCount });
+  await page.mouse.up({ clickCount });
+}
 /** Changes what the page reads from the engine, poll by poll. */
 const withAgents = (page: Page, edit: (agents: Agent[]) => void) =>
   page.route("**/api/agentville/agents", async (route) => {
@@ -184,6 +191,39 @@ test.describe("villagers", () => {
     await expect(page.locator(`[data-agentville-terminal-pane="${db}"] pre.sr-only`)).toContainText(
       "fake-claude>",
     );
+  });
+
+  for (const gap of GAPS) {
+    test(`[parity:C4] a double click opens the villager under its first click, the clicks ${gap} ms apart`, async ({
+      page,
+    }) => {
+      await open(page);
+      const [db, solo] = [claudeId("leadBlocked"), claudeId("soloTurn")];
+      const [first, second] = [await villager(page, db), await villager(page, solo)];
+      await press(page, first, 1);
+      await page.waitForTimeout(gap);
+      await press(page, second, 2); // as if the other one had walked there
+      await expect(page.getByRole("region", { name: "Terminal: DB Lead" })).toBeVisible();
+      await expect(row(page, db)).toHaveAttribute("aria-current", "true");
+      await expect(page.getByRole("region", { name: /^Terminal: / })).toHaveCount(1);
+    });
+  }
+
+  test("[parity:C4] a villager that comes under the second click after one on open ground doesn't open", async ({
+    page,
+  }) => {
+    await open(page);
+    const [db, solo] = [claudeId("leadBlocked"), claudeId("soloTurn")];
+    const [passer, other] = [await villager(page, db), await villager(page, solo)];
+    const bounds = (await canvas(page).boundingBox())!;
+    await press(page, { x: bounds.x + 8, y: bounds.y + 8 }, 1);
+    await press(page, passer, 2);
+    await expect(page.locator('[data-av-row][aria-current="true"]')).toHaveCount(0);
+    expect((await scene(page))?.selected).toBeNull();
+    // The next double click is a new one, and opens only its own agent.
+    await page.mouse.dblclick(other.x, other.y);
+    await expect(row(page, solo)).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("region", { name: "Terminal: DB Lead" })).toHaveCount(0);
   });
 });
 

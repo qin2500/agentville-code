@@ -9,7 +9,6 @@ import * as NodePath from "node:path";
 import type { Page } from "playwright/test";
 
 import {
-  api,
   claudeId,
   expect,
   FAKE_STARTS,
@@ -68,7 +67,9 @@ test.describe("launching", () => {
     await expect(dialog).toContainText(cwd);
     expect(startedArgs(engine)).toEqual([]);
 
-    await dialog.getByRole("button", { name: "Start agent" }).click(LOOKED);
+    const start = dialog.getByRole("button", { name: "Start agent" });
+    await expect(start).toBeFocused();
+    await start.click(LOOKED);
     const done = page.getByRole("dialog", { name: "Started Release notes" });
     await expect(done.getByRole("status")).toContainText("New background job");
     expect(startedArgs(engine)).toEqual([
@@ -99,7 +100,6 @@ test.describe("launching", () => {
     await menuItem(page, claudeId("leadCi"), "Stop job…");
     const dialog = page.getByRole("dialog", { name: "Stop job" });
     await expect(dialog).toContainText("CI Lead");
-    await dialog.getByRole("button", { name: "Review…" }).click();
     await expect(dialog.locator("pre")).toHaveText(`claude stop ${short("leadCi")}`);
     expect(startedArgs(engine)).toEqual([]);
     await dialog.getByRole("button", { name: "Stop job", exact: true }).click(LOOKED);
@@ -115,23 +115,22 @@ test.describe("launching", () => {
     );
   });
 
-  test("fork starts a copy; an interactive session is never offered a stop [parity:B4]", async ({
+  test("fork starts a copy; stopping an interactive session only says how to [parity:B4]", async ({
     page,
     engine,
   }) => {
     await openVillage(page);
-    await row(page, claudeId("soloTurn")).click({ button: "right" });
-    await expect(page.getByRole("menuitem", { name: "Fork…" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Stop job…" })).toHaveCount(0);
-    const refused = await api(page).post("/act/preview", {
-      kind: "stop",
-      id: claudeId("soloTurn"),
-    });
-    expect(refused.status()).toBe(409);
-    expect(await refused.text()).toContain("This is an interactive session, not a background job.");
+    const dialog = page.getByRole("dialog");
+    await menuItem(page, claudeId("soloTurn"), "Stop…");
+    await expect(dialog.getByRole("alert")).toContainText(
+      "This is an interactive session, not a background job.",
+    );
+    await expect(dialog.getByRole("button", { name: "Stop job" })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close" }).last().click();
+    await expect(dialog).toBeHidden();
 
-    await page.getByRole("menuitem", { name: "Fork…" }).click();
-    const dialog = page.getByRole("dialog", { name: "Fork agent" });
+    await menuItem(page, claudeId("soloTurn"), "Fork…");
+    await expect(dialog).toHaveAccessibleName("Fork agent");
     await dialog.locator('input[name="name"]').fill("Explain, take two");
     await dialog.getByRole("button", { name: "Review…" }).click();
     await expect(dialog.locator("pre")).toHaveText(

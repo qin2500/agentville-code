@@ -23,6 +23,4 @@ export interface AgentAction {
   readonly title?: Msg;
   /** Why it can't run: the item stays, disabled, and says so. */
   readonly blocked?: (ctx: AgentActionContext) => string | Msg | null;
-  /** Asks before running, with this text. */
-  readonly confirm?: Msg;
 }

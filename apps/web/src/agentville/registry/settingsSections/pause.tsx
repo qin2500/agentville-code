@@ -1,4 +1,4 @@
-import { T, mSource, msg, useGT } from "gt-react";
+import { T, msg, useGT, useMessages } from "gt-react";
 import { UsagePause } from "@t3tools/agentville-client";
 import * as S from "effect/Schema";
 import { engine, useReading } from "../../usage/engine";
@@ -46,6 +46,7 @@ export default function Pause({
 }: {
   reading: ReturnType<typeof useReading<typeof UsagePause.Type>>;
 }) {
+  const m = useMessages();
   const sub = useReading("sub-limit", toggle);
   const compact = useReading("switch-compact", toggle);
   // Three requests, one section: the same trouble is told once.
@@ -63,7 +64,7 @@ export default function Pause({
       <Option
         reading={reading}
         path="usage-pause"
-        label={mSource(msg("Pause agents when all accounts are out"))}
+        label={m(msg("Pause agents when all accounts are out"))}
       />
       <p>
         <T>Agents resume in stages when usage returns.</T>
@@ -71,12 +72,12 @@ export default function Pause({
       <Option
         reading={sub}
         path="sub-limit"
-        label={mSource(msg("Tell parents to resume subagents stopped by limits"))}
+        label={m(msg("Tell parents to resume subagents stopped by limits"))}
       />
       <Option
         reading={compact}
         path="switch-compact"
-        label={mSource(msg("Compact large idle jobs when switching"))}
+        label={m(msg("Compact large idle jobs when switching"))}
       />
     </section>
   );

@@ -63,6 +63,7 @@ export function engine() {
   const timers = fakeTimers({ now: START });
   localStorage.removeItem("va.autoswitch.seen");
   localStorage.removeItem("agentville.fleet.nudge");
+  localStorage.removeItem("agentville.handoffs.told");
   const state = {
     down: null as Down | null,
     /** What our server says while the engine is `down`. */
@@ -70,10 +71,12 @@ export function engine() {
     pause: { enabled: true, state: "idle", until: null as number | null, agents: [] as object[] },
     autoSwitch: { enabled: true, last: null as object | null, blocked: null as object | null },
     snapshot: {} as object,
+    handoffs: [] as object[],
   };
   const requests = holdRequests(() => "portHolder" in state.status);
   const respond = (path: string) => {
     if (path === "agents") return Response.json({ ...replaySnapshot(), ...state.snapshot });
+    if (path === "handoffs") return Response.json({ handoffs: state.handoffs });
     if (path === "usage-pause") return Response.json(state.pause);
     if (path === "spend?minutes=60") {
       const none = { input: 0, output: 0, cacheRead: 0, tokens: 0 };

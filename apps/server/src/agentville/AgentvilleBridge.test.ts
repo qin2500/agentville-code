@@ -104,7 +104,9 @@ it("sends exactly the BridgeThread fields, and nothing for a fact that would not
   const noisy = { ...thread, title: "secret", latestVisibleMessage: { text: "secret" } };
   expect(JSON.stringify(fact("local", noisy, metadata))).not.toContain("secret");
   // A title only when the user chose one; otherwise a fixed placeholder.
-  expect(fact("local", thread, { ...metadata, chosenTitle: null })?.title).toBe("T3 thread");
+  expect(fact("local", thread, { ...metadata, chosenTitle: null })?.title).toBe(
+    "Agentville Code thread",
+  );
   const frames: unknown[] = [];
   publisher("local", (frame) => frames.push(frame))(
     [{ ...thread, lineage: { ...thread.lineage, parentThreadId: 42 as never } }],

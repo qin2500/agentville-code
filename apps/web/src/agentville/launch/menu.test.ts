@@ -44,21 +44,32 @@ it("[parity:B3] [parity:B4] [parity:B5] keeps job actions behind review and excl
     expect(action(id).when(ctx)).toBe(true);
     expect(action(id).when({ ...ctx, agent: { ...job, owner: "t3" } })).toBe(false);
   }
-  for (const kind of ["stop", "fork"]) {
+  for (const kind of ["stop", "fork", "bypass"]) {
     await action(kind).run(ctx);
     expect(useLaunch.getState().request).toEqual({ kind, agent: job });
     useLaunch.setState({ request: null });
   }
-  expect(action("bypass").confirm).toBeTruthy();
   expect(
     action("bypass").when({ ...ctx, agent: { ...job, permissionMode: "bypassPermissions" } }),
   ).toBe(false);
+  // A running session is offered it too: the engine says how to stop one.
+  expect(action("stop").when({ ...ctx, agent: { ...job, kind: "session", live: true } })).toBe(
+    true,
+  );
+  expect(action("stop").when({ ...ctx, agent: { ...job, bucket: "resting", live: false } })).toBe(
+    false,
+  );
 });
 
 it("[parity:B6] checks current state again after the menu opens", async () => {
   const open = action("open-external");
   await poll(job);
   expect(open.when(ctx)).toBe(true);
+  expect(open.blocked?.(ctx)).toBeNull();
+  // In the built-in terminal it stays in the menu and says why.
+  await poll(job, [job.id]);
+  expect(open.when(ctx)).toBe(true);
+  expect(open.blocked?.(ctx)).toContain("built-in terminal");
   for (const [agent, running] of [
     [{ ...job, reopened: "elsewhere" }, []],
     [job, [job.id]],

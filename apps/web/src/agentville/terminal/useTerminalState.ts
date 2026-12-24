@@ -1,7 +1,7 @@
 import { useGT } from "gt-react";
 import { useSyncExternalStore } from "react";
 
-import type { TerminalHandle } from "./handle";
+import type { TerminalBelow, TerminalHandle } from "./handle";
 import type { TerminalNotice, TerminalSessionState, TerminalStatus } from "./session";
 
 const noSubscribe = () => () => {};
@@ -13,6 +13,11 @@ export function useTerminalState(handle: TerminalHandle | null): TerminalSession
     handle?.session.subscribe ?? noSubscribe,
     handle?.session.getState ?? noState,
   );
+}
+
+/** What a view that is scrolled back hides below it; null at the bottom. */
+export function useTerminalBelow(handle: TerminalHandle | null): TerminalBelow {
+  return useSyncExternalStore(handle?.subscribeBelow ?? noSubscribe, handle?.getBelow ?? noState);
 }
 
 export interface StatusText {

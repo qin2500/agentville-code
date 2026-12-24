@@ -1,10 +1,11 @@
-import { T, mSource, msg, useGT } from "gt-react";
+import { T, msg, useGT, useMessages } from "gt-react";
 import { UsageAccounts } from "@t3tools/agentville-client";
 import { useState } from "react";
 import { updateAccount, useReading } from "../../usage/engine";
 
 export default function Pool() {
   const gt = useGT();
+  const m = useMessages();
   const { data, error, unsaved, saving, save } = useReading("accounts", UsageAccounts);
   const [changing, setChanging] = useState("");
   function update(
@@ -30,10 +31,10 @@ export default function Pool() {
           <p>
             <T>Pool ·</T>{" "}
             {data.active === "pool"
-              ? mSource(msg("Active"))
+              ? m(msg("Active"))
               : data.pool.available
-                ? mSource(msg("Available"))
-                : mSource(msg("Unavailable"))}
+                ? m(msg("Available"))
+                : m(msg("Unavailable"))}
           </p>
           <p>
             <T>
@@ -51,8 +52,8 @@ export default function Pool() {
             <fieldset key={a.id} disabled={saving} className="space-y-1 rounded-md border p-2">
               <legend>
                 {a.label}
-                {a.orgKind !== "personal" ? mSource(msg(" · Company rules")) : ""}
-                {data.active === a.id ? mSource(msg(" · Active")) : ""}
+                {a.orgKind !== "personal" ? m(msg(" · Company rules")) : ""}
+                {data.active === a.id ? m(msg(" · Active")) : ""}
               </legend>
               <div className="flex gap-4">
                 {(["lowPriority", "quarantine"] as const).map((flag) => (
@@ -74,9 +75,7 @@ export default function Pool() {
                             )
                       }
                     />{" "}
-                    {flag === "lowPriority"
-                      ? mSource(msg("Low priority"))
-                      : mSource(msg("Quarantine"))}
+                    {flag === "lowPriority" ? m(msg("Low priority")) : m(msg("Quarantine"))}
                   </label>
                 ))}
               </div>

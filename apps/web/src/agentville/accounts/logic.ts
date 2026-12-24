@@ -14,6 +14,8 @@ import type {
 } from "@t3tools/agentville-client";
 import { mSource, msg, type M } from "gt-react";
 
+import { time } from "../usage/display";
+
 export type MessageResolver = M;
 
 export const LOGIN_CMD = "claude auth login";
@@ -454,7 +456,22 @@ const isLoginExpired = (usage: Pick<AccountUsageEntry, "error"> | null | undefin
 export const needsSignIn = (usage: Pick<AccountUsageEntry, "error"> | null | undefined): boolean =>
   isLoginExpired(usage) ||
   (typeof usage?.error === "string" &&
-    /^(Couldn't refresh the login|Saved login is missing)/.test(usage.error));
+    /^(Couldn't refresh the login|Saved login is missing|Not signed in)/.test(usage.error));
+
+/**
+ * Why the engine put a switch back before it touched a job, from its one English sentence. Null for
+ * anything else, whose whole reason is then shown.
+ */
+export function unconfirmedLogin(
+  reason: string | null | undefined,
+): { readonly cause: string; readonly signIn: boolean } | null {
+  const cause = /^The new login couldn't be confirmed \((.+)\); everything was put back$/.exec(
+    reason ?? "",
+  )?.[1];
+  if (!cause) return null;
+  // The others are a store or a network that did not answer: the login may be fine.
+  return { cause, signIn: /different account|no login stored|login rejected/.test(cause) };
+}
 
 export function reserveValidation(
   value: string,
@@ -497,25 +514,27 @@ export function formatApiError(
   return error.message;
 }
 
-/** Why the engine can't switch accounts by itself; too big a login has its own text. `menu` adds what to do there. */
+/**
+ * Why the engine can't switch accounts by itself; too big a login has its own text. `pool`: said in
+ * a menu that offers the pool, which the engine never takes by itself.
+ */
 export function blockedText(
   blocked: { readonly why?: string | null | undefined; readonly until?: number | null | undefined },
   resolve: MessageResolver = mSource,
-  menu = false,
+  pool = false,
 ): string {
   const at = Number(blocked.until);
   let reason = String(blocked.why || resolve(msg("no account to switch to"))).replace(
     /[.\s]+$/,
     "",
   );
-  if (menu && blocked.why === "all accounts low") {
+  if (pool && blocked.why === "all accounts low") {
     reason = resolve(
       msg`${{ reason }} (the pool was not chosen; switch to it by hand from this menu if you want it)`,
     );
   }
   if (at > 0) {
-    const time = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    reason = resolve(msg`${{ reason }} · resumes ~${{ time }}`);
+    reason = resolve(msg`${{ reason }} · resumes ~${{ time: time(at) }}`);
   }
   return resolve(msg`Auto-switch can't move: ${{ reason }}`);
 }
@@ -528,7 +547,8 @@ export function computeTrouble(
 ): { readonly text: string; readonly blocked?: boolean } {
   const blocked = list?.autoSwitch?.blocked;
   if (blocked && blocked.reason !== "too_big") {
-    return { text: blockedText(blocked, resolve, true), blocked: true };
+    const pool = list.pool.available && currentId !== "pool";
+    return { text: blockedText(blocked, resolve, pool), blocked: true };
   }
   if (!currentId) return { text: "" };
   const reading = usage.get(currentId);
@@ -542,8 +562,11 @@ export function computeTrouble(
     const summary = high
       .map(([name, win]) => `${resolve(name)} ${Math.round(win!.used)}%`)
       .join(", ");
+    const out = high.some(([, win]) => Math.round(win!.used) >= 100);
     return {
-      text: resolve(msg`Active account almost out: ${{ summary }}`),
+      text: out
+        ? resolve(msg`Active account is out of usage: ${{ summary }}`)
+        : resolve(msg`Active account almost out: ${{ summary }}`),
       blocked: false,
     };
   }

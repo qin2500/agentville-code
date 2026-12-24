@@ -80,7 +80,7 @@ function candidate(environmentId: string, thread: Shell, metadata: Metadata | un
     providerThreadId: metadata?.providerThreadId ?? null,
     projectPath: thread.worktreePath ?? metadata?.projectPath ?? null,
     // T3 can seed the default title from the first prompt.
-    title: metadata?.chosenTitle?.slice(0, 120) ?? "T3 thread",
+    title: metadata?.chosenTitle?.slice(0, 120) ?? "Agentville Code thread",
     runStatus:
       thread.activityRunStatus != null ||
       ["preparing", "queued", "starting", "running", "waiting"].includes(thread.status)

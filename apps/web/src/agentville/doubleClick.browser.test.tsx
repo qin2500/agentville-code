@@ -337,13 +337,18 @@ describe.each([
     expect(asked.acted).toEqual(["restore/run"]);
   });
 
-  it.each(GAPS)("[parity:B3] %i ms after Review, no job stops", async (gap) => {
+  it.each(GAPS)("[parity:B3] %i ms after the question comes up, no job stops", async (gap) => {
     using asked = engine();
-    await using _screen = await render(<LaunchDialog />);
+    const stop = () =>
+      useLaunch.setState({ request: { kind: "stop", agent: asked.agents[0] as never } });
+    await using _screen = await render(
+      <>
+        <button onClick={stop}>Menu item</button>
+        <LaunchDialog />
+      </>,
+    );
     await vi.waitFor(() => expect(villageStore.getState()).toBeTruthy());
-    useLaunch.setState({ request: { kind: "stop", agent: asked.agents[0] as never } });
-    await expect.element(button("Review…")).toBeEnabled();
-    press(button("Review…").element());
+    press(button("Menu item").element());
     await secondClick("Stop job", gap, detail);
     expect(asked.acted).toEqual([]);
     await secondClick("Stop job", 600, 1);
@@ -355,8 +360,6 @@ describe.each([
     using asked = engine();
     await using _screen = await render(<LaunchDialog />);
     useLaunch.setState({ request: { kind: "stop", agent: asked.agents[0] as never } });
-    await expect.element(button("Review…")).toBeEnabled();
-    press(button("Review…").element());
     await until(enabled("Stop job"));
     await passes(600);
     press(button("Stop job").element());

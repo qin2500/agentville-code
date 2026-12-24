@@ -122,13 +122,8 @@ it("[parity:C14] [parity:C15] renders visible Replay agents on /village, pauses 
   visibility.mockReturnValue("visible");
   document.dispatchEvent(new Event("visibilitychange"));
   const rect = canvas.describe().agents[0]!.rect!;
-  const bounds = canvas.getBoundingClientRect();
-  canvas.dispatchEvent(
-    new MouseEvent("dblclick", {
-      bubbles: true,
-      clientX: bounds.left + rect.x + rect.w / 2,
-      clientY: bounds.top + rect.y + rect.h / 2,
-    }),
-  );
+  await userEvent.dblClick(canvas, {
+    position: { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 },
+  });
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/local/replay-1"));
 });

@@ -1,5 +1,5 @@
 import { EngineRequestError } from "@t3tools/agentville-client";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { DialogTitle } from "../../components/ui/dialog";
@@ -25,6 +25,7 @@ export function Messages({
   onStepBack: (back: (() => void) | null) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const message = useRef<HTMLTextAreaElement>(null);
   // With the text goes who it was for: it must not come back addressed to more people, so a text
   // for one agent stays out of the message to many.
@@ -108,7 +109,7 @@ export function Messages({
         setPreview({ ...p, recipients: [{ id: p.id, name: p.name }] });
       } else setPreview(await api<Preview>("broadcast/preview", { ids, text }));
     } catch (e) {
-      setError(failureReason(e));
+      setError(failureReason(e, m));
     }
     setBusy(false);
   }
@@ -140,7 +141,7 @@ export function Messages({
       setExcluded([]);
       setTarget("");
     } catch (e) {
-      setError(failureReason(e));
+      setError(failureReason(e, m));
       if (e instanceof EngineRequestError) {
         setResults(undefined);
         if (e.status === 409) setPreview(undefined);

@@ -23,7 +23,6 @@ import * as Layer from "effect/Layer";
 import * as NodeNet from "node:net";
 import * as Option from "effect/Option";
 import {
-  FetchHttpClient,
   HttpClient,
   HttpClientRequest,
   HttpMethod,
@@ -34,6 +33,7 @@ import {
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
+import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 
 import {
@@ -68,7 +68,11 @@ export interface EngineRoute {
    * route that reads the header, with a comment on the entry saying which check it unlocks.
    */
   readonly ui?: true;
-  /** How long to wait for the engine's answer, for a route that outlasts the default. */
+  /**
+   * How long to wait for the engine's answer, for a route that may outlast the default. Longer than
+   * the engine's own waits, which the entry's comment names: giving up first reports a failure
+   * while the engine goes on.
+   */
   readonly timeout?: Duration.Input;
   /**
    * A decision only the person at the page may make: the request needs a browser session cookie
@@ -120,13 +124,15 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("GET", "/accounts", AuthProvidersManageScope),
   // The engine honours `force: true` (discard a pending provider sign-in) only with the UI header.
   route("POST", "/accounts/add/start", AuthProvidersManageScope, { ui: true, humanOnly: true }),
-  route("POST", "/accounts/add/finish", AuthProvidersManageScope),
+  // An Antigravity sign-in is checked by its CLI, for up to 40 seconds.
+  route("POST", "/accounts/add/finish", AuthProvidersManageScope, { timeout: "1 minute" }),
   route("POST", "/accounts/add/cancel", AuthProvidersManageScope),
   route("GET", "/handoffs", AuthOrchestrationReadScope),
   route("POST", "/handoffs/:id/approve", AuthOrchestrationOperateScope),
   route("POST", "/handoffs/:id/retry", AuthOrchestrationOperateScope),
   route("POST", "/handoffs/:id/dismiss", AuthOrchestrationOperateScope),
-  route("POST", "/handoffs/:id/undo", AuthOrchestrationOperateScope),
+  // Lets a running handoff finish (10 minutes), then stops one agent and resumes the other.
+  route("POST", "/handoffs/:id/undo", AuthOrchestrationOperateScope, { timeout: "15 minutes" }),
   route("POST", "/account/undo", AuthProvidersManageScope),
   route("PATCH", "/accounts/:id", AuthProvidersManageScope, { humanOnly: true }),
   route("GET", "/spend", AuthOrchestrationReadScope),
@@ -140,8 +146,9 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/autoswitch", AuthProvidersManageScope),
   route("POST", "/usage-pause", AuthSettingsWriteScope),
   route("POST", "/network/work", AuthProvidersManageScope),
-  route("POST", "/vpn/setup", AuthSettingsWriteScope),
-  route("POST", "/vpn/enabled", AuthSettingsWriteScope),
+  // Both ask the VPN helper app, which has 45 seconds.
+  route("POST", "/vpn/setup", AuthSettingsWriteScope, { timeout: "1 minute" }),
+  route("POST", "/vpn/enabled", AuthSettingsWriteScope, { timeout: "1 minute" }),
   route("POST", "/sub-limit", AuthSettingsWriteScope),
   route("POST", "/switch-compact", AuthSettingsWriteScope),
   route("POST", "/broadcast/preview", AuthOrchestrationOperateScope),
@@ -173,6 +180,7 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/gateway/route/decide", AuthOrchestrationOperateScope, {
     ui: true, // The engine check named above.
     humanOnly: true,
+    timeout: "5 minutes", // Restarts a stopped agent (2 minutes) and waits for its inbox (1 minute).
   }),
   // The engine checks the UI header to hold a pending message.
   route("POST", "/gateway/outbox/hold", AuthOrchestrationOperateScope, { ui: true }),
@@ -186,6 +194,7 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("POST", "/gateway/outbox/decide", AuthOrchestrationOperateScope, {
     ui: true, // The engine check named above.
     humanOnly: true,
+    timeout: "1 minute", // An approved message is sent at once; its sender has 30 seconds.
   }),
   route("GET", "/models", AuthOrchestrationReadScope),
   route("GET", "/world-plan", AuthOrchestrationReadScope),
@@ -193,17 +202,30 @@ export const ENGINE_ROUTES: ReadonlyArray<EngineRoute> = [
   route("PATCH", "/overrides/:id", AuthSettingsWriteScope),
   route("GET", "/act/options", AuthOrchestrationReadScope),
   route("POST", "/act/preview", AuthOrchestrationOperateScope),
-  route("POST", "/act/run", AuthOrchestrationOperateScope),
-  route("POST", "/agents/:id/bypass", AuthOrchestrationOperateScope),
+  // The agent's CLI has a minute to start or stop the job.
+  route("POST", "/act/run", AuthOrchestrationOperateScope, { timeout: "2 minutes" }),
+  // Waits for the agent's turn to end (2 minutes), restarts it (2) and checks its mode (1).
+  route("POST", "/agents/:id/bypass", AuthOrchestrationOperateScope, { timeout: "6 minutes" }),
   route("POST", "/open/:id", AuthTerminalOperateScope),
   // The engine requires its page header before showing a native folder picker.
-  route("POST", "/pick-folder", AuthOrchestrationOperateScope, { ui: true, humanOnly: true }),
+  route("POST", "/pick-folder", AuthOrchestrationOperateScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+    timeout: "11 minutes", // The person has 10 minutes to choose.
+  }),
   route("GET", "/account", AuthOrchestrationReadScope),
-  route("POST", "/account/switch", AuthProvidersManageScope),
-  route("GET", "/accounts/usage", AuthOrchestrationReadScope),
-  route("POST", "/accounts/capture", AuthProvidersManageScope),
+  // A switch to or from the pool waits for the VPN and restarts idle jobs one at a time.
+  route("POST", "/account/switch", AuthProvidersManageScope, { timeout: "15 minutes" }),
+  // A fresh reading asks Anthropic, then Antigravity's CLI (40 seconds).
+  route("GET", "/accounts/usage", AuthOrchestrationReadScope, { timeout: "2 minutes" }),
+  // Reads the Keychain and asks Anthropic whose login it is, 10 and 15 seconds each time.
+  route("POST", "/accounts/capture", AuthProvidersManageScope, { timeout: "1 minute" }),
   // The engine refuses a free reset without the UI header: spending one is the person's choice.
-  route("POST", "/accounts/free-reset", AuthProvidersManageScope, { ui: true, humanOnly: true }),
+  route("POST", "/accounts/free-reset", AuthProvidersManageScope, {
+    ui: true, // The engine check named above.
+    humanOnly: true,
+    timeout: "3 minutes", // Reads the usage, spends the reset in Claude Code (1 minute), reads again.
+  }),
   // The engine watches a claude.ai reset only for its page: the person was just sent there to spend it.
   route("POST", "/accounts/free-reset-web", AuthProvidersManageScope, {
     ui: true, // The engine check named above.
@@ -466,7 +488,6 @@ const proxyHttp = Effect.fn("AgentvilleProxy.proxyHttp")(function* (
   const response = yield* httpClient
     .execute(upstreamRequest)
     .pipe(
-      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
       Effect.timeout(timeout),
       reads ? Effect.raceFirst(portTaken) : (self) => self,
       Effect.option,
@@ -701,7 +722,12 @@ export const routesLayer = Layer.unwrap(
   Effect.gen(function* () {
     const engine = yield* AgentvilleEngine.AgentvilleEngine;
     const { desktopHumanSecretHash } = yield* ServerConfig.ServerConfig;
-    const withEngine = Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine);
+    const httpClient = yield* HttpClient.HttpClient;
+    const withEngine = <A, E, R>(handler: Effect.Effect<A, E, R>) =>
+      handler.pipe(
+        Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+      );
     const withPortHolder = yield* makeWithPortHolder(engine.baseUrl);
     const portTaken = untilPortTaken(
       yield* Effect.cachedWithTTL(Effect.flatMap(engine.status, withPortHolder), SHARED_ANSWER),
@@ -716,4 +742,6 @@ export const routesLayer = Layer.unwrap(
       HttpRouter.add("*", `${ARTIFACT_VIEW_PREFIX}/*`, withEngine(artifactHandler(portTaken))),
     );
   }),
-);
+  // Not the server's fetch: that gives up after 5 minutes without an answer, whatever `timeout`
+  // says. This client follows no redirects either, so the engine's never leave the machine.
+).pipe(Layer.provide(NodeHttpClient.layerUndici));

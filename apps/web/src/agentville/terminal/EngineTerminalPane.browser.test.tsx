@@ -6,7 +6,7 @@
  */
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { EngineTerminalPane } from "./EngineTerminalPane";
@@ -333,6 +333,25 @@ it("[parity:B11] typing in a scrolled-back view jumps to the bottom; reports and
     new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
   );
   expect(terminal.isAtBottom()).toBe(true);
+});
+
+it("[parity:B11] offers the way back down while scrolled up, and says when there is new output", async () => {
+  using engine = engineFixture();
+  const { fake } = engine;
+  fake.snapshot = () => Array.from({ length: 120 }, (_, i) => `line ${i}`).join("\r\n");
+  await using pane = await mountPane(fake);
+  const terminal = pane.handle.terminal!;
+  const down = page.getByRole("button", { name: /^↓/ });
+  await vi.waitFor(() => expect(terminal.isAtBottom()).toBe(true));
+  await expect.element(down).not.toBeInTheDocument();
+  await userEvent.keyboard("{Shift>}{PageUp}{/Shift}");
+  await expect.element(down).toHaveTextContent("↓ Latest");
+  pane.socket().output("\r\none more line");
+  await expect.element(down).toHaveTextContent("↓ New output");
+  await down.click();
+  await expect.element(down).not.toBeInTheDocument();
+  expect(terminal.isAtBottom()).toBe(true);
+  expect(document.activeElement).toBe(terminal.input);
 });
 
 it("switching away and back keeps the terminal live: no second attach, same content", async () => {

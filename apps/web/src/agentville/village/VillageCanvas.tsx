@@ -18,6 +18,7 @@ import { useTown, TownConflict } from "../worlds/town";
 import { stillVillage } from "../prefs";
 import { PeekColumn } from "./PeekColumn";
 import { usePeekStore } from "./peekStore";
+import { keepFirstClick } from "./doubleClick";
 import { loadPlan, villageStore } from "./store";
 import { villageFps, watchVisibility } from "./visibility";
 import "./village.css";
@@ -131,10 +132,20 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
       if (agent) switchOpenTerminal(agent);
     }
+    function activate(id: string, at: { x: number; y: number }) {
+      const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
+      if (!agent) return;
+      activateAgent(
+        agent,
+        at,
+        (params) => void navigate({ to: "/$environmentId/$threadId", params }),
+      );
+    }
+    const listeners = new AbortController();
     const village = createVillage(
       {
+        ...keepFirstClick(canvas, { select, activate }, listeners.signal),
         visible,
-        select,
         menu: openAgentMenu,
         openPanel: (href = null) => setDock(href),
         // After each frame. The village fits the whole island when it is built and whenever its size
@@ -156,15 +167,6 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
         showQuiet() {
           localStorage.setItem("va.hideQuiet", "false");
           window.dispatchEvent(new Event("agentville:hide-quiet"));
-        },
-        activate(id, at) {
-          const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
-          if (!agent) return;
-          activateAgent(
-            agent,
-            at,
-            (params) => void navigate({ to: "/$environmentId/$threadId", params }),
-          );
         },
       },
       {
@@ -273,7 +275,6 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       else return;
       event.preventDefault();
     }
-    const listeners = new AbortController();
     const options = { signal: listeners.signal };
     if (!peek) {
       window.addEventListener("agentville:reveal", reveal, options);

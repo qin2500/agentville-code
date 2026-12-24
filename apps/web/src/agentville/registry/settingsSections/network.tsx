@@ -1,9 +1,10 @@
-import { T, mSource, msg, useGT } from "gt-react";
+import { T, msg, useGT, useMessages } from "gt-react";
 import { WorkNetwork } from "@t3tools/agentville-client";
 import { engine, useReading } from "../../usage/engine";
 
 export default function Network() {
   const gt = useGT();
+  const m = useMessages();
   const { data, error, unsaved, saving, save } = useReading("network", WorkNetwork);
   const current = data?.current;
   return (
@@ -21,8 +22,8 @@ export default function Network() {
           <>
             <p>
               {current.work
-                ? mSource(msg("Work Wi-Fi · quarantine accounts are off limits here."))
-                : mSource(msg("Away from work · auto-switch prefers quarantine accounts."))}
+                ? m(msg("Work Wi-Fi · quarantine accounts are off limits here."))
+                : m(msg("Away from work · auto-switch prefers quarantine accounts."))}
             </p>
             <button
               className="underline"
@@ -35,8 +36,8 @@ export default function Network() {
               }
             >
               {current.work
-                ? mSource(msg("Unmark this network"))
-                : mSource(msg("Mark this network as work Wi-Fi"))}
+                ? m(msg("Unmark this network"))
+                : m(msg("Mark this network as work Wi-Fi"))}
             </button>
           </>
         ) : (

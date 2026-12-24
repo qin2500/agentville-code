@@ -249,6 +249,75 @@ test("an agent can be found, renamed and re-roled with the keyboard alone [parit
   });
 });
 
+const VIEWS = [
+  ["team", "[data-av-row]", "[parity:D1]"],
+  ["tree", '[role="treeitem"]', "[parity:D2]"],
+  ["models", "tr", "[parity:D3]"],
+] as const;
+for (const [view, cell, id] of VIEWS) {
+  test(`in ${view}, a double click opens the agent under its first click, whatever a poll moves in between ${id}`, async ({
+    page,
+  }) => {
+    test.setTimeout(300_000); // it opens the page once for each gap
+    const [db, ci] = [claudeId("leadBlocked"), claudeId("leadCi")];
+    let gone = "";
+    await page.route("**/api/agentville/agents", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { agents: Array<{ id: string }> };
+      body.agents = body.agents.filter((agent) => agent.id !== gone);
+      await route.fulfill({ response, json: body });
+    });
+    await page.addInitScript(
+      ([mode, boss]) => {
+        localStorage.clear();
+        localStorage.setItem("va.panel", '"docked"');
+        localStorage.setItem("va.view", JSON.stringify({ docked: mode, full: mode }));
+        localStorage.setItem("va.teamOpen", JSON.stringify([boss]));
+      },
+      [view, claudeId("boss")] as const,
+    );
+    await page.setViewportSize({ width: 1440, height: 1400 });
+    const place = (agent: string) =>
+      page.locator(`[data-av-panel] ${cell}[data-agent-id="${agent}"]`);
+    const spot = async (agent: string) => {
+      await place(agent).hover({ position: { x: 90, y: 10 } }); // waits until it no longer moves
+      const box = (await place(agent).boundingBox())!;
+      return { x: box.x + 90, y: box.y + 10 };
+    };
+    for (const gap of [0, 40, 80, 120, 160, 220, 300, 400]) {
+      gone = "";
+      await openVillage(page);
+      const [above, target] = (await spot(db)).y < (await spot(ci)).y ? [db, ci] : [ci, db];
+      const at = await spot(target);
+      await page.mouse.down();
+      await page.mouse.up();
+      gone = above;
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // polls at once
+      await expect(place(above)).toHaveCount(0);
+      await page.waitForTimeout(gap);
+      const under = await page.evaluate(
+        ({ x, y }) =>
+          document
+            .elementFromPoint(x, y)
+            ?.closest("[data-agent-id]")
+            ?.getAttribute("data-agent-id"),
+        at,
+      );
+      expect(under).not.toBe(target);
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+      const terminal = page.getByRole("region", { name: /^Terminal: / });
+      await expect(terminal, `${gap} ms apart`).toHaveAccessibleName(
+        `Terminal: ${target === db ? "DB Lead" : "CI Lead"}`,
+      );
+      await expect(place(target)).toHaveAttribute(
+        view === "team" ? "aria-current" : "aria-selected",
+        "true",
+      );
+    }
+  });
+}
+
 test.describe("odd names and a Codex spawn edge", () => {
   test.use({ engineHome: "edge" });
   // `prepareEdgeHome` numbers its sessions in the order of its names; `denied` comes last.

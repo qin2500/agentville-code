@@ -1,6 +1,6 @@
 import * as S from "effect/Schema";
 import { useEffect, useState } from "react";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { Deliberate } from "../deliberate";
 import { villageClient as client } from "../village/store";
 import { Picker } from "./Picker";
@@ -67,6 +67,7 @@ async function apply(path: SavePath, body: unknown, unavailable: string) {
 /** `heading`: off where the page already names the section. */
 export function GatewaySettings({ heading = true }: { heading?: boolean }) {
   const gt = useGT();
+  const m = useMessages();
   const answer = useMail();
   const mail = answer === "unreadable" ? null : answer;
   const [state, setState] = useState<State>();
@@ -93,7 +94,7 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
         },
         (cause: unknown) => {
           if (controller.signal.aborted) return;
-          setUnread(whyUnread(cause));
+          setUnread(whyUnread(cause, m));
           again = window.setTimeout(read, 15_000);
         },
       );
@@ -103,7 +104,7 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
       controller.abort();
       window.clearTimeout(again);
     };
-  }, [requests]);
+  }, [requests, m]);
   if (!mail) return null;
   if (!state)
     return unread ? (
@@ -118,7 +119,9 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
   const agent = mail.agents.find((a) => a.id === chosen);
   const unavailable = gt`The terminal panel is unavailable.`;
   function refresh() {
-    void load(new AbortController().signal).then(setState, (cause) => setUnread(whyUnread(cause)));
+    void load(new AbortController().signal).then(setState, (cause) =>
+      setUnread(whyUnread(cause, m)),
+    );
   }
   function save(
     path: SavePath,
@@ -139,7 +142,7 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
         refresh();
       },
       (cause: unknown) => {
-        setError({ at, text: failed(failureReason(cause)) });
+        setError({ at, text: failed(failureReason(cause, m)) });
         setBusy(false);
       },
     );

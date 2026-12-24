@@ -9,6 +9,7 @@ import {
   type CSSProperties,
 } from "react";
 import { flushSync } from "react-dom";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { observeResize } from "~/lib/observeResize";
 import { searchConversations, type ConversationSearchResult } from "./api";
 import { BUCKET_LABEL, clock, HARNESS_LABEL, ROLE_LABEL, VIEWS, type Bucket } from "./model";
@@ -19,6 +20,7 @@ import { openAgentMenu } from "../menu/events";
 import { ModelsView } from "../models/ModelsView";
 import { useEngineProblem } from "../notices/engineProblem";
 import { openAgentNotice, useNoticeStore } from "../notify/noticeStore";
+import { openPlainPaneFromList } from "../panes/open";
 import { AgentTree } from "../tree/AgentTree";
 import { useAgentHash } from "./useAgentHash";
 import { usePanelKeys } from "./usePanelKeys";
@@ -58,6 +60,13 @@ const SCROLL_HOLD_MS = 3000;
 const SEARCH_DEBOUNCE_MS = 250;
 const INTERACTIVE_SELECTOR =
   "button, a, input, select, textarea, label, summary, details, [data-av-row], [data-av-card], [data-av-chip], [data-act], [data-href], [data-open], [data-menu], [role=tree], [role=treegrid]";
+
+const TOOL_BUTTON =
+  "cursor-pointer rounded-md border border-border bg-transparent px-2.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground hover:bg-muted/60 hover:text-foreground aria-expanded:bg-muted/60 aria-expanded:text-foreground";
+
+/** The agent whose own row or card this is; null for anything else, a button on a row included. */
+const rowAgent = (target: EventTarget) =>
+  (target as Element).closest("button, a, [data-agent-id]")?.getAttribute("data-agent-id") ?? null;
 
 const panelOrderTracker = createOrderTracker();
 const awakeAtTracker = new Map<string, number>();
@@ -125,6 +134,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
+  const firstClicked = useRef<string | null>(null);
   const lastInputKind = useRef<"mouse" | "kb">("mouse");
   const scrollHoldTimer = useRef<number | undefined>(undefined);
   const dragState = useRef<{ snap: boolean; savedWidth: number | null } | null>(null);
@@ -870,7 +880,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
               data-pop-trigger="filters"
               aria-haspopup="dialog"
               aria-expanded={activePopover === "filters"}
-              className="cursor-pointer rounded-md border border-border bg-transparent px-2.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground hover:bg-muted/60 hover:text-foreground aria-expanded:bg-muted/60 aria-expanded:text-foreground"
+              className={TOOL_BUTTON}
               onClick={() => setActivePopover(activePopover === "filters" ? null : "filters")}
             >
               {activeFilterCount > 0 ? (
@@ -881,6 +891,37 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
                 <T>Filters ▾</T>
               )}
             </button>
+
+            {snapshot?.term?.available && (
+              <>
+                <SharedTooltipTrigger
+                  label={gt`Open a plain terminal (your login shell) in your home folder`}
+                  render={
+                    <button
+                      type="button"
+                      id="btn-term"
+                      className={TOOL_BUTTON}
+                      onClick={() => void openPlainPaneFromList("shell")}
+                    >
+                      <T>+ Terminal</T>
+                    </button>
+                  }
+                />
+                <SharedTooltipTrigger
+                  label={gt`Start an interactive Claude Code session in a terminal, in your home folder`}
+                  render={
+                    <button
+                      type="button"
+                      id="btn-claude"
+                      className={TOOL_BUTTON}
+                      onClick={() => void openPlainPaneFromList("claude")}
+                    >
+                      <T>+ Claude</T>
+                    </button>
+                  }
+                />
+              </>
+            )}
 
             {index.hidden.length > 0 && (
               <button
@@ -1043,6 +1084,20 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
           }}
           onPointerDown={(event) => {
             pointerDownPos.current = { x: event.clientX, y: event.clientY };
+          }}
+          // The first click can move rows (it unfolds the team of the agent it selects), and so can a
+          // poll. The rest of a double click still acts on the agent under the first one, in every view.
+          onClickCapture={(event) => {
+            const id = rowAgent(event.target);
+            if (event.detail === 1) firstClicked.current = id;
+            else if (event.detail > 1 && id !== firstClicked.current) event.stopPropagation();
+          }}
+          onDoubleClickCapture={(event) => {
+            const first = firstClicked.current;
+            if (rowAgent(event.target) === first) return;
+            event.stopPropagation();
+            const agent = first ? index.byId.get(first) : undefined;
+            if (agent) handleActivate(agent, { x: event.clientX, y: event.clientY });
           }}
           onClick={(event) => {
             const target = event.target as HTMLElement | null;

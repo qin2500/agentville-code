@@ -1,19 +1,22 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  ActionSuccess,
   EngineRequestError,
   FolderChoice,
   LaunchOptions,
   type ActionPreview,
-  type ActionSuccess,
+  type Agent,
 } from "@t3tools/agentville-client";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, Var } from "gt-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { T, useGT, useMessages, Var } from "gt-react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogPanel,
   DialogPopup,
@@ -21,6 +24,7 @@ import {
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
+import { toastManager } from "~/components/ui/toast";
 import { useProjects } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { primaryServerProvidersAtom } from "~/state/server";
@@ -31,8 +35,9 @@ import { selectAgent } from "../address";
 import { Deliberate } from "../deliberate";
 import { useKept } from "../kept";
 import { failureReason } from "../menu/events";
+import { openPlainPaneFromList } from "../panes/open";
 import { villageClient, villageStore } from "../village/store";
-import { previewAction, runAction, useLaunch } from "./actions";
+import { previewAction, runAction, useLaunch, type LaunchRequest } from "./actions";
 import { firstTurn } from "./thread";
 
 function close() {
@@ -46,12 +51,94 @@ export default function LaunchDialog() {
       <Button size="compact" onClick={() => useLaunch.setState({ request: { kind: "start" } })}>
         <T>New agent</T>
       </Button>
-      {request && <LaunchForm key={formOf(request)} request={request} />}
+      {request?.kind === "bypass" ? (
+        <BypassDialog
+          key={request.agent.id}
+          agent={request.agent}
+          isOpen={() => useLaunch.getState().request === request}
+        />
+      ) : (
+        request && <LaunchForm key={formOf(request)} request={request} />
+      )}
     </>
   );
 }
 
-type Request = NonNullable<ReturnType<typeof useLaunch.getState>["request"]>;
+/** Asks before restarting a job with its permissions bypassed, and stays to say it is waiting. */
+function BypassDialog({ agent, isOpen }: { agent: Agent; isOpen: () => boolean }) {
+  const gt = useGT();
+  const m = useMessages();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { id, name } = agent;
+
+  async function restart() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await villageClient.post(`agents/${encodeURIComponent(id)}/bypass`, {}, ActionSuccess);
+      toastManager.add({ type: "success", title: gt`${{ name }} now bypasses permissions` });
+      if (isOpen()) close();
+    } catch (e) {
+      const reason = failureReason(e, m);
+      if (isOpen()) setError(reason);
+      else {
+        toastManager.add({
+          type: "error",
+          title: gt`Couldn't switch ${{ name }} to bypass permissions`,
+          description: reason,
+        });
+      }
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogPopup>
+        <DialogHeader>
+          <DialogTitle>{gt`Switch ${{ name }} to bypass permissions?`}</DialogTitle>
+          <DialogDescription>
+            {gt`Restarts ${{ name }} with permissions bypassed. It picks its conversation back up, but anything it's doing right now is interrupted.`}
+          </DialogDescription>
+        </DialogHeader>
+        {(busy || error) && (
+          <DialogPanel>
+            {busy ? (
+              <p role="status" className="text-sm">
+                <T>In the middle of a turn, it gets up to 2 minutes to finish that first.</T>
+              </p>
+            ) : (
+              <p role="alert" className="text-destructive-foreground text-sm">
+                {error}
+              </p>
+            )}
+          </DialogPanel>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" onClick={close}>
+            {busy ? <T>Close</T> : <T>Cancel</T>}
+          </Button>
+          <Deliberate act="bypass">
+            <Button
+              variant="destructive"
+              disabled={busy}
+              aria-busy={busy}
+              onClick={() => void restart()}
+            >
+              {busy ? <T>Switching…</T> : <T>Switch</T>}
+            </Button>
+          </Deliberate>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+type Request = Exclude<LaunchRequest, { kind: "bypass" }>;
+
+const previewStop = (agent: Agent) => previewAction(villageClient, { kind: "stop", id: agent.id });
 
 /** A name typed for one agent's fork has nothing to do with another's, or with a new agent. */
 const formOf = (request: Request) =>
@@ -59,6 +146,7 @@ const formOf = (request: Request) =>
 
 function LaunchForm({ request }: { request: Request }) {
   const gt = useGT();
+  const m = useMessages();
   const navigate = useNavigate();
   const environmentId = usePrimaryEnvironmentId();
   const projects = useProjects().filter((p) => p.environmentId === environmentId);
@@ -66,6 +154,9 @@ function LaunchForm({ request }: { request: Request }) {
     (p) => p.enabled && p.models.length,
   );
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const rename = useOrchestrationCommand(threadEnvironment.updateMetadata, {
+    reportFailure: false,
+  });
   const [options, setOptions] = useState<LaunchOptions>();
   const [provider, setProvider] = useState("");
   const kept = formOf(request);
@@ -78,8 +169,9 @@ function LaunchForm({ request }: { request: Request }) {
   const [preview, setPreview] = useState<ActionPreview>();
   const [done, setDone] = useState<ActionSuccess>();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(request.kind === "stop");
   const [picking, setPicking] = useState(false);
+  const submitButton = useRef<HTMLButtonElement>(null);
   const choices = options?.providers[provider];
   const title =
     request.kind === "start"
@@ -88,6 +180,8 @@ function LaunchForm({ request }: { request: Request }) {
         ? gt`Fork agent`
         : gt`Stop job`;
 
+  // Not in the effect's list: another language must not fetch again and undo what was chosen.
+  const unread = useEffectEvent((e: unknown) => setError(failureReason(e, m)));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- load server choices only while the launch dialog is open.
   useEffect(() => {
     if (request.kind !== "start") return;
@@ -109,10 +203,47 @@ function LaunchForm({ request }: { request: Request }) {
         );
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(failureReason(e));
+        if (!controller.signal.aborted) unread(e);
       });
     return () => controller.abort();
   }, [request]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Stop has nothing to fill in: its command shows at once.
+  useEffect(() => {
+    if (request.kind !== "stop") return;
+    let current = true;
+    void previewStop(request.agent)
+      .then(
+        (next) => current && setPreview(next),
+        (e: unknown) => current && unread(e),
+      )
+      .finally(() => current && setBusy(false));
+    return () => {
+      current = false;
+    };
+  }, [request]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reviewing locks the form, which drops the focus: give it to the button that runs the command.
+  useEffect(() => {
+    if (preview && !busy) submitButton.current?.focus();
+  }, [preview, busy]);
+
+  const hasTerminal = villageStore.getState().snapshot?.term?.available;
+  const plain = (kind: "shell" | "claude", label: string, hint: string) => (
+    <Button
+      variant="ghost"
+      title={hint}
+      disabled={busy}
+      onClick={() => {
+        close();
+        void openPlainPaneFromList(kind, folder.trim() || project || undefined);
+      }}
+    >
+      {label}
+    </Button>
+  );
+  // A stop that is only being looked up can still be left.
+  const locked = busy && (request.kind !== "stop" || !!preview);
 
   async function perform(action: () => Promise<void>) {
     if (busy) return;
@@ -121,8 +252,13 @@ function LaunchForm({ request }: { request: Request }) {
     try {
       await action();
     } catch (e) {
-      setPreview(undefined);
-      setError(failureReason(e));
+      setError(failureReason(e, m));
+      // A stop has no form to go back to, only its command with a new confirmation.
+      setPreview(
+        request.kind === "stop"
+          ? await previewStop(request.agent).catch(() => undefined)
+          : undefined,
+      );
     }
     setBusy(false);
   }
@@ -137,7 +273,7 @@ function LaunchForm({ request }: { request: Request }) {
         throw new Error(
           e instanceof EngineRequestError && e.status === 409
             ? gt`That confirmation expired. Check the command again.`
-            : failureReason(e),
+            : failureReason(e, m),
           { cause: e },
         );
       }
@@ -167,6 +303,10 @@ function LaunchForm({ request }: { request: Request }) {
       );
       const result = await startTurn(command);
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+      // The village shows only a title someone chose, and a rename is what counts as choosing.
+      const title = name.trim();
+      if (title)
+        await rename({ environmentId, input: { threadId: command.input.threadId, title } });
       setPrompt("");
       setName("");
       close();
@@ -200,7 +340,7 @@ function LaunchForm({ request }: { request: Request }) {
       // A click beside it loses nothing that was typed.
       disablePointerDismissal={request.kind !== "stop"}
       onOpenChange={(open) => {
-        if (!open && !busy) close();
+        if (!open && !locked) close();
       }}
     >
       <DialogPopup>
@@ -282,7 +422,7 @@ function LaunchForm({ request }: { request: Request }) {
                               const result = await villageClient
                                 .post("pick-folder", { start }, FolderChoice)
                                 .catch((e: unknown) => {
-                                  const reason = failureReason(e);
+                                  const reason = failureReason(e, m);
                                   throw new Error(gt`Couldn't pick a folder: ${{ reason }}`, {
                                     cause: e,
                                   });
@@ -358,41 +498,64 @@ function LaunchForm({ request }: { request: Request }) {
                 <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3">
                   {preview.command}
                 </pre>
+                {request.kind === "stop" && (
+                  <p>
+                    <T>The job stops, but its conversation is kept.</T>
+                  </p>
+                )}
                 {preview.blocked && <p role="alert">{preview.blocked}</p>}
               </>
+            )}
+            {request.kind === "stop" && busy && !preview && (
+              <p role="status">
+                <T>Checking…</T>
+              </p>
             )}
             {error && (
               <p role="alert" className="text-destructive-foreground">
                 {error}
               </p>
             )}
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" disabled={busy} onClick={close}>
-                <T>Cancel</T>
+            <div className="flex flex-wrap justify-end gap-2">
+              {request.kind === "start" && !thread && !preview && hasTerminal && (
+                <>
+                  {plain("shell", gt`Terminal here`, gt`Open a plain terminal in this project`)}
+                  {plain(
+                    "claude",
+                    gt`Claude here`,
+                    gt`Start an interactive Claude Code session in this project, no prompt`,
+                  )}
+                </>
+              )}
+              <Button variant="ghost" disabled={locked} onClick={close}>
+                {error && request.kind === "stop" ? <T>Close</T> : <T>Cancel</T>}
               </Button>
-              {preview && (
+              {preview && request.kind !== "stop" && (
                 <Button variant="outline" disabled={busy} onClick={() => setPreview(undefined)}>
                   <T>Back</T>
                 </Button>
               )}
-              <Deliberate act={thread ? "thread" : preview?.confirm}>
-                <Button
-                  type="submit"
-                  disabled={
-                    busy ||
-                    !!preview?.blocked ||
-                    (request.kind === "start" && !thread && !choices?.available)
-                  }
-                >
-                  {thread
-                    ? gt`Start thread`
-                    : !preview
-                      ? gt`Review…`
-                      : request.kind === "start"
-                        ? gt`Start agent`
-                        : title}
-                </Button>
-              </Deliberate>
+              {(preview || request.kind !== "stop") && (
+                <Deliberate act={thread ? "thread" : preview?.confirm}>
+                  <Button
+                    ref={submitButton}
+                    type="submit"
+                    disabled={
+                      busy ||
+                      !!preview?.blocked ||
+                      (request.kind === "start" && !thread && !choices?.available)
+                    }
+                  >
+                    {thread
+                      ? gt`Start thread`
+                      : !preview
+                        ? gt`Review…`
+                        : request.kind === "start"
+                          ? gt`Start agent`
+                          : title}
+                  </Button>
+                </Deliberate>
+              )}
             </div>
           </form>
         </DialogPanel>

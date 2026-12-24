@@ -1,5 +1,6 @@
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
 import type { SpendReport, UsagePause } from "@t3tools/agentville-client";
+import type { MessageResolver } from "../../i18n/messages";
 
 export function tokens(n: number) {
   for (const [scale, suffix] of [
@@ -20,8 +21,8 @@ export function time(at: number | null | undefined) {
     ...(date.toDateString() !== new Date().toDateString() ? { weekday: "short" } : {}),
   });
 }
-export function banner(d?: typeof UsagePause.Type) {
-  if (d?.state === "resuming") return mSource(msg("Usage is back, resuming agents…"));
+export function banner(d: typeof UsagePause.Type | undefined, m: MessageResolver) {
+  if (d?.state === "resuming") return m(msg("Usage is back, resuming agents…"));
   if (!d?.enabled || d.state !== "paused") return "";
   const count = d.agents.length;
   return (
@@ -35,9 +36,9 @@ export function banner(d?: typeof UsagePause.Type) {
   );
 }
 type Estimate = NonNullable<(typeof SpendReport.Type)["projection"]>["fiveHour"];
-export function estimate(w: Estimate) {
-  if (!w) return mSource(msg("No reading"));
-  if (w.state === "none") return mSource(msg("No 5-hour limit"));
+export function estimate(w: Estimate, m: MessageResolver) {
+  if (!w) return m(msg("No reading"));
+  if (w.state === "none") return m(msg("No 5-hour limit"));
   const reset = w.resetsAt ? " · resets " + time(w.resetsAt) : "";
   const used = Math.round(w.used) + "% used · ";
   switch (w.state) {

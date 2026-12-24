@@ -11,7 +11,8 @@ import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
 import { EngineTerminalPane } from "../terminal/EngineTerminalPane";
 import type { TerminalHandle } from "../terminal/handle";
-import { useStatusText, useTerminalState } from "../terminal/useTerminalState";
+import { TerminalStatusText } from "../terminal/TerminalStatusText";
+import { useTerminalState } from "../terminal/useTerminalState";
 import { terminalBlock } from "../menu/activate";
 import { paneOfAgent } from "../panes/plain";
 import { villageStore } from "../village/store";
@@ -26,10 +27,12 @@ import {
   focusPane,
   movePaneFocus,
   nudgeDivider,
+  paneFocused,
   resizeSplit,
   splitPane,
   swapPanes,
 } from "./store";
+import { nameRoom, useTightBar } from "./useTightBar";
 
 export interface MuxGridProps {
   readonly layout: Mux.MuxNode;
@@ -112,7 +115,7 @@ export function MuxGrid(props: MuxGridProps) {
   return (
     <div
       ref={wrap}
-      className="relative flex min-h-0 flex-1"
+      className="relative flex min-h-0 min-w-0 flex-1"
       data-mux-grid=""
       onDragOver={(event) => {
         if (!isAgentDrag(event.dataTransfer)) return;
@@ -259,11 +262,10 @@ function Pane(
 ) {
   const { id, panes, focus } = props;
   const gt = useGT();
-  const statusText = useStatusText();
   const [handle, setHandle] = useState<TerminalHandle | null>(null);
   const state = useTerminalState(handle);
   const name = props.nameOf(id);
-  const status = state ? statusText(state.status).text : "";
+  const { bar } = useTightBar(3);
   const drag = useRef<{ x0: number; y0: number; on: boolean } | null>(null);
 
   const onKey = (event: KeyboardEvent) => {
@@ -307,7 +309,8 @@ function Pane(
     >
       {panes > 1 ? (
         <div
-          className="flex h-6 shrink-0 cursor-grab touch-none select-none items-center gap-2 border-b bg-muted/40 px-2 text-xs"
+          ref={bar}
+          className="group/bar flex h-6 shrink-0 cursor-grab touch-none select-none items-center gap-2 border-b bg-muted/40 px-2 text-xs"
           data-mux-bar=""
           onPointerDown={barDown}
           onPointerMove={barMove}
@@ -315,15 +318,23 @@ function Pane(
           onPointerCancel={(event) => barUp(event, "cancel")}
           onClick={() => focusPane(id)}
         >
-          <span className="truncate font-medium">{name}</span>
-          {status && state?.status.kind !== "attached" ? (
-            <span className="truncate text-muted-foreground">{status}</span>
+          <span
+            className="min-w-(--name) truncate font-medium group-data-tight-3/bar:min-w-0"
+            style={nameRoom(name)}
+          >
+            {name}
+          </span>
+          {state && state.status.kind !== "attached" ? (
+            <span className="shrink-0 text-muted-foreground">
+              <TerminalStatusText status={state.status} />
+            </span>
           ) : null}
           <span className="flex-1" />
           {props.observable(id) ? (
             <Button
               size="icon-xs"
               variant="ghost"
+              className="group-data-tight-2/bar:hidden"
               aria-label={gt`Open an observer for ${{ name }}`}
               title={gt`Open an observer beside this pane`}
               onClick={() => props.onObserve(id)}
@@ -346,7 +357,7 @@ function Pane(
         agentId={id}
         name={name}
         focused={focus === id}
-        onFocus={() => focusPane(id)}
+        onFocus={() => paneFocused(id)}
         onClose={closeAgentTerminal}
         onKey={onKey}
         onHandle={(next) => {

@@ -12,6 +12,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { useAccountNoticeToast } from "../accounts/accountNotice";
 import { blockedText } from "../accounts/logic";
 import { useFleetNudge } from "../fleet/nudge";
+import { useHandoffNotice } from "../handoffs/waiting";
 import { openSurface } from "../settings/surfaces";
 import { useSwitchAnnouncement } from "../usage/announce";
 import { banner } from "../usage/display";
@@ -95,7 +96,7 @@ export function EngineNotices() {
   const { failed, answered } = useEngineDown();
   const problem = useEngineProblem(failed > 0);
   const nudge = useFleetNudge();
-  const paused = banner(useReading("usage-pause", UsagePause, 30_000).data);
+  const paused = banner(useReading("usage-pause", UsagePause, 30_000).data, m);
   const autoSwitch = useReading("spend?minutes=60", SpendReport, 15_000).data?.autoSwitch;
   const blocked = autoSwitch?.blocked;
 
@@ -106,6 +107,7 @@ export function EngineNotices() {
       .catch(() => undefined);
   useSwitchAnnouncement(autoSwitch?.last);
   useAccountNoticeToast(accounts);
+  useHandoffNotice();
 
   // A reason has already waited its half minute. Without a first answer there is nothing to miss,
   // unless an engine itself says why it waits: the village says how to set one up.

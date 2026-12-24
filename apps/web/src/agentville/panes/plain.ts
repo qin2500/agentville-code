@@ -14,6 +14,10 @@ const entry = (snapshot: AgentsSnapshot | null, id: string) =>
 export const paneOfAgent = (snapshot: AgentsSnapshot | null, agentId: string): string | null =>
   snapshot?.term?.plain.find((item) => item.agentId === agentId)?.id ?? null;
 
+/** The agent running in a plain pane, or null. */
+export const agentOfPane = (snapshot: AgentsSnapshot | null, id: string): string | null =>
+  entry(snapshot, id)?.agentId ?? null;
+
 /** An observer pane stays in Agentville: it runs with its own settings and never pops out. */
 export const isObserverPane = (snapshot: AgentsSnapshot | null, id: string): boolean =>
   isPlainPane(id) && entry(snapshot, id)?.kind === "observer";

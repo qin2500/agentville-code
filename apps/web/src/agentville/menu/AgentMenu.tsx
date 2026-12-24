@@ -1,9 +1,18 @@
 import type { Agent } from "@t3tools/agentville-client";
 import { T, useGT, useMessages, Var, type Msg } from "gt-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { Spinner } from "../../components/ui/spinner";
 import { agentActions } from "../registry";
 import type { AgentAction, AgentActionContext } from "../registry/agentActions/types";
 import {
+  ago,
   AGENT_COLOR,
   BUCKET_LABEL,
   COLOR_LABEL,
@@ -21,9 +30,8 @@ import "../panel/panel.css";
 
 const groups = ["open", "launch", "manage", "account", "danger"] as const;
 /** AgentAction, widened to the `string | Msg` gt-react gives for labels without substitutions. */
-type MenuAction = Omit<AgentAction, "label" | "confirm"> & {
+type MenuAction = Omit<AgentAction, "label"> & {
   readonly label: string | Msg | ((ctx: AgentActionContext) => string | Msg);
-  readonly confirm?: string | Msg;
 };
 
 async function loadActions() {
@@ -36,6 +44,24 @@ async function loadActions() {
   return modules
     .flatMap((module) => module.default ?? [])
     .toSorted((a, b) => Number(b.id === "term") - Number(a.id === "term"));
+}
+
+/** In a window too short for the menu, a shade at the bottom edge until its end is in view. */
+const SCROLL_HINT = [
+  "linear-gradient(transparent, var(--popover)) bottom / 100% 3rem no-repeat local",
+  "linear-gradient(transparent, color-mix(in srgb, var(--foreground) 20%, transparent)) bottom / 100% 1rem no-repeat",
+  "var(--popover)",
+].join(", ");
+
+/** At the pointer, above it when there is no room below, and always inside the window. */
+function placeMenu(node: HTMLElement, at: { x: number; y: number }, mayFlip = true) {
+  const margin = 8;
+  const { offsetWidth: width, offsetHeight: height } = node;
+  const bottom = window.innerHeight - margin;
+  const above = mayFlip && at.y + height > bottom && at.y - height >= margin;
+  const top = above ? at.y - height : at.y;
+  node.style.left = `${Math.max(margin, Math.min(at.x, window.innerWidth - margin - width))}px`;
+  node.style.top = `${Math.max(margin, Math.min(top, bottom - height))}px`;
 }
 
 export function AgentMenu() {
@@ -155,25 +181,33 @@ export function AgentMenu() {
 
 function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
-  const agent = snapshot?.agents.find((item) => item.id === offer.id);
+  const now = snapshot?.agents.find((item) => item.id === offer.id);
+  // The agent as it was when this opened. A poll would change which items there are, and put
+  // "Stop job…" where another item was, under the pointer.
+  const [agent, setAgent] = useState(now);
+  if (!agent && now) setAgent(now);
   const [actions, setActions] = useState<MenuAction[]>([]);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  // The action it waits for, or "edit".
+  const [busy, setBusy] = useState<string>();
   // The colour just picked, shown before the engine's next snapshot carries it.
   const [picked, setPicked] = useState<string>();
   const dialog = useRef<HTMLDialogElement>(null);
   const messages = useMessages();
   const gt = useGT();
   const { at } = offer;
+  // Not in the effect's list: another language must not load the items again and move the focus.
+  const unloaded = useEffectEvent((err: unknown) => setError(failureReason(err, messages)));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Load registry chunks on demand, including later action packages.
   useEffect(() => {
-    if (!offer.edit) void loadActions().then(setActions, (err) => setError(failureReason(err)));
+    if (!offer.edit) void loadActions().then(setActions, (err: unknown) => unloaded(err));
   }, [offer.edit]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Native modal focus, dismissal and viewport placement.
   useEffect(() => {
     const node = dialog.current;
     if (!node || !agent?.id) return;
     node.showModal();
+    if (at) placeMenu(node, at);
     node.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
     const outside = (event: Event) => {
       if (event.target instanceof Node && !node.contains(event.target)) close();
@@ -184,6 +218,16 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       node.close();
     };
   }, [at, close, agent?.id]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The menu's height is known once the lazy action buttons exist.
+  useLayoutEffect(() => {
+    if (at && actions.length && dialog.current?.open) placeMenu(dialog.current, at);
+  }, [at, actions]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- An error makes the menu higher: move up only as far as it needs.
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (at && error && node?.open)
+      placeMenu(node, { x: node.offsetLeft, y: node.offsetTop }, false);
+  }, [at, error]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move focus once lazy action buttons exist.
   useEffect(() => {
     // The command palette can have been opened over the menu before they came.
@@ -197,11 +241,11 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
     dialog.current?.close();
     close();
   }
-  if (!agent || !snapshot) return null;
+  if (!agent || !now || !snapshot) return null;
   const context: AgentActionContext = { agent, surface: at ? "menu" : "sheet" };
-  async function run(action: () => void | Promise<void>) {
+  async function run(id: string, action: () => void | Promise<void>) {
     if (busy) return;
-    setBusy(true);
+    setBusy(id);
     setError("");
     try {
       const pending = action();
@@ -211,8 +255,8 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       await pending;
       close();
     } catch (err) {
-      setError(failureReason(err));
-      setBusy(false);
+      setError(failureReason(err, messages));
+      setBusy(undefined);
     }
   }
   const current = picked ?? agent.color ?? "";
@@ -227,7 +271,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       await patchAgent(agentId, { color: name || null });
     } catch (err) {
       setPicked(undefined);
-      const reason = failureReason(err);
+      const reason = failureReason(err, messages);
       setError(gt`Couldn't save: ${{ reason }}`);
     }
   }
@@ -236,17 +280,11 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       ref={dialog}
       data-av-menu=""
       aria-label={agent.name}
-      className="fixed m-auto max-h-[calc(100dvh-1rem)] w-96 max-w-[calc(100vw-1rem)] overflow-auto rounded-xl border bg-popover p-3 text-sm text-popover-foreground shadow-xl backdrop:bg-black/20"
+      className="fixed m-auto max-h-[calc(100dvh-1rem)] w-96 max-w-[calc(100vw-1rem)] overflow-auto rounded-xl border p-3 text-sm text-popover-foreground shadow-xl backdrop:bg-black/20"
       style={{
-        ...(at && {
-          margin: 0,
-          inset: "auto",
-          left: Math.max(8, Math.min(at.x, window.innerWidth - 336)),
-          top: Math.max(8, Math.min(at.y, window.innerHeight - 520)),
-          width: 320,
-          maxHeight: "min(512px, calc(100dvh - 16px))",
-        }),
+        ...(at && { margin: 0, right: "auto", bottom: "auto", width: 320 }),
         borderColor: color,
+        background: SCROLL_HINT,
       }}
       onContextMenu={(event) => {
         // The key that opened the menu can fire this too, now on the menu itself.
@@ -257,7 +295,8 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
         dismiss();
       }}
       onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
+        // A click beside the form loses nothing that was typed.
+        if (offer.edit || event.target !== event.currentTarget) return;
         const rect = event.currentTarget.getBoundingClientRect();
         if (
           event.clientX < rect.left ||
@@ -282,12 +321,22 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
           {agent.hidden && <T>Hidden</T>}
         </h2>
         <p>
-          {agent.severity === "error" ? <T>Error</T> : messages(BUCKET_LABEL[agent.bucket])} ·{" "}
-          {agent.reason}
+          <span className="whitespace-nowrap">
+            {agent.severity === "error" ? <T>Error</T> : messages(BUCKET_LABEL[agent.bucket])} ·{" "}
+            {ago(snapshot.serverTime - (agent.since || snapshot.serverTime))}
+          </span>{" "}
+          <span className="text-muted-foreground">{agent.reason}</span>
         </p>
         <p className="text-xs text-muted-foreground">
-          {agent.project} · {messages(ROLE_LABEL[agent.role])} ·{" "}
-          {HARNESS_LABEL[agent.harness] ?? agent.harness}
+          {[
+            agent.project || gt`No project`,
+            messages(ROLE_LABEL[agent.role]),
+            HARNESS_LABEL[agent.harness] ?? agent.harness,
+            agent.lastActivityAt &&
+              gt`active ${{ time: ago(snapshot.serverTime - agent.lastActivityAt) }} ago`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
         {agent.permissionMode !== undefined && (
           <p>
@@ -305,10 +354,15 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
             {snapshot.term?.available && <T>Open it in the terminal to resume it.</T>}
           </p>
         )}
-        <PrChips prs={agent.prs} />
+        <PrChips prs={agent.prs.map((pr) => now.prs.find((item) => item.href === pr.href) ?? pr)} />
       </header>
       {offer.edit ? (
-        <EditAgent agent={agent} agents={snapshot.agents} busy={busy} run={run} />
+        <EditAgent
+          agent={agent}
+          agents={snapshot.agents}
+          busy={!!busy}
+          run={(save) => run("edit", save)}
+        />
       ) : (
         <div
           role="menu"
@@ -359,7 +413,9 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
                 data-group={group}
                 className="border-t py-1 first:border-0"
               >
-                {group === "manage" && <Swatches current={current} busy={busy} pick={pickColor} />}
+                {group === "manage" && (
+                  <Swatches current={current} busy={!!busy} pick={pickColor} />
+                )}
                 {entries.map((action) => {
                   const why = action.blocked?.(context);
                   return (
@@ -370,15 +426,15 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
                         data-cm={action.id}
                         // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
                         title={action.title && messages(action.title)}
-                        className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50"
-                        disabled={busy}
+                        className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50 aria-busy:opacity-100 aria-disabled:cursor-default aria-disabled:opacity-50"
+                        disabled={!!busy}
+                        aria-busy={busy === action.id || undefined}
                         aria-disabled={why ? true : undefined}
                         onClick={() => {
-                          if (why) return;
-                          if (!action.confirm || window.confirm(messages(action.confirm)))
-                            void run(() => action.run(context));
+                          if (!why) void run(action.id, () => action.run(context));
                         }}
                       >
+                        {busy === action.id && <Spinner size="sm" className="float-right mt-0.5" />}
                         {messages(
                           typeof action.label === "function" ? action.label(context) : action.label,
                         )}
@@ -531,7 +587,7 @@ function EditAgent({
         <input
           className={field}
           name="name"
-          maxLength={120}
+          maxLength={80}
           placeholder={agent.name}
           value={value.name}
           onChange={(event) => change("name", event.target.value)}

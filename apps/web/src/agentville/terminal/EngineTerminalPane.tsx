@@ -14,7 +14,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { cn } from "../../lib/utils";
 import type { TerminalHandle } from "./handle";
 import { acquireTerminal, releaseTerminal } from "./registry";
-import { useNoticeText, useTerminalState } from "./useTerminalState";
+import { useNoticeText, useTerminalBelow, useTerminalState } from "./useTerminalState";
 
 export interface EngineTerminalPaneProps {
   readonly agentId: string;
@@ -53,6 +53,7 @@ export function EngineTerminalPane({
   const noticeText = useNoticeText();
   const [handle, setHandle] = useState<TerminalHandle | null>(null);
   const state = useTerminalState(handle);
+  const below = useTerminalBelow(handle);
   const [find, setFind] = useState<FindState | null>(null);
   const findInput = useRef<HTMLInputElement>(null);
   const close = useStableCallback(() => onClose?.());
@@ -157,14 +158,29 @@ export function EngineTerminalPane({
           aria-live="polite"
           data-dropped={notice.kind === "dropped" ? "" : undefined}
           className={cn(
-            "pointer-events-none absolute top-2 left-1/2 max-w-[90%] -translate-x-1/2 rounded-md border px-3 py-1.5 text-xs shadow-sm",
-            notice.kind === "dropped"
-              ? "border-warning/40 bg-warning/16 text-warning-foreground"
-              : "border-border bg-popover text-popover-foreground",
+            "pointer-events-none absolute top-2 left-1/2 max-w-[90%] -translate-x-1/2 overflow-hidden rounded-md border bg-popover text-popover-foreground text-xs shadow-sm",
+            notice.kind === "dropped" ? "border-warning/40" : "border-border",
           )}
         >
-          {noticeText(notice)}
+          <div
+            className={cn(
+              "px-3 py-1.5",
+              notice.kind === "dropped" && "bg-warning/16 text-warning-foreground",
+            )}
+          >
+            {noticeText(notice)}
+          </div>
         </div>
+      ) : null}
+      {below ? (
+        <Button
+          size="xs-pill"
+          variant={below === "new" ? "default" : "outline"}
+          className="absolute right-4 bottom-3"
+          onClick={() => handle?.scrollToLatest()}
+        >
+          {below === "new" ? gt`↓ New output` : gt`↓ Latest`}
+        </Button>
       ) : null}
       {find ? (
         <div

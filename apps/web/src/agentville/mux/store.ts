@@ -4,8 +4,15 @@
  */
 import { create } from "zustand";
 
+import { usePanelStore } from "../panel/panelStore";
 import { villageStore } from "../village/store";
-import { isKnownPane, isOrphanPlainPane, isPlainPane, paneOfAgent } from "../panes/plain";
+import {
+  agentOfPane,
+  isKnownPane,
+  isOrphanPlainPane,
+  isPlainPane,
+  paneOfAgent,
+} from "../panes/plain";
 import { engineActions } from "./actions";
 import * as Mux from "./model";
 
@@ -69,6 +76,14 @@ export function closeAgentTerminal(): void {
 export function focusPane(id: string | null): void {
   const { layout, focus } = useMux.getState();
   if (id && id !== focus && Mux.has(layout, id)) useMux.setState({ focus: id });
+}
+
+/** The keyboard is in pane `id`: the list, the village and the address follow it. */
+export function paneFocused(id: string): void {
+  focusPane(id);
+  const { agents } = snapshot() ?? {};
+  if (isPlainPane(id)) usePanelStore.getState().selectAgent(agentOfPane(snapshot(), id));
+  else if (agents?.some((agent) => agent.id === id)) usePanelStore.getState().selectAgent(id);
 }
 
 /** A drop: `id` beside the pane of `target`, on `side` of it. False when nothing changed. */
