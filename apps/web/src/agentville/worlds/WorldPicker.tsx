@@ -2,13 +2,14 @@ import { listWorlds, registerWorlds, webStore } from "@matthxie/switchboard-city
 import { T } from "gt-react";
 import { useEffect, useState } from "react";
 import mods from "virtual:village-mods";
+import { clearWorldLink, readWorldLink } from "../address";
 
 registerWorlds(mods);
 const worlds = listWorlds();
 const worldKey = "va.world.mod";
 
 export function initialWorld() {
-  const query = new URLSearchParams(location.search).get("world");
+  const query = readWorldLink();
   const saved = webStore(localStorage).get(worldKey);
   return (
     worlds.find((w) => w.id === query)?.id ??
@@ -42,9 +43,7 @@ export function WorldOptions({ world, change }: WorldProps) {
           onChange={(event) => {
             const id = event.target.value;
             store.set(worldKey, id);
-            const url = new URL(location.href);
-            url.searchParams.delete("world");
-            if (url.href !== location.href) history.replaceState(history.state, "", url);
+            clearWorldLink();
             change(id);
           }}
         >

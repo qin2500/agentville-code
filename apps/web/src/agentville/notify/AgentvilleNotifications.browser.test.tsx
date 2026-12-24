@@ -11,6 +11,7 @@ import { render, stubGlobal } from "../../../test/render";
 import { ToastProvider } from "../../components/ui/toast";
 import { getClientSettings, updateClientSettings } from "../../hooks/useSettings";
 import { closeAgentTerminal, focusPane, openAgentTerminal, splitPane } from "../mux/store";
+import { usePanelStore } from "../panel/panelStore";
 import { replaySnapshot } from "../village/replay.fixture";
 import { AgentvilleNotifications } from "./AgentvilleNotifications";
 import { openAgentNotice, useNoticeStore } from "./noticeStore";
@@ -29,11 +30,13 @@ it("shows a pushed notice, clears it on open and raises a desktop notification",
   };
   payload.agents = [agent] as unknown as typeof payload.agents;
   const sent: { title: string; tag: string | undefined }[] = [];
+  const shown: Notification[] = [];
   class FakeNotification extends EventTarget {
     static permission = "granted";
     constructor(title: string, options?: NotificationOptions) {
       super();
       sent.push({ title, tag: options?.tag });
+      shown.push(this as unknown as Notification);
     }
     close() {}
   }
@@ -74,7 +77,11 @@ it("shows a pushed notice, clears it on open and raises a desktop notification",
       expect(document.querySelector("link[data-agentville-dot=prompt]")).toBeTruthy(),
     );
 
-    openAgentNotice(agent.id);
+    // A click on it opens the agent, also in a village that is already on screen.
+    shown[0]!.dispatchEvent(new Event("click"));
+    expect(usePanelStore.getState().selectedId).toBe(agent.id);
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/village"));
+    expect(router.state.location.hash).toBe("agent=" + encodeURIComponent(agent.id));
     openAgentNotice(agent.id);
     await vi.waitFor(() => expect(document.title).toBe("(1 to click) Other"));
     expect(clears).toEqual([{ id: agent.id }]);

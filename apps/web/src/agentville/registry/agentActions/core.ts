@@ -1,6 +1,7 @@
 import { msg, type Msg } from "gt-react";
+import { selectAgent } from "../../address";
 import { openInTerminal, terminalBlock } from "../../menu/activate";
-import { openAgentSheet, patchAgent, selectAgent } from "../../menu/events";
+import { openAgentSheet, patchAgent } from "../../menu/events";
 import { useMux } from "../../mux/store";
 import { hideAgent } from "../../notify/hideUndo";
 import { villageStore } from "../../village/store";

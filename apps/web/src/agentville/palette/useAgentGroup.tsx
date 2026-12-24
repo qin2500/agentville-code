@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 import { type CommandPaletteGroup, ITEM_ICON_CLASS } from "../../components/CommandPalette.logic";
 import { openAgentNotice } from "../notify/noticeStore";
 import { usePanelStore } from "../panel/panelStore";
+import { goToAgent } from "../panel/useAgentHash";
 import { useAgentStatus } from "../panel/useAgentStatus";
 import { villageAvailable } from "../prefs";
 import { villageStore } from "../village/store";
@@ -34,11 +35,8 @@ export function useAgentGroup(
 
   // The same selection as a click in the tree, wherever the palette was opened.
   const select = async (id: string) => {
-    usePanelStore.getState().selectAgent(id);
     openAgentNotice(id);
-    await navigate({ to: "/village", hash: `agent=${encodeURIComponent(id)}` });
-    // The router changes the address silently; the open village follows this event.
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await goToAgent(navigate, id);
   };
 
   return [

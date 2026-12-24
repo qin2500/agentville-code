@@ -7,6 +7,9 @@ export const AGENTVILLE_API_PREFIX = "/api/agentville";
 /** Carries the desktop app's per-launch secret from its main process to its own server only. */
 export const AGENTVILLE_HUMAN_HEADER = "x-agentville-human";
 
+/** All the desktop page may send with an engine request: it is on another origin than the server. */
+export const AGENTVILLE_PAGE_HEADERS = ["authorization", "content-type"] as const;
+
 export const AGENTVILLE_HUMAN_ACTIONS: ReadonlyArray<{
   readonly method: string;
   /** The engine path after `/api`, with `:name` for one path segment. */

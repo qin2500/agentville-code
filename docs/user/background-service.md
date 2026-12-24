@@ -31,7 +31,7 @@ To pair devices over your LAN or tailnet without T3 Connect, run `t3 up --lan` (
 Add `KEY=VALUE` entries to `service.env` in your T3 home directory (`~/.t3/service.env` by default). Values are literal (quote spaces or `#`; no shell expansion) and survive installs and updates.
 
 ```dotenv
-T3CODE_PORT=3773
+T3CODE_PORT=4773
 T3CODE_HOST=127.0.0.1
 ```
 

@@ -1,10 +1,11 @@
 import { ActionSuccess, type Agent } from "@t3tools/agentville-client";
 import { getMessages, msg, type Msg } from "gt-react";
 import { ensureLocalApi } from "../../localApi";
+import { selectAgent } from "../address";
 import { useMux } from "../mux/store";
 import { openAgentTerminal } from "../terminal/store";
 import { villageClient, villageStore } from "../village/store";
-import { failureReason, openAgentMenu, selectAgent } from "./events";
+import { failureReason, openAgentMenu } from "./events";
 
 const inBuiltIn = (agent: Agent) =>
   villageStore.getState().snapshot?.term?.running.includes(agent.id) ?? false;

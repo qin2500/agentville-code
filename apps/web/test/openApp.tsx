@@ -1,4 +1,4 @@
-import { createMemoryHistory } from "@tanstack/react-router";
+import { createMemoryHistory, type RouterHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 
 import { AppRoot } from "~/AppRoot";
@@ -9,15 +9,21 @@ import { render } from "./render";
 type AppRouter = ReturnType<typeof getRouter>;
 
 /**
- * Boots the whole app at `path`, with onboarding done. Install the fake environment first.
+ * Boots the whole app at `path`, or on a history the test made, with onboarding done. Install the
+ * fake environment first.
  * `beforeRender` gets the loaded router, for a test that watches where the first render goes.
  */
-export async function openApp(path: string, beforeRender?: (router: AppRouter) => void) {
+export async function openApp(
+  path: string | RouterHistory,
+  beforeRender?: (router: AppRouter) => void,
+) {
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
-  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  const router = getRouter(
+    typeof path === "string" ? createMemoryHistory({ initialEntries: [path] }) : path,
+  );
   await router.load();
   beforeRender?.(router);
   // AppRoot brings its own router.
