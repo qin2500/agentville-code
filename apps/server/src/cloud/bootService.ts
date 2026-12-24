@@ -668,9 +668,10 @@ const decodeSystemdUnitPaths = Schema.decodeUnknownEffect(
 
 // The manager may not share the installer's environment; JSON preserves spaces in its paths.
 const readSystemdUnitDirectory = Effect.fn("cloud.boot_service.read_systemd_unit_directory")(
-  function* (runner: ProcessRunner.ProcessRunner["Service"]) {
+  function* (runner: ProcessRunner.ProcessRunner["Service"], env?: NodeJS.ProcessEnv) {
     const result = yield* runner.run({
       command: "busctl",
+      ...(env === undefined ? {} : { env }),
       args: [
         "--user",
         "--json=short",
@@ -690,26 +691,44 @@ const readSystemdUnitDirectory = Effect.fn("cloud.boot_service.read_systemd_unit
 );
 
 /** Where this platform's service manager keeps the unit, whether or not one is installed. */
-export const bootServiceUnitPath = Effect.fn("cloud.boot_service.unit_path")(function* (
-  files: { readonly plistFile: string; readonly unitFile: string } = {
+export const bootServiceUnitPath = Effect.fn("cloud.boot_service.unit_path")(function* () {
+  return (yield* bootServiceUnitPaths({
     plistFile: BOOT_SERVICE_PLIST_FILE,
     unitFile: BOOT_SERVICE_UNIT_FILE,
-  },
-) {
+  }))[0];
+});
+
+/**
+ * Every place where the unit may be, the likeliest first. A systemd user manager that doesn't
+ * answer may have been started without this process's `XDG_CONFIG_HOME`.
+ */
+export const bootServiceUnitPaths = Effect.fn("cloud.boot_service.unit_paths")(function* (
+  files: { readonly plistFile: string; readonly unitFile: string },
+  userManagerEnv?: NodeJS.ProcessEnv,
+): Effect.fn.Return<ReadonlyArray<string>, never, Path.Path | ProcessRunner.ProcessRunner> {
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
   const homeDir = yield* HostProcess.HomeDirectory;
-  if (homeDir === "") return undefined;
-  if (platform === "darwin") return launchdPlistPath(path, homeDir, files.plistFile);
+  if (homeDir === "") return [];
+  if (platform === "darwin") return [launchdPlistPath(path, homeDir, files.plistFile)];
   if (platform === "win32") {
     const localAppData = (yield* HostProcess.Environment).LOCALAPPDATA ?? "";
-    return localAppData === "" ? undefined : scheduledTaskPath(path, localAppData);
+    return localAppData === "" ? [] : [scheduledTaskPath(path, localAppData)];
   }
-  if (platform !== "linux") return undefined;
-  const unitDir =
-    (yield* readSystemdUnitDirectory(yield* ProcessRunner.ProcessRunner)) ??
-    defaultSystemdUnitDir(path, homeDir, (yield* HostProcess.Environment).XDG_CONFIG_HOME ?? "");
-  return path.join(unitDir, files.unitFile);
+  if (platform !== "linux") return [];
+  const unitDir = yield* readSystemdUnitDirectory(
+    yield* ProcessRunner.ProcessRunner,
+    userManagerEnv,
+  );
+  if (unitDir !== undefined) return [path.join(unitDir, files.unitFile)];
+  const configHomes = [(yield* HostProcess.Environment).XDG_CONFIG_HOME ?? "", ""];
+  return [
+    ...new Set(
+      configHomes.map((configHome) =>
+        path.join(defaultSystemdUnitDir(path, homeDir, configHome), files.unitFile),
+      ),
+    ),
+  ];
 });
 
 export class BootServiceUnsupportedError extends Schema.TaggedError<BootServiceUnsupportedError>()(

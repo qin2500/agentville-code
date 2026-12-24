@@ -22,7 +22,7 @@ import {
   BOOT_SERVICE_PLIST_FILE,
   BOOT_SERVICE_UNIT_FILE,
   bootServiceBaseDirOf,
-  bootServiceUnitPath,
+  bootServiceUnitPaths,
 } from "./cloud/bootService.ts";
 import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
 import {
@@ -176,23 +176,6 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
 
     const fs = yield* FileSystem.FileSystem;
     const runner = yield* ProcessRunner.ProcessRunner;
-    const unitPath = yield* bootServiceUnitPath(names);
-    if (unitPath === undefined) return undefined;
-    const baseDir = bootServiceBaseDirOf(yield* fs.readFileString(unitPath));
-    if (baseDir === undefined) return undefined;
-    const serviceDir = NodePath.join(baseDir, "userdata");
-    if (
-      serviceDir !== stateDir &&
-      (yield* fs.realPath(serviceDir)) !== (yield* fs.realPath(stateDir))
-    ) {
-      return undefined;
-    }
-    if (
-      names.ownApp &&
-      !(yield* fs.exists(NodePath.join(baseDir, "runtime", SERVICE_STATE_FILE)))
-    ) {
-      return undefined;
-    }
     // An SSH session without a login shell may not have the user bus in its environment.
     const userManagerEnv =
       platform === "linux" &&
@@ -201,6 +184,30 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
       !(uid === 0 && env.SUDO_USER)
         ? { XDG_RUNTIME_DIR: `/run/user/${uid}` }
         : undefined;
+    const servesStateDir = Effect.fnUntraced(
+      function* (unitPath: string) {
+        const baseDir = bootServiceBaseDirOf(yield* fs.readFileString(unitPath));
+        if (baseDir === undefined) return undefined;
+        const serviceDir = NodePath.join(baseDir, "userdata");
+        return serviceDir === stateDir ||
+          (yield* fs.realPath(serviceDir)) === (yield* fs.realPath(stateDir))
+          ? { baseDir, unitPath }
+          : undefined;
+      },
+      Effect.orElseSucceed(() => undefined),
+    );
+    let unit: { readonly baseDir: string; readonly unitPath: string } | undefined;
+    for (const unitPath of yield* bootServiceUnitPaths(names, userManagerEnv)) {
+      unit ??= yield* servesStateDir(unitPath);
+    }
+    if (unit === undefined) return undefined;
+    const { baseDir, unitPath } = unit;
+    if (
+      names.ownApp &&
+      !(yield* fs.exists(NodePath.join(baseDir, "runtime", SERVICE_STATE_FILE)))
+    ) {
+      return undefined;
+    }
     const run = (command: string, args: ReadonlyArray<string>) =>
       runner
         .run({

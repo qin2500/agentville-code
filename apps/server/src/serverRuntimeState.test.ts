@@ -67,7 +67,11 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   readonly pendingUpdateProtocol?: SupportedLauncherProtocol;
   readonly activeVersion?: string;
   readonly environment?: NodeJS.ProcessEnv;
-  readonly xdgConfigHome?: boolean;
+  /**
+   * The unit is in an XDG_CONFIG_HOME that this process and the user manager have, or only the
+   * manager; or this process has one that the manager, which keeps the unit elsewhere, does not.
+   */
+  readonly xdgConfigHome?: "both" | "manager" | "this process";
   readonly connected?: boolean;
 }) {
   const fs = yield* FileSystem.FileSystem;
@@ -107,7 +111,14 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   const unitPath =
     input.platform === "darwin"
       ? path.join(root, "Library", "LaunchAgents", names.plist)
-      : path.join(input.xdgConfigHome ? xdg : `${root}/.config`, "systemd", "user", names.unit);
+      : path.join(
+          input.xdgConfigHome === "both" || input.xdgConfigHome === "manager"
+            ? xdg
+            : `${root}/.config`,
+          "systemd",
+          "user",
+          names.unit,
+        );
   const unit = input.t3CodeService
     ? T3_CODE_UNITS[input.platform].replace("@@HOME@@", serviceHome)
     : input.platform === "darwin"
@@ -121,9 +132,19 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
     run: (run) =>
       Effect.gen(function* () {
         const probe = `${path.basename(run.command)} ${run.args.find((arg) => !arg.startsWith("--"))}`;
-        // Asks where units are kept. Unanswered, that is the config folder.
-        if (probe !== "busctl get-property") probes.push(probe);
-        const output = input.outputs[probe];
+        // Asks where units are kept. A session without the user bus gets no answer.
+        const asksForUnits = probe === "busctl get-property";
+        if (!asksForUnits) probes.push(probe);
+        const output = !asksForUnits
+          ? input.outputs[probe]
+          : input.xdgConfigHome === "manager" && run.env?.XDG_RUNTIME_DIR === "/run/user/501"
+            ? {
+                code: 0,
+                stdout: JSON.stringify({
+                  data: [`${path.dirname(unitPath)}.control`, path.dirname(unitPath)],
+                }),
+              }
+            : undefined;
         return yield* output === undefined
           ? Effect.fail(
               new ProcessRunner.ProcessSpawnError({
@@ -153,7 +174,9 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
     Effect.provideService(HostProcess.HomeDirectory, root),
     Effect.provideService(HostProcess.Environment, {
       ...input.environment,
-      ...(input.xdgConfigHome ? { XDG_CONFIG_HOME: xdg } : {}),
+      ...(input.xdgConfigHome === "both" || input.xdgConfigHome === "this process"
+        ? { XDG_CONFIG_HOME: xdg }
+        : {}),
     }),
     Effect.provideService(ServiceLauncherHostProcess, {
       connected: input.connected ?? false,
@@ -465,8 +488,10 @@ describe("server ownership", () => {
           "systemctl is-active": { code: 3, stdout: "inactive\n" },
           "systemctl is-enabled": { code: 0, stdout: "enabled\n" },
         },
-        xdgConfigHome: true,
+        xdgConfigHome: "both",
       },
+      { platform: "linux", outputs: {}, xdgConfigHome: "manager" },
+      { platform: "linux", outputs: {}, xdgConfigHome: "this process" },
       // A manager that does not answer proves nothing, and neither does a missing state file.
       { platform: "darwin", outputs: {} },
       { platform: "linux", outputs: {}, withoutServiceState: true },
