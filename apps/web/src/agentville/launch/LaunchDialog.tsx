@@ -1,10 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
-import { FolderChoice, LaunchOptions, type ActionPreview } from "@t3tools/agentville-client";
+import {
+  EngineRequestError,
+  FolderChoice,
+  LaunchOptions,
+  type ActionPreview,
+  type ActionSuccess,
+} from "@t3tools/agentville-client";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
-import { useEffect, useState } from "react";
+import { T, useGT, Var } from "gt-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -22,8 +28,8 @@ import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { Deliberate } from "../deliberate";
-import { failureReason } from "../menu/events";
-import { villageClient } from "../village/store";
+import { failureReason, selectAgent } from "../menu/events";
+import { villageClient, villageStore } from "../village/store";
 import { previewAction, runAction, useLaunch } from "./actions";
 import { firstTurn } from "./thread";
 
@@ -60,6 +66,7 @@ function LaunchForm({ request }: { request: Request }) {
   const [project, setProject] = useState("");
   const [thread, setThread] = useState(false);
   const [preview, setPreview] = useState<ActionPreview>();
+  const [done, setDone] = useState<ActionSuccess>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -112,8 +119,16 @@ function LaunchForm({ request }: { request: Request }) {
 
   async function submit(data: FormData) {
     if (preview) {
-      await runAction(villageClient, preview);
-      close();
+      try {
+        setDone(await runAction(villageClient, preview));
+      } catch (e) {
+        throw new Error(
+          e instanceof EngineRequestError && e.status === 409
+            ? gt`That confirmation expired. Check the command again.`
+            : failureReason(e),
+          { cause: e },
+        );
+      }
       return;
     }
     const value = (key: string) => String(data.get(key) ?? "");
@@ -166,6 +181,7 @@ function LaunchForm({ request }: { request: Request }) {
     );
   }
 
+  if (done) return <Outcome request={request} result={done} />;
   return (
     <Dialog
       open
@@ -358,6 +374,98 @@ function LaunchForm({ request }: { request: Request }) {
               </Deliberate>
             </div>
           </form>
+        </DialogPanel>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+/** What the command did: without it, a stop or a start would end in a dialog that only closes. */
+function Outcome({
+  request,
+  result: { jobId, name },
+}: {
+  request: Request;
+  result: ActionSuccess;
+}) {
+  const gt = useGT();
+  const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
+  const started =
+    request.kind !== "stop" && jobId && snapshot?.agents.find((agent) => agent.jobId === jobId);
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogPopup>
+        <DialogHeader>
+          <DialogTitle>
+            {request.kind === "stop"
+              ? gt`Stopped ${{ name: request.agent.name }}`
+              : request.kind === "fork"
+                ? gt`Forked ${{ name: request.agent.name }}`
+                : name
+                  ? gt`Started ${{ name }}`
+                  : gt`Started the agent`}
+          </DialogTitle>
+        </DialogHeader>
+        <DialogPanel>
+          <div className="grid gap-4 text-sm">
+            <p role="status">
+              {request.kind === "stop" ? (
+                jobId ? (
+                  <T>
+                    Its conversation is kept:{" "}
+                    <code>
+                      claude attach <Var>{jobId}</Var>
+                    </code>{" "}
+                    opens it again.
+                  </T>
+                ) : (
+                  <T>Its conversation is kept.</T>
+                )
+              ) : (
+                <>
+                  {jobId && (
+                    <T>
+                      New background job{" "}
+                      <code>
+                        <Var>{jobId}</Var>
+                      </code>
+                      .{" "}
+                    </T>
+                  )}
+                  {started ? (
+                    <T>It's in the list now.</T>
+                  ) : (
+                    <T>It appears in the list within a few seconds.</T>
+                  )}
+                </>
+              )}
+            </p>
+            <div className="flex justify-end gap-2">
+              {/* It comes up where "Start agent" was: a second click would close this unread. */}
+              <Deliberate act="done">
+                <Button autoFocus variant={started ? "ghost" : "default"} onClick={close}>
+                  <T>Done</T>
+                </Button>
+              </Deliberate>
+              {started && (
+                <Button
+                  onClick={() => {
+                    close();
+                    // As "Show in village" in its menu.
+                    selectAgent(started.id);
+                    window.dispatchEvent(new Event("agentville:reveal"));
+                  }}
+                >
+                  <T>Show it</T>
+                </Button>
+              )}
+            </div>
+          </div>
         </DialogPanel>
       </DialogPopup>
     </Dialog>

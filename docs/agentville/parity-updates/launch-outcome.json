@@ -1,0 +1,24 @@
+{
+  "B3": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/launch/menu.test.ts",
+      "apps/web/src/agentville/launch/LaunchFocus.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/actions.test.mjs",
+      "apps/web/src/agentville/doubleClick.browser.test.tsx",
+      "apps/web/src/agentville/launch/LaunchDialog.browser.test.tsx",
+      "apps/web/test/agentville/e2e/launch.e2e.ts"
+    ],
+    "note": "The review and the run share one button: a slow double click on it runs nothing. It then says that the job stopped and which command opens its conversation again."
+  },
+  "B4": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/launch/menu.test.ts",
+      "packages/agentville-engine/upstream/test/actions.test.mjs",
+      "apps/web/src/agentville/launch/LaunchDialog.browser.test.tsx",
+      "apps/web/test/agentville/e2e/launch.e2e.ts"
+    ],
+    "note": "It then names the new job and shows it once it is in the list."
+  }
+}

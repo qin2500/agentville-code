@@ -349,6 +349,21 @@ describe.each([
     useLaunch.setState({ request: null });
   });
 
+  it.each(GAPS)("[parity:B3] %i ms after Stop job, the message about it stays", async (gap) => {
+    using asked = engine();
+    await using _screen = await render(<LaunchDialog />);
+    useLaunch.setState({ request: { kind: "stop", agent: asked.agents[0] as never } });
+    await expect.element(button("Review…")).toBeEnabled();
+    press(button("Review…").element());
+    await until(enabled("Stop job"));
+    await passes(600);
+    press(button("Stop job").element());
+    await secondClick("Done", gap, detail);
+    expect(useLaunch.getState().request).not.toBeNull();
+    await secondClick("Done", 600, 1);
+    expect(useLaunch.getState().request).toBeNull();
+  });
+
   it.each(GAPS)("[parity:H3] %i ms after removing a route, the next one stays", async (gap) => {
     using asked = engine();
     await using _screen = await render(<GatewaySettings />);

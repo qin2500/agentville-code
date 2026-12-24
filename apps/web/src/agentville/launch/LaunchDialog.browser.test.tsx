@@ -1,10 +1,14 @@
+import type { Agent } from "@t3tools/agentville-client";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { LOOKED } from "../clicks.fixture";
+import { replaySnapshot } from "../village/replay.fixture";
 import { useLaunch } from "./actions";
 import LaunchDialog from "./LaunchDialog";
 import "../../index.css";
+
+const payload = replaySnapshot();
 
 it("[parity:B1] [parity:B2] reviews the selected folder and exact command before starting", async () => {
   const cwd = "/work/sample";
@@ -21,6 +25,8 @@ it("[parity:B1] [parity:B2] reviews the selected folder and exact command before
     const path = String(url);
     // The app also looks for its primary environment; only engine calls are under test.
     if (!path.startsWith("/api/agentville/")) return new Response(null, { status: 404 });
+    // The result watches the list for the new job.
+    if (path.endsWith("/agents")) return Response.json(payload);
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     calls.push([path, body]);
     switch (path) {
@@ -36,7 +42,7 @@ it("[parity:B1] [parity:B2] reviews the selected folder and exact command before
       case "/api/agentville/act/preview":
         return Response.json({ command, cwd, provider: "claude", blocked: "", confirm: "once" });
       case "/api/agentville/act/run":
-        return Response.json({ ok: true });
+        return Response.json({ ok: true, name: "", jobId: "feedface" });
       default:
         throw new Error(path);
     }
@@ -53,6 +59,8 @@ it("[parity:B1] [parity:B2] reviews the selected folder and exact command before
     expect.objectContaining({ cwd, kind: "start", prompt: "two lines\n  with spaces" }),
   ]);
   await page.getByRole("button", { name: "Start agent" }).click(LOOKED);
+  await expect.element(page.getByRole("dialog", { name: "Started the agent" })).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click(LOOKED);
   await vi.waitFor(() => expect(useLaunch.getState().request).toBeNull());
   expect(calls).toHaveLength(4);
   expect(calls.at(-1)).toEqual([
@@ -106,5 +114,91 @@ it("[parity:B2] [parity:D13] says it is choosing, reports a failed picker, and r
   await userEvent.keyboard("{Control>}{Enter}{/Control}");
   await vi.waitFor(() => expect(document.querySelector("pre")?.textContent).toBe("claude --bg"));
   expect(calls.filter((path) => path.endsWith("/act/run"))).toHaveLength(0);
+  useLaunch.setState({ request: null });
+});
+
+const lead = {
+  ...payload.agents[0]!,
+  id: "claude-code:lead",
+  name: "CI Lead",
+  jobId: "deadbeef",
+} as unknown as Agent;
+const copy = { ...lead, id: "claude-code:copy", name: "CI Lead (fork)", jobId: "feedface" };
+
+/** An engine whose list gains the copy once `act/run` has answered. */
+function engineRunning(jobId: string) {
+  const state = { agents: [lead], runs: 0 };
+  const fetch = vi.spyOn(window, "fetch").mockImplementation(async (url) => {
+    const path = String(url);
+    if (path.endsWith("/act/preview"))
+      return Response.json({
+        command: "claude",
+        cwd: "/",
+        provider: "claude",
+        blocked: "",
+        confirm: "x",
+      });
+    if (path.endsWith("/act/run")) {
+      state.runs++;
+      return Response.json({ ok: true, name: lead.name, jobId });
+    }
+    return Response.json({ ...payload, agents: state.agents });
+  });
+  return { state, [Symbol.dispose]: () => fetch.mockRestore() };
+}
+
+it("[parity:B3] finding T121: a stop says that it stopped, and how to open the conversation again", async () => {
+  using engine = engineRunning("deadbeef");
+  await using _screen = await render(<LaunchDialog />);
+  useLaunch.setState({ request: { kind: "stop", agent: lead } });
+  await page.getByRole("button", { name: "Review…" }).click();
+  await page.getByRole("button", { name: "Stop job", exact: true }).click(LOOKED);
+  const done = page.getByRole("dialog", { name: "Stopped CI Lead" });
+  await expect
+    .element(done.getByRole("status"))
+    .toHaveTextContent("Its conversation is kept: claude attach deadbeef opens it again.");
+  await expect.element(done.getByRole("button", { name: "Done" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(useLaunch.getState().request).toBeNull());
+  expect(engine.state.runs).toBe(1);
+});
+
+it("[parity:B4] a fork names its job and shows it once it is in the list", async () => {
+  using engine = engineRunning("feedface");
+  await using _screen = await render(<LaunchDialog />);
+  useLaunch.setState({ request: { kind: "fork", agent: lead } });
+  await page.getByRole("button", { name: "Review…" }).click();
+  await page.getByRole("button", { name: "Fork agent" }).click(LOOKED);
+  const done = page.getByRole("dialog", { name: "Forked CI Lead" });
+  await expect
+    .element(done.getByRole("status"))
+    .toHaveTextContent("New background job feedface. It appears in the list within a few seconds.");
+  engine.state.agents = [lead, copy];
+  await done.getByRole("button", { name: "Show it" }).click();
+  await vi.waitFor(() => expect(useLaunch.getState().request).toBeNull());
+  expect(decodeURIComponent(location.hash)).toBe("#agent=claude-code:copy");
+  history.replaceState(null, "", location.pathname + location.search);
+});
+
+it("[parity:B3] a confirmation that ran out says so, and the command can be reviewed again", async () => {
+  using _fetch = vi.spyOn(window, "fetch").mockImplementation(async (url) =>
+    String(url).endsWith("/act/run")
+      ? Response.json({ error: "Unknown or expired confirmation" }, { status: 409 })
+      : Response.json({
+          command: "claude stop deadbeef",
+          cwd: "/",
+          provider: "claude",
+          blocked: "",
+          confirm: "x",
+        }),
+  );
+  await using _screen = await render(<LaunchDialog />);
+  useLaunch.setState({ request: { kind: "stop", agent: lead } });
+  await page.getByRole("button", { name: "Review…" }).click();
+  await page.getByRole("button", { name: "Stop job", exact: true }).click(LOOKED);
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("That confirmation expired. Check the command again.");
+  await expect.element(page.getByRole("button", { name: "Review…" })).toBeEnabled();
   useLaunch.setState({ request: null });
 });

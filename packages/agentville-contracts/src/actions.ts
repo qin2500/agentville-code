@@ -37,4 +37,10 @@ export const FolderChoice = Schema.Union([
   Schema.Struct({ path: Schema.String }),
   Schema.Struct({ canceled: Schema.Literal(true) }),
 ]);
-export const ActionSuccess = Schema.Struct({ ok: Schema.Literal(true) });
+export const ActionSuccess = Schema.Struct({
+  ok: Schema.Literal(true),
+  /** `act/run` only: the job it started, copied or stopped, and its name. */
+  jobId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  name: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+export type ActionSuccess = typeof ActionSuccess.Type;
