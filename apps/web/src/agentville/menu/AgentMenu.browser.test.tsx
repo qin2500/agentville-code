@@ -7,6 +7,8 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { strayClick } from "../clicks.fixture";
 import { settled, type Canvas } from "../village/testing/mountVillage";
+import { villageStore } from "../village/store";
+import { runPaletteCommand } from "../../commandPaletteStore";
 import { replaySnapshot } from "../village/replay.fixture";
 import { AgentMenu } from "./AgentMenu";
 import { readAgentHash, selectAgent } from "../address";
@@ -140,6 +142,110 @@ it("[parity:A6] excludes descendants, keeps a refused cycle editable and saves a
     { name: "New name", role: null, parentId: "" },
   ]);
   expect(request).toHaveBeenCalled();
+});
+
+let answers = 0;
+/** The Edit form of the lead, over an engine whose answers change, and which refuses every save. */
+async function editForm(start: ReadonlyArray<object>) {
+  let answer = { ...fixture, agents: start };
+  const writes: unknown[] = [];
+  const request = vi.spyOn(window, "fetch").mockImplementation(async (_, init) => {
+    if (init?.method !== "PATCH") return Response.json(answer);
+    writes.push(JSON.parse(String(init.body)));
+    return Response.json({ error: "That parent would create a cycle" }, { status: 400 });
+  });
+  const poll = async (next: ReadonlyArray<object>) => {
+    const serverTime = payload.serverTime + ++answers;
+    answer = { ...answer, agents: next, serverTime };
+    await vi.waitFor(() => {
+      villageStore.refresh();
+      expect(villageStore.getState().snapshot?.serverTime).toBe(serverTime);
+    });
+  };
+  // Without a window open as well, as the list has it.
+  const leave = villageStore.subscribe(() => {});
+  const screen = await render(<AgentMenu />);
+  await poll(start);
+  const field = <T extends HTMLElement>(name: string) =>
+    screen.container.querySelector<T>(`form [name="${name}"]`)!;
+  const parent = () => field<HTMLSelectElement>("parent");
+  return {
+    writes,
+    poll,
+    parent,
+    chosen: () => [parent().value, parent().selectedOptions[0]?.textContent],
+    async open() {
+      openAgentSheet(lead.id);
+      await ready();
+      item("edit").click();
+      await vi.waitFor(() => expect(parent()).toBeTruthy());
+    },
+    async rename() {
+      await userEvent.fill(field("name"), "New name");
+      parent().form!.requestSubmit();
+      await vi.waitFor(() => expect(parent().form!.parentElement!.textContent).toContain("cycle"));
+    },
+    async [Symbol.asyncDispose]() {
+      await screen.unmount();
+      leave();
+      request.mockRestore();
+    },
+  };
+}
+const others = fixture.agents.filter((agent) => agent.id !== "other");
+const other = fixture.agents.find((agent) => agent.id === "other")!;
+/** What can become of a parent, so that it is not among those on offer. */
+const became = [
+  ["a report of the agent", [...others, { ...other, parentId: lead.id }]],
+  ["hidden", [...others, { ...other, hidden: true }]],
+  ["resting", [...others, { ...other, bucket: "resting" }]],
+  ["gone", others],
+] as const;
+
+it.each(became)(
+  "[parity:A6] a parent chosen in the form stays chosen when it is %s meanwhile; the engine decides",
+  async (_, after) => {
+    await using form = await editForm(fixture.agents);
+    await form.open();
+    await userEvent.selectOptions(form.parent(), "other");
+    const chosen = ["other", `Other · ${other.project}`];
+    expect(form.chosen()).toEqual(chosen);
+    await form.poll(after);
+    expect(form.chosen()).toEqual(chosen);
+    await form.rename();
+    expect(form.writes).toEqual([{ name: "New name", role: null, parentId: "other" }]);
+    expect(form.chosen()).toEqual(chosen);
+  },
+);
+
+it.each(became)(
+  "[parity:A6] a parent set earlier that is %s by now stays when only the name is saved",
+  async (what, after) => {
+    const [first, ...rest] = after;
+    await using form = await editForm([{ ...first, overrides: { parentId: "other" } }, ...rest]);
+    await form.open();
+    // Nothing but its id is left of one that is gone, as in Agentville.
+    const saved = ["other", what === "gone" ? "other" : `Other · ${other.project}`];
+    expect(form.chosen()).toEqual(saved);
+    // Still there to go back to after another choice.
+    await userEvent.selectOptions(form.parent(), "");
+    await userEvent.selectOptions(form.parent(), "other");
+    await form.rename();
+    expect(form.writes).toEqual([{ name: "New name", role: null, parentId: "other" }]);
+  },
+);
+
+it("a parent chosen before a palette command closed the form is chosen when it opens again", async () => {
+  await using form = await editForm(fixture.agents);
+  await form.open();
+  await userEvent.selectOptions(form.parent(), "other");
+  await runPaletteCommand(async () => {
+    document.querySelector("dialog")!.dispatchEvent(new Event("cancel"));
+    await vi.waitFor(() => expect(form.parent()).toBeNull());
+  });
+  await form.poll(became[0][1]);
+  await form.open();
+  expect(form.chosen()).toEqual(["other", `Other · ${other.project}`]);
 });
 
 it("[parity:D6] [parity:D7] persists important and colour overrides", async () => {

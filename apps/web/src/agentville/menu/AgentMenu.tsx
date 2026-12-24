@@ -543,7 +543,7 @@ function Swatches({
 
 function EditAgent({
   agent,
-  agents,
+  agents: latest,
   busy,
   run,
 }: {
@@ -553,6 +553,8 @@ function EditAgent({
   run: (action: () => Promise<void>) => Promise<void>;
 }) {
   const messages = useMessages();
+  // As they were when this opened, like the agent: a poll must not take away a parent just chosen.
+  const [agents] = useState(latest);
   const current = agent.overrides;
   const saved = {
     name: current?.name ?? "",
@@ -573,7 +575,7 @@ function EditAgent({
     setChanged({ ...changed, [key]: next === saved[key] ? undefined : next });
   }
   const parents = new Map(agents.map((item) => [item.id, item.parentId]));
-  const options = agents
+  const options: Pick<Agent, "id" | "name" | "project">[] = agents
     .filter((item) => {
       if (item.bucket === "resting" || item.hidden || item.replacedBy) return false;
       const seen = new Set([agent.id]);
@@ -584,7 +586,10 @@ function EditAgent({
       return true;
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-  const parent = current?.parentId;
+  // The saved and the chosen parent stay, whatever became of them: the engine says if it can't be.
+  for (const id of new Set([value.parent, saved.parent]))
+    if (id && id !== "__auto" && !options.some((item) => item.id === id))
+      options.unshift(agents.find((item) => item.id === id) ?? { id, name: id, project: "" });
   const field = "block w-full rounded-md border bg-background p-2";
   return (
     <form
@@ -645,14 +650,10 @@ function EditAgent({
           <option value="">
             <T>None</T>
           </option>
-          {parent && !options.some((item) => item.id === parent) && (
-            <option value={parent}>
-              {agents.find((item) => item.id === parent)?.name ?? parent}
-            </option>
-          )}
           {options.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.name} · {item.project}
+              {item.name}
+              {item.project && ` · ${item.project}`}
             </option>
           ))}
         </select>
