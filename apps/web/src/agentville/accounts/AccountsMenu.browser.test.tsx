@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { locators, page, userEvent, type Locator } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { LOOKED, strayClick } from "../clicks.fixture";
 import { ToastProvider } from "../../components/ui/toast";
 import { AccountsTopbarItem } from "./AccountsTopbarItem";
 import "../../index.css";
@@ -32,6 +33,7 @@ interface MockBackendState {
   addStarts: Array<Record<string, unknown>>;
   addEnds: Array<{ step: string; body: Record<string, unknown> }>;
   freeResets: Array<string>;
+  removed: Array<string>;
   /** Every POST to the claude.ai watch route. */
   watches: Array<{ path: string; method: string; body: Record<string, unknown> }>;
 }
@@ -87,6 +89,7 @@ function createMockBackend(initial: Partial<MockBackendState> = {}): {
     addStarts: [],
     addEnds: [],
     freeResets: [],
+    removed: [],
     watches: [],
   };
 
@@ -248,6 +251,12 @@ function createMockBackend(initial: Partial<MockBackendState> = {}): {
       };
       return Response.json({ ok: true });
     }
+    if (url.pathname.startsWith("/api/agentville/accounts/") && method === "DELETE") {
+      const id = decodeURIComponent(url.pathname.slice("/api/agentville/accounts/".length));
+      state.removed.push(id);
+      state.list = { ...state.list, accounts: state.list.accounts.filter((a) => a.id !== id) };
+      return Response.json({ ok: true });
+    }
     return Response.json({ error: `Unhandled ${method} ${url.pathname}` }, { status: 404 });
   };
 
@@ -287,7 +296,9 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
 
     // The controls float over the row and only take clicks once it is hovered or focused.
     await dialog.hover();
-    await dialog.getByRole("button", { name: "Switch to Personal" }).click();
+    strayClick(dialog.getByRole("button", { name: "Switch to Personal" }).element());
+    await expect.element(dialog.getByRole("button", { name: "Switch to Personal" })).toBeEnabled();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click(LOOKED);
     await expect
       .element(dialog.getByRole("heading", { level: 2 }))
       .toMatchTextContent("Now on your personal account");
@@ -297,7 +308,9 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
     await expect.element(dialog).toMatchTextContent("verified: reply seen");
     await expect.element(trigger).toMatchTextContent(/Personal/);
 
-    await dialog.getByRole("button", { name: "Undo" }).click();
+    strayClick(dialog.getByRole("button", { name: "Undo" }).element());
+    await expect.element(dialog.getByRole("button", { name: "Undo" })).toBeEnabled();
+    await dialog.getByRole("button", { name: "Undo" }).click(LOOKED);
     await expect
       .element(dialog.getByRole("heading", { level: 2 }))
       .toMatchTextContent("Settings restored: Pool");
@@ -338,7 +351,7 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
     const dialog = page.getByCss("[data-acct-dialog]");
     // The controls float over the row and only take clicks once it is hovered or focused.
     await dialog.hover();
-    await dialog.getByRole("button", { name: "Switch to Personal" }).click();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click(LOOKED);
 
     await expect
       .element(dialog.getByRole("heading", { level: 2 }))
@@ -370,7 +383,7 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
       .click();
     const dialog = page.getByCss("[data-acct-dialog]");
     await dialog.hover();
-    await dialog.getByRole("button", { name: "Switch to Personal" }).click();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click(LOOKED);
     await userEvent.keyboard("{Escape}");
     await expect.element(dialog).not.toBeInTheDocument();
     answer.resolve(
@@ -438,7 +451,7 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
 
     // The controls float over the row and only take clicks once it is hovered or focused.
     await dialog.hover();
-    await dialog.getByRole("button", { name: "Switch to Personal" }).click();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click(LOOKED);
     await expect
       .element(dialog.getByCss("[data-acct-err]"))
       .toMatchTextContent("Couldn't switch: This preview has expired. Open it again.");
@@ -446,7 +459,7 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
 
     // The controls float over the row and only take clicks once it is hovered or focused.
     await dialog.hover();
-    await dialog.getByRole("button", { name: "Switch to Personal" }).click();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click(LOOKED);
     await expect
       .element(dialog.getByRole("heading", { level: 2 }))
       .toMatchTextContent("Now on your personal account");
@@ -516,7 +529,7 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
     await expect.element(dialog).toMatchTextContent("Claude Code's login becomes Side job");
     // The controls float over the row and only take clicks once it is hovered or focused.
     await dialog.hover();
-    await dialog.getByRole("button", { name: "Switch to Side job" }).click();
+    await dialog.getByRole("button", { name: "Switch to Side job" }).click(LOOKED);
     await expect
       .element(dialog.getByRole("heading", { level: 2 }))
       .toMatchTextContent("Now on Side job");
@@ -751,8 +764,19 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
       .getByCss("[data-acct-ctx]")
       .getByRole("menuitem", { name: "Use free reset…" })
       .click();
-    await rowB.getByRole("button", { name: "Use free reset" }).click();
+    strayClick(rowB.getByRole("button", { name: "Use free reset" }).element());
+    expect(state.freeResets).toEqual([]);
+    await rowB.getByRole("button", { name: "Use free reset" }).click(LOOKED);
     await vi.waitFor(() => expect(state.freeResets).toEqual(["B"]));
+
+    // The same for removing it.
+    await rowB.click({ button: "right" });
+    await page.getByCss("[data-acct-ctx]").getByRole("menuitem", { name: "Remove" }).click();
+    strayClick(rowB.getByRole("button", { name: "Remove" }).element());
+    expect(state.removed).toEqual([]);
+    await rowB.getByRole("button", { name: "Remove" }).click(LOOKED);
+    await expect.element(rowB).not.toBeInTheDocument();
+    expect(state.removed).toEqual(["B"]);
   });
 });
 
@@ -880,7 +904,7 @@ describe("claude.ai free reset and account notice", () => {
     await expect
       .element(row.getByRole("button", { name: "Open claude.ai" }))
       .not.toBeInTheDocument();
-    await row.getByRole("button", { name: "Use free reset" }).click();
+    await row.getByRole("button", { name: "Use free reset" }).click(LOOKED);
     await vi.waitFor(() => expect(state.freeResets).toEqual(["A"]));
     expect(state.watches).toEqual([]);
   });

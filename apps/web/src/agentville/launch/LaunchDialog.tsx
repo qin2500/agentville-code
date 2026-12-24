@@ -21,6 +21,7 @@ import { primaryServerProvidersAtom } from "~/state/server";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
+import { Deliberate } from "../deliberate";
 import { failureReason } from "../menu/events";
 import { villageClient } from "../village/store";
 import { previewAction, runAction, useLaunch } from "./actions";
@@ -337,22 +338,24 @@ function LaunchForm({ request }: { request: Request }) {
                   <T>Back</T>
                 </Button>
               )}
-              <Button
-                type="submit"
-                disabled={
-                  busy ||
-                  !!preview?.blocked ||
-                  (request.kind === "start" && !thread && !choices?.available)
-                }
-              >
-                {thread
-                  ? gt`Start thread`
-                  : !preview
-                    ? gt`Review…`
-                    : request.kind === "start"
-                      ? gt`Start agent`
-                      : title}
-              </Button>
+              <Deliberate act={thread ? "thread" : preview?.confirm}>
+                <Button
+                  type="submit"
+                  disabled={
+                    busy ||
+                    !!preview?.blocked ||
+                    (request.kind === "start" && !thread && !choices?.available)
+                  }
+                >
+                  {thread
+                    ? gt`Start thread`
+                    : !preview
+                      ? gt`Review…`
+                      : request.kind === "start"
+                        ? gt`Start agent`
+                        : title}
+                </Button>
+              </Deliberate>
             </div>
           </form>
         </DialogPanel>

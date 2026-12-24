@@ -19,6 +19,7 @@ import {
   startedArgs,
   test,
   upstreamModule,
+  LOOKED,
 } from "./fixtures.ts";
 
 type Agents = {
@@ -67,7 +68,7 @@ test.describe("launching", () => {
     await expect(dialog).toContainText(cwd);
     expect(startedArgs(engine)).toEqual([]);
 
-    await dialog.getByRole("button", { name: "Start agent" }).click();
+    await dialog.getByRole("button", { name: "Start agent" }).click(LOOKED);
     await expect(dialog).toBeHidden();
     expect(startedArgs(engine)).toEqual([
       [
@@ -98,7 +99,7 @@ test.describe("launching", () => {
     await dialog.getByRole("button", { name: "Review…" }).click();
     await expect(dialog.locator("pre")).toHaveText(`claude stop ${short("leadCi")}`);
     expect(startedArgs(engine)).toEqual([]);
-    await dialog.getByRole("button", { name: "Stop job", exact: true }).click();
+    await dialog.getByRole("button", { name: "Stop job", exact: true }).click(LOOKED);
     await expect(dialog).toBeHidden();
     expect(startedArgs(engine)).toEqual([["stop", short("leadCi")]]);
     await engine.until<Agents>("/agents", ({ agents }) =>
@@ -129,7 +130,7 @@ test.describe("launching", () => {
       `claude --resume ${IDS.soloTurn} --fork-session --bg '--name=Explain, take two'`,
     );
     expect(startedArgs(engine)).toEqual([]);
-    await dialog.getByRole("button", { name: "Fork agent" }).click();
+    await dialog.getByRole("button", { name: "Fork agent" }).click(LOOKED);
     await expect(dialog).toBeHidden();
     expect(startedArgs(engine)).toEqual([
       ["--resume", IDS.soloTurn, "--fork-session", "--bg", "--name=Explain, take two"],

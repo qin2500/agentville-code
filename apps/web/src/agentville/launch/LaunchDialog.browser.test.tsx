@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { LOOKED } from "../clicks.fixture";
 import { useLaunch } from "./actions";
 import LaunchDialog from "./LaunchDialog";
 import "../../index.css";
@@ -51,7 +52,7 @@ it("[parity:B1] [parity:B2] reviews the selected folder and exact command before
     "/api/agentville/act/preview",
     expect.objectContaining({ cwd, kind: "start", prompt: "two lines\n  with spaces" }),
   ]);
-  await page.getByRole("button", { name: "Start agent" }).click();
+  await page.getByRole("button", { name: "Start agent" }).click(LOOKED);
   await vi.waitFor(() => expect(useLaunch.getState().request).toBeNull());
   expect(calls).toHaveLength(4);
   expect(calls.at(-1)).toEqual([

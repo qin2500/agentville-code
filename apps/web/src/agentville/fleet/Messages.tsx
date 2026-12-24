@@ -2,6 +2,7 @@ import { EngineRequestError } from "@t3tools/agentville-client";
 import { useGT } from "gt-react";
 import { useState } from "react";
 import { DialogTitle } from "../../components/ui/dialog";
+import { Deliberate } from "../deliberate";
 import { api, broadcast, type Recipient, type Result, type Snapshot } from "./api";
 import { Outcome, toggle } from "./shared";
 
@@ -195,9 +196,11 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
                   <button onClick={review}>{gt`Review again`}</button>
                 </>
               ) : (
-                <button data-primary="" disabled={!!blocked} onClick={send}>
-                  {count === 1 ? gt`Send to 1 agent` : gt`Send to ${{ count }} agents`}
-                </button>
+                <Deliberate act={preview.confirm}>
+                  <button data-primary="" disabled={!!blocked} onClick={send}>
+                    {count === 1 ? gt`Send to 1 agent` : gt`Send to ${{ count }} agents`}
+                  </button>
+                </Deliberate>
               )}
             </>
           )}

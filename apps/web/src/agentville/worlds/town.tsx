@@ -8,6 +8,7 @@ import {
   planConflicts,
   useOtherPlan,
 } from "../../../../../packages/agentville-engine/upstream/web/src/plan-sync.js";
+import { Deliberate } from "../deliberate";
 import { villageFetch } from "../village/store";
 
 const planFetch: typeof fetch = (_, init) => villageFetch("/api/agentville/world-plan", init);
@@ -111,23 +112,27 @@ export function TownConflict({
       <p>
         <T>Another window saved a different town.</T>
       </p>
-      <button type="button" disabled={saving} onClick={sync.adopt}>
-        <T>Use the other town</T>
-      </button>
-      <button
-        type="button"
-        disabled={saving}
-        onClick={() => {
-          setSaving(true);
-          beforeKeep();
-          void sync
-            .keep()
-            .then((saved) => setFailed(!saved))
-            .finally(() => setSaving(false));
-        }}
-      >
-        <T>Keep this town</T>
-      </button>
+      <Deliberate act="adopt">
+        <button type="button" disabled={saving} onClick={sync.adopt}>
+          <T>Use the other town</T>
+        </button>
+      </Deliberate>
+      <Deliberate act="keep">
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => {
+            setSaving(true);
+            beforeKeep();
+            void sync
+              .keep()
+              .then((saved) => setFailed(!saved))
+              .finally(() => setSaving(false));
+          }}
+        >
+          <T>Keep this town</T>
+        </button>
+      </Deliberate>
       {failed && (
         <p>
           <T>Could not save. Check the other window and try again.</T>

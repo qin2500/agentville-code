@@ -106,6 +106,9 @@ export function api(page: Page) {
   };
 }
 
+/** `click(LOOKED)`: somebody sees the button first. One that acts takes no click before that. */
+export const LOOKED = { delay: 600 };
+
 /** Opens the village page and waits for the engine's agents to be listed. */
 export async function openVillage(page: Page, path = "/village") {
   await page.goto(path);

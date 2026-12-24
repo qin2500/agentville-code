@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { LOOKED, strayClick } from "../clicks.fixture";
 import Usage from "../registry/topbar/usage";
 
 it("[parity:F9] [parity:F11] [parity:F19] [parity:F22] [parity:F23] shows spend, pause and only the engine's active switch plan", async () => {
@@ -171,7 +172,10 @@ it("[parity:F9] announces each automatic switch once, says why, and offers Undo"
   );
   await expect.element(page.getByText("Switched automatically to Side")).toBeVisible();
   await expect.element(page.getByText("Main: its login expired. 1 job restarted.")).toBeVisible();
-  await page.getByRole("button", { name: "Undo" }).click();
+  strayClick(page.getByRole("button", { name: "Undo" }).element());
+  await expect.element(page.getByText("Switched automatically to Side")).toBeVisible();
+  expect(posts).toEqual([]);
+  await page.getByRole("button", { name: "Undo" }).click(LOOKED);
   await vi.waitFor(() => expect(posts).toEqual(["/api/agentville/account/undo"]));
 
   await screen.rerender(

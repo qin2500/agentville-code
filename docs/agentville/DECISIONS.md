@@ -90,3 +90,16 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
   starts on sight needs a change in the engine: `autoAt` in `server/auto-send.mjs` counts from
   `createdAt`, and would count from a new "seen" time that the page reports. The page would report it
   in `GatewayHost`, where a new message arrives, once the card is drawn in a visible window.
+
+## A click only counts on the button it was meant for (2026-12-24)
+
+- A button that sends, decides, restarts, stops or removes something is wrapped in `Deliberate`
+  (`deliberate.tsx`). It exists because the next message slides up under the pointer when the first
+  one goes, and "Send" comes up exactly where "Review" was: one slow double click sent two messages.
+- A pointer click counts once the button has been under it for half a second. The second click of a
+  double click never counts on another button, and on the same one the two act once. The keyboard
+  works as ever, but a key held down acts once.
+- Nothing shows while a click doesn't count: no flicker and no disabled look.
+- A button that must work the moment it shows gets `atOnce`: Hold, because a countdown may be about to
+  run out, and the agent menu. There only the double-click rule holds.
+- A new button of that kind needs the wrapper too. One that only opens a review doesn't.

@@ -1,0 +1,101 @@
+{
+  "B3": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/launch/menu.test.ts",
+      "apps/web/src/agentville/launch/LaunchFocus.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/actions.test.mjs",
+      "apps/web/src/agentville/doubleClick.browser.test.tsx"
+    ],
+    "note": "The review and the run share one button: a slow double click on it runs nothing."
+  },
+  "B17": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx",
+      "apps/web/src/agentville/doubleClick.browser.test.tsx"
+    ],
+    "note": "Real engine: delivered, unconfirmed and failed in one send; changed set and 51 recipients refused. A second click on Review, 0 to 450 ms later, does not send, also where Send comes up exactly under it."
+  },
+  "B18": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx",
+      "apps/web/src/agentville/notices/EngineNotices.browser.test.tsx"
+    ],
+    "note": "Prep, resume and continue against fake receiving sockets. On the pages other than the village a notice offers the same. Send takes no second click of a double click that began elsewhere."
+  },
+  "B19": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx",
+      "apps/web/src/agentville/notices/EngineNotices.browser.test.tsx",
+      "apps/web/src/agentville/doubleClick.browser.test.tsx"
+    ],
+    "note": "Full run on the real engine: reboot detected by boot time, four jobs respawned by the fake claude, crown messaged with a receipt. On the pages other than the village a notice offers the same. A second click on Review does not restart the jobs."
+  },
+  "B22": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/terminal/session.engine.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ],
+    "note": "Stop and Start again take no second click of a double click that began elsewhere."
+  },
+  "F6": {
+    "status": "done",
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"
+    ],
+    "note": "Switch and Undo take no second click of a double click that began elsewhere."
+  },
+  "G9": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "apps/web/src/agentville/providers/model.test.ts",
+      "packages/agentville-engine/upstream/test/handoffs-ui.test.mjs",
+      "apps/web/src/agentville/doubleClick.browser.test.tsx"
+    ],
+    "note": "A second click on Approve does not undo the handoff."
+  },
+  "H1": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/settings/settings.engine.test.ts",
+      "apps/web/src/agentville/settings/AgentvilleSettings.browser.test.tsx",
+      "apps/web/test/agentville/e2e/settings.e2e.ts",
+      "apps/web/src/agentville/gateway/gateway.engine.test.ts",
+      "apps/web/src/agentville/gateway/Gateway.browser.test.tsx",
+      "apps/web/src/agentville/doubleClick.browser.test.tsx"
+    ],
+    "note": "Settings: routes and both deadlines survive a restart of the real engine, and a new outgoing message gets the new deadline. Terminal: it starts with the gateway's own HOME and folder through a fake launcher; no real gateway login used. Removing a route does not remove the one that slides up with the second click."
+  },
+  "H3": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/gateway/Gateway.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/gateway-mail.test.mjs",
+      "apps/web/src/agentville/doubleClick.browser.test.tsx"
+    ],
+    "note": "One slow double click decides one message, and Reject keeps its place after Hold."
+  },
+  "H4": {
+    "status": "done",
+    "evidence": [
+      "apps/web/test/agentville/e2e/gateway.e2e.ts",
+      "apps/web/src/agentville/AgentvilleHost.browser.test.tsx",
+      "apps/web/src/agentville/gateway/mail.test.ts",
+      "apps/web/src/agentville/gateway/Gateway.browser.test.tsx",
+      "apps/web/src/components/ChatView.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/auto-send.test.mjs",
+      "apps/web/src/agentville/doubleClick.browser.test.tsx"
+    ],
+    "note": "A waiting message shows its card, its time and one notification on every page, not only the village. Two windows share the notification and the decision. Whether the time should start only once the card is seen is the owner's open decision (DECISIONS.md). A click counts once the message has been under the pointer for half a second; Hold works at once."
+  }
+}

@@ -3,6 +3,7 @@ import type { SpendReport } from "@t3tools/agentville-client";
 import * as S from "effect/Schema";
 import { useEffect } from "react";
 import { toastManager } from "../../components/ui/toast";
+import { deliberateAction } from "../deliberate";
 import { engine } from "./engine";
 
 const reasons: Record<string, string> = {
@@ -60,13 +61,10 @@ export function useSwitchAnnouncement(last: Last | null | undefined) {
       ...(failure
         ? { type: "error" as const }
         : {
-            actionProps: {
-              children: mSource(msg("Undo")),
-              onClick: () => {
-                toastManager.close(id);
-                void undo();
-              },
-            },
+            actionProps: deliberateAction("undo", mSource(msg("Undo")), () => {
+              toastManager.close(id);
+              void undo();
+            }),
           }),
     });
   }, [last]);

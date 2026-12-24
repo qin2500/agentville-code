@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import { LOOKED } from "../clicks.fixture";
 import { openAgentTerminal, resetMux } from "../mux/store";
 import { usePanelStore } from "../panel/panelStore";
 import { configureTerminals, resetTerminals } from "../terminal/registry";
@@ -829,7 +830,7 @@ it.each(["full", "docked"] as const)(
     const notice = view.screen.getByText("Another window saved a different town.");
     await expect.element(notice).toBeVisible();
     await shot("town-conflict-" + panel);
-    await view.screen.getByRole("button", { name: "Keep this town" }).click();
+    await view.screen.getByRole("button", { name: "Keep this town" }).click(LOOKED);
     await expect.element(notice).not.toBeInTheDocument();
     expect(saved[SEEN]).toEqual({ rev: 4, value: ["this-window"] });
   },
@@ -864,10 +865,11 @@ it("[parity:C18] says so when another window saves a different town while this o
   // The other window saves again before the choice: nothing is overwritten unseen.
   other("second");
   const keep = view.screen.getByRole("button", { name: "Keep this town" });
-  await keep.click();
+  await keep.click(LOOKED);
   await expect.element(view.screen.getByText(/^Could not save/)).toBeVisible();
   expect(saved[key]!.value).toMatchObject({ marker: "second" });
-  await keep.click();
+  // The reason under it moved the button.
+  await keep.click(LOOKED);
   await expect.element(notice).not.toBeInTheDocument();
   expect(saved[key]!.value).not.toHaveProperty("marker");
 });

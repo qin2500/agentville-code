@@ -20,6 +20,7 @@ import {
   startedArgs,
   test,
   upstreamModule,
+  LOOKED,
 } from "./fixtures.ts";
 
 type Agents = { readonly agents: ReadonlyArray<{ id: string; messageWhy: string }> };
@@ -119,7 +120,7 @@ test.describe("messages", () => {
     await expect(exact(page, "Send to 3 agents")).toBeVisible();
     expect(peers.sent("boss")).toEqual([]);
 
-    await exact(page, "Send to 3 agents").click();
+    await exact(page, "Send to 3 agents").click(LOOKED);
     const recipient = (name: string) => dialog.getByRole("listitem").filter({ hasText: name });
     await expect(recipient("Explain the build")).toContainText("Sent, waiting for receipt…");
     await expect(dialog.getByRole("heading")).toHaveText("Delivered to 2 of 3", {
@@ -157,7 +158,7 @@ test.describe("messages", () => {
     await expect(page.getByRole("button", { name: /^Send to / })).toHaveCount(0);
     await exact(page, "Review again").click();
     await expect(dialog.getByRole("heading")).toHaveText("Send this to 1 agent?");
-    await exact(page, "Send to 1 agent").click();
+    await exact(page, "Send to 1 agent").click(LOOKED);
     await expect(dialog.getByRole("heading")).toHaveText("Delivered to 1 of 1");
     expect(peers.sent("boss")).toEqual([frame("The network drops at noon.")]);
     expect(peers.sent("leadBlocked")).toEqual([]);
@@ -176,7 +177,7 @@ test.describe("messages", () => {
     await exact(page, "Review").click();
     await expect(dialog.getByRole("heading")).toHaveText("Send this to 1 agent?");
     expect(peers.sent("boss")).toEqual([]);
-    await exact(page, "Send to 1 agent").click();
+    await exact(page, "Send to 1 agent").click(LOOKED);
     await expect(dialog.getByRole("heading")).toHaveText("Delivered to 1 of 1");
     expect(peers.sent("boss")).toEqual([frame("One only.")]);
     expect(peers.sent("soloTurn")).toEqual([]);
@@ -230,7 +231,7 @@ test.describe("fleet actions", () => {
     await expect(codex.first().getByRole("checkbox")).toBeDisabled();
     await onlyTick(page, /^Big Boss/);
     expect(peers.sent("boss")).toEqual([]);
-    await exact(page, "Send (1)").click();
+    await exact(page, "Send (1)").click(LOOKED);
     await expect(dialog.getByRole("status")).toContainText("Delivered · 1 / 1");
     await expect(
       dialog.getByRole("heading", { name: "Run these yourself after reboot" }),
@@ -254,7 +255,7 @@ test.describe("fleet actions", () => {
     const dialog = await fleet(page, "Continue stuck agents (1)");
     await expect(dialog.getByRole("checkbox")).toHaveCount(1);
     await expect(dialog.getByRole("textbox")).toHaveCount(0);
-    await exact(page, "Send “continue” (1)").click();
+    await exact(page, "Send “continue” (1)").click(LOOKED);
     await expect(dialog.getByRole("status")).toContainText("Delivered · 1 / 1");
     expect(peers.sent("soloError")).toEqual([frame("continue")]);
     expect(peers.sent("boss")).toEqual([]);
@@ -280,7 +281,7 @@ test.describe("fleet actions", () => {
     await expect(preview).toContainText("[Agentville · prep for internet loss]");
     await message.fill("Hold on, {name}: pause in {project}.");
     await expect(preview).toContainText(composed);
-    await exact(page, "Send (1)").click();
+    await exact(page, "Send (1)").click(LOOKED);
     await expect(dialog.getByRole("status")).toContainText("Delivered · 1 / 1");
     expect(peers.sent("soloTurn")).toEqual([frame(composed)]);
     await page.keyboard.press("Escape");
@@ -290,7 +291,7 @@ test.describe("fleet actions", () => {
     await expect(page.getByText("Agents paused (1)")).toBeVisible();
     await exact(page, "Resume").click();
     await onlyTick(page, /^Explain the build/);
-    await exact(page, "Send (1)").click();
+    await exact(page, "Send (1)").click(LOOKED);
     await expect(dialog.getByRole("status")).toContainText("Delivered · 1 / 1");
     expect(peers.sent("soloTurn")).toHaveLength(2);
     expect(peers.sent("soloTurn")[1]).toContain("[Agentville · resume]");
@@ -412,7 +413,7 @@ test.describe("restore after crash", () => {
     expect(startedArgs(engine)).toEqual([]);
     expect(peers.frames(sid("boss"))).toEqual([]);
 
-    await exact(page, "Restart (2)").click();
+    await exact(page, "Restart (2)").click(LOOKED);
     const result = (name: string) =>
       dialog.getByRole("status").locator("p").filter({ hasText: name });
     await expect(result("Big Boss")).toContainText("Restored", { timeout: 45_000 });
