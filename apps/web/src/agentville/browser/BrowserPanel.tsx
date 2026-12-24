@@ -15,6 +15,7 @@ import { usePeekStore } from "../village/peekStore";
 import { villageStore } from "../village/store";
 import { AddressRefused } from "./AddressRefused";
 import { LiveView, type LiveTab } from "./LiveView";
+import { LoadFailed, type LoadFailure } from "./LoadFailed";
 import { normalizeUrl, webUrl } from "./model";
 import { client } from "./transport";
 
@@ -96,6 +97,8 @@ interface PageProps {
   readonly update: (change: { url?: string; title?: string }) => void;
 }
 
+const ERR_ABORTED = -3;
+
 /** The desktop view keeps its own history, so back, forward and reload keep the page's state. */
 interface DesktopView extends HTMLElement {
   readonly loadURL: (url: string) => Promise<void>;
@@ -130,24 +133,52 @@ export function DesktopTab({
   const [first, setFirst] = useState(tab.url);
   const [view, setView] = useState<DesktopView | null>(null);
   const [can, setCan] = useState({ back: false, forward: false });
+  const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState<LoadFailure | null>(null);
   const onUpdate = useStableCallback(update);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Electron emits navigation outside React.
   useEffect(() => {
     if (!view) return;
     const events = new AbortController();
+    function at(url: string) {
+      setCan({ back: view!.canGoBack(), forward: view!.canGoForward() });
+      if (webUrl(url)) onUpdate({ url });
+    }
+    // Only a page that did load: Electron doesn't send this for one that failed.
     function navigate(event: Event) {
       const detail = event as Event & { url: string; isMainFrame?: boolean };
       if (detail.isMainFrame === false) return;
-      setCan({ back: view!.canGoBack(), forward: view!.canGoForward() });
-      if (webUrl(detail.url)) onUpdate({ url: detail.url });
+      setFailure(null);
+      at(detail.url);
+    }
+    function failed(event: Event) {
+      const detail = event as Event & {
+        errorCode: number;
+        errorDescription: string;
+        validatedURL: string;
+        isMainFrame: boolean;
+      };
+      // Broken off by the next load, or it became a download: what was there stays.
+      if (!detail.isMainFrame || detail.errorCode === ERR_ABORTED) return;
+      setFailure((last) => ({
+        url: detail.validatedURL,
+        code: detail.errorCode,
+        name: detail.errorDescription,
+        count: (last?.count ?? 0) + 1,
+      }));
+      at(detail.validatedURL);
     }
     function named(event: Event) {
       const { title } = event as Event & { title?: string };
       if (title) onUpdate({ title });
     }
-    view.addEventListener("did-navigate", navigate, { signal: events.signal });
-    view.addEventListener("did-navigate-in-page", navigate, { signal: events.signal });
-    view.addEventListener("page-title-updated", named, { signal: events.signal });
+    const options = { signal: events.signal };
+    view.addEventListener("did-start-loading", () => setLoading(true), options);
+    view.addEventListener("did-stop-loading", () => setLoading(false), options);
+    view.addEventListener("did-fail-load", failed, options);
+    view.addEventListener("did-navigate", navigate, options);
+    view.addEventListener("did-navigate-in-page", navigate, options);
+    view.addEventListener("page-title-updated", named, options);
     return () => events.abort();
   }, [view, onUpdate]);
   return (
@@ -168,14 +199,20 @@ export function DesktopTab({
       />
       {!config && <T>Loading browser…</T>}
       {config && first && (
-        <webview
-          ref={setView as (element: HTMLElement | null) => void}
-          className="min-h-0 flex-1"
-          partition={config.partition}
-          webpreferences={config.webPreferences}
-          {...(config.preloadUrl ? { preload: config.preloadUrl } : {})}
-          src={first}
-        />
+        <div className="relative flex min-h-0 flex-1">
+          <webview
+            ref={setView as (element: HTMLElement | null) => void}
+            className="min-h-0 flex-1"
+            partition={config.partition}
+            webpreferences={config.webPreferences}
+            {...(config.preloadUrl ? { preload: config.preloadUrl } : {})}
+            src={first}
+            inert={!!failure}
+          />
+          {failure && (
+            <LoadFailed failure={failure} loading={loading} onRetry={() => view?.reload()} />
+          )}
+        </div>
       )}
     </>
   );
