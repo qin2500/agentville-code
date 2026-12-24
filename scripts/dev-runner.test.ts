@@ -52,6 +52,21 @@ function mockProcess(exit: number | PlatformError.PlatformError) {
 const devServerHome = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3code-dev-runner-"));
 afterAll(() => NodeFS.rmSync(devServerHome, { recursive: true, force: true }));
 
+// This process's own home, in place of the real one of whoever runs the tests. Tests give the runner
+// a home of theirs, so anything that appears here would have landed in the real one.
+const processHome = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3code-process-home-"));
+const realHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+Object.assign(process.env, { HOME: processHome, USERPROFILE: processHome });
+afterAll(() => {
+  const written = NodeFS.readdirSync(processHome, { recursive: true });
+  for (const [name, value] of Object.entries(realHome)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  NodeFS.rmSync(processHome, { recursive: true, force: true });
+  assert.deepStrictEqual(written, []);
+});
+
 const devServerInput = {
   mode: "dev:server",
   t3Home: devServerHome,
@@ -388,8 +403,11 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             Effect.sync(() => NodeFS.rmSync(root, { recursive: true, force: true })),
           );
           const home = yield* spawnedHome({ t3Home: undefined, cwd: root, ambientHome: undefined });
-          // Unset, so the server uses ~/.agentville-code/dev.
+          // Unset, so the server uses ~/.agentville-code/dev, which is what the runner locks.
           assert.isUndefined(home);
+          const path = yield* Path.Path;
+          const locked = path.join(root, "home", ".agentville-code", "dev", "dev-runner.sqlite");
+          assert.isTrue(NodeFS.existsSync(locked));
         }).pipe(Effect.scoped),
       );
 
