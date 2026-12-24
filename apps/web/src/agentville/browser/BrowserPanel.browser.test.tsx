@@ -214,11 +214,11 @@ it("[parity:E6] the panel starts below the top bar, also when the bar wraps to m
 });
 
 /** The panel, open on one tab, with an engine that passes on what agents open. */
-async function panelWithAgents() {
+async function panelWithAgents(browsers: object[] = []) {
   localStorage.removeItem("agentville.browser.expanded");
   localStorage.removeItem("agentville.browser.width");
   let request = 0;
-  const snapshot = { ...replaySnapshot(), browserOpen: [] as object[] };
+  const snapshot = { ...replaySnapshot(), browsers, browserOpen: [] as object[] };
   const acknowledged: string[] = [];
   const fetch = vi.spyOn(window, "fetch").mockImplementation(async (input, init) => {
     if (!String(input).includes("browser/open/ack")) return Response.json(snapshot);
@@ -228,7 +228,7 @@ async function panelWithAgents() {
     return Response.json({ ok: true });
   });
   const screen = await render(<BrowserPanel covered={false} />);
-  await screen.getByRole("button", { name: "Browser" }).click();
+  await screen.getByRole("button", { name: /^Browser/ }).click();
   return {
     screen,
     acknowledged,
@@ -326,6 +326,69 @@ it("[parity:E9] finding M113: an agent's pages share one tab, with the way back"
   await vi.waitFor(() => expect(panel.frame()).toBe(at("d")));
   await screen.getByRole("button", { name: "Back" }).click();
   await vi.waitFor(() => expect(panel.frame()).toBe(at("c")));
+});
+
+it("[parity:E9] a page somebody works in is theirs: the agent's next one opens behind it", async () => {
+  await using panel = await panelWithAgents();
+  const { screen } = panel;
+  await panel.agentOpens({ agent: "Lead", url: "form" });
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["New tab", "*Lead"]));
+  const form = document.querySelector("[data-browser-page]:not([hidden]) iframe")!;
+  // The mouse itself, so the keyboard goes into the page.
+  await userEvent.click(form);
+  expect(document.activeElement).toBe(form);
+  await panel.agentOpens({ agent: "Lead", url: "next" }, { agent: "Other", url: "other" });
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["New tab", "*Lead", "Lead", "Other"]));
+  expect(document.activeElement).toBe(form);
+  expect(form.isConnected).toBe(true);
+  expect(panel.frame()).toBe(at("form"));
+
+  // Also once the keyboard is elsewhere: what was filled in is still in that page.
+  (screen.getByRole("button", { name: "Reload" }).element() as HTMLElement).focus();
+  await panel.agentOpens({ agent: "Lead", url: "last" });
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["New tab", "Lead", "*Lead", "Other"]));
+  expect(panel.frame()).toBe(at("last"));
+  expect(form.isConnected).toBe(true);
+  expect(form.getAttribute("src")).toBe(at("form"));
+});
+
+it("[parity:E9] nor does it take an agent's live browser from somebody who controls it", async () => {
+  const image = document.createElement("canvas").toDataURL("image/jpeg").split(",")[1];
+  const data = JSON.stringify({
+    type: "frame",
+    data: image,
+    meta: { deviceWidth: 300, deviceHeight: 150 },
+  });
+  class Socket {
+    static readonly OPEN = 1;
+    readyState = 1;
+    set onmessage(tell: (event: object) => void) {
+      tell({ data });
+    }
+    send() {}
+    close() {}
+  }
+  using _socket = stubGlobal("WebSocket", Socket);
+  const tabs = [{ targetId: "t1", url: "https://example.com/", title: "Example" }];
+  const chrome = { id: "chrome", pid: 1, port: 1, headless: true, agentId: "a", agentName: "Live" };
+  await using panel = await panelWithAgents([{ ...chrome, tabs }]);
+  const { screen } = panel;
+  await screen.getByRole("button", { name: "Take control" }).click();
+  const picture = screen.getByRole("img", { name: "Live browser" });
+  await expect.element(picture).toHaveFocus();
+  await panel.agentOpens({ agent: "Lead", url: "a" });
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["Lead", "*Live: Example"]));
+  await expect.element(picture).toHaveFocus();
+  await screen.getByRole("textbox", { name: "Address" }).click();
+  await panel.agentOpens({ agent: "Other", url: "b" });
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["Lead", "Other", "*Live: Example"]));
+
+  // Released, it is only looked at.
+  await screen.getByRole("button", { name: "Release control" }).click();
+  await panel.agentOpens({ agent: "Third", url: "c" });
+  await vi.waitFor(() =>
+    expect(panel.tabs()).toEqual(["Lead", "Other", "*Third", "Live: Example"]),
+  );
 });
 
 it("[parity:E6] finding M42: the tab that is shown is in sight in the row of tabs", async () => {

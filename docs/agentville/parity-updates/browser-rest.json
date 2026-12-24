@@ -15,6 +15,6 @@
       "apps/web/src/agentville/browser/model.test.ts",
       "apps/web/src/agentville/browser/DesktopTab.browser.test.tsx"
     ],
-    "note": "An agent's pages share one tab, and never take the view or the keyboard from an address being typed. Manual check in the desktop app: double-click or Cmd-click a link in an agent terminal and click a link on a page; both open in the panel. In a web page terminal links open a new tab; other page links still go to the panel iframe, which many sites refuse (legacy web opened a new tab)."
+    "note": "An agent's pages share one tab until the person uses it, and never take the view or the keyboard from somebody working in the panel. Manual check in the desktop app: double-click or Cmd-click a link in an agent terminal and click a link on a page; both open in the panel. In a web page terminal links open a new tab; other page links still go to the panel iframe, which many sites refuse (legacy web opened a new tab)."
   }
 }

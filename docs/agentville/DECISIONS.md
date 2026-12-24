@@ -131,11 +131,12 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
 - A page that can't load says so in the panel, with its address, what went wrong in plain words, "Try
   again" and "Open in your own browser". Agentville leaves the panel white. This works in the desktop
   app only: a browser doesn't tell a page why a frame stayed empty.
-- One agent's pages share one tab, with Back between them; Agentville opens a tab for each. When the
-  person types an address into that tab it is theirs, and the agent's next page gets a new one. The
-  engine passes on the agent's name only, so two agents of the same name share a tab.
-- While the keyboard is in the address field, a page an agent opens gets its tab in the background.
-  Agentville switches to it, and the rest of what is typed goes nowhere.
+- One agent's pages share one tab, with Back between them; Agentville opens a tab for each. The tab
+  is the person's as soon as they type an address into it or go into the page: a sign-in or a form
+  they are filling in must not be replaced. The agent's next page gets a new tab then. The engine
+  passes on the agent's name only, so two agents of the same name share a tab.
+- While the keyboard is in the address field or in a page, what an agent opens gets its tab in the
+  background. Agentville switches to it, and the rest of what is typed goes nowhere.
 
 ## What still points at T3 Code (2026-12-23)
 

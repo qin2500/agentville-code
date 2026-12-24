@@ -97,8 +97,8 @@ function AddressBar({ url, controls }: { url: string; controls: Controls }) {
 interface Change {
   readonly url?: string;
   readonly title?: string;
-  /** The person typed an address: from now on the tab is theirs. */
-  readonly typed?: boolean;
+  /** The person typed an address or went into the page: from now on the tab is theirs. */
+  readonly used?: boolean;
 }
 
 type Visit = (url: string) => void;
@@ -110,14 +110,23 @@ interface PageProps {
   readonly register: (id: string, visit: Visit | null) => void;
 }
 
-function useVisits({ tab, register }: PageProps, visit: Visit) {
+/** What the panel and a page need of each other, in the app and on the web alike. */
+function usePage({ tab, update, register }: PageProps, page: () => Element | null, visit: Visit) {
   const { id } = tab;
   const latest = useStableCallback(visit);
+  const look = useStableCallback(() => {
+    if (page() && page() === document.activeElement) update({ used: true });
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the page keeps its own history, and an agent's next page has to go through it
   useLayoutEffect(() => {
     register(id, latest);
     return () => register(id, null);
   }, [id, latest, register]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a page tells nobody that the keyboard went into it; only the window losing it does
+  useEffect(() => {
+    window.addEventListener("blur", look);
+    return () => window.removeEventListener("blur", look);
+  }, [look]);
 }
 
 const ERR_ABORTED = -3;
@@ -212,7 +221,7 @@ export function DesktopTab({
       setFirst(url);
     }
   }
-  useVisits(props, load);
+  usePage(props, () => view, load);
   return (
     <>
       <AddressBar
@@ -222,7 +231,7 @@ export function DesktopTab({
           forward: can.forward ? () => view?.goForward() : null,
           reload: () => view?.reload(),
           go: (url) => {
-            update({ typed: true });
+            update({ used: true });
             if (first) return load(url);
             setFirst(url);
             update({ url });
@@ -265,7 +274,12 @@ function WebPage(props: PageProps) {
     setIndex(index + 1);
     update({ url });
   }
-  useVisits(props, (url) => (url === tab.url ? reload(generation + 1) : go(url)));
+  const frame = useRef<HTMLIFrameElement>(null);
+  usePage(
+    props,
+    () => frame.current,
+    (url) => (url === tab.url ? reload(generation + 1) : go(url)),
+  );
   return (
     <>
       <AddressBar
@@ -275,13 +289,14 @@ function WebPage(props: PageProps) {
           forward: index < history.length - 1 ? () => move(index + 1) : null,
           reload: () => reload(generation + 1),
           go: (url) => {
-            update({ typed: true });
+            update({ used: true });
             if (url !== tab.url) go(url);
           },
         }}
       />
       {tab.url && (
         <iframe
+          ref={frame}
           key={generation}
           className="min-h-0 flex-1 bg-white"
           title={tab.title}
@@ -294,8 +309,8 @@ function WebPage(props: PageProps) {
   );
 }
 
-function changed(page: Page, { url, title, typed }: Change): Page {
-  if (typed) return { ...page, agent: null };
+function changed(page: Page, { url, title, used }: Change): Page {
+  if (used) return page.agent ? { ...page, agent: null } : page;
   if (url && url !== page.url) return { ...page, url, title: new URL(url).host, named: false };
   return title && !page.named ? { ...page, title } : page;
 }
@@ -331,9 +346,11 @@ function recall(key: string) {
 const listInUse = () =>
   document.activeElement?.closest("#panel, dialog[data-av-menu]") instanceof Element;
 
-/** Somebody types an address: what an agent opens leaves the view and the keyboard alone. */
-const typing = () =>
-  document.activeElement?.matches("aside[data-browser-expanded] input[name=address]") === true;
+/** Somebody works in the panel: what an agent opens leaves the view and the keyboard alone. */
+const panelInUse = () =>
+  document.activeElement?.matches(
+    "aside[data-browser-expanded] :is(input:read-write, iframe, webview, img[data-control=true])",
+  ) === true;
 
 /** Agents' requests already opened. Kept across mounts: the store may still hold an old snapshot. */
 const handled = new Set<string>();
@@ -401,7 +418,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   const open = useStableCallback(
     (url: string, from?: { agent: string | null; own?: Page | undefined }) => {
       const { agent = null, own } = from ?? {};
-      const busy = !!from && typing();
+      const busy = !!from && panelInUse();
       let id = "page-" + nextId.current++;
       if (own && !(busy && own === active)) {
         id = own.id;

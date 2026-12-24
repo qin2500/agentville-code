@@ -33,7 +33,7 @@ it("[parity:E6] the desktop view goes back and forward by its own history and ne
   await screen.getByRole("textbox", { name: "Address or search" }).fill("example.com/b");
   await screen.getByRole("button", { name: "Go" }).click();
   expect(calls).toEqual(["load https://example.com/b"]);
-  expect(changes.splice(0)).toEqual([{ typed: true }]);
+  expect(changes.splice(0)).toEqual([{ used: true }]);
   at = 1;
   navigated("https://ads.example.com/frame", false);
   navigated("https://example.com/b");
@@ -240,6 +240,28 @@ it("[parity:E9] what an agent opens in its tab goes through the desktop view's o
   expect(loaded).toEqual(["https://a.example/next"]);
   expect(document.querySelector("webview")).toBe(view);
   expect(view.getAttribute("src")).toBe("https://a.example/");
+});
+
+it("[parity:E9] the desktop view's tab is the person's once the keyboard was in its page", async () => {
+  using _fetch = stubGlobal("fetch", async () => Response.json(replaySnapshot()));
+  const changes: unknown[] = [];
+  const tab = { id: "page", url: "https://a.example/", title: "Lead", named: true, agent: "Lead" };
+  await using screen = await render(
+    <DesktopTab
+      config={config}
+      tab={tab}
+      update={(change) => void changes.push(change)}
+      register={() => {}}
+    />,
+  );
+  await screen.getByRole("textbox", { name: "Address or search" }).click();
+  expect(changes).toEqual([]);
+  const view = document.querySelector<HTMLElement>("webview")!;
+  // What Electron does on a click in the page: the window loses the keyboard to the view.
+  view.tabIndex = 0;
+  view.focus();
+  window.dispatchEvent(new Event("blur"));
+  expect(changes).toEqual([{ used: true }]);
 });
 
 it("[parity:E9] a second page that comes before the desktop view is ready is the one it loads", async () => {
