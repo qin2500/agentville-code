@@ -57,6 +57,7 @@ describe("the server's data folder", () => {
           SystemRoot: process.env.SystemRoot,
           SHELL: "/bin/sh",
           T3CODE_TELEMETRY_ENABLED: "false",
+          AGENTVILLE_ENGINE_URL: "http://127.0.0.1:9",
           T3CODE_HOME: t3,
           ...(own === undefined ? {} : { AGENTVILLE_CODE_HOME: NodePath.join(home, own) }),
         },
@@ -108,18 +109,51 @@ describe("the server's data folder", () => {
     }),
   );
 
-  it("makes a check script that forgot its folder fail before it opens anything", () => {
-    const real = NodePath.join(NodeOS.userInfo().homedir, ".agentville-code");
-    const before = NodeFS.existsSync(real);
-    const result = NodeChildProcess.spawnSync(process.execPath, [BIN, "serve", "--no-browser"], {
-      cwd: root,
-      // As `scripts/smoke-desktop-app.ts` does, with the real HOME.
-      env: { ...process.env, HOME: NodeOS.userInfo().homedir, VITEST: "", AGENTVILLE_TEST: "1" },
-      encoding: "utf8",
-      timeout: 60_000,
-    });
+  // If the refusal broke, this server would open the folder. So that is never the account's real one:
+  // HOME is a throwaway folder, and so is what the system says is the account's home.
+  it("makes a check script that forgot its folder fail before it opens anything", async () => {
+    const home = NodeFS.mkdtempSync(NodePath.join(root, "account-"));
+    const accountHome = NodePath.join(root, "account-home.mjs");
+    NodeFS.writeFileSync(
+      accountHome,
+      `import os from "node:os";
+import { syncBuiltinESMExports } from "node:module";
+const real = os.userInfo;
+os.userInfo = (options) => ({ ...real(options), homedir: ${JSON.stringify(home)} });
+syncBuiltinESMExports();
+`,
+    );
+    const result = NodeChildProcess.spawnSync(
+      process.execPath,
+      [
+        "--import",
+        NodeURL.pathToFileURL(accountHome).href,
+        BIN,
+        "serve",
+        "--port",
+        String(await freePort()),
+        "--no-browser",
+      ],
+      {
+        cwd: root,
+        // As `scripts/smoke-desktop-app.ts` does, which keeps the HOME it was started with.
+        env: {
+          ...process.env,
+          HOME: home,
+          USERPROFILE: home,
+          XDG_CONFIG_HOME: undefined,
+          AGENTVILLE_CODE_HOME: undefined,
+          AGENTVILLE_ENGINE_URL: "http://127.0.0.1:9",
+          VITEST: "",
+          AGENTVILLE_TEST: "1",
+        },
+        encoding: "utf8",
+        timeout: 60_000,
+      },
+    );
+    const data = NodePath.join(home, ".agentville-code");
+    expect(NodeFS.existsSync(data)).toBe(false);
     expect(result.status).not.toBe(0);
-    expect(`${result.stdout}${result.stderr}`).toContain(`does not open ${real}`);
-    expect(NodeFS.existsSync(real)).toBe(before);
+    expect(`${result.stdout}${result.stderr}`).toContain(`does not open ${data}`);
   });
 });
