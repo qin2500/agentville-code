@@ -207,7 +207,7 @@ function SessionsSection({
                 </T>
               </Button>
               {err ? (
-                <p className="col-span-full text-xs text-destructive" role="alert">
+                <p className="col-span-full text-xs text-destructive-foreground" role="alert">
                   {err}
                 </p>
               ) : null}
@@ -506,7 +506,11 @@ export function AccountSwitchDialog({
 
           <DialogFooter>
             {state.switchError ? (
-              <p className="mr-auto text-xs text-destructive" data-acct-err="" role="alert">
+              <p
+                className="mr-auto text-xs text-destructive-foreground"
+                data-acct-err=""
+                role="alert"
+              >
                 {state.switchError}
               </p>
             ) : null}
@@ -648,7 +652,7 @@ export function AccountSwitchDialog({
                         ) : entry.status === "failed" ? (
                           <CircleAlertIcon
                             aria-hidden="true"
-                            className="size-3.5 text-destructive"
+                            className="size-3.5 text-destructive-foreground"
                           />
                         ) : (
                           <MinusIcon
@@ -664,7 +668,7 @@ export function AccountSwitchDialog({
                         className={cn(
                           "font-mono text-2xs",
                           entry.status === "failed"
-                            ? "whitespace-normal text-destructive"
+                            ? "whitespace-normal text-destructive-foreground"
                             : "truncate text-muted-foreground",
                         )}
                         dir="ltr"
@@ -694,7 +698,7 @@ export function AccountSwitchDialog({
 
         <DialogFooter>
           {state.undoError ? (
-            <p className="mr-auto text-xs text-destructive" role="alert">
+            <p className="mr-auto text-xs text-destructive-foreground" role="alert">
               {state.undoError}
             </p>
           ) : null}

@@ -121,7 +121,7 @@ function Section({ id, title, children }: { id?: string; title: string; children
   return (
     <SettingsSection id={id} title={title}>
       {/* The sections leave their type size to the surface they are on, as in the usage popover. */}
-      <div className="space-y-3 px-3 py-3 text-sm sm:px-4 [&_p]:text-xs [&_p]:text-muted-foreground [&_section]:space-y-1">
+      <div className="space-y-3 px-3 py-3 text-sm sm:px-4 [&_p]:text-xs [&_p:not([role=alert])]:text-muted-foreground [&_section]:space-y-1">
         {children}
       </div>
     </SettingsSection>

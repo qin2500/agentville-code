@@ -6,6 +6,8 @@ import { useNotifyPrefs } from "../notify/prefs";
 import type { SettingsAccess } from "./access";
 import { AgentvilleSettingsPage } from "./AgentvilleSettings";
 import { snapshotFixture } from "./snapshot.fixture";
+import { expectReadable } from "../panel/contrast.fixture";
+import "../../index.css";
 
 const settings = (access: Partial<SettingsAccess> = {}) => (
   <AgentvilleSettingsPage
@@ -251,6 +253,11 @@ describe("Agentville settings page", () => {
       await seconds().fill("60");
       seconds().element().closest("form")!.querySelector("button")!.click();
       await expect.element(page.getByRole("alert").first()).toHaveTextContent("Disk is full");
+      const failure = page.getByRole("alert").first().element();
+      await expectReadable(failure);
+      // Not in the quiet grey of the notes around it.
+      const note = document.querySelector("section p:not([role=alert])")!;
+      expect(getComputedStyle(failure).color).not.toBe(getComputedStyle(note).color);
       fake.failing.clear();
       seconds().element().closest("form")!.querySelector("button")!.click();
       await vi.waitFor(() => expect(fake.state.autoSendSeconds).toBe(60));

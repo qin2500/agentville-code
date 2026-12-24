@@ -4,6 +4,7 @@ import { render } from "../../../test/render";
 import { useLaunch } from "./actions";
 import LaunchDialog from "./LaunchDialog";
 import "../../index.css";
+import { expectReadable } from "../panel/contrast.fixture";
 
 it("[parity:B1] [parity:B2] reviews the selected folder and exact command before starting", async () => {
   const cwd = "/work/sample";
@@ -100,6 +101,7 @@ it("[parity:B2] [parity:D13] says it is choosing, reports a failed picker, and r
   await expect
     .element(page.getByRole("alert"))
     .toHaveTextContent("Couldn't pick a folder: A folder picker is already open");
+  await expectReadable(page.getByRole("alert").element());
   await page.getByRole("textbox", { name: "Folder override (full path)" }).fill("/work/typed");
   await page.getByRole("textbox", { name: "Prompt" }).fill("go");
   await userEvent.keyboard("{Control>}{Enter}{/Control}");

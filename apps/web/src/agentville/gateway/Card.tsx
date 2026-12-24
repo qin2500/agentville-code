@@ -155,7 +155,7 @@ export function Card({
         )}
         <Clock item={current} active={active} left={left} />
         {error && (
-          <p role="alert" className="text-destructive">
+          <p role="alert" className="text-destructive-foreground">
             {error}
           </p>
         )}
@@ -186,7 +186,11 @@ export function Card({
               </button>
             )
           )}
-          <button className="text-destructive" type="button" onClick={() => decide("reject")}>
+          <button
+            className="text-destructive-foreground"
+            type="button"
+            onClick={() => decide("reject")}
+          >
             <T>Reject</T>
           </button>
         </div>

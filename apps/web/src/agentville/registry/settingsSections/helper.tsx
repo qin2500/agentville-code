@@ -89,7 +89,7 @@ export default function HelperSettingsSection({ client }: HelperSettingsSectionP
         </p>
       )}
       {error !== null && (
-        <p className="text-xs text-destructive" role="alert">
+        <p className="text-xs text-destructive-foreground" role="alert">
           {error}
         </p>
       )}

@@ -13,6 +13,7 @@ import { render } from "../../../test/render";
 import { ToastProvider } from "../../components/ui/toast";
 import { AccountsTopbarItem } from "./AccountsTopbarItem";
 import "../../index.css";
+import { expectReadable } from "../panel/contrast.fixture";
 
 declare module "vite-plus/test/browser" {
   interface LocatorSelectors {
@@ -442,6 +443,7 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
     await expect
       .element(dialog.getByCss("[data-acct-err]"))
       .toMatchTextContent("Couldn't switch: This preview has expired. Open it again.");
+    await expectReadable(dialog.getByCss("[data-acct-err]").element());
     await expect.element(dialog.getByRole("button", { name: "Switch to Personal" })).toBeEnabled();
 
     // The controls float over the row and only take clicks once it is hovered or focused.
@@ -868,6 +870,7 @@ describe("claude.ai free reset and account notice", () => {
     await expect
       .element(page.getByRole("alert"))
       .toMatchTextContent("Couldn't check the free reset: Not found");
+    await expectReadable(page.getByRole("alert").element());
     await expect.element(page.getByCss("[data-acct-watch]")).not.toBeInTheDocument();
     opened.mockRestore();
   });
@@ -1136,6 +1139,7 @@ describe("account rows and the switch preview", () => {
     await name.fill("   ");
     await row.getByRole("button", { name: "Save" }).click();
     await expect.element(row.getByRole("alert")).toHaveTextContent("Enter a name.");
+    await expectReadable(row.getByRole("alert").element());
     await expect.element(name).toHaveAccessibleDescription("Enter a name.");
     expect(state.patches).toEqual([]);
 

@@ -5,6 +5,7 @@ import { act, render } from "../../../test/render";
 import { Dialog, DialogPopup, DialogTitle } from "../../components/ui/dialog";
 import { GatewayHost } from "./GatewayHost";
 import { mockEngine, outgoing, START } from "./mockEngine.fixture";
+import { expectReadable } from "../panel/contrast.fixture";
 
 const incoming = {
   key: "in-1",
@@ -158,6 +159,7 @@ it("[parity:H2] messages this page can't read are reported, not hidden", async (
     .toHaveTextContent(
       "Agentville can't show the messages waiting for you. An outgoing one may still send by itself.",
     );
+  await expectReadable(page.getByRole("alert").element());
 });
 
 it("[parity:H2] the minimised pop-up leaves the bottom of a chat, with its Send button, free", async () => {

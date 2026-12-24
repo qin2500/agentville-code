@@ -207,7 +207,7 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
         </Button>
       </header>
       {error || status?.detail ? (
-        <p role="alert" className="border-b px-3 py-1.5 text-destructive text-xs">
+        <p role="alert" className="border-b px-3 py-1.5 text-destructive-foreground text-xs">
           {error ?? status?.detail}
         </p>
       ) : null}

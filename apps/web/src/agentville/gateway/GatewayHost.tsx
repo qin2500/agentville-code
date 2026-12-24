@@ -120,7 +120,10 @@ export function GatewayHost() {
   if (mail === "unreadable") {
     return (
       <TopLayer>
-        <p role="alert" className="w-80 rounded-xl border bg-popover p-3 text-sm text-destructive">
+        <p
+          role="alert"
+          className="w-80 rounded-xl border bg-popover p-3 text-sm text-destructive-foreground"
+        >
           <T>
             Agentville can't show the messages waiting for you. An outgoing one may still send by
             itself.

@@ -1,3 +1,4 @@
+import { expect } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 type Colour = readonly [red: number, green: number, blue: number];
@@ -93,4 +94,13 @@ export function inTheme(theme: "light" | "dark"): Disposable {
   const dark = classList.contains("dark");
   classList.toggle("dark", theme === "dark");
   return { [Symbol.dispose]: () => void classList.toggle("dark", dark) };
+}
+
+/** Every word in `root` can be read in both themes. */
+export async function expectReadable(root: Element) {
+  for (const theme of ["light", "dark"] as const) {
+    using _theme = inTheme(theme);
+    const { ratio, text } = await lowestContrast(root);
+    expect(ratio, `${theme}: ${text}`).toBeGreaterThan(4.5);
+  }
 }

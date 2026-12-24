@@ -134,7 +134,7 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
         </h4>
       )}
       {error && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="text-destructive-foreground">
           {error}
         </p>
       )}
