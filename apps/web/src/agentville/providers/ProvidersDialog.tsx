@@ -1,3 +1,4 @@
+import type * as S from "effect/Schema";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/ui/button";
@@ -16,7 +17,7 @@ import { time } from "../usage/display";
 import { villageStore } from "../village/store";
 import { HandoffList } from "../handoffs/HandoffList";
 import { loadHandoffs, useHandoffs, useWaitingCount, useWaitingText } from "../handoffs/waiting";
-import { Accounts, AddResult, Providers, pinDefault } from "./model";
+import { Accounts, AddResult, Changed, Providers, pinDefault } from "./model";
 import { request } from "./api";
 
 export default function ProvidersDialog({ variant = "ghost" }: { variant?: "ghost" | "outline" }) {
@@ -81,47 +82,49 @@ function Panel() {
     };
   }, [load]);
   /** `at`: what the person pressed, which is where it says what went wrong. */
-  async function run(
+  function refuse(at: string, text: string) {
+    // Nobody sees it in a dialog that was closed meanwhile, and opening it starts afresh.
+    if (open.current) setRefused({ at, text });
+    else toastManager.add({ type: "error", title: text });
+  }
+  /** The engine's answer, or nothing if it refused. */
+  async function run<A>(
     path: string,
+    answer: S.Codec<A, unknown, never, unknown>,
     body: object,
     at: string,
     sentence: (reason: string) => string,
-  ): Promise<boolean> {
-    function refuse(text: string) {
-      // Nobody sees it in a dialog that was closed meanwhile, and opening it starts afresh.
-      if (open.current) setRefused({ at, text });
-      else toastManager.add({ type: "error", title: text });
-    }
-    let done = false;
+  ): Promise<A | undefined> {
+    let result: A | undefined;
     setBusy(true);
     setError("");
     setRefused(undefined);
     try {
-      const result = await request(path, AddResult, undefined, body);
-      // It was done, but not all of it: a sign-in has begun, and no terminal opened for it.
-      if (result.error) refuse(result.error);
+      result = await request(path, answer, undefined, body);
       load();
-      done = true;
     } catch (e) {
-      refuse(sentence(failureReason(e, messages)));
+      refuse(at, sentence(failureReason(e, messages)));
     }
     setBusy(false);
-    return done;
+    return result;
   }
   const save = (at: string, patch: object) =>
-    run("providers/settings", patch, at, (reason) => gt`Couldn't save: ${{ reason }}`);
-  const signIn = (step: string, verb: string) =>
-    run(
+    run("providers/settings", Changed, patch, at, (reason) => gt`Couldn't save: ${{ reason }}`);
+  async function signIn(step: string, verb: string) {
+    const result = await run(
       "accounts/add/" + step,
+      AddResult,
       { provider: "gemini" },
       "gemini",
       (reason) => gt`Couldn't ${{ verb }}: ${{ reason }}`,
     );
+    if (result?.error) refuse("gemini", result.error);
+  }
   const refusal = (at: string) => refused?.at === at && <MenuError text={refused.text} />;
   const handoffs = records && (
     <HandoffList
       records={records}
-      run={(path, body, at) => run(path, body, at, (reason) => reason)}
+      run={(path, body, at) => run(path, Changed, body, at, (reason) => reason)}
       refusal={refusal}
     />
   );

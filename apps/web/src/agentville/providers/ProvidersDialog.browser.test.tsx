@@ -52,13 +52,13 @@ function engine() {
       ],
     },
   };
-  /** While set, every change fails once this has resolved. */
-  const fault: { failing?: Promise<void> | undefined } = {};
+  /** While `failing` is set, every change fails once it has resolved; else it gets `answer`. */
+  const fault: { failing?: Promise<void> | undefined; answer?: object } = {};
   const spy = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
     const path = String(url).replace("/api/agentville/", "");
     if (init?.body) {
       writes.push([path, init.method, JSON.parse(String(init.body))]);
-      if (!fault.failing) return Response.json({});
+      if (!fault.failing) return Response.json(fault.answer ?? {});
       await fault.failing;
       return Response.json({ error: "disk is full" }, { status: 500 });
     }
@@ -363,6 +363,53 @@ it.each<[string, boolean, () => Promise<unknown>, () => Locator, string, () => P
     await expect.element(alert).not.toBeInTheDocument();
   },
 );
+
+/** The one handoff as the engine answers with it once it was put away, `error` and all. */
+it.each([
+  ["planned", "dismissed"],
+  ["failed", "start refused (400)"],
+])(
+  "[parity:G9] a handoff that was %s is dismissed without an alert, though its record says %s",
+  async (was, error) => {
+    using state = engine();
+    const { handoffs } = state.fixtures.handoffs as { handoffs: object[] };
+    state.fixtures.handoffs = { handoffs: [{ ...handoffs[0], state: was }] };
+    state.fault.answer = { ...handoffs[0], state: was, error, dismissed: true };
+    await using _screen = await render(<ProvidersDialog />);
+    await button("Providers").click();
+    const list = page.getByText("Handoffs · 1");
+    await list.click();
+    const alerts: string[] = [];
+    const watch = new MutationObserver(() => {
+      const alert = document.querySelector('[role="dialog"] [role="alert"]');
+      if (alert) alerts.push(alert.textContent);
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    state.fixtures.handoffs = { handoffs: [state.fault.answer] };
+    await button("Dismiss").click(LOOKED);
+    await expect.element(list).not.toBeInTheDocument();
+    await expect.element(button("Save limits")).toBeEnabled();
+    watch.disconnect();
+    expect(alerts).toEqual([]);
+    expect(state.writes).toEqual([["handoffs/" + id + "/dismiss", "POST", {}]]);
+  },
+);
+
+it("[parity:G3] a sign-in that has begun without a terminal says so beside it", async () => {
+  using state = engine();
+  state.fault.answer = { opened: false, error: "agy CLI not found" };
+  await using _screen = await render(<ProvidersDialog />);
+  await button("Providers").click();
+  await expect.element(button("Sign in again")).toBeInTheDocument();
+  state.fixtures.accounts = {
+    byProvider: { claude: { accounts: [] }, gemini: { adding: true, accounts: [] } },
+  };
+  await button("Sign in again").click();
+  await expect.element(button("Finish sign-in")).toBeInTheDocument();
+  await expect
+    .element(page.getByRole("dialog").getByRole("alert"))
+    .toHaveTextContent("agy CLI not found");
+});
 
 it("[parity:G6] a change that fails after the dialog was closed is told in a notice", async () => {
   using state = engine();

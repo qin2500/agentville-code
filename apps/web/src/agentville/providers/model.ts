@@ -33,6 +33,9 @@ export const Providers = S.Struct({
 export function pinDefault(order: readonly string[], id: string) {
   return { defaultProvider: id, providerOrder: [id, ...order.filter((item) => item !== id)] };
 }
+/** Settings or a handoff's record as they are now. An `error` in a record is its story, not a refusal. */
+export const Changed = S.Struct({});
+/** A step of a sign-in. An `error` here: it has begun, but no terminal could be opened for it. */
 export const AddResult = S.Struct({
   opened: S.optional(S.Boolean),
   error: S.optional(S.NullOr(S.String)),
