@@ -137,7 +137,6 @@ it.skipIf(!symlinksSupported || NodePath.sep === "\\")(
         timeout: 60_000,
         interval: 250,
       });
-      expect(filesUnder(dir).some((file) => file.endsWith(".heapsnapshot"))).toBe(true);
       snapshotWritten.resolve();
       await decided;
 
@@ -154,9 +153,12 @@ it.skipIf(!symlinksSupported || NodePath.sep === "\\")(
       engine.server.closeAllConnections();
       engine.server.close();
     }
-    const holding = filesUnder(dir).filter((file) => NodeFS.readFileSync(file).includes(SECRET));
+    // Not while the server runs: the temporary folders it writes through can go while they are listed.
+    const files = filesUnder(dir);
+    const holding = files.filter((file) => NodeFS.readFileSync(file).includes(SECRET));
     const agents = filesUnder(dumps).map((file) => NodeFS.readFileSync(file, "utf8"));
     NodeFS.rmSync(dir, { recursive: true, force: true });
+    expect(files.some((file) => file.endsWith(".heapsnapshot"))).toBe(true);
     expect(agents.length).toBeGreaterThan(0);
     for (const agent of agents) expect(agent).toContain(`HOME=${home}`);
     expect(holding).toEqual([]);
