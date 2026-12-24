@@ -6,8 +6,11 @@ import {
 } from "@t3tools/agentville-client";
 import { create } from "zustand";
 
-type Request = { kind: "start"; cwd?: string | null } | { kind: "fork" | "stop"; agent: Agent };
-export const useLaunch = create<{ request: Request | null }>(() => ({ request: null }));
+export type LaunchRequest =
+  | { kind: "start"; cwd?: string | null }
+  | { kind: "fork" | "stop"; agent: Agent }
+  | { kind: "bypass"; agent: Agent };
+export const useLaunch = create<{ request: LaunchRequest | null }>(() => ({ request: null }));
 
 export function canOpen(
   agent: Pick<

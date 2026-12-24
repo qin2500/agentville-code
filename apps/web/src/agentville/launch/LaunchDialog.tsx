@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  ActionSuccess,
   EngineRequestError,
   FolderChoice,
   LaunchOptions,
   type ActionPreview,
-  type ActionSuccess,
+  type Agent,
 } from "@t3tools/agentville-client";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -14,6 +15,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogPanel,
   DialogPopup,
@@ -21,6 +24,7 @@ import {
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
+import { toastManager } from "~/components/ui/toast";
 import { useProjects } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { primaryServerProvidersAtom } from "~/state/server";
@@ -31,7 +35,7 @@ import { selectAgent } from "../address";
 import { Deliberate } from "../deliberate";
 import { failureReason } from "../menu/events";
 import { villageClient, villageStore } from "../village/store";
-import { previewAction, runAction, useLaunch } from "./actions";
+import { previewAction, runAction, useLaunch, type LaunchRequest } from "./actions";
 import { firstTurn } from "./thread";
 
 function close() {
@@ -45,12 +49,90 @@ export default function LaunchDialog() {
       <Button size="compact" onClick={() => useLaunch.setState({ request: { kind: "start" } })}>
         <T>New agent</T>
       </Button>
-      {request && <LaunchForm request={request} />}
+      {request?.kind === "bypass" ? (
+        <BypassDialog
+          agent={request.agent}
+          isOpen={() => useLaunch.getState().request === request}
+        />
+      ) : (
+        request && <LaunchForm request={request} />
+      )}
     </>
   );
 }
 
-type Request = NonNullable<ReturnType<typeof useLaunch.getState>["request"]>;
+/** Asks before restarting a job with its permissions bypassed, and stays to say it is waiting. */
+function BypassDialog({ agent, isOpen }: { agent: Agent; isOpen: () => boolean }) {
+  const gt = useGT();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { id, name } = agent;
+
+  async function restart() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await villageClient.post(`agents/${encodeURIComponent(id)}/bypass`, {}, ActionSuccess);
+      toastManager.add({ type: "success", title: gt`${{ name }} now bypasses permissions` });
+      if (isOpen()) close();
+    } catch (e) {
+      const reason = failureReason(e);
+      if (isOpen()) setError(reason);
+      else {
+        toastManager.add({
+          type: "error",
+          title: gt`Couldn't switch ${{ name }} to bypass permissions`,
+          description: reason,
+        });
+      }
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogPopup>
+        <DialogHeader>
+          <DialogTitle>{gt`Switch ${{ name }} to bypass permissions?`}</DialogTitle>
+          <DialogDescription>
+            {gt`Restarts ${{ name }} with permissions bypassed. It picks its conversation back up, but anything it's doing right now is interrupted.`}
+          </DialogDescription>
+        </DialogHeader>
+        {(busy || error) && (
+          <DialogPanel>
+            {busy ? (
+              <p role="status" className="text-sm">
+                <T>In the middle of a turn, it gets up to 2 minutes to finish that first.</T>
+              </p>
+            ) : (
+              <p role="alert" className="text-destructive text-sm">
+                {error}
+              </p>
+            )}
+          </DialogPanel>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" onClick={close}>
+            {busy ? <T>Close</T> : <T>Cancel</T>}
+          </Button>
+          <Deliberate act="bypass">
+            <Button
+              variant="destructive"
+              disabled={busy}
+              aria-busy={busy}
+              onClick={() => void restart()}
+            >
+              {busy ? <T>Switching…</T> : <T>Switch</T>}
+            </Button>
+          </Deliberate>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+type Request = Exclude<LaunchRequest, { kind: "bypass" }>;
 
 function LaunchForm({ request }: { request: Request }) {
   const gt = useGT();

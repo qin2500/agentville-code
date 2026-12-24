@@ -5,9 +5,8 @@ import { villageClient, villageStore } from "../../village/store";
 import type { AgentAction, AgentActionContext } from "./types";
 
 // GT returns strings for static messages. Keep the shared MENU seam unchanged.
-type MenuAction = Omit<AgentAction, "label" | "confirm"> & {
+type MenuAction = Omit<AgentAction, "label"> & {
   readonly label: string | Msg | ((ctx: AgentActionContext) => string | Msg);
-  readonly confirm?: string | Msg;
 };
 
 function external({ agent }: AgentActionContext) {
@@ -60,7 +59,6 @@ export default [
     id: "bypass",
     group: "danger",
     label: msg("Switch to bypass permissions…"),
-    confirm: msg("Restart this job with permissions bypassed? This interrupts its current work."),
     when: (ctx) =>
       external(ctx) &&
       ctx.agent.kind === "job" &&
@@ -68,14 +66,7 @@ export default [
       !!ctx.agent.jobId &&
       typeof ctx.agent.permissionMode === "string" &&
       ctx.agent.permissionMode !== "bypassPermissions",
-    async run(ctx) {
-      if (external(ctx))
-        await villageClient.post(
-          "agents/" + encodeURIComponent(ctx.agent.id) + "/bypass",
-          {},
-          ActionSuccess,
-        );
-    },
+    run: ({ agent }) => useLaunch.setState({ request: { kind: "bypass", agent } }),
   },
   {
     id: "stop",

@@ -1,6 +1,7 @@
 import type { Agent } from "@t3tools/agentville-client";
 import { T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Spinner } from "../../components/ui/spinner";
 import { agentActions } from "../registry";
 import type { AgentAction, AgentActionContext } from "../registry/agentActions/types";
 import {
@@ -19,9 +20,8 @@ import "../panel/panel.css";
 
 const groups = ["open", "launch", "manage", "account", "danger"] as const;
 /** AgentAction, widened to the `string | Msg` gt-react gives for labels without substitutions. */
-type MenuAction = Omit<AgentAction, "label" | "confirm"> & {
+type MenuAction = Omit<AgentAction, "label"> & {
   readonly label: string | Msg | ((ctx: AgentActionContext) => string | Msg);
-  readonly confirm?: string | Msg;
 };
 
 async function loadActions() {
@@ -153,10 +153,15 @@ export function AgentMenu() {
 
 function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
-  const agent = snapshot?.agents.find((item) => item.id === offer.id);
+  const now = snapshot?.agents.find((item) => item.id === offer.id);
+  // The agent as it was when this opened. A poll would change which items there are, and put
+  // "Stop job…" where another item was, under the pointer.
+  const [agent, setAgent] = useState(now);
+  if (!agent && now) setAgent(now);
   const [actions, setActions] = useState<MenuAction[]>([]);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  // The action it waits for, or "edit".
+  const [busy, setBusy] = useState<string>();
   // The colour just picked, shown before the engine's next snapshot carries it.
   const [picked, setPicked] = useState<string>();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -194,11 +199,11 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
     dialog.current?.close();
     close();
   }
-  if (!agent || !snapshot) return null;
+  if (!agent || !now || !snapshot) return null;
   const context: AgentActionContext = { agent, surface: at ? "menu" : "sheet" };
-  async function run(action: () => void | Promise<void>) {
+  async function run(id: string, action: () => void | Promise<void>) {
     if (busy) return;
-    setBusy(true);
+    setBusy(id);
     setError("");
     try {
       const pending = action();
@@ -209,7 +214,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       close();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-      setBusy(false);
+      setBusy(undefined);
     }
   }
   const current = picked ?? agent.color ?? "";
@@ -302,10 +307,15 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
             {snapshot.term?.available && <T>Open it in the terminal to resume it.</T>}
           </p>
         )}
-        <PrChips prs={agent.prs} />
+        <PrChips prs={agent.prs.map((pr) => now.prs.find((item) => item.href === pr.href) ?? pr)} />
       </header>
       {offer.edit ? (
-        <EditAgent agent={agent} agents={snapshot.agents} busy={busy} run={run} />
+        <EditAgent
+          agent={agent}
+          agents={snapshot.agents}
+          busy={!!busy}
+          run={(save) => run("edit", save)}
+        />
       ) : (
         <div
           role="menu"
@@ -356,7 +366,9 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
                 data-group={group}
                 className="border-t py-1 first:border-0"
               >
-                {group === "manage" && <Swatches current={current} busy={busy} pick={pickColor} />}
+                {group === "manage" && (
+                  <Swatches current={current} busy={!!busy} pick={pickColor} />
+                )}
                 {entries.map((action) => {
                   const why = action.blocked?.(context);
                   return (
@@ -367,15 +379,15 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
                         data-cm={action.id}
                         // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
                         title={action.title && messages(action.title)}
-                        className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50"
-                        disabled={busy}
+                        className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50 aria-busy:opacity-100 aria-disabled:cursor-default aria-disabled:opacity-50"
+                        disabled={!!busy}
+                        aria-busy={busy === action.id || undefined}
                         aria-disabled={why ? true : undefined}
                         onClick={() => {
-                          if (why) return;
-                          if (!action.confirm || window.confirm(messages(action.confirm)))
-                            void run(() => action.run(context));
+                          if (!why) void run(action.id, () => action.run(context));
                         }}
                       >
+                        {busy === action.id && <Spinner size="sm" className="float-right mt-0.5" />}
                         {messages(
                           typeof action.label === "function" ? action.label(context) : action.label,
                         )}

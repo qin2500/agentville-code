@@ -44,12 +44,11 @@ it("[parity:B3] [parity:B4] [parity:B5] keeps job actions behind review and excl
     expect(action(id).when(ctx)).toBe(true);
     expect(action(id).when({ ...ctx, agent: { ...job, owner: "t3" } })).toBe(false);
   }
-  for (const kind of ["stop", "fork"]) {
+  for (const kind of ["stop", "fork", "bypass"]) {
     await action(kind).run(ctx);
     expect(useLaunch.getState().request).toEqual({ kind, agent: job });
     useLaunch.setState({ request: null });
   }
-  expect(action("bypass").confirm).toBeTruthy();
   expect(
     action("bypass").when({ ...ctx, agent: { ...job, permissionMode: "bypassPermissions" } }),
   ).toBe(false);
