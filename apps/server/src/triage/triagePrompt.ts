@@ -1,3 +1,7 @@
+import {
+  AGENTVILLE_CODE_REPORT_REPO,
+  AGENTVILLE_CODE_UPSTREAM_REPO,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 
 /** Keep TRIAGE_PLAYBOOK byte-identical to .github/triage/PLAYBOOK.md after unescaping backticks and backslashes. */
@@ -201,7 +205,7 @@ ${
 
 ---
 
-${TRIAGE_PLAYBOOK}`;
+${TRIAGE_PLAYBOOK.replaceAll(AGENTVILLE_CODE_UPSTREAM_REPO, () => AGENTVILLE_CODE_REPORT_REPO ?? "")}`;
 
 /** A clone the server made before the session started, or why it could not. */
 export type TriageSourceClone =
@@ -304,7 +308,7 @@ ${entry.before}
 - OS: ${input.os}
 - Node: ${input.nodeVersion}
 ${entry.after === undefined ? "" : `${entry.after}\n`}- Server process: ${input.server}
-- Repo: https://github.com/pingdotgg/t3code
+- Repo: https://github.com/${AGENTVILLE_CODE_REPORT_REPO}
 ${input.entry.kind === "app" ? IN_APP_SECTION : ""}${input.sourceClone === undefined ? "" : sourceSection(input.sourceClone)}
 ## Paths
 

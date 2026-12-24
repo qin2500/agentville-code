@@ -5,13 +5,22 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
 import * as NodeURL from "node:url";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import { AGENTVILLE_CODE_NO_REPORTS_MESSAGE } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { Command } from "effect/cli";
 import { expect } from "vite-plus/test";
-import { matchAgentAnswer, pickAgent } from "./triage.ts";
+import { matchAgentAnswer, pickAgent, triageCommand, TriageUnavailableError } from "./triage.ts";
 
 const cliPath = NodeURL.fileURLToPath(new URL("../bin.ts", import.meta.url));
+const identityUrl = new URL(
+  "../../../../packages/shared/src/agentvilleCodeIdentity.ts",
+  import.meta.url,
+).href;
 
 async function fixture(commands: ReadonlyArray<string>) {
   const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-triage-"));
@@ -35,14 +44,28 @@ async function fixture(commands: ReadonlyArray<string>) {
       { mode: 0o755 },
     );
   }
+  // The CLI has `triage` only in a build that can file reports, so the child names a repository.
+  const preload = NodePath.join(root, "report-repo.mjs");
+  await NodeFSP.writeFile(
+    preload,
+    `import { setAgentvilleCodeReportRepoForTesting } from ${JSON.stringify(identityUrl)};\nsetAgentvilleCodeReportRepoForTesting("example/agentville-code");\n`,
+  );
+  const withReportRepo = ["--import", NodeURL.pathToFileURL(preload).href];
   return {
     root,
     record,
-    run: (args: ReadonlyArray<string>) =>
+    run: (args: ReadonlyArray<string>, setup: ReadonlyArray<string> = withReportRepo) =>
       new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
         const child = NodeChildProcess.spawn(
           process.execPath,
-          [cliPath, "triage", "--base-dir", NodePath.join(root, "home with spaces"), ...args],
+          [
+            ...setup,
+            cliPath,
+            "triage",
+            "--base-dir",
+            NodePath.join(root, "home with spaces"),
+            ...args,
+          ],
           {
             env: {
               ...process.env,
@@ -93,6 +116,29 @@ it.live.each([
         await NodeFSP.readFile(NodePath.join(launch.cwd, "triage-playbook.md"), "utf8"),
       ).toContain("context.md");
     }),
+);
+
+it.live("is no command in a build that has nowhere to file a report", () =>
+  Effect.promise(async () => {
+    await using setup = await fixture(["claude"]);
+
+    const result = await setup.run(["--agent", "claude"], []);
+
+    expect(result.code, result.stdout + result.stderr).not.toBe(0);
+    await expect(NodeFSP.readFile(setup.record, "utf8")).rejects.toThrow("ENOENT");
+    await expect(NodeFSP.readdir(NodePath.join(setup.root, "home with spaces"))).rejects.toThrow(
+      "ENOENT",
+    );
+  }),
+);
+
+it.effect("refuses even when its command is run directly", () =>
+  Effect.gen(function* () {
+    const error = yield* Command.runWith(triageCommand, { version: "0.0.0" })([]).pipe(Effect.flip);
+
+    expect(error).toBeInstanceOf(TriageUnavailableError);
+    expect(error).toHaveProperty("message", AGENTVILLE_CODE_NO_REPORTS_MESSAGE);
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
 it.each([

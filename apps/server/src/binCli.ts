@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   AGENTVILLE_CODE_CLI_NAME,
   AGENTVILLE_CODE_PRODUCT_NAME,
+  AGENTVILLE_CODE_REPORT_REPO,
 } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
@@ -172,7 +173,7 @@ interface LazySubcommandDescriptor {
 function makeSubcommandEntries(
   cloudEnabled: boolean,
 ): ReadonlyArray<CliSubcommand | LazySubcommandDescriptor> {
-  return [
+  const entries: ReadonlyArray<CliSubcommand | LazySubcommandDescriptor> = [
     helpCommand,
     {
       name: "acp-mcp-bridge",
@@ -347,6 +348,10 @@ function makeSubcommandEntries(
         }
       : connectUnavailableCommand,
   ];
+  // Both send a problem report, which has no place to go yet.
+  return AGENTVILLE_CODE_REPORT_REPO === null
+    ? entries.filter(({ name }) => name !== "feedback" && name !== "triage")
+    : entries;
 }
 
 function isLazyDescriptor(

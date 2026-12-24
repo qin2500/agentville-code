@@ -1,5 +1,9 @@
-import { AgentFeedbackKind, AgentFeedbackTrace } from "@t3tools/contracts";
-import { AGENTVILLE_CODE_CLI_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
+import { AgentFeedbackKind, type AgentFeedbackMode, AgentFeedbackTrace } from "@t3tools/contracts";
+import {
+  AGENTVILLE_CODE_CLI_NAME,
+  AGENTVILLE_CODE_NO_REPORTS_MESSAGE,
+  AGENTVILLE_CODE_REPORT_REPO,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -82,9 +86,17 @@ export class FeedbackOffError extends Schema.TaggedError<FeedbackOffError>()(
   {},
 ) {
   override get message() {
-    return FEEDBACK_OFF_MESSAGE;
+    return AGENTVILLE_CODE_REPORT_REPO === null
+      ? AGENTVILLE_CODE_NO_REPORTS_MESSAGE
+      : FEEDBACK_OFF_MESSAGE;
   }
 }
+
+/** The mode in force: off while this build has no place for reports, whatever the setting says. */
+export const agentFeedbackModeOf = (settings: {
+  readonly agentFeedback: { readonly mode: AgentFeedbackMode };
+}): AgentFeedbackMode =>
+  AGENTVILLE_CODE_REPORT_REPO === null ? "off" : settings.agentFeedback.mode;
 
 export type FeedbackSource = "mcp" | "cli";
 

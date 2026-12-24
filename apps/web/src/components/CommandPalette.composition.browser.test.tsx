@@ -1,5 +1,6 @@
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import { setAgentvilleCodeReportRepoForTesting } from "@t3tools/shared/agentvilleCodeIdentity";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
@@ -128,7 +129,10 @@ vi.mock("../state/environments", async (original) => ({
         connection: { phase: "connected" },
         entry: { target: { _tag: "PrimaryConnectionTarget" } },
         serverConfig: {
-          environment: { platform: { os: "linux" }, capabilities: { projectCloneTracking: true } },
+          environment: {
+            platform: { os: "linux" },
+            capabilities: { projectCloneTracking: true, triage: true },
+          },
           settings: { addProjectBaseDirectory: "/workspace/" },
           newProjectsRoot: "/workspace/",
           providers: [],
@@ -218,6 +222,24 @@ async function submitProjectAdd(source: string, input: string, draftId?: DraftId
 }
 
 const environmentId = EnvironmentId.make("local");
+
+// A connected T3 Code server still offers triage, which files issues in T3 Code's repository.
+it.each([
+  { reportRepo: null, offered: false },
+  { reportRepo: "example/agentville-code", offered: true },
+])("offers triage: $offered with $reportRepo as the report repository", async (input) => {
+  setup();
+  setAgentvilleCodeReportRepoForTesting(input.reportRepo);
+  onTestFinished(() => setAgentvilleCodeReportRepoForTesting(null));
+  await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+  await act(() => openCommandPalette({ query: "triage" }));
+
+  await expect.element(page.getByRole("combobox")).toHaveValue("triage");
+  await expect
+    .poll(() => page.getByRole("option", { name: /Triage an issue/ }).elements().length)
+    .toBe(input.offered ? 1 : 0);
+});
 
 it("rejects a picked POSIX folder whose name ends in a space instead of adding its sibling", async () => {
   setup();

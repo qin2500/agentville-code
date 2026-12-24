@@ -347,8 +347,10 @@ function setup({
 }
 
 // A fresh module import stands in for an app reload; storage and settings survive it.
-async function startSession() {
+async function startSession(reportRepo: string | null = "example/agentville-code") {
   vi.resetModules();
+  const identity = await import("@t3tools/shared/agentvilleCodeIdentity");
+  identity.setAgentvilleCodeReportRepoForTesting(reportRepo);
   const session = await import("./GitHubStarPrompt");
   return {
     startSync: session.startGitHubStarPromptSync,
@@ -364,6 +366,19 @@ async function startSession() {
 
 describe("recordPromptSent", () => {
   vi.useFakeTimers();
+
+  it("never asks, and checks no star, while the app has no repository of its own", async () => {
+    setup({ sent: 50 });
+    const checked = vi.fn();
+    starred.duringCheck = checked;
+    const session = await startSession(null);
+
+    for (let sent = 0; sent < 10; sent++) await session.send();
+
+    expect(add).not.toHaveBeenCalled();
+    expect(checked).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
 
   it("asks after five prompts, once per session, and never again once closed", async () => {
     const store = setup();

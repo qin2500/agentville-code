@@ -2,6 +2,10 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { GitCommandError } from "@t3tools/contracts";
 import { assert, it } from "@effect/vitest";
+import {
+  AGENTVILLE_CODE_NO_REPORTS_MESSAGE,
+  setAgentvilleCodeReportRepoForTesting,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -9,6 +13,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as PlatformError from "effect/PlatformError";
 import { ChildProcessSpawner } from "effect/process";
+import { beforeEach } from "vite-plus/test";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
@@ -16,6 +21,8 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as TriageService from "./TriageService.ts";
 import { pickSourceRef } from "./TriageService.ts";
+
+beforeEach(() => setAgentvilleCodeReportRepoForTesting("example/agentville-code"));
 
 const MAIN = "a1dc856ee61278d0199c36d4bcdef5fdea4d21fe\trefs/heads/main";
 
@@ -84,6 +91,40 @@ const readContext = Effect.gen(function* () {
   const [session] = yield* fs.readDirectory(sessions);
   return yield* fs.readFileString(`${sessions}/${session}/context.md`);
 });
+
+it.effect(
+  "refuses to start, and touches neither git nor the disk, without a report repository",
+  () =>
+    Effect.gen(function* () {
+      setAgentvilleCodeReportRepoForTesting(null);
+      const fs = yield* FileSystem.FileSystem;
+      const config = yield* ServerConfig.ServerConfig;
+      const before = yield* fs.readDirectory(config.baseDir, { recursive: true });
+      const { triage, commands } = yield* makeTriage();
+
+      const error = yield* Effect.flip(triage.prepare({ client: {} }));
+
+      assert.equal(error.message, AGENTVILLE_CODE_NO_REPORTS_MESSAGE);
+      assert.deepEqual(commands, []);
+      assert.deepEqual(yield* fs.readDirectory(config.baseDir, { recursive: true }), before);
+    }).pipe(Effect.provide(TestLayer)),
+);
+
+it.effect("sends the agent to the report repository, never to T3 Code's", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const config = yield* ServerConfig.ServerConfig;
+    const { triage } = yield* makeTriage();
+
+    yield* triage.prepare({ client: {} });
+
+    const sessions = `${config.stateDir}/triage`;
+    const [session] = yield* fs.readDirectory(sessions);
+    const playbook = yield* fs.readFileString(`${sessions}/${session}/triage-playbook.md`);
+    assert.include(playbook, "https://github.com/example/agentville-code/issues/new");
+    assert.notInclude(playbook + (yield* readContext), "pingdotgg/t3code");
+  }).pipe(Effect.provide(TestLayer)),
+);
 
 it.effect("reuses a finished clone without fetching", () =>
   Effect.gen(function* () {

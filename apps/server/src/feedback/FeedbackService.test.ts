@@ -4,6 +4,11 @@ import * as NodeOS from "node:os";
 
 import { expect, it } from "@effect/vitest";
 import {
+  AGENTVILLE_CODE_NO_REPORTS_MESSAGE,
+  setAgentvilleCodeReportRepoForTesting,
+} from "@t3tools/shared/agentvilleCodeIdentity";
+import { beforeEach } from "vite-plus/test";
+import {
   type AgentFeedbackMode,
   CommandId,
   EventId,
@@ -221,6 +226,8 @@ const stubAdapter: ProviderAdapter.ProviderAdapter["Service"] = {
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: () => Effect.die("FeedbackService.test does not open provider sessions"),
 };
+
+beforeEach(() => setAgentvilleCodeReportRepoForTesting("example/agentville-code"));
 
 type CardRecord = Extract<
   Parameters<Threads.ThreadManagementService["Service"]["dispatch"]>[0],
@@ -577,6 +584,25 @@ const input = {
 const requested = { ...input, userRequested: true };
 const decodeFeedbackInput = Schema.decodeUnknownSync(FeedbackInput);
 const fromThread = { source: "mcp" as const, threadId };
+
+it.effect("stores and sends nothing, whatever the setting says, without a report repository", () =>
+  withHarness(({ setMode, events, shownCards }) =>
+    Effect.gen(function* () {
+      setAgentvilleCodeReportRepoForTesting(null);
+      yield* setMode("auto");
+      const feedback = yield* Feedback.FeedbackService;
+
+      for (const report of [input, requested]) {
+        const error = yield* Effect.flip(feedback.submit(report, fromThread));
+        expect(error.message).toBe(AGENTVILLE_CODE_NO_REPORTS_MESSAGE);
+      }
+
+      expect((yield* Effect.flip(listFeedbackReports))._tag).toBe("FeedbackOffError");
+      expect(yield* shownCards).toEqual([]);
+      expect(yield* Ref.get(events)).toEqual([]);
+    }),
+  ),
+);
 
 it.effect("stores nothing and fails when agent feedback is off", () =>
   withHarness(({ setMode, events }) =>

@@ -31,6 +31,19 @@ export let AGENTVILLE_CODE_RELEASE_REPO: string | null = null;
 export function setAgentvilleCodeReleaseRepoForTesting(repo: string | null): void {
   AGENTVILLE_CODE_RELEASE_REPO = repo;
 }
+
+/**
+ * The GitHub `owner/name` that takes problem reports about this app. `null` until the fork has one,
+ * and triage, agent feedback, bug report links and the star prompt stay off. Never upstream's.
+ */
+export let AGENTVILLE_CODE_REPORT_REPO: string | null = null;
+
+/** For upstream's tests of those features only, which need a repository to exist. */
+export function setAgentvilleCodeReportRepoForTesting(repo: string | null): void {
+  AGENTVILLE_CODE_REPORT_REPO = repo;
+}
+export const AGENTVILLE_CODE_NO_REPORTS_MESSAGE =
+  "Agentville Code has no place for problem reports yet, so it doesn't send or file any.";
 export const AGENTVILLE_CODE_UPSTREAM_REPO = "pingdotgg/t3code";
 export const AGENTVILLE_CODE_NO_RELEASES_MESSAGE =
   "Agentville Code updates from its git checkout (see docs/agentville/DEV.md). It does not download releases.";

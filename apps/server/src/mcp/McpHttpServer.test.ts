@@ -15,6 +15,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import { setAgentvilleCodeReportRepoForTesting } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as NetService from "@t3tools/shared/Net";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as Context from "effect/Context";
@@ -1343,6 +1344,10 @@ it.effect("gives outside clients an upload URL on the origin their request reach
 it.effect("offers agent feedback tools only while the setting is on, to every client", () =>
   Effect.scoped(
     Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => setAgentvilleCodeReportRepoForTesting("example/agentville-code")),
+        () => Effect.sync(() => setAgentvilleCodeReportRepoForTesting(null)),
+      );
       const registryContext = yield* Layer.build(layerSessionRegistry);
       const registry = Context.get(registryContext, McpSessionRegistry.McpSessionRegistry);
       const agentIssued = yield* registry.issue({
@@ -1455,6 +1460,12 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
       for (const token of [agentToken, "cliToken"]) {
         expect(yield* listed(token)).toEqual(["t3_feedback"]);
       }
+
+      // A build with nowhere to send a report offers no tool for it, whatever the setting says.
+      setAgentvilleCodeReportRepoForTesting(null);
+      expect(yield* found).toEqual([]);
+      for (const token of [agentToken, "cliToken"]) expect(yield* listed(token)).toEqual([]);
+      setAgentvilleCodeReportRepoForTesting("example/agentville-code");
 
       yield* settings.updateSettings({ agentFeedback: { mode: "off" } });
       expect(yield* found).toEqual([]);

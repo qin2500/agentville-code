@@ -7,6 +7,7 @@ import {
   type SourceControlSignInResult,
   type SourceControlStarredInput,
 } from "@t3tools/contracts";
+import { AGENTVILLE_CODE_REPORT_REPO } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -69,10 +70,13 @@ const make = Effect.gen(function* () {
       } satisfies SourceControlAppAccess;
     }),
     starred: Effect.fn("SourceControlSignIn.starred")(function* (input) {
+      if (input.repository !== AGENTVILLE_CODE_REPORT_REPO) return false;
       const isStarred = (yield* drivers.get(input.provider))?.isRepositoryStarred;
       return isStarred === undefined ? false : yield* isStarred(input.host, input.repository);
     }),
+    // Only the star prompt asks, and only for this app's own repository.
     star: Effect.fn("SourceControlSignIn.star")(function* (input) {
+      if (input.repository !== AGENTVILLE_CODE_REPORT_REPO) return false;
       const star = (yield* drivers.get(input.provider))?.starRepository;
       return star === undefined ? false : yield* star(input.host, input.repository);
     }),

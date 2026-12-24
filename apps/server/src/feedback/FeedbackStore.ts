@@ -27,6 +27,7 @@ import * as Settings from "../serverSettings.ts";
 import * as Analytics from "../telemetry/AnalyticsService.ts";
 import { type ProviderDimensions, providerDimensions } from "../telemetry/ProviderDimensions.ts";
 import {
+  agentFeedbackModeOf,
   FeedbackLimitError,
   FeedbackNotRequestedError,
   MAX_REPORTS_OUTSIDE_TURNS_PER_HOUR,
@@ -207,9 +208,10 @@ const make = Effect.gen(function* () {
         }),
       );
     return yield* settings
-      .withSettingsSnapshot(({ agentFeedback: { mode } }) =>
-        report.userRequested ? write(mode) : lock.withPermit(write(mode)),
-      )
+      .withSettingsSnapshot((snapshot) => {
+        const mode = agentFeedbackModeOf(snapshot);
+        return report.userRequested ? write(mode) : lock.withPermit(write(mode));
+      })
       .pipe(
         Effect.mapError((error) =>
           error._tag === "FeedbackLimitError" ||

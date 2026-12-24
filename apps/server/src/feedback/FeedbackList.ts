@@ -6,6 +6,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Settings from "../serverSettings.ts";
 import {
+  agentFeedbackModeOf,
   FeedbackOffError,
   type FeedbackReport,
   FeedbackStorageError,
@@ -54,9 +55,9 @@ export const readFeedbackReports = Effect.gen(function* () {
 /** List reports only while agent feedback is enabled. */
 export const listFeedbackReports = Effect.gen(function* () {
   const settings = yield* Settings.ServerSettingsService;
-  const { agentFeedback } = yield* settings.getSettings.pipe(
+  const current = yield* settings.getSettings.pipe(
     Effect.mapError((cause) => new FeedbackStorageError({ cause })),
   );
-  if (agentFeedback.mode === "off") return yield* new FeedbackOffError({});
+  if (agentFeedbackModeOf(current) === "off") return yield* new FeedbackOffError({});
   return yield* readFeedbackReports;
 });

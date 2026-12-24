@@ -1,10 +1,10 @@
 import { type EnvironmentId, SourceControlProviderKind } from "@t3tools/contracts";
+import { AGENTVILLE_CODE_REPORT_REPO } from "@t3tools/shared/agentvilleCodeIdentity";
 
 // The GitHub star prompt's rules, shared by every client: when to ask, what counts as a
 // dismissal, and which servers still need one written.
 
-const GITHUB_STAR_PROMPT_REPOSITORY = "pingdotgg/t3code";
-export const GITHUB_STAR_PROMPT_URL = `https://github.com/${GITHUB_STAR_PROMPT_REPOSITORY}`;
+export const githubStarPromptUrl = () => `https://github.com/${AGENTVILLE_CODE_REPORT_REPO}`;
 // Separate keys so a count written by another tab can never undo a dismissal.
 export const GITHUB_STAR_PROMPT_SENT_KEY = "t3code:github-star-prompt:sent";
 export const GITHUB_STAR_PROMPT_DISMISSED_KEY = "t3code:github-star-prompt:dismissed";
@@ -60,8 +60,8 @@ export const starPromptServersToStamp = (
   );
 
 /** The star check's and star's input. The server's GitHub account stands in for the user's. */
-export const githubStarPromptRepository = {
+export const githubStarPromptRepository = () => ({
   provider: SourceControlProviderKind.make("github"),
   host: "github.com",
-  repository: GITHUB_STAR_PROMPT_REPOSITORY,
-} as const;
+  repository: AGENTVILLE_CODE_REPORT_REPO ?? "",
+});

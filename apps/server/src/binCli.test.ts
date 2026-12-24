@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import { setAgentvilleCodeReportRepoForTesting } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as NetService from "@t3tools/shared/Net";
 import * as Effect from "effect/Effect";
 import type { Command } from "effect/cli";
@@ -31,6 +32,22 @@ it.effect("root help stubs describe each subcommand like the subcommand itself",
     const loaded = describe(yield* makeCli({ cloudEnabled: true }));
     assert.deepStrictEqual(stubs, loaded);
   }),
+);
+
+it.effect.each([
+  { reportRepo: null, names: [] },
+  { reportRepo: "example/agentville-code", names: ["feedback", "triage"] },
+])("has the report commands $names with $reportRepo as the report repository", (input) =>
+  Effect.gen(function* () {
+    setAgentvilleCodeReportRepoForTesting(input.reportRepo);
+    const cli = yield* makeCli();
+    const names = cli.subcommands.flatMap((group) => group.commands.map(({ name }) => name));
+    assert.deepEqual(
+      names.filter((name) => name === "feedback" || name === "triage"),
+      input.names,
+    );
+    assert.include(names, "doctor");
+  }).pipe(Effect.ensuring(Effect.sync(() => setAgentvilleCodeReportRepoForTesting(null)))),
 );
 
 it.effect("makeCli eagerly loads real subcommands for --wizard=true", () =>
