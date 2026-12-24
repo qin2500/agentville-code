@@ -14250,6 +14250,8 @@
   "64ec875dd94db831": "⌘⌥-strzałki przechodzą między panelami, ⌘[ i ⌘] przełączają po kolei, ⌘⌃-strzałki zmieniają rozmiar, ⌘⌃= wyrównuje panele, ⌘⇧W zamyka panel. Przeciągnij pasek panelu na inny, aby zamienić je miejscami.",
   "548d85f8691938d5": "Ctrl+Alt-strzałki przechodzą między panelami, Ctrl+Shift+[ i ] przełączają po kolei, Ctrl+Shift-strzałki zmieniają rozmiar, Ctrl+Shift+= wyrównuje panele, Ctrl+Shift+W zamyka panel. Przeciągnij pasek panelu na inny, aby zamienić je miejscami.",
   "6c2344e20f644bcd": ["Każdy klawisz trafia do terminala, także Esc. Shift+Esc zamyka go; sesja działa dalej. ", ["mod"], "F wyszukuje, ", ["mod2"], "K czyści widok, dwukrotne kliknięcie otwiera link. Przeciągnij tu agenta, aby podzielić."],
+  "03405ca5269b4147": "Brak połączenia z silnikiem Agentville. Ponawianie…",
+  "230671aabd554145": "Agenci, wiadomości i konta są nieaktualne, dopóki nie odpowie.",
   "794f3287c9e46e3f": "Zaktualizowano Agentville.",
   "138d39fdfc8d32bf": "Pomocnik (Haiku)",
   "6533f067beaef0f9": "Używa małego modelu Haiku przez Twoje logowanie Claude do drobnych zadań w tle. Domyślnie wyłączone.",

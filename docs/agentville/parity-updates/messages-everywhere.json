@@ -1,4 +1,55 @@
 {
+  "B18": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx",
+      "apps/web/src/agentville/notices/EngineNotices.browser.test.tsx"
+    ],
+    "note": "Prep, resume and continue against fake receiving sockets. On the pages other than the village a notice offers the same."
+  },
+  "B19": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/fleet/fleet.engine.test.ts",
+      "apps/web/src/agentville/fleet/broadcast.browser.test.tsx",
+      "apps/web/src/agentville/notices/EngineNotices.browser.test.tsx"
+    ],
+    "note": "Full run on the real engine: reboot detected by boot time, four jobs respawned by the fake claude, crown messaged with a receipt. On the pages other than the village a notice offers the same."
+  },
+  "F16": {
+    "status": "done",
+    "evidence": [
+      "packages/agentville-contracts/src/accounts.test.ts",
+      "apps/web/src/agentville/accounts/logic.test.ts",
+      "apps/web/src/agentville/accounts/accounts.engine.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx",
+      "apps/web/src/agentville/notices/EngineNotices.browser.test.tsx"
+    ],
+    "note": "The account notice is told once on any page."
+  },
+  "F19": {
+    "status": "done",
+    "evidence": [
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx",
+      "apps/web/src/agentville/notices/EngineNotices.browser.test.tsx"
+    ],
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. Engine gap, same in legacy: when every account is out and the active one resets first, an agent still stopped on its limit keeps auto-switch blocked, so the pause does not lift and no \"continue\" is sent until another account has room or someone continues that agent. On the other pages a notice says that agents are paused, until they resume."
+  },
+  "F9": {
+    "status": "done",
+    "evidence": [
+      "apps/server/src/agentville/AgentvilleRealEngine.test.ts",
+      "apps/server/src/agentville/scenarios/accounts.switching.test.ts",
+      "apps/web/src/agentville/usage/usage.browser.test.tsx",
+      "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx",
+      "apps/web/test/agentville/e2e/accounts.e2e.ts",
+      "apps/web/src/agentville/notices/EngineNotices.browser.test.tsx"
+    ],
+    "note": "Proven on the real vendored engine behind the real proxy, with faked Anthropic API, Claude home, network tools and clock: 99%, projected fill, 36 h ranking, 20% room, toggle off, failure backoff, and leaving an account whose login died, but not one that answers 403. The account button names the new account at once. An automatic switch is announced once on any page, and a switch that can't be made warns there."
+  },
   "H2": {
     "status": "done",
     "evidence": [

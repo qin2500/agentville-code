@@ -1,9 +1,9 @@
 import { useGT } from "gt-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Dialog, DialogPopup, DialogTitle } from "../../components/ui/dialog";
 import { villageStore } from "../village/store";
-import { api } from "./api";
 import { Messages } from "./Messages";
+import { useFleetNudge } from "./nudge";
 import { Prep, type Action } from "./Prep";
 import { Restore } from "./Restore";
 import "./fleet.css";
@@ -12,30 +12,14 @@ type View = "menu" | "one" | "many" | "restore" | Action;
 
 export default function Fleet() {
   const gt = useGT();
-  const { snapshot, updatedAt } = useSyncExternalStore(
-    villageStore.subscribe,
-    villageStore.getState,
-  );
+  const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
   const [view, open] = useState<View>();
-  const [online, setOnline] = useState(0);
-  const [dismissed, dismiss] = useState(() => localStorage.getItem("agentville.fleet.nudge"));
   const [error, setError] = useState("");
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Listen for reconnects while the Fleet control is mounted.
-  useEffect(() => {
-    const onOnline = () => setOnline(Date.now());
-    window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
-  }, []);
+  const nudge = useFleetNudge();
   const fleet = snapshot?.fleet;
   if (!fleet || !snapshot) return null;
   const { pending, restore, last } = fleet;
   const lost = (restore?.lost ?? 0) + (restore?.sessions ?? 0);
-  const resume =
-    pending &&
-    dismissed !== String(pending.at) &&
-    (pending.kind === "reboot"
-      ? pending.rebootDetected
-      : online > pending.at || (updatedAt ?? 0) - pending.at > 120000);
   const titles = {
     menu: gt`Fleet actions`,
     offline: gt`Prep for internet loss`,
@@ -63,33 +47,17 @@ export default function Fleet() {
       >
         {gt`Message agents…`}
       </button>
-      {resume ? (
+      {nudge && (
         <div className="flex items-center gap-2">
-          {gt`Agents paused`} ({pending.ids.length}){" "}
-          <button onClick={() => open("resume")}>{titles.resume}</button>
-          <button
-            onClick={() => {
-              dismiss(String(pending.at));
-              localStorage.setItem("agentville.fleet.nudge", String(pending.at));
-            }}
-          >{gt`Not now`}</button>
+          {nudge.text}{" "}
+          <button onClick={() => open(nudge.kind)}>
+            {nudge.kind === "resume" ? titles.resume : gt`Restore`}
+          </button>
+          <button onClick={() => void nudge.dismiss().catch((e) => setError(String(e)))}>
+            {nudge.kind === "resume" ? gt`Not now` : gt`Dismiss`}
+          </button>
+          {error && <span role="alert">{error}</span>}
         </div>
-      ) : (
-        lost > 0 &&
-        !restore?.dismissed && (
-          <div className="flex items-center gap-2">
-            {lost === 1
-              ? gt`Your Mac restarted: 1 agent was running.`
-              : gt`Your Mac restarted: ${{ count: lost }} agents were running.`}{" "}
-            <button onClick={() => open("restore")}>{gt`Restore`}</button>
-            <button
-              onClick={() => {
-                void api("restore/dismiss", {}).catch((e) => setError(String(e)));
-              }}
-            >{gt`Dismiss`}</button>
-            {error && <span role="alert">{error}</span>}
-          </div>
-        )
       )}
       <Dialog
         open={!!view}

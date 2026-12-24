@@ -13730,6 +13730,8 @@
   "64ec875dd94db831": "⌘⌥-Pfeiltasten wechseln zwischen Bereichen, ⌘[ und ⌘] schalten reihum durch, ⌘⌃-Pfeiltasten ändern die Größe, ⌘⌃= verteilt sie gleichmäßig, ⌘⇧W schließt einen Bereich. Zieh die Leiste eines Bereichs auf einen anderen, um sie zu tauschen.",
   "548d85f8691938d5": "Ctrl+Alt-Pfeiltasten wechseln zwischen Bereichen, Ctrl+Shift+[ und ] schalten reihum durch, Ctrl+Shift-Pfeiltasten ändern die Größe, Ctrl+Shift+= verteilt sie gleichmäßig, Ctrl+Shift+W schließt einen Bereich. Zieh die Leiste eines Bereichs auf einen anderen, um sie zu tauschen.",
   "6c2344e20f644bcd": ["Jede Taste geht an das Terminal, auch Esc. Shift+Esc schließt es; die Sitzung läuft weiter. ", ["mod"], "F sucht, ", ["mod2"], "K leert die Ansicht, ein Doppelklick öffnet einen Link. Zieh einen Agent hierher, um zu teilen."],
+  "03405ca5269b4147": "Agentville-Engine nicht erreichbar. Neuer Versuch…",
+  "230671aabd554145": "Agenten, Nachrichten und Konten sind nicht aktuell, bis sie wieder antwortet.",
   "794f3287c9e46e3f": "Agentville wurde aktualisiert.",
   "138d39fdfc8d32bf": "Helfer (Haiku)",
   "6533f067beaef0f9": "Verwendet ein kleines Haiku-Modell über deine Claude-Anmeldung für kleine Hintergrundaufgaben. Standardmäßig deaktiviert.",

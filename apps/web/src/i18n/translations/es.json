@@ -13475,6 +13475,8 @@
   "64ec875dd94db831": "⌘⌥-flechas para moverte entre paneles, ⌘[ y ⌘] para recorrerlos, ⌘⌃-flechas para cambiar el tamaño, ⌘⌃= los iguala, ⌘⇧W cierra un panel. Arrastra la barra de un panel sobre otro para intercambiarlos.",
   "548d85f8691938d5": "Ctrl+Alt-flechas para moverte entre paneles, Ctrl+Shift+[ y ] para recorrerlos, Ctrl+Shift-flechas para cambiar el tamaño, Ctrl+Shift+= los iguala, Ctrl+Shift+W cierra un panel. Arrastra la barra de un panel sobre otro para intercambiarlos.",
   "6c2344e20f644bcd": ["Todas las teclas van al terminal, incluida Esc. Shift+Esc lo cierra; la sesión sigue en marcha. ", ["mod"], "F busca, ", ["mod2"], "K limpia la vista, el doble clic abre un enlace. Arrastra un agente aquí para dividir."],
+  "03405ca5269b4147": "No se puede conectar con el motor de Agentville. Reintentando…",
+  "230671aabd554145": "Los agentes, los mensajes y las cuentas no estarán al día hasta que responda.",
   "794f3287c9e46e3f": "Agentville se actualizó.",
   "138d39fdfc8d32bf": "Ayudante (Haiku)",
   "6533f067beaef0f9": "Usa un modelo Haiku pequeño mediante tu inicio de sesión de Claude para pequeñas tareas en segundo plano. Desactivado por defecto.",

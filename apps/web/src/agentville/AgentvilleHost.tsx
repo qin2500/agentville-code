@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { AppRouter } from "../router";
 import { GatewayHost } from "./gateway/GatewayHost";
+import { EngineNotices } from "./notices/EngineNotices";
 import { AgentvilleNotifications } from "./notify/AgentvilleNotifications";
 import { villageAvailable } from "./prefs";
 
@@ -24,6 +25,7 @@ export function AgentvilleHost({ router }: { readonly router: AppRouter }) {
     <RouterContextProvider router={router}>
       <AgentvilleNotifications />
       <GatewayHost />
+      <EngineNotices />
     </RouterContextProvider>
   );
 }

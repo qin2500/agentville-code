@@ -81,6 +81,9 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
   message that arrives over a full-screen video ends full screen, because nothing can be drawn on it.
 - With several browser windows each one shows the card, since any of them may be the one in use. The
   notification comes once, and a decision in one window clears the card in the others.
+- `EngineNotices` does the same for what else the top bar tells: an automatic account switch and the
+  account notice, once each, and, away from the village, a notice that stays while the engine is
+  gone, agents are paused or were lost in a restart, or accounts can't be switched.
 - **Open, for the owner:** the engine starts the countdown when the agent asks, not when the card
   has been seen. A hidden page asks every 15 s (`agentsStore.ts`), and Chromium slows it further
   after five minutes, so a short countdown can end before anyone could answer. A countdown that
