@@ -25,25 +25,25 @@ The last command builds the desktop app and installs it for you: in `~/Applicati
 
 The command is `avcode`. The desktop app offers to set it up. On a machine without the desktop app, [build it from a checkout](../agentville/DEV.md#ssh-hosts).
 
-| Task                          | Command                                                                 |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| Start server and open web app | `t3` (or `t3 ./my-project`)                                             |
-| Start server without browser  | `t3 serve`                                                              |
-| Reach it from other devices   | `t3 serve --lan` ([Remote access](./remote-access.md))                  |
-| Update                        | Pull and build again ([Updating](./updating.md))                        |
-| Reclaim database space        | `t3 doctor` ([Details](./background-service.md#reclaim-database-space)) |
+| Task                          | Command                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| Start server and open web app | `avcode` (or `avcode ./my-project`)                                         |
+| Start server without browser  | `avcode serve`                                                              |
+| Reach it from other devices   | `avcode serve --lan` ([Remote access](./remote-access.md))                  |
+| Update                        | Pull and build again ([Updating](./updating.md))                            |
+| Reclaim database space        | `avcode doctor` ([Details](./background-service.md#reclaim-database-space)) |
 
-If `t3` reports a server is already running, connect with `t3 pair` or pass a separate `--base-dir`. Run `t3 --help` for all commands.
+If `avcode` reports a server is already running, connect with `avcode pair` or pass a separate `--base-dir`. Run `avcode --help` for all commands.
 
-### The `t3` command in the desktop app
+### The `avcode` command in the desktop app
 
-The desktop app bundles `t3` and sets it up on first launch (manage anytime under **Settings → About → t3 command**). Use **Add to PATH** if needed, then open a new terminal.
+The desktop app bundles `avcode` and sets it up on first launch (manage anytime under **Settings → About → t3 command**). Use **Add to PATH** if needed, then open a new terminal.
 
-- **Open a folder in the running desktop app**: Run `t3 app` (or `t3 app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar.
+- **Open a folder in the running desktop app**: Run `avcode app` (or `avcode app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar.
 
 ### Windows Subsystem for Linux
 
-Select a WSL distro in **Settings → Sharing & access** to run agents and projects inside WSL (install provider CLIs inside that distro). T3 Code manages its own server runtime inside WSL automatically. With **WSL only** on, the `t3` command installs inside that distro, where it uses the same server and data as the app.
+Select a WSL distro in **Settings → Sharing & access** to run agents and projects inside WSL (install provider CLIs inside that distro). T3 Code manages its own server runtime inside WSL automatically. With **WSL only** on, the `avcode` command installs inside that distro, where it uses the same server and data as the app.
 
 ## Phone
 
@@ -75,7 +75,7 @@ Open **Settings → Providers** (web or desktop), select the environment, and en
 If a working CLI times out during T3 Code's readiness check, increase its probe deadline (in milliseconds) in the server's environment (or systemd override / `service.env`) and restart:
 
 ```bash
-T3CODE_CODEX_PROBE_TIMEOUT_MS=60000 T3CODE_CLAUDE_PROBE_TIMEOUT_MS=60000 t3 serve
+T3CODE_CODEX_PROBE_TIMEOUT_MS=60000 T3CODE_CLAUDE_PROBE_TIMEOUT_MS=60000 avcode serve
 ```
 
 | Provider     | Environment variable                   |

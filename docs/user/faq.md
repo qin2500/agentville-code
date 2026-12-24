@@ -31,7 +31,7 @@ Since v0.1.7, Claude in T3 Code drains your 5-hour limit at the same rate as Cla
 
 ## How do I use T3 Code remotely?
 
-Your agents run wherever the T3 Code server runs (desktop, server, or VPS). Run `t3 serve --lan` on that machine and connect over your LAN, Tailscale or SSH. See [Remote access](./remote-access.md).
+Your agents run wherever the T3 Code server runs (desktop, server, or VPS). Run `avcode serve --lan` on that machine and connect over your LAN, Tailscale or SSH. See [Remote access](./remote-access.md).
 
 ## How do I use T3 Code on my phone?
 
