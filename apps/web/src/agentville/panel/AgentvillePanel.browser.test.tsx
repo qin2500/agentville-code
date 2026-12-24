@@ -14,7 +14,7 @@ import {
   resetPanelState,
   type MockAgentsStore,
 } from "./fixtures";
-import { AgentsStoreContext } from "./panelStore";
+import { AgentsStoreContext, usePanelStore } from "./panelStore";
 import "../../index.css";
 
 function TestShell({
@@ -458,6 +458,42 @@ describe("AgentvillePanel and TopbarCounters", () => {
         }),
       );
     });
+  });
+
+  it("fades a long filter list where it goes on, and keeps a long search text inside the panel", async () => {
+    resetPanelState("docked");
+    const agents = Array.from({ length: 40 }, (_, i) =>
+      makeAgent({ id: `solo-${i}`, name: `Solo ${i}`, project: `project-${i}` }),
+    );
+    const store = createMockAgentsStore({
+      snapshot: makeSnapshot(agents),
+      error: null,
+      updatedAt: FIXTURE_NOW,
+    });
+    await using screen = await render(<TestShell store={store} />, { router: false }); // Overflow test needs no router.
+    await userEvent.click(screen.container.querySelector<HTMLButtonElement>("#btn-filters")!);
+    const popover = screen.container.querySelector("#pop-filters")!;
+    const scroller = [popover, ...popover.querySelectorAll("*")].find((element) =>
+      /auto|scroll/.test(getComputedStyle(element).overflowY),
+    )!;
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    expect(popover.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight);
+    await vi.waitFor(() =>
+      expect(scroller.matches("[data-overflow-y-end]:not([data-overflow-y-start])")).toBe(true),
+    );
+    expect(getComputedStyle(scroller).maskImage).toContain("gradient");
+    await userEvent.keyboard("{Escape}");
+
+    usePanelStore.getState().setQuery("x".repeat(200));
+    const none = await vi.waitFor(() => {
+      const element = screen.container.querySelector("#list [data-act='clearsearch']");
+      return element!.closest("div")!.querySelector("b")!;
+    });
+    expect(none.textContent).toContain("No agents match “xxx");
+    expect(none.scrollWidth).toBeLessThanOrEqual(none.clientWidth);
+    expect(none.getBoundingClientRect().right).toBeLessThanOrEqual(
+      screen.container.querySelector("#list")!.getBoundingClientRect().right,
+    );
   });
 
   it.each(["light", "dark"] as const)(
