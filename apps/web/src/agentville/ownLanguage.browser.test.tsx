@@ -9,6 +9,7 @@ import { useLaunch } from "./launch/actions";
 import LaunchDialog from "./launch/LaunchDialog";
 import { AgentMenu } from "./menu/AgentMenu";
 import { openAgentMenu } from "./menu/events";
+import { agentActions } from "./registry";
 import Network from "./registry/settingsSections/network";
 import { replaySnapshot } from "./village/replay.fixture";
 import "../index.css";
@@ -68,6 +69,7 @@ it("shows a settings section and why a request failed in the app's language", as
 it("leaves the keyboard where it is in the agent menu when the language changes", async () => {
   const snapshot = replaySnapshot();
   using _engine = vi.spyOn(window, "fetch").mockImplementation(async () => Response.json(snapshot));
+  using load = vi.spyOn(agentActions, "./agentActions/core.ts");
   await using _screen = await render(<AgentMenu />, { locale: "de" });
   openAgentMenu(snapshot.agents[0]!.id, { x: 100, y: 100 });
   const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
@@ -77,5 +79,7 @@ it("leaves the keyboard where it is in the agent menu when the language changes"
   const german = document.querySelector("dialog")!.textContent;
   await act(() => setLocale("fr"));
   await vi.waitFor(() => expect(document.querySelector("dialog")!.textContent).not.toBe(german));
+  // Loading the items again would put the keyboard back on the first one.
+  expect(load).toHaveBeenCalledTimes(1);
   expect(document.activeElement).toBe(last);
 });

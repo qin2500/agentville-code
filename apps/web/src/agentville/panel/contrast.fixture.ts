@@ -88,12 +88,17 @@ export async function lowestContrast(root: Element) {
   return { ...lowest, text: lowest.element.textContent };
 }
 
-/** Shows the page in one theme until disposed. */
+/** Shows the page in one theme until disposed, with no colour still on its way from the other one. */
 export function inTheme(theme: "light" | "dark"): Disposable {
   const { classList } = document.documentElement;
-  const dark = classList.contains("dark");
-  classList.toggle("dark", theme === "dark");
-  return { [Symbol.dispose]: () => void classList.toggle("dark", dark) };
+  const before = classList.contains("dark");
+  function show(dark: boolean) {
+    classList.toggle("dark", dark);
+    for (const animation of document.getAnimations())
+      if (animation instanceof CSSTransition) animation.finish();
+  }
+  show(theme === "dark");
+  return { [Symbol.dispose]: () => show(before) };
 }
 
 /** Every word in `root` can be read in both themes. */
