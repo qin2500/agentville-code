@@ -23,7 +23,7 @@ import { useAgentHash } from "./useAgentHash";
 import { usePanelKeys } from "./usePanelKeys";
 import { createOrderTracker, mergeHeldOrder } from "./order";
 import { FiltersPopover, HiddenAgentsPopover } from "./PanelPopovers";
-import { MIN_LIST_W } from "../shell/room";
+import { MIN_LIST_W, MIN_VILLAGE_W } from "../shell/room";
 import {
   activePanelView,
   AgentsStoreContext,
@@ -322,7 +322,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
 
   // What is left for the village. Legacy, with the whole window to itself, leaves it 400 px at
   // 800 px; here the app's sidebar takes its share too, so a narrow row holds the panel back.
-  const villageW = containerWidth <= NARROW_ROW_W ? 340 : 160;
+  const villageW = containerWidth <= NARROW_ROW_W ? 340 : MIN_VILLAGE_W;
   const maxPanelW = Math.max(MIN_LIST_W, containerWidth - villageW);
   const clampPanelWidth = (w: number): number =>
     Math.round(Math.max(MIN_LIST_W, Math.min(maxPanelW, w)));

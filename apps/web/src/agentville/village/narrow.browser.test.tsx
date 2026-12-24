@@ -140,3 +140,25 @@ it.each(windows)(
     await shot("peek-browser-" + width);
   },
 );
+
+it.each(windows)(
+  "[parity:D10] finding V40: a list as wide as it goes leaves the village its room at $width px",
+  async ({ width, left }) => {
+    setup();
+    usePanelStore.getState().setPanelWidth(1400, false);
+    await using view = await mount({ panel: "docked", width, left });
+    await settled(await view.canvas());
+    await vi.waitFor(() => {
+      expect(town().right).toBe(width);
+      expect(town().width).toBeGreaterThanOrEqual(260);
+      expect(list().width).toBeGreaterThanOrEqual(320);
+    }, slow);
+    // The village's own buttons fit in it.
+    const buttons = [...document.querySelectorAll("canvas ~ * button")]
+      .filter((node) => node.checkVisibility())
+      .map((node) => node.getBoundingClientRect());
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const at of buttons) expect(at.left).toBeGreaterThanOrEqual(town().left);
+    usePanelStore.getState().setPanelWidth(null);
+  },
+);
