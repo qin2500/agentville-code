@@ -35,5 +35,14 @@
       "apps/web/src/agentville/menu/menuParity.browser.test.tsx"
     ],
     "note": "Chips show state, checks and review, from the Claude Code cache and the engine's live gh polling (fake gh in the test), readable in both themes. A chip in the menu or the sheet opens its page in the Browser panel and leaves the menu, as in Agentville."
+  },
+  "E10": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/artifacts/ArtifactFrame.test.tsx",
+      "apps/web/src/agentville/artifacts/inline.browser.test.ts",
+      "apps/web/src/agentville/artifacts/Artifacts.browser.test.tsx"
+    ],
+    "note": "In the desktop app, Open on claude.ai opens the page in the Browser panel and leaves the Artifacts window; Agentville keeps its viewer on top of the page."
   }
 }
