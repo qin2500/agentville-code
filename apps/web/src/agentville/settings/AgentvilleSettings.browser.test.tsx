@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { LOOKED } from "../clicks.fixture";
 import { useNotifyPrefs } from "../notify/prefs";
 import type { SettingsAccess } from "./access";
 import { AgentvilleSettingsPage } from "./AgentvilleSettings";
@@ -254,7 +255,7 @@ describe("Agentville settings page", () => {
       fake.failing.clear();
       seconds().element().closest("form")!.querySelector("button")!.click();
       await vi.waitFor(() => expect(fake.state.autoSendSeconds).toBe(60));
-      await button("Remove").click();
+      await button("Remove").click(LOOKED);
       await expect.element(page.getByText(/No routes yet/)).toBeVisible();
     }
     await using _reloaded = await render(settings());

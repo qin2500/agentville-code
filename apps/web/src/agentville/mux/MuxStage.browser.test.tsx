@@ -10,6 +10,7 @@ import { commands, page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { AppSidebarLayout } from "../../components/AppSidebarLayout";
 import { SidebarInset } from "../../components/ui/sidebar";
+import { LOOKED, strayClick } from "../clicks.fixture";
 import { replaySnapshot } from "../village/replay.fixture";
 import { acquireTerminal, configureTerminals, resetTerminals } from "../terminal/registry";
 import { createFakeEngine } from "../terminal/testing/fakeEngine";
@@ -352,6 +353,25 @@ it("pop out: one pane goes to the terminal app; a split layout goes whole to Gho
   expect(sent.cell!.h).toBeGreaterThan(8);
   expect(sent.size.w).toBeGreaterThan(500);
   expect(useMux.getState().layout).toBeNull();
+});
+
+it("[parity:B22] Stop and Start again take no second click of a double click that began elsewhere", async () => {
+  using env = stageFixture();
+  await using screen = await renderStage();
+  openAgentTerminal("a", "Alpha");
+  await live(env.fake, "a");
+  const stop = screen.getByRole("button", { name: "Stop", exact: true });
+  await expect.element(stop).toBeEnabled();
+  strayClick(stop.element());
+  expect(env.fake.stops).toEqual([]);
+  await stop.click(LOOKED);
+  expect(env.fake.stops).toEqual(["a"]);
+  const again = screen.getByRole("button", { name: "Start again" });
+  await expect.element(again).toBeVisible();
+  strayClick(again.element());
+  expect(env.fake.opens).toHaveLength(1);
+  await again.click(LOOKED);
+  await vi.waitFor(() => expect(env.fake.opens).toHaveLength(2));
 });
 
 it("a single pane pops out on its own to a terminal app without splits", async () => {

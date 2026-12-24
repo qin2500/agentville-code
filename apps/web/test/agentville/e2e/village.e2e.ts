@@ -6,7 +6,7 @@
 import type { Page } from "playwright/test";
 
 import type { SandboxEngine } from "../../../../../packages/agentville-engine/testing/sandbox.ts";
-import { api, claudeId, expect, openVillage, row, test } from "./fixtures.ts";
+import { api, claudeId, expect, openVillage, row, test, LOOKED } from "./fixtures.ts";
 
 interface Box {
   readonly x: number;
@@ -383,20 +383,20 @@ test.describe("town layout sync", () => {
     engine,
   }) => {
     const { engineMarker } = await differentTown(page, engine);
-    await page.getByRole("button", { name: "Keep this town" }).click();
+    await page.getByRole("button", { name: "Keep this town" }).click(LOOKED);
     await expect.poll(engineMarker).toBe("this-window");
   });
 
   test("[parity:C18] the choice goes away once this town is kept", async ({ page, engine }) => {
     const { conflict } = await differentTown(page, engine);
-    await page.getByRole("button", { name: "Keep this town" }).click();
+    await page.getByRole("button", { name: "Keep this town" }).click(LOOKED);
     await expect(conflict).toHaveCount(0);
   });
 
   test("[parity:C18] Use the other town loads the engine's copy", async ({ page, engine }) => {
     const { conflict, marker, engineMarker } = await differentTown(page, engine);
     const reloaded = page.waitForEvent("load");
-    await page.getByRole("button", { name: "Use the other town" }).click();
+    await page.getByRole("button", { name: "Use the other town" }).click(LOOKED);
     await reloaded;
     await expect(conflict).toHaveCount(0);
     await expect.poll(marker).toBeNull();

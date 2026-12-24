@@ -5,6 +5,7 @@ import core from "../registry/agentActions/core";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { strayClick } from "../clicks.fixture";
 import { settled, type Canvas } from "../village/testing/mountVillage";
 import { replaySnapshot } from "../village/replay.fixture";
 import { AgentMenu } from "./AgentMenu";
@@ -150,6 +151,10 @@ it("[parity:D6] [parity:D7] persists important and colour overrides", async () =
   await using screen = await render(<AgentMenu />);
   openAgentSheet(lead.id);
   await ready();
+  // The second click of a double click on whatever opened the menu picks nothing in it.
+  strayClick(item("important"));
+  await expect.element(page.getByRole("menuitem", { name: "Mark important" })).toBeEnabled();
+  expect(writes).toEqual([]);
   item("important").click();
   await vi.waitFor(() => expect(item("important")).toBeNull());
   openAgentSheet(lead.id);

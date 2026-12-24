@@ -11,6 +11,7 @@ import {
   ROLE_LABEL,
   stoppedWhy,
 } from "../panel/model";
+import { Deliberate } from "../deliberate";
 import { villageStore } from "../village/store";
 import { failureReason, openAgentMenu, patchAgent, type Offer } from "./events";
 import { PrChips } from "./PrChips";
@@ -359,29 +360,32 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
                 {entries.map((action) => {
                   const why = action.blocked?.(context);
                   return (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      data-cm={action.id}
-                      key={action.id}
-                      // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
-                      title={action.title && messages(action.title)}
-                      className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50"
-                      disabled={busy}
-                      aria-disabled={why ? true : undefined}
-                      onClick={() => {
-                        if (why) return;
-                        if (!action.confirm || window.confirm(messages(action.confirm)))
-                          void run(() => action.run(context));
-                      }}
-                    >
-                      {messages(
-                        typeof action.label === "function" ? action.label(context) : action.label,
-                      )}
-                      {why && (
-                        <span className="block text-xs text-muted-foreground">{messages(why)}</span>
-                      )}
-                    </button>
+                    <Deliberate key={action.id} act={action.id} atOnce="button">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-cm={action.id}
+                        // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
+                        title={action.title && messages(action.title)}
+                        className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50"
+                        disabled={busy}
+                        aria-disabled={why ? true : undefined}
+                        onClick={() => {
+                          if (why) return;
+                          if (!action.confirm || window.confirm(messages(action.confirm)))
+                            void run(() => action.run(context));
+                        }}
+                      >
+                        {messages(
+                          typeof action.label === "function" ? action.label(context) : action.label,
+                        )}
+                        {why && (
+                          <span className="block text-xs text-muted-foreground">
+                            {messages(why)}
+                          </span>
+                        )}
+                      </button>
+                    </Deliberate>
                   );
                 })}
               </div>

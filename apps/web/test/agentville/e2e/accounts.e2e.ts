@@ -9,7 +9,7 @@ import * as NodePath from "node:path";
 import type { Locator, Page } from "playwright/test";
 
 import type { SandboxEngine } from "../../../../../packages/agentville-engine/testing/sandbox.ts";
-import { api, expect, test, upstreamModule } from "./fixtures.ts";
+import { api, expect, test, upstreamModule, LOOKED } from "./fixtures.ts";
 
 interface Account {
   readonly email: string;
@@ -122,7 +122,7 @@ test.describe("the pool and the stored login", () => {
     expect(respawns(engine)).toBe(0);
     expect(NodeFS.readFileSync(settings, "utf8")).toContain(home.TOKEN);
 
-    await dialog(page).getByRole("button", { name: "Switch to Personal" }).click();
+    await dialog(page).getByRole("button", { name: "Switch to Personal" }).click(LOOKED);
     await expect(heading(page)).toHaveText("Now on your personal account", { timeout: 30_000 });
     await expect(dialog(page).locator('li[data-status="respawned"]')).toHaveCount(2);
     await expect(trigger(page)).toContainText("Personal");
@@ -130,7 +130,7 @@ test.describe("the pool and the stored login", () => {
     expect(NodeFS.readFileSync(settings, "utf8")).not.toContain(home.TOKEN);
     await noTokens(page, engine);
 
-    await dialog(page).getByRole("button", { name: "Undo" }).click();
+    await dialog(page).getByRole("button", { name: "Undo" }).click(LOOKED);
     await expect(heading(page)).toHaveText("Settings restored: Pool");
     await expect(trigger(page)).toContainText("Pool");
     expect(NodeFS.readFileSync(settings, "utf8")).toContain(home.TOKEN);
@@ -186,7 +186,7 @@ test.describe("saved accounts", () => {
     await switchFrom(side, "Switch to Side job");
     await expect(heading(page)).toHaveText("Switch to Side job");
     await expect(dialog(page)).toContainText("Claude Code's login becomes Side job");
-    await dialog(page).getByRole("button", { name: "Switch to Side job" }).click();
+    await dialog(page).getByRole("button", { name: "Switch to Side job" }).click(LOOKED);
     await expect(heading(page)).toHaveText("Now on Side job", { timeout: 30_000 });
     await expect(trigger(page)).toContainText("Side job");
     expect(NodeFS.readFileSync(credFile(engine), "utf8")).toBe(b);
@@ -259,7 +259,7 @@ test.describe("automatic switching", () => {
     await auto.click();
     await expect(auto).not.toBeChecked();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByRole("button", { name: "Undo" }).click(LOOKED);
     await expect(page.getByText("Account settings restored")).toBeVisible();
     await expect.poll(() => NodeFS.readFileSync(credFile(engine), "utf8")).toBe(creds.A);
     await noTokens(page, engine);

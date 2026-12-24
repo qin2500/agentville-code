@@ -1,6 +1,7 @@
 import * as S from "effect/Schema";
 import { useEffect, useState } from "react";
 import { T, useGT, useMessages } from "gt-react";
+import { Deliberate } from "../deliberate";
 import { villageClient as client } from "../village/store";
 import { Picker } from "./Picker";
 import { useMail } from "./popup";
@@ -186,14 +187,16 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
         {state.routes.map((r) => (
           <p key={r.id}>
             {r.agentName}: {r.about}{" "}
-            <button
-              type="button"
-              onClick={() =>
-                void save("routes", { routes: state.routes.filter((row) => row.id !== r.id) })
-              }
-            >
-              <T>Remove</T>
-            </button>
+            <Deliberate act="remove">
+              <button
+                type="button"
+                onClick={() =>
+                  void save("routes", { routes: state.routes.filter((row) => row.id !== r.id) })
+                }
+              >
+                <T>Remove</T>
+              </button>
+            </Deliberate>
           </p>
         ))}
         <Picker agents={mail.agents} value={agent?.id ?? ""} onChange={choose} />

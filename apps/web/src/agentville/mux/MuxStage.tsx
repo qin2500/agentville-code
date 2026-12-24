@@ -8,6 +8,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 
 import { Button } from "../../components/ui/button";
+import { Deliberate } from "../deliberate";
 import { isObservable, isObserverPane, isPlainPane, paneName } from "../panes/plain";
 import { openObserverPane, openPlainPane } from "../panes/open";
 import type { TerminalHandle } from "../terminal/handle";
@@ -128,9 +129,11 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
           {status?.again ? (
             <>
               {" · "}
-              <button type="button" className="underline underline-offset-2" onClick={again}>
-                {status.again}
-              </button>
+              <Deliberate act={focus}>
+                <button type="button" className="underline underline-offset-2" onClick={again}>
+                  {status.again}
+                </button>
+              </Deliberate>
             </>
           ) : null}
         </span>
@@ -188,15 +191,17 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
                 : gt`Pop out to ${{ terminalName }}`}
           </Button>
         ) : null}
-        <Button
-          size="xs"
-          variant="ghost"
-          title={gt`End the process running in this terminal`}
-          disabled={!handle || busy !== null || (state ? canStartAgain(state.status) : true)}
-          onClick={() => void stop()}
-        >
-          {gt`Stop`}
-        </Button>
+        <Deliberate act={focus}>
+          <Button
+            size="xs"
+            variant="ghost"
+            title={gt`End the process running in this terminal`}
+            disabled={!handle || busy !== null || (state ? canStartAgain(state.status) : true)}
+            onClick={() => void stop()}
+          >
+            {gt`Stop`}
+          </Button>
+        </Deliberate>
         <Button
           size="xs"
           variant="ghost"

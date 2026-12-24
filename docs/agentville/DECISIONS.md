@@ -116,6 +116,9 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
 - `EngineNotices` does the same for what else the top bar tells: an automatic account switch and the
   account notice, once each, and, away from the village, a notice that stays while the engine is
   gone, agents are paused or were lost in a restart, or accounts can't be switched.
+- The first answer a window gets may already hold a message. That window then can't tell whether it is
+  news, so it shows the card, notifies nobody and marks nothing: a window that was there before the
+  message raises the notification.
 - **Open, for the owner:** the engine starts the countdown when the agent asks, not when the card
   has been seen. A hidden page asks every 15 s (`agentsStore.ts`), and Chromium slows it further
   after five minutes, so a short countdown can end before anyone could answer. A countdown that
@@ -150,3 +153,16 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
 - **Terms and liability.** The custom frontend window links to T3 Tools' terms of service and their limit of
   liability (`DesktopFrontendPages.ts`). Those terms don't cover this fork. We need our own text, or none,
   first.
+
+## A click only counts on the button it was meant for (2026-12-24)
+
+- A button that sends, decides, restarts, stops or removes something is wrapped in `Deliberate`
+  (`deliberate.tsx`). It exists because the next message slides up under the pointer when the first
+  one goes, and "Send" comes up exactly where "Review" was: one slow double click sent two messages.
+- A pointer click counts once the button has been under it for half a second. The second click of a
+  double click never counts on another button, and on the same one the two act once. The keyboard
+  works as ever, but a key held down acts once.
+- Nothing shows while a click doesn't count: no flicker and no disabled look.
+- A button that must work the moment it shows gets `atOnce`: Hold, because a countdown may be about to
+  run out, and the agent menu. There only the double-click rule holds.
+- A new button of that kind needs the wrapper too. One that only opens a review doesn't.

@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { LOOKED, strayClick } from "../clicks.fixture";
 import { replaySnapshot } from "../village/replay.fixture";
 import Fleet from "./Fleet";
 // The dialog is only clickable above its backdrop when the app styles are loaded.
@@ -72,6 +73,8 @@ function fixture(restoreRun?: () => Response) {
             .map((e) => JSON.stringify(e) + "\n")
             .join(""),
         );
+      case "fleet/send":
+        return Response.json({ results: [{ id: "Orchid", status: "delivered" }] });
       case "fleet/preview":
         return Response.json({
           confirm: "prep",
@@ -134,7 +137,7 @@ it("[parity:B17] filters, reviews exact recipients and frame, and renders indivi
   await expect.element(page.getByRole("heading", { name: "Send this to 3 agents?" })).toBeVisible();
   expect(document.querySelector("[data-fleet] pre")?.textContent).toBe(frame("Example"));
   expect(engine.writes.map((w) => w.path)).toEqual(["broadcast/preview"]);
-  await button("Send to 3 agents").click();
+  await button("Send to 3 agents").click(LOOKED);
   await expect.element(page.getByText("Delivered to 2 of 3")).toBeVisible();
   await expect.element(page.getByText("1 sent without a receipt.")).toBeVisible();
   await expect.element(page.getByText(/no receipt in 10 s/)).toBeVisible();
@@ -155,7 +158,7 @@ it("[parity:B17] unticked and departed agents require review of the reduced set"
   await expect.element(button("Review again"), { timeout: 10000 }).toBeVisible();
   await expect.element(button(/^Send to/)).not.toBeInTheDocument();
   await button("Review again").click();
-  await button("Send to 1 agent").click();
+  await button("Send to 1 agent").click(LOOKED);
   expect(engine.writes.at(-1)?.body).toEqual({
     ids: ["Orchid"],
     text: "Example",
@@ -170,7 +173,7 @@ it("[parity:B16] sends only the reviewed single-session token", async () => {
   await page.getByRole("textbox").fill("Example");
   await button("Review").click();
   expect(engine.writes).toHaveLength(1);
-  await button("Send to 1 agent").click();
+  await button("Send to 1 agent").click(LOOKED);
   await expect.element(page.getByText("Delivered to 1 of 1")).toBeVisible();
   expect(engine.writes.at(-1)).toEqual({ path: "message/send", body: { confirm: "fixture" } });
 });
@@ -183,6 +186,17 @@ it("[parity:B18] excludes unreachable targets and retires the preview on edit", 
   await expect.element(button(/^Send/)).toBeDisabled();
   expect(engine.writes.every((w) => w.path === "fleet/preview")).toBe(true);
   await button("Reset to default").click();
+});
+it("[parity:B18] Send takes no second click of a double click that began elsewhere", async () => {
+  using engine = fixture();
+  await using _screen = await render(<Fleet />);
+  await menu("Resume");
+  await expect.element(button("Send (1)")).toBeEnabled();
+  strayClick(button("Send (1)").element());
+  await expect.element(button("Send (1)")).toBeEnabled();
+  expect(engine.writes.every((w) => w.path === "fleet/preview")).toBe(true);
+  await button("Send (1)").click(LOOKED);
+  await expect.element(page.getByText(/^Delivered · 1/)).toBeVisible();
 });
 it("[parity:B19] reviews restart commands and crown message before running", async () => {
   using engine = fixture();
@@ -202,7 +216,7 @@ it("[parity:B19] a restore that times out stays pending until the jobs are back"
   await using _screen = await render(<Fleet />);
   await menu("Restore after crash (1)");
   await button(/^Review/).click();
-  await button("Restart (1)").click();
+  await button("Restart (1)").click(LOOKED);
   await expect.element(page.getByText(/Still restoring/)).toBeVisible();
   await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
   await button("Close").click();

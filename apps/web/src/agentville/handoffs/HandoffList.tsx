@@ -1,5 +1,6 @@
 import { T, useGT } from "gt-react";
 import { Button } from "../../components/ui/button";
+import { Deliberate } from "../deliberate";
 import { actions, type Handoffs } from "./model";
 
 export function HandoffList({
@@ -53,14 +54,15 @@ export function HandoffList({
             <p>{[h.note, h.warning, h.error].filter(Boolean).join(" · ")}</p>
             <div className="flex gap-2">
               {actions(h.state).map((action) => (
-                <Button
-                  key={action}
-                  size="sm"
-                  variant="outline"
-                  onClick={() => run("handoffs/" + h.id + "/" + action, {})}
-                >
-                  {labels[action]}
-                </Button>
+                <Deliberate key={action} act={action}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => run("handoffs/" + h.id + "/" + action, {})}
+                  >
+                    {labels[action]}
+                  </Button>
+                </Deliberate>
               ))}
             </div>
           </li>
