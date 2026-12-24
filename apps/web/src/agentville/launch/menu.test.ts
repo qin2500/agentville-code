@@ -52,6 +52,13 @@ it("[parity:B3] [parity:B4] [parity:B5] keeps job actions behind review and excl
   expect(
     action("bypass").when({ ...ctx, agent: { ...job, permissionMode: "bypassPermissions" } }),
   ).toBe(false);
+  // A running session is offered it too: the engine says how to stop one.
+  expect(action("stop").when({ ...ctx, agent: { ...job, kind: "session", live: true } })).toBe(
+    true,
+  );
+  expect(action("stop").when({ ...ctx, agent: { ...job, bucket: "resting", live: false } })).toBe(
+    false,
+  );
 });
 
 it("[parity:B6] checks current state again after the menu opens", async () => {

@@ -73,12 +73,9 @@ export default [
   {
     id: "stop",
     group: "danger",
-    label: msg("Stop job…"),
-    when: (ctx) =>
-      external(ctx) &&
-      ctx.agent.kind === "job" &&
-      !(ctx.agent.live && ctx.agent.reopened) &&
-      (ctx.agent.live || ctx.agent.bucket !== "resting"),
+    // Offered on everything that runs. For what only its own terminal can stop, the dialog says so.
+    label: ({ agent }) => (agent.kind === "job" ? msg("Stop job…") : msg("Stop…")),
+    when: (ctx) => external(ctx) && (ctx.agent.live || ctx.agent.bucket !== "resting"),
     run: ({ agent }) => useLaunch.setState({ request: { kind: "stop", agent } }),
   },
 ] satisfies readonly MenuAction[];

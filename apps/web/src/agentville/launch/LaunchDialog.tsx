@@ -134,6 +134,8 @@ function BypassDialog({ agent, isOpen }: { agent: Agent; isOpen: () => boolean }
 
 type Request = Exclude<LaunchRequest, { kind: "bypass" }>;
 
+const previewStop = (agent: Agent) => previewAction(villageClient, { kind: "stop", id: agent.id });
+
 function LaunchForm({ request }: { request: Request }) {
   const gt = useGT();
   const navigate = useNavigate();
@@ -151,7 +153,7 @@ function LaunchForm({ request }: { request: Request }) {
   const [preview, setPreview] = useState<ActionPreview>();
   const [done, setDone] = useState<ActionSuccess>();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(request.kind === "stop");
   const [picking, setPicking] = useState(false);
   const choices = options?.providers[provider];
   const title =
@@ -187,6 +189,23 @@ function LaunchForm({ request }: { request: Request }) {
     return () => controller.abort();
   }, [request]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Stop has nothing to fill in: its command shows at once.
+  useEffect(() => {
+    if (request.kind !== "stop") return;
+    let current = true;
+    void previewStop(request.agent)
+      .then(
+        (next) => current && setPreview(next),
+        (e: unknown) => current && setError(failureReason(e)),
+      )
+      .finally(() => current && setBusy(false));
+    return () => {
+      current = false;
+    };
+  }, [request]);
+  // A stop that is only being looked up can still be left.
+  const locked = busy && (request.kind !== "stop" || !!preview);
+
   async function perform(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -194,8 +213,13 @@ function LaunchForm({ request }: { request: Request }) {
     try {
       await action();
     } catch (e) {
-      setPreview(undefined);
       setError(failureReason(e));
+      // A stop has no form to go back to, only its command with a new confirmation.
+      setPreview(
+        request.kind === "stop"
+          ? await previewStop(request.agent).catch(() => undefined)
+          : undefined,
+      );
     }
     setBusy(false);
   }
@@ -269,7 +293,7 @@ function LaunchForm({ request }: { request: Request }) {
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) close();
+        if (!open && !locked) close();
       }}
     >
       <DialogPopup>
@@ -420,8 +444,18 @@ function LaunchForm({ request }: { request: Request }) {
                 <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3">
                   {preview.command}
                 </pre>
+                {request.kind === "stop" && (
+                  <p>
+                    <T>The job stops, but its conversation is kept.</T>
+                  </p>
+                )}
                 {preview.blocked && <p role="alert">{preview.blocked}</p>}
               </>
+            )}
+            {request.kind === "stop" && busy && !preview && (
+              <p role="status">
+                <T>Checking…</T>
+              </p>
             )}
             {error && (
               <p role="alert" className="text-destructive-foreground">
@@ -429,32 +463,34 @@ function LaunchForm({ request }: { request: Request }) {
               </p>
             )}
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" disabled={busy} onClick={close}>
-                <T>Cancel</T>
+              <Button variant="ghost" disabled={locked} onClick={close}>
+                {error && request.kind === "stop" ? <T>Close</T> : <T>Cancel</T>}
               </Button>
-              {preview && (
+              {preview && request.kind !== "stop" && (
                 <Button variant="outline" disabled={busy} onClick={() => setPreview(undefined)}>
                   <T>Back</T>
                 </Button>
               )}
-              <Deliberate act={thread ? "thread" : preview?.confirm}>
-                <Button
-                  type="submit"
-                  disabled={
-                    busy ||
-                    !!preview?.blocked ||
-                    (request.kind === "start" && !thread && !choices?.available)
-                  }
-                >
-                  {thread
-                    ? gt`Start thread`
-                    : !preview
-                      ? gt`Review…`
-                      : request.kind === "start"
-                        ? gt`Start agent`
-                        : title}
-                </Button>
-              </Deliberate>
+              {(preview || request.kind !== "stop") && (
+                <Deliberate act={thread ? "thread" : preview?.confirm}>
+                  <Button
+                    type="submit"
+                    disabled={
+                      busy ||
+                      !!preview?.blocked ||
+                      (request.kind === "start" && !thread && !choices?.available)
+                    }
+                  >
+                    {thread
+                      ? gt`Start thread`
+                      : !preview
+                        ? gt`Review…`
+                        : request.kind === "start"
+                          ? gt`Start agent`
+                          : title}
+                  </Button>
+                </Deliberate>
+              )}
             </div>
           </form>
         </DialogPanel>

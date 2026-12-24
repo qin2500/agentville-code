@@ -70,6 +70,34 @@ it("[parity:B1] [parity:B2] reviews the selected folder and exact command before
   ]);
 });
 
+it("[parity:B3] shows the command that stops a job at once, or only why it can't be stopped", async () => {
+  const why = "This is an interactive session, not a background job.";
+  let refuse = false;
+  using _fetch = vi.spyOn(window, "fetch").mockImplementation(async (url) => {
+    if (!String(url).endsWith("/act/preview")) return new Response(null, { status: 404 });
+    return refuse
+      ? Response.json({ error: why }, { status: 409 })
+      : Response.json({
+          command: "claude stop deadbeef",
+          cwd: "/",
+          provider: "claude",
+          blocked: "",
+          confirm: "x",
+        });
+  });
+  await using _screen = await render(<LaunchDialog />);
+  useLaunch.setState({ request: { kind: "stop", agent: lead } });
+  await expect.element(page.getByText("claude stop deadbeef")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await vi.waitFor(() => expect(useLaunch.getState().request).toBeNull());
+
+  refuse = true;
+  useLaunch.setState({ request: { kind: "stop", agent: lead } });
+  await expect.element(page.getByRole("alert")).toHaveTextContent(why);
+  expect(page.getByRole("button", { name: "Stop job", exact: true }).elements()).toEqual([]);
+  useLaunch.setState({ request: null });
+});
+
 it("[parity:B21] mounting the launch control makes no engine request", async () => {
   using request = vi.spyOn(window, "fetch").mockRejectedValue(new Error("Unexpected request"));
   await using screen = await render(<LaunchDialog />);
@@ -153,7 +181,6 @@ it("[parity:B3] finding T121: a stop says that it stopped, and how to open the c
   using engine = engineRunning("deadbeef");
   await using _screen = await render(<LaunchDialog />);
   useLaunch.setState({ request: { kind: "stop", agent: lead } });
-  await page.getByRole("button", { name: "Review…" }).click();
   await page.getByRole("button", { name: "Stop job", exact: true }).click(LOOKED);
   const done = page.getByRole("dialog", { name: "Stopped CI Lead" });
   await expect
@@ -232,11 +259,10 @@ it("[parity:B3] a confirmation that ran out says so, and the command can be revi
   );
   await using _screen = await render(<LaunchDialog />);
   useLaunch.setState({ request: { kind: "stop", agent: lead } });
-  await page.getByRole("button", { name: "Review…" }).click();
   await page.getByRole("button", { name: "Stop job", exact: true }).click(LOOKED);
   await expect
     .element(page.getByRole("alert"))
     .toHaveTextContent("That confirmation expired. Check the command again.");
-  await expect.element(page.getByRole("button", { name: "Review…" })).toBeEnabled();
+  await expect.element(page.getByText("claude stop deadbeef")).toBeVisible();
   useLaunch.setState({ request: null });
 });
