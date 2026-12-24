@@ -191,7 +191,6 @@ function Panel() {
       })}
       {providers && (
         <form
-          key={JSON.stringify([providers.handoff.minWaitMs, providers.agentStarts])}
           className="space-y-3 border-t pt-3 [&_label]:flex [&_label]:justify-between [&_input]:w-16 [&_select]:bg-background"
           onSubmit={(event) => {
             event.preventDefault();
@@ -245,6 +244,8 @@ function Panel() {
           <label>
             <T>Wait for a reset under (minutes)</T>
             <input
+              // Each number follows its own saved value: another setting never takes back what is typed.
+              key={providers.handoff.minWaitMs}
               type="number"
               name="minutes"
               required
@@ -264,6 +265,7 @@ function Panel() {
           <label>
             <T>Starts per hour</T>
             <input
+              key={providers.agentStarts.perHour}
               type="number"
               required
               name="perHour"
@@ -275,6 +277,7 @@ function Panel() {
           <label>
             <T>Maximum depth</T>
             <input
+              key={providers.agentStarts.maxDepth}
               type="number"
               required
               name="maxDepth"

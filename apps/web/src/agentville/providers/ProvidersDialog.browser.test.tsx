@@ -214,3 +214,33 @@ it("[parity:G4] [parity:G9] says when a provider is back, and what to do with a 
       "The new agent didn't start. Retry, or dismiss it and go on with the old one.",
     );
 });
+
+it("[parity:G6] keeps numbers that are typed but not saved when another setting changes", async () => {
+  using state = engine();
+  const providers = state.fixtures.providers as { agentStarts: object };
+  await using _screen = await render(<ProvidersDialog />);
+  await page.getByRole("button", { name: "Providers" }).click();
+  const minutes = page.getByRole("spinbutton", { name: "Wait for a reset under (minutes)" });
+  const perHour = page.getByRole("spinbutton", { name: "Starts per hour" });
+  await minutes.fill("12");
+  await perHour.fill("3");
+  // The engine keeps the change, and with it a depth set elsewhere.
+  state.fixtures.providers = {
+    ...providers,
+    agentStarts: { ...providers.agentStarts, enabled: true, maxDepth: 2 },
+  };
+  const allow = page.getByRole("checkbox", { name: "Allow agents to start agents" });
+  await allow.click();
+  await expect.element(allow).toBeChecked();
+  await expect.element(page.getByRole("spinbutton", { name: "Maximum depth" })).toHaveValue(2);
+  await expect.element(minutes).toHaveValue(12);
+  await expect.element(perHour).toHaveValue(3);
+  await page.getByRole("button", { name: "Save limits" }).click();
+  await vi.waitFor(() =>
+    expect(state.writes.at(-1)).toEqual([
+      "providers/settings",
+      "PUT",
+      { handoff: { minWaitMs: 720000 }, agentStarts: { perHour: 3, maxDepth: 2 } },
+    ]),
+  );
+});
