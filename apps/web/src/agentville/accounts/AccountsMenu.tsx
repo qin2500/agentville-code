@@ -6,7 +6,7 @@ import type {
   ProviderAvailability,
   SavedAccount,
 } from "@t3tools/agentville-client";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { ChevronDownIcon, ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -16,7 +16,9 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
+import { time } from "../usage/display";
 import { AccountRow, type RowEditState } from "./AccountRow";
+import { MenuError, type MenuErrorState } from "./MenuError";
 import {
   accountTally,
   computeTrouble,
@@ -125,7 +127,7 @@ export interface AccountsMenuProps {
   readonly providers: ReadonlyArray<ProviderAvailability>;
   readonly working: string;
   readonly switchBusy: boolean;
-  readonly menuError: string;
+  readonly menuError: MenuErrorState | null;
   readonly liveMessage: string;
   readonly edit: RowEditState | null;
   readonly addSteps: AddSteps;
@@ -267,6 +269,9 @@ export function AccountsMenu({
     window.setTimeout(() => setCopyStatus("idle"), 1500);
   };
 
+  // The buttons say themselves whether they are open.
+  const accountCount = (count: number) =>
+    gt`${plural({ count }, { one: part`${{ count }} account`, other: part`${{ count }} accounts` })}`;
   const claudeOpen = !collapsed.claude;
   const geminiOpen = !collapsed.gemini;
   const showPoolRow = Boolean(list && (list.pool.available || currentId === "pool"));
@@ -286,6 +291,27 @@ export function AccountsMenu({
     autoSwitch.headroom.left < 300
       ? autoSwitch.headroom
       : null;
+
+  // Beside what was pressed; at the top once that is gone or folded away.
+  const rowIds = [
+    ...(claudeOpen
+      ? [showPoolRow && "pool", showPersonalRow && "personal", ...accounts.map(({ id }) => id)]
+      : []),
+    ...(geminiOpen ? geminiAccounts.map(({ id }) => id) : []),
+  ];
+  const pressed = menuError?.at ?? "";
+  const errorAt = pressed.startsWith("add:")
+    ? (pressed === "add:gemini" ? geminiAdding : claudeAdding)
+      ? pressed
+      : "add"
+    : rowIds.includes(pressed)
+      ? pressed
+      : "top";
+  const errorFor = (place: string) => (errorAt === place ? menuError?.text : undefined);
+  const showError = (place: string) => {
+    const text = errorFor(place);
+    return text ? <MenuError key={text} text={text} /> : null;
+  };
 
   if (!currentId && !open) {
     return null;
@@ -391,6 +417,8 @@ export function AccountsMenu({
             ) : null}
           </div>
 
+          {showError("top")}
+
           {list?.network ? (
             <div
               className={cn(
@@ -463,11 +491,7 @@ export function AccountsMenu({
             <div className="grid gap-1" data-provider="claude">
               <button
                 aria-expanded={claudeOpen}
-                aria-label={
-                  claudeOpen
-                    ? gt`Claude · ${{ count: accounts.length }} accounts, collapse`
-                    : gt`Claude · ${{ count: accounts.length }} accounts, expand`
-                }
+                aria-label={`Claude · ${accountCount(accounts.length)}`}
                 className="flex w-full cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left text-2xs font-semibold uppercase tracking-wider text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                 onClick={() => toggleSection("claude")}
                 type="button"
@@ -492,6 +516,7 @@ export function AccountsMenu({
                         active={currentId === "pool"}
                         busy={busy}
                         canSwitch={currentId !== "pool" && list.pool.available}
+                        error={errorFor("pool")}
                         id="pool"
                         name={gt`Pool`}
                         now={timestamp}
@@ -505,6 +530,7 @@ export function AccountsMenu({
                         active={currentId === "personal"}
                         busy={busy}
                         canSwitch={currentId === "pool"}
+                        error={errorFor("personal")}
                         id="personal"
                         name={gt`Claude login`}
                         now={timestamp}
@@ -535,6 +561,7 @@ export function AccountsMenu({
                           canSwitch={currentId !== account.id && !banned}
                           company={Boolean(account.orgKind && account.orgKind !== "personal")}
                           edit={edit}
+                          error={errorFor(account.id)}
                           freeResetGrant={grantFor(account.id)}
                           hasMenu
                           id={account.id}
@@ -588,11 +615,7 @@ export function AccountsMenu({
             <div className="grid gap-1" data-provider="gemini">
               <button
                 aria-expanded={geminiOpen}
-                aria-label={
-                  geminiOpen
-                    ? gt`Gemini (Antigravity) · ${{ count: geminiAccounts.length }} accounts, collapse`
-                    : gt`Gemini (Antigravity) · ${{ count: geminiAccounts.length }} accounts, expand`
-                }
+                aria-label={gt`Gemini (Antigravity) · ${{ accounts: accountCount(geminiAccounts.length) }}`}
                 className="flex w-full cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left text-2xs font-semibold uppercase tracking-wider text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                 onClick={() => toggleSection("gemini")}
                 type="button"
@@ -610,13 +633,7 @@ export function AccountsMenu({
                 {geminiGroup.exhausted ? (
                   <span className="ml-auto font-normal normal-case tracking-normal">
                     <T>
-                      out until{" "}
-                      <Var>
-                        {new Date(geminiGroup.exhausted.until).toLocaleTimeString([], {
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })}
-                      </Var>
+                      out until <Var>{time(geminiGroup.exhausted.until)}</Var>
                     </T>
                   </span>
                 ) : null}
@@ -639,6 +656,7 @@ export function AccountsMenu({
                           adding={geminiAdding}
                           busy={busy}
                           edit={edit}
+                          error={errorFor(account.id)}
                           hasMenu
                           id={account.id}
                           lowPriority={Boolean(account.lowPriority)}
@@ -751,8 +769,15 @@ export function AccountsMenu({
                   value={addSteps.claude?.label ?? ""}
                 />
               ) : null}
+              {showError("add:claude")}
               <div className="flex flex-wrap gap-2">
-                <Button disabled={Boolean(working)} onClick={() => onAddFinish("claude")} size="xs">
+                <Button
+                  // Brings the step into view, as the name field does for a new account.
+                  autoFocus={Boolean(reloginAccount)}
+                  disabled={Boolean(working)}
+                  onClick={() => onAddFinish("claude")}
+                  size="xs"
+                >
                   {working === "finish" && addProvider === "claude" ? (
                     <T>Saving…</T>
                   ) : (
@@ -812,6 +837,7 @@ export function AccountsMenu({
                 placeholder={gt`Google account`}
                 value={addSteps.gemini?.label ?? ""}
               />
+              {showError("add:gemini")}
               <div className="flex flex-wrap gap-2">
                 <Button disabled={Boolean(working)} onClick={() => onAddFinish("gemini")} size="xs">
                   {working === "finish" && addProvider === "gemini" ? (
@@ -832,6 +858,7 @@ export function AccountsMenu({
             </div>
           ) : null}
 
+          {showError("add")}
           <div className="flex items-center gap-2 border-t border-border pt-2">
             <SharedTooltipTrigger
               label={gt`Sign in to another Claude account in a terminal. What's running doesn't change.`}
@@ -869,11 +896,6 @@ export function AccountsMenu({
             ) : null}
           </div>
 
-          {menuError ? (
-            <p className="text-xs text-destructive-foreground" role="alert">
-              {menuError}
-            </p>
-          ) : null}
           <p aria-live="polite" className="sr-only">
             {liveMessage}
           </p>

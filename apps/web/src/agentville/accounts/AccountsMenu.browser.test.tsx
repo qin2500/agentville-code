@@ -12,6 +12,7 @@ import { locators, page, userEvent, type Locator } from "vite-plus/test/browser"
 import { render } from "../../../test/render";
 import { LOOKED, strayClick } from "../clicks.fixture";
 import { ToastProvider } from "../../components/ui/toast";
+import { replaySnapshot } from "../village/replay.fixture";
 import { AccountsTopbarItem } from "./AccountsTopbarItem";
 import "../../index.css";
 import { expectReadable } from "../panel/contrast.fixture";
@@ -37,6 +38,8 @@ interface MockBackendState {
   removed: Array<string>;
   /** Every POST to the claude.ai watch route. */
   watches: Array<{ path: string; method: string; body: Record<string, unknown> }>;
+  /** Everything that changes something, and a forced usage check, fails once this has resolved. */
+  failing: Promise<void> | undefined;
 }
 
 const FIXED_NOW = new Date(2026, 11, 22, 13, 5).getTime();
@@ -92,6 +95,7 @@ function createMockBackend(initial: Partial<MockBackendState> = {}): {
     freeResets: [],
     removed: [],
     watches: [],
+    failing: initial.failing,
   };
 
   const mockFetch: typeof globalThis.fetch = async (input, init) => {
@@ -100,6 +104,10 @@ function createMockBackend(initial: Partial<MockBackendState> = {}): {
     const body =
       typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
 
+    if (state.failing && (method !== "GET" || url.searchParams.has("fresh"))) {
+      await state.failing;
+      return Response.json({ error: "disk is full" }, { status: 500 });
+    }
     if (url.pathname === "/api/agentville/accounts" && method === "GET") {
       return Response.json(state.list);
     }
@@ -403,6 +411,166 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
     await expect
       .element(dialog.getByRole("heading", { level: 2 }))
       .toMatchTextContent("Nothing changed: the switch was rolled back");
+  });
+
+  it("sums up what became of every job, and what to do with one that failed [parity:F6]", async () => {
+    const waits = "Restarted 1 min ago: waits until it stops or 15 min pass";
+    const results = [
+      { id: "aaaa0002", status: "waiting", detail: "Busy: restarts at its next turn boundary" },
+      { id: "aaaa0003", status: "pending", detail: waits },
+      { id: "aaaa0004", status: "unchanged", detail: "Not restarted" },
+      { id: "aaaa0001", status: "failed", detail: "Respawn failed (exit 1)" },
+    ];
+    const { state, api } = createMockBackend({
+      switchHandler: () => {
+        state.status = { ...state.status, restarts: [{ id: "aaaa0003", status: "pending" }] };
+        return Response.json({ to: "personal", restored: false, results, sessions: [] });
+      },
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    await page.getByCss('[data-row="personal"]').hover();
+    await page
+      .getByCss("[data-acct-menu-pop]")
+      .getByRole("button", { name: "Switch to your personal account" })
+      .click();
+    const dialog = page.getByCss("[data-acct-dialog]");
+    await dialog.hover();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click(LOOKED);
+
+    await expect
+      .element(dialog)
+      .toHaveAccessibleDescription(
+        "1 job goes on without a restart and uses the new login from its next request. 2 jobs restart later; the list says when.",
+      );
+    await expect
+      .element(dialog.getByRole("alert"))
+      .toHaveTextContent(
+        "1 job did not restart and may still use the previous account. Run its command below in a terminal.",
+      );
+    const rows = dialog.getByCss("[data-acct-results] li");
+    await expect.element(rows.nth(0)).toMatchTextContent("API Lead");
+    await expect.element(rows.nth(0)).toMatchTextContent("claude respawn aaaa0001");
+    const copy = rows.nth(0).getByRole("button", { name: "Copy the restart command for API Lead" });
+    await expect.element(copy).toBeVisible();
+    await expect.element(rows.nth(2)).toMatchTextContent(`Restarts later · ${waits}`);
+    const line = rows.nth(2).getByCss("code").element();
+    expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+  });
+
+  describe("a login that is not confirmed", () => {
+    const menu = page.getByCss("[data-acct-menu-pop]");
+    const dialog = page.getByCss("[data-acct-dialog]");
+    const switchToSide = async (answer: object) => {
+      const gate = Promise.withResolvers<Response>();
+      const backend = createMockBackend({
+        list: {
+          active: "A",
+          pool: { available: false },
+          login: { present: true, id: "A" },
+          accounts: [
+            { id: "A", label: "Work", email: "work@example.com", signedIn: true },
+            { id: "B", label: "Side", email: "side@example.com", signedIn: false },
+          ],
+        },
+        switchHandler: () => gate.promise,
+      });
+      const screen = await render(
+        <ToastProvider>
+          <AccountsTopbarItem api={backend.api} now={FIXED_NOW} />
+        </ToastProvider>,
+      );
+      await page.getByCss("[data-acct-trigger]").click();
+      await menu.getByCss('[data-row="B"]').hover();
+      await menu.getByRole("button", { name: "Switch to Side" }).click();
+      await dialog.hover();
+      await dialog.getByRole("button", { name: "Switch to Side" }).click(LOOKED);
+      return {
+        ...backend,
+        answer: () =>
+          gate.resolve(Response.json({ to: "B", results: [], sessions: [], ...answer })),
+        [Symbol.asyncDispose]: () => screen[Symbol.asyncDispose](),
+      };
+    };
+    const putBack = (cause: string) => ({
+      restored: true,
+      verified: false,
+      reason: `The new login couldn't be confirmed (${cause}); everything was put back`,
+    });
+
+    it("says why the switch was put back, once, and signs in again [parity:F6]", async () => {
+      await using side = await switchToSide(putBack("signed in to a different account"));
+      await userEvent.keyboard("{Escape}");
+      await expect.element(dialog).not.toBeInTheDocument();
+      side.answer();
+      await expect
+        .element(
+          page.getByText("Account switch rolled back: the login of Side couldn't be confirmed"),
+        )
+        .toBeVisible();
+      await page.getByRole("button", { name: "Details" }).click();
+      await expect
+        .element(dialog)
+        .toHaveAccessibleDescription(
+          "The login of Side couldn't be confirmed: signed in to a different account. Sign in to it again, then switch once more.",
+        );
+      expect(dialog.element().textContent!.match(/confirm|verify/g)).toHaveLength(1);
+      await expect.element(dialog).not.toMatchTextContent("Background jobs");
+
+      await dialog.getByRole("button", { name: "Sign in to Side again" }).click(LOOKED);
+      await expect.element(dialog).not.toBeInTheDocument();
+      await expect
+        .element(menu.getByRole("group", { name: "Sign in as side@example.com · step 2 of 2" }))
+        .toBeVisible();
+      expect(side.state.addStarts).toHaveLength(1);
+    });
+
+    it("does not blame a login that could not be checked [parity:F6]", async () => {
+      await using side = await switchToSide(putBack("could not reach Anthropic"));
+      side.answer();
+      await expect
+        .element(dialog)
+        .toHaveAccessibleDescription(
+          "The login of Side couldn't be confirmed: could not reach Anthropic. Try again in a few minutes.",
+        );
+      await expect
+        .element(dialog.getByRole("button", { name: /^Sign in/ }))
+        .not.toBeInTheDocument();
+    });
+
+    it("does not call a switch done that could not be put back [parity:F6]", async () => {
+      const reason =
+        "The new login couldn't be confirmed (login rejected), and putting it back failed: use Undo";
+      await using side = await switchToSide({ restored: false, verified: false, reason });
+      side.answer();
+      await expect
+        .element(dialog.getByRole("heading", { level: 2 }))
+        .toHaveTextContent("The switch failed and could not be put back");
+      await expect.element(dialog).toHaveAccessibleDescription(reason);
+      await expect.element(dialog.getByRole("button", { name: "Undo" })).toBeVisible();
+    });
+  });
+
+  it("closes the menu when it shows a hidden switch again [parity:F6]", async () => {
+    const answer = Promise.withResolvers<Response>();
+    const { api } = createMockBackend({ switchHandler: () => answer.promise });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    await page.getByCss('[data-row="personal"]').hover();
+    const menu = page.getByCss("[data-acct-menu-pop]");
+    await menu.getByRole("button", { name: "Switch to your personal account" }).click();
+    const dialog = page.getByCss("[data-acct-dialog]");
+    await dialog.hover();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click(LOOKED);
+    await dialog.getByRole("button", { name: "Hide" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+
+    await page.getByCss("[data-acct-trigger]").click();
+    await menu.getByRole("button", { name: "Switching… show progress" }).click();
+    await expect.element(dialog.getByRole("status")).toMatchTextContent(/^Switching now/);
+    await expect.element(menu).not.toBeInTheDocument();
+    answer.resolve(Response.json({ error: "Never mind" }, { status: 409 }));
+    await expect.element(dialog.getByRole("alert")).toMatchTextContent("Never mind");
   });
 
   it("shows unknown personal login tip with Copy and recovers from 409 expired preview [parity:F6]", async () => {
@@ -854,25 +1022,38 @@ describe("claude.ai free reset and account notice", () => {
     opened.mockRestore();
   });
 
-  it.each(["Open claude.ai", "Open in my browser"])(
-    "in the desktop app, '%s' goes through the desktop bridge and starts the watch [parity:F16]",
-    async (button) => {
+  it.each([
+    ["Open claude.ai", true, "panel"],
+    ["Open claude.ai", false, "own browser"],
+    ["Open in my browser", true, "own browser"],
+  ] as const)(
+    "in the desktop app, '%s' (Browser panel: %s) opens in the %s and starts the watch [parity:F16]",
+    async (button, panelOpens, where) => {
       const openExternal = vi.fn(async () => true);
+      const panel = vi.fn(() => panelOpens);
       const opened = vi.spyOn(window, "open").mockReturnValue(null);
       const { state, api } = createMockBackend({ list, usage: usage(40) });
       await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
       window.desktopBridge = { openExternal } as unknown as NonNullable<Window["desktopBridge"]>;
+      window.vaBrowser = { open: panel };
       try {
         const row = await openConfirm();
+        await expect
+          .element(row)
+          .toMatchTextContent(
+            "Opens in the Browser panel, which has its own sign-in. Sign in to claude.ai as Work, go to Settings → Usage",
+          );
         await row.getByRole("button", { name: button }).click();
-        // No thread is open here, so both go to the person's own browser.
-        await vi.waitFor(() =>
-          expect(openExternal).toHaveBeenCalledWith("https://claude.ai/settings/usage"),
-        );
         await vi.waitFor(() => expect(state.watches).toHaveLength(1));
+        const url = "https://claude.ai/settings/usage";
+        expect(openExternal.mock.calls).toEqual(where === "panel" ? [] : [[url]]);
+        expect(panel.mock.calls).toEqual(
+          button === "Open claude.ai" ? [[url, { from: "link" }]] : [],
+        );
         expect(opened).not.toHaveBeenCalled();
       } finally {
         delete window.desktopBridge;
+        delete window.vaBrowser;
         opened.mockRestore();
       }
     },
@@ -1106,17 +1287,216 @@ describe("adding accounts of two providers", () => {
     ]);
   });
 
-  it("signs a Gemini account in again with Gemini, not Claude [parity:F2]", async () => {
-    const { state, api } = createMockBackend({
-      list: { ...list, adding: true },
-      usage: [{ id: "G", error: "Couldn't refresh the login" }],
+  it("names the day when Gemini is not back today [parity:F2]", async () => {
+    const until = new Date(2035, 0, 3, 7).getTime();
+    const { api } = createMockBackend({
+      list: {
+        ...list,
+        byProvider: { gemini: { ...list.byProvider!.gemini!, exhausted: { until } } },
+      },
     });
     await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
     await page.getByCss("[data-acct-trigger]").click();
+    await expect
+      .element(menu.getByCss('[data-provider="gemini"]'))
+      .toMatchTextContent("out until Wed");
+  });
+
+  it("offers a signed-out Gemini account Gemini's sign-in, and does not show it as working [parity:F2]", async () => {
+    const gemini = list.byProvider!.gemini!;
+    const { state, api } = createMockBackend({
+      list: {
+        ...list,
+        adding: true,
+        byProvider: {
+          gemini: { ...gemini, accounts: gemini.accounts.map((a) => ({ ...a, active: true })) },
+        },
+      },
+      usage: [{ id: "G", error: "Not signed in to Antigravity" }],
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const row = menu.getByCss('[data-row="G"]');
+    await expect.element(row.getByRole("img", { name: "Active, not signed in" })).toBeVisible();
+    await expect.element(row).not.toHaveAttribute("data-glow");
     // Claude's pending sign-in does not hold Gemini's button back.
     await menu.getByRole("button", { name: "Sign in again as g@example.com" }).click();
-    await expect.element(steps.getByText(providers.gemini.step, { exact: true })).toBeVisible();
+    await expect.element(steps.getByText(providers.gemini.step, { exact: true })).toBeInViewport();
     expect(state.addStarts).toEqual([{ provider: "gemini" }]);
+  });
+});
+
+describe("a menu taller than the window", () => {
+  const list: AccountsListResponse = {
+    active: "acct0",
+    pool: { available: false },
+    login: { present: true, id: "acct0" },
+    network: { current: { id: "gw:0a:0b:0c:0d:0e:0f", work: false }, work: [] },
+    autoSwitch: { enabled: true, blocked: null, headroom: null },
+    accounts: Array.from({ length: 18 }, (_, index) => ({
+      id: `acct${index}`,
+      label: `Account ${index}`,
+      email: `account${index}@example.com`,
+      signedIn: index === 0,
+    })),
+  };
+  const menu = page.getByCss("[data-acct-menu-pop]");
+  const last = menu.getByCss('[data-row="acct17"]');
+  const fromMenu = async (item: string) => {
+    await last.click({ button: "right" });
+    await page.getByCss("[data-acct-ctx]").getByRole("menuitem", { name: item }).click();
+  };
+
+  it.each<[string, boolean, () => Promise<void>, () => Locator, string]>([
+    [
+      "auto-switch",
+      false,
+      () => menu.getByRole("switch", { name: "Auto-switch" }).click(),
+      () => menu,
+      "Couldn't change auto-switch: disk is full",
+    ],
+    [
+      "a usage check",
+      false,
+      () => menu.getByRole("button", { name: "Refresh usage" }).click(),
+      () => menu,
+      "Couldn't check usage: disk is full",
+    ],
+    [
+      "the network",
+      false,
+      () => menu.getByRole("button", { name: "This is the work Wi-Fi" }).click(),
+      () => menu,
+      "Couldn't mark the network: disk is full",
+    ],
+    [
+      "quarantine",
+      false,
+      () => fromMenu("Quarantine"),
+      () => last,
+      "Couldn't update the account: disk is full",
+    ],
+    [
+      "a rename",
+      false,
+      async () => {
+        await fromMenu("Rename");
+        await last.getByRole("textbox").fill("Side");
+        await last.getByRole("button", { name: "Save" }).click();
+      },
+      () => last,
+      "Couldn't rename: disk is full",
+    ],
+    [
+      "a removal",
+      false,
+      async () => {
+        await fromMenu("Remove");
+        await last.getByRole("button", { name: "Remove" }).click(LOOKED);
+      },
+      () => last,
+      "Couldn't remove the account: disk is full",
+    ],
+    [
+      "a new sign-in",
+      false,
+      () => menu.getByRole("button", { name: "Add account (Claude)" }).click(),
+      () => menu,
+      "Couldn't start adding: disk is full",
+    ],
+    [
+      "a sign-in that did not happen",
+      true,
+      () => menu.getByRole("button", { name: "I've logged in" }).click(),
+      () => menu.getByCss("[data-acct-add]"),
+      "Couldn't finish adding: disk is full",
+    ],
+  ])(
+    "shows what went wrong with %s where the person is looking, and says it once [parity:F3]",
+    async (_name, adding, act, place, message) => {
+      await page.viewport(1000, 600);
+      const { api } = createMockBackend({
+        list: { ...list, adding },
+        failing: Promise.resolve(),
+      });
+      await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+      await page.getByCss("[data-acct-trigger]").click();
+      await act();
+      const error = place().getByRole("alert");
+      await expect.element(error).toHaveTextContent(message);
+      await expect.element(error).toBeInViewport({ ratio: 1 });
+      expect(page.getByText(message, { exact: true }).elements()).toHaveLength(1);
+    },
+  );
+
+  it("goes to the step that signs an account in again [parity:F2]", async () => {
+    await page.viewport(1000, 600);
+    const { api } = createMockBackend({
+      list,
+      usage: [{ id: "acct0", error: "Login expired — sign in again" }],
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    await menu.getByRole("button", { name: "Sign in again as account0@example.com" }).click();
+    const finish = menu.getByRole("button", { name: "I've logged in" });
+    await expect.element(finish).toHaveFocus();
+    await expect.element(finish).toBeInViewport();
+  });
+
+  it("says it in a notice when the menu was closed meanwhile [parity:F3]", async () => {
+    const answer = Promise.withResolvers<void>();
+    const { api } = createMockBackend({ list, failing: answer.promise });
+    await using _screen = await render(
+      <ToastProvider>
+        <AccountsTopbarItem api={api} now={FIXED_NOW} />
+      </ToastProvider>,
+    );
+    await page.getByCss("[data-acct-trigger]").click();
+    await menu.getByRole("switch", { name: "Auto-switch" }).click();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(menu).not.toBeInTheDocument();
+    answer.resolve();
+    await expect.element(page.getByText("Couldn't change auto-switch: disk is full")).toBeVisible();
+  });
+});
+
+describe("what the menu says", () => {
+  const list: AccountsListResponse = {
+    active: "A",
+    pool: { available: false },
+    login: { present: true, id: "A" },
+    accounts: [{ id: "A", label: "Work", email: "work@example.com", signedIn: true }],
+  };
+  const menu = page.getByCss("[data-acct-menu-pop]");
+
+  it("counts one account as one, and calls an ended sign-in a sign-in [parity:F1] [parity:F2]", async () => {
+    const { api } = createMockBackend({ list });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const group = menu.getByRole("button", { name: "Claude · 1 account", exact: true });
+    await expect.element(group).toHaveAttribute("aria-expanded", "true");
+    await menu.getByCss('[data-row="A"]').click({ button: "right" });
+    await page
+      .getByCss("[data-acct-ctx]")
+      .getByRole("menuitem", { name: "Sign in again…" })
+      .click();
+    await menu.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(menu.getByText("Sign-in cancelled")).toBeInTheDocument();
+  });
+
+  it("does not call the usage updated when an account could not be checked [parity:F1]", async () => {
+    const { state, api } = createMockBackend({ list, usage: [{ id: "A", error: "HTTP 500" }] });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const refresh = menu.getByRole("button", { name: "Refresh usage" });
+    await refresh.click();
+    await expect
+      .element(menu.getByText("Couldn't check the usage of every account"))
+      .toBeInTheDocument();
+    const full = { used: 10, resetsAt: null };
+    state.usage = [{ id: "A", fiveHour: full, weekly: full }];
+    await refresh.click();
+    await expect.element(menu.getByText("Usage updated")).toBeInTheDocument();
   });
 });
 
@@ -1171,6 +1551,62 @@ describe("account rows and the switch preview", () => {
     await expect.element(row.getByRole("alert")).not.toBeInTheDocument();
     await row.getByRole("button", { name: "Save" }).click();
     await vi.waitFor(() => expect(state.patches).toEqual([{ id: "B", body: { label: "Side" } }]));
+  });
+
+  it("does not promise restarts for a switch between two accounts [parity:F6]", async () => {
+    const { api } = createMockBackend({
+      list,
+      status: {
+        profile: "personal",
+        personalReady: true,
+        poolStashed: true,
+        blocked: "",
+        plan: { jobs: [{ id: "aaaa0001", name: "API Lead", live: true }], sessions: [] },
+        confirm: "confirm-1",
+        restarts: [],
+      },
+      switchHandler: (to) =>
+        Response.json({
+          to,
+          restored: false,
+          results: [{ id: "aaaa0001", status: "unchanged" }],
+          sessions: [],
+        }),
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const row = page.getByCss('[data-acct-menu-pop] [data-row="B"]');
+    await row.hover(); // shows the row's buttons
+    await row.getByRole("button", { name: /^Switch to/ }).click();
+    const dialog = page.getByCss("[data-acct-dialog]");
+    await expect
+      .element(dialog)
+      .toMatchTextContent("They go on and use the new login from their next request.");
+    await expect.element(dialog).not.toMatchTextContent("One at a time");
+    await dialog.hover();
+    await dialog.getByRole("button", { name: /^Switch to/ }).click(LOOKED);
+    await dialog.getByRole("button", { name: "Undo" }).click(LOOKED);
+    await expect
+      .element(dialog)
+      .toHaveAccessibleDescription(
+        "The saved settings and login are back as they were before the switch. Running jobs use that login again from their next request.",
+      );
+  });
+
+  it("names the person's terminal as soon as the engine has said it [parity:F6]", async () => {
+    const answer = Promise.withResolvers<Response>();
+    using _fetch = vi.spyOn(window, "fetch").mockImplementation(() => answer.promise);
+    const { api } = createMockBackend({ list });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const row = page.getByCss('[data-acct-menu-pop] [data-row="B"]');
+    await row.hover(); // shows the row's buttons
+    await row.getByRole("button", { name: /^Switch to/ }).click();
+    answer.resolve(Response.json({ ...replaySnapshot(), open: { terminal: "kitty" } }));
+    const sessions = page.getByCss("[data-switch-sessions]");
+    await expect
+      .element(sessions.getByRole("button", { name: "Open in kitty" }).first())
+      .toBeVisible();
   });
 
   it("counts the terminal sessions once in the switch preview [parity:F6]", async () => {

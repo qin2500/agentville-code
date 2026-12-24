@@ -29,6 +29,7 @@ import {
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { cn } from "~/lib/utils";
 import { Deliberate } from "../deliberate";
+import { MenuError } from "./MenuError";
 import {
   accountMenuItems,
   formatAgo,
@@ -79,6 +80,8 @@ export interface AccountRowProps {
   readonly freeResetGrant?: FreeResetGrant | undefined;
   readonly adding?: boolean;
   readonly edit?: RowEditState | null;
+  /** Why the last thing asked of this row didn't work. */
+  readonly error?: string | undefined;
   /** `resetWatch[id].state` from the account list. */
   readonly watchState?: string | undefined;
   readonly now: number;
@@ -194,6 +197,7 @@ export function AccountRow({
   freeResetGrant,
   adding = false,
   edit,
+  error,
   watchState,
   now,
   onSwitch,
@@ -237,6 +241,7 @@ export function AccountRow({
     }
   }, [editMode]);
 
+  const signedOut = showUsage && needsSignIn(usage);
   const reset = resetSummary(usage?.resets, timestamp, m, locale);
   const glow =
     showUsage && !active
@@ -244,7 +249,7 @@ export function AccountRow({
       : null;
   const glowState = glow
     ? glow.state
-    : active
+    : active && !signedOut
       ? "active"
       : showUsage && usage && !usage.error
         ? "ready"
@@ -362,10 +367,16 @@ export function AccountRow({
         {/* Together, so a long name is cut short instead of wrapping below its dot. */}
         <span className="flex min-w-0 max-w-full items-center gap-x-1.5">
           <span
-            aria-label={active ? gt`Active` : gt`Not active`}
+            aria-label={
+              !active ? gt`Not active` : signedOut ? gt`Active, not signed in` : gt`Active`
+            }
             className={cn(
               "size-2 shrink-0 rounded-full border",
-              active ? "border-success bg-success" : "border-border bg-muted",
+              !active
+                ? "border-border bg-muted"
+                : signedOut
+                  ? "border-destructive bg-destructive"
+                  : "border-success bg-success",
             )}
             role="img"
           />
@@ -728,10 +739,18 @@ export function AccountRow({
       {editMode === "free-reset" && freeResetGrant && resetRoute(usage) === "web" ? (
         <div className="mt-1 flex flex-wrap items-center gap-2 pl-3.5 text-xs">
           <p className="basis-full text-muted-foreground">
-            <T>
-              Open claude.ai signed in as <Var>{name}</Var>, go to Settings → Usage, and click the
-              free reset. Agentville will check it went through.
-            </T>
+            {window.desktopBridge ? (
+              <T>
+                Opens in the Browser panel, which has its own sign-in. Sign in to claude.ai as{" "}
+                <Var>{name}</Var>, go to Settings → Usage, and click the free reset. Agentville will
+                check it went through.
+              </T>
+            ) : (
+              <T>
+                Open claude.ai signed in as <Var>{name}</Var>, go to Settings → Usage, and click the
+                free reset. Agentville will check it went through.
+              </T>
+            )}
           </p>
           <Button
             ref={confirmButtonRef}
@@ -798,6 +817,11 @@ export function AccountRow({
           <Button onClick={() => onEditCancel?.(id)} size="xs" variant="ghost">
             <T>Cancel</T>
           </Button>
+        </div>
+      ) : null}
+      {error ? (
+        <div className="pl-3.5">
+          <MenuError key={error} text={error} />
         </div>
       ) : null}
     </li>

@@ -1,4 +1,4 @@
-import { T, useGT } from "gt-react";
+import { T, useGT, Var } from "gt-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/ui/button";
 import {
@@ -9,17 +9,26 @@ import {
   DialogTitle,
   DialogPanel,
 } from "../../components/ui/dialog";
+import { time } from "../usage/display";
 import { villageStore } from "../village/store";
 import { HandoffList } from "../handoffs/HandoffList";
-import { Handoffs } from "../handoffs/model";
+import { loadHandoffs, useHandoffs, useWaitingCount, useWaitingText } from "../handoffs/waiting";
 import { Accounts, AddResult, Providers, pinDefault } from "./model";
 import { request } from "./api";
 
 export default function ProvidersDialog({ variant = "ghost" }: { variant?: "ghost" | "outline" }) {
+  const gt = useGT();
+  const waiting = useWaitingCount();
+  const waitingText = useWaitingText();
   return (
     <Dialog>
-      <DialogTrigger render={<Button size="xs" variant={variant} />}>
+      <DialogTrigger
+        aria-label={waiting ? `${gt`Providers`} · ${waitingText}` : undefined}
+        data-agentville-open="providers"
+        render={<Button size="xs" variant={variant} />}
+      >
         <T>Providers</T>
+        {waiting > 0 && <b className="text-warning-foreground">{waiting}</b>}
       </DialogTrigger>
       <DialogPopup>
         <DialogHeader>
@@ -40,7 +49,9 @@ function Panel() {
   const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
   const [providers, setProviders] = useState<typeof Providers.Type>();
   const [accounts, setAccounts] = useState<typeof Accounts.Type>();
-  const [history, setHistory] = useState<typeof Handoffs.Type>();
+  const { records } = useHandoffs();
+  // What waits for an answer is what the dialog was opened for. It stays there while it is answered.
+  const [asked] = useState(useWaitingCount() > 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const adding = accounts?.byProvider.gemini?.adding;
@@ -50,7 +61,7 @@ function Panel() {
     }
     void request("providers", Providers, signal).then(setProviders, failed);
     void request("accounts", Accounts, signal).then(setAccounts, failed);
-    void request("handoffs", Handoffs, signal).then(setHistory, failed);
+    void loadHandoffs(signal).catch(failed);
   }
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reads the engine while the dialog is open and aborts on close.
   useEffect(() => {
@@ -72,6 +83,7 @@ function Panel() {
   }
   const save = (patch: object) => run("providers/settings", patch);
   const gemini = { provider: "gemini" };
+  const handoffs = records && <HandoffList records={records} run={run} />;
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">
       {error && (
@@ -89,6 +101,7 @@ function Panel() {
       >
         <T>Refresh</T>
       </Button>
+      {asked && handoffs}
       {providers?.providers.map((p) => {
         const group =
           p.id === "claude" || p.id === "gemini" ? accounts?.byProvider[p.id] : undefined;
@@ -116,8 +129,13 @@ function Panel() {
             )}
             {p.exhausted && (
               <p>
-                <T>Quota exhausted</T>{" "}
-                {p.exhausted.until ? new Date(p.exhausted.until).toLocaleString() : null}
+                {p.exhausted.until ? (
+                  <T>
+                    Quota exhausted until <Var>{time(p.exhausted.until)}</Var>
+                  </T>
+                ) : (
+                  <T>Quota exhausted</T>
+                )}
               </p>
             )}
             {group?.error}
@@ -173,7 +191,6 @@ function Panel() {
       })}
       {providers && (
         <form
-          key={JSON.stringify([providers.handoff.minWaitMs, providers.agentStarts])}
           className="space-y-3 border-t pt-3 [&_label]:flex [&_label]:justify-between [&_input]:w-16 [&_select]:bg-background"
           onSubmit={(event) => {
             event.preventDefault();
@@ -227,6 +244,8 @@ function Panel() {
           <label>
             <T>Wait for a reset under (minutes)</T>
             <input
+              // Each number follows its own saved value: another setting never takes back what is typed.
+              key={providers.handoff.minWaitMs}
               type="number"
               name="minutes"
               required
@@ -246,6 +265,7 @@ function Panel() {
           <label>
             <T>Starts per hour</T>
             <input
+              key={providers.agentStarts.perHour}
               type="number"
               required
               name="perHour"
@@ -257,6 +277,7 @@ function Panel() {
           <label>
             <T>Maximum depth</T>
             <input
+              key={providers.agentStarts.maxDepth}
               type="number"
               required
               name="maxDepth"
@@ -270,7 +291,7 @@ function Panel() {
           </Button>
         </form>
       )}
-      {history && <HandoffList records={history.handoffs} run={run} />}
+      {!asked && handoffs}
     </fieldset>
   );
 }

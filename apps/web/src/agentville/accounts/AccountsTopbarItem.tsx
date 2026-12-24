@@ -6,19 +6,17 @@ import type {
   ProviderAvailability,
 } from "@t3tools/agentville-client";
 import { useGT, useMessages } from "gt-react";
-import { useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { useOpenLink } from "~/browser/useOpenLink";
 import { toastManager } from "~/components/ui/toast";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { ensureLocalApi } from "~/localApi";
-import { resolveThreadRouteRef } from "~/threadRoutes";
 import { OPEN_ACCOUNTS_MENU_EVENT } from "../registry/agentActions/act-accounts";
 import { villageStore } from "../village/store";
 import { useAccountNotice } from "./accountNotice";
 import { AccountsMenu, type AddProvider, type AddSteps, type AddStepState } from "./AccountsMenu";
 import type { RowEditState } from "./AccountRow";
+import type { MenuErrorState } from "./MenuError";
 import { AccountSwitchDialog, type SwitchDialogState } from "./AccountSwitchDialog";
 import { accountsApi } from "./api";
 import {
@@ -64,7 +62,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   const [usage, setUsage] = useState<ReadonlyMap<string, AccountUsageEntry>>(() => new Map());
   const [usageBusy, setUsageBusy] = useState(false);
   const [working, setWorking] = useState("");
-  const [menuError, setMenuError] = useState("");
+  const [menuError, setMenuError] = useState<MenuErrorState | null>(null);
   const [liveMessage, setLiveMessage] = useState("");
   const [edit, setEdit] = useState<RowEditState | null>(null);
   // Each provider has its own sign-in, and both can be pending at once.
@@ -78,8 +76,6 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
 
   const { notice, noticeUnread } = useAccountNotice(menuOpen);
   // Absent outside the app's router, where there is no thread to open a link beside.
-  const router = useRouter({ warn: false });
-  const openLink = useOpenLink(null);
 
   const menuOpenRef = useRef(menuOpen);
   const dialogOpenRef = useRef(dialog.open);
@@ -137,11 +133,19 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
       setUsage(new Map(res.data.accounts.map((entry) => [entry.id, entry])));
       setFetchedAt(Date.now());
     } else if (!quiet) {
-      setMenuError(gt`Couldn't check usage: ${{ reason: formatApiError(res.error, m) }}`);
+      setMenuError({
+        at: "top",
+        text: gt`Couldn't check usage: ${{ reason: formatApiError(res.error, m) }}`,
+      });
     }
     if (!quiet) {
       setUsageBusy(false);
-      if (fresh && res.ok) setLiveMessage(gt`Usage updated`);
+      if (fresh && res.ok)
+        setLiveMessage(
+          res.data.accounts.some((entry) => entry.error || entry.stale)
+            ? gt`Couldn't check the usage of every account`
+            : gt`Usage updated`,
+        );
     }
   };
 
@@ -201,12 +205,14 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   }, [menuOpen, api, refreshAll]);
 
   const handleMenuOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) setMenuError("");
+    if (nextOpen) setMenuError(null);
     setMenuOpen(nextOpen);
   };
 
+  /** `at`: what the person pressed, which is where an error is shown. */
   const runMenuAction = async (
     name: string,
+    at: string,
     fn: () => Promise<{
       readonly ok: boolean;
       readonly error?: string;
@@ -214,7 +220,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     }>,
   ) => {
     setWorking(name);
-    setMenuError("");
+    setMenuError(null);
     const outcome = await fn();
     if (!outcome.ok && outcome.error) {
       const verbs: Readonly<Record<string, string>> = {
@@ -230,9 +236,10 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         remove: gt`remove the account`,
       };
       const verb = verbs[name] ?? name;
-      const errMsg = gt`Couldn't ${{ verb }}: ${{ reason: outcome.error }}`;
-      setMenuError(errMsg);
-      setLiveMessage(errMsg);
+      const text = gt`Couldn't ${{ verb }}: ${{ reason: outcome.error }}`;
+      // Nobody sees an error in a menu that was closed meanwhile, and opening it starts afresh.
+      if (menuOpenRef.current) setMenuError({ at, text });
+      else toastManager.add({ type: "error", title: text });
     } else if (outcome.announcement) {
       setLiveMessage(outcome.announcement);
     }
@@ -244,7 +251,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   };
 
   const handleToggleAutoSwitch = (enabled: boolean) => {
-    void runMenuAction("auto", async () => {
+    void runMenuAction("auto", "top", async () => {
       const res = await api.setAutoSwitch(enabled);
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
       return {
@@ -255,7 +262,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   };
 
   const handleMarkWorkNetwork = (work: boolean) => {
-    void runMenuAction(gt`mark the network`, async () => {
+    void runMenuAction(gt`mark the network`, "top", async () => {
       const res = await api.markWorkNetwork(work);
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
       return {
@@ -266,7 +273,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   };
 
   const handleCaptureLogin = () => {
-    void runMenuAction("save", async () => {
+    void runMenuAction("save", "personal", async () => {
       const res = await api.captureLogin();
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
       return { ok: true, announcement: gt`Login saved` };
@@ -276,9 +283,9 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   const setAddStep = (provider: AddProvider, step: AddStepState | undefined) =>
     setAddSteps((prev) => ({ ...prev, [provider]: step }));
 
-  const handleAddStart = (provider: AddProvider) => {
+  const handleAddStart = (provider: AddProvider, at: string) => {
     setAddProvider(provider);
-    void runMenuAction("add", async () => {
+    void runMenuAction("add", at, async () => {
       if (provider === "gemini") {
         let res = await api.addStart({ provider: "gemini" });
         if (!res.ok && res.error.code === "add_in_progress") {
@@ -311,12 +318,12 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     const gemini = list?.byProvider?.gemini;
     if (gemini?.accounts.some((entry) => entry.id === id)) {
       // One Google account: signing in again is the same step as adding it.
-      if (!gemini.adding) handleAddStart("gemini");
+      if (!gemini.adding) handleAddStart("gemini", id);
       return;
     }
     if (list?.adding) return;
     setAddProvider("claude");
-    void runMenuAction("add", async () => {
+    void runMenuAction("add", id, async () => {
       const res = await api.addStart();
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
       setAddStep("claude", { info: res.data, label: "" });
@@ -330,7 +337,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
 
   const handleAddFinish = (provider: AddProvider) => {
     setAddProvider(provider);
-    void runMenuAction("finish", async () => {
+    void runMenuAction("finish", `add:${provider}`, async () => {
       const res = await api.addFinish({
         label: (addSteps[provider]?.label ?? "").trim(),
         ...(provider === "gemini" ? { provider } : {}),
@@ -350,12 +357,12 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   };
 
   const handleAddCancel = (provider: AddProvider) => {
-    void runMenuAction("add-cancel", async () => {
+    void runMenuAction("add-cancel", `add:${provider}`, async () => {
       const res = await api.addCancel(provider);
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
       setAddStep(provider, undefined);
       if (provider === "claude") setReloginId("");
-      return { ok: true, announcement: gt`Adding cancelled` };
+      return { ok: true, announcement: gt`Sign-in cancelled` };
     });
   };
 
@@ -386,7 +393,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     }
     if (action === "quarantine") {
       const next = !account.quarantine;
-      void runMenuAction("update", async () => {
+      void runMenuAction("update", id, async () => {
         const res = await api.patchAccount(id, { quarantine: next });
         if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
         return {
@@ -400,7 +407,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     }
     if (action === "lowpriority") {
       const next = !account.lowPriority;
-      void runMenuAction("update", async () => {
+      void runMenuAction("update", id, async () => {
         const res = await api.patchAccount(id, { lowPriority: next });
         if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
         return {
@@ -414,7 +421,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   };
 
   const handleRenameSubmit = (id: string, value: string) => {
-    void runMenuAction("rename", async () => {
+    void runMenuAction("rename", id, async () => {
       const res = await api.patchAccount(id, { label: value });
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
       setEdit(null);
@@ -425,7 +432,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   const handleReserveSubmit = (id: string, weeklyReserve: number) => {
     const account = findAccount(list, id);
     if (!account) return;
-    void runMenuAction("update", async () => {
+    void runMenuAction("update", id, async () => {
       const res = await api.patchAccount(id, { weeklyReserve });
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
       setEdit(null);
@@ -442,7 +449,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   const handleFreeResetConfirm = (id: string) => {
     if (working || remainingGrants(usage.get(id)?.resets, clockNow).length === 0) return;
     setEdit(null);
-    void runMenuAction("free-reset", async () => {
+    void runMenuAction("free-reset", id, async () => {
       const res = await api.freeReset(id);
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
       toastManager.add({ type: "info", title: res.data.message });
@@ -455,17 +462,14 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     // Opened first, inside the click, so it is not blocked as a pop-up.
     if (!window.desktopBridge) {
       window.open(CLAUDE_USAGE_URL, "_blank", "noopener");
-    } else {
-      // Desktop follows the person's link setting: beside the open thread, or their own browser.
-      const threadRef = resolveThreadRouteRef(router?.state.matches.at(-1)?.params ?? {});
-      const opened =
-        systemBrowser || !threadRef
-          ? ensureLocalApi().shell.openExternal(CLAUDE_USAGE_URL)
-          : openLink(CLAUDE_USAGE_URL, { threadRef });
-      void opened.catch(() => toastManager.add({ type: "error", title: gt`Unable to open link.` }));
+    } else if (systemBrowser || !window.vaBrowser?.open(CLAUDE_USAGE_URL, { from: "link" })) {
+      // As in Agentville: the Browser panel, unless the person asks for their own browser.
+      void ensureLocalApi()
+        .shell.openExternal(CLAUDE_USAGE_URL)
+        .catch(() => toastManager.add({ type: "error", title: gt`Unable to open link.` }));
     }
     setEdit(null);
-    void runMenuAction("free-reset-web", async () => {
+    void runMenuAction("free-reset-web", id, async () => {
       const res = await api.watchFreeReset(id);
       return res.ok ? { ok: true } : { ok: false, error: formatApiError(res.error, m) };
     }).then(() => {
@@ -476,7 +480,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   };
 
   const handleRemoveConfirm = (id: string) => {
-    void runMenuAction("remove", async () => {
+    void runMenuAction("remove", id, async () => {
       const res = await api.removeAccount(id);
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
       setEdit(null);
@@ -514,6 +518,12 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
       loadError: "",
       switchError: "",
     }));
+  };
+
+  /** The menu would cover it. */
+  const reopenDialog = () => {
+    setMenuOpen(false);
+    setDialog((prev) => ({ ...prev, open: true }));
   };
 
   const handleSwitchTarget = (target: string) => {
@@ -566,19 +576,24 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
       view: "results",
       result: res.data,
     }));
-    const succeeded = !res.data.restored;
+    const { restored, reason, results } = res.data;
+    const succeeded = !restored && !reason;
     if (!dialogOpenRef.current) {
       toastManager.add({
         type: succeeded ? "success" : "warning",
         title: succeeded
           ? gt`Switched to ${{ name: longNameOf(res.data.to, refreshedList) }}`
-          : gt`Account switch rolled back: the first job failed`,
+          : !restored
+            ? gt`The account switch failed and could not be put back`
+            : results.some((entry) => entry.status === "failed")
+              ? gt`Account switch rolled back: the first job failed`
+              : gt`Account switch rolled back: the login of ${{ name: longNameOf(target, refreshedList) }} couldn't be confirmed`,
         ...(succeeded
           ? {}
           : {
               actionProps: {
                 children: gt`Details`,
-                onClick: () => setDialog((prev) => ({ ...prev, open: true })),
+                onClick: reopenDialog,
               },
             }),
       });
@@ -623,7 +638,10 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     return Boolean(agents.find((agent) => agent.id === id)?.live);
   };
 
-  const termName = villageStore.getState().snapshot?.open?.terminal ?? undefined;
+  const termName = useSyncExternalStore(
+    villageStore.subscribe,
+    () => villageStore.getState().snapshot?.open?.terminal ?? undefined,
+  );
 
   return (
     <>
@@ -643,7 +661,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         onAddLabelChange={(provider, label) =>
           setAddSteps((prev) => ({ ...prev, [provider]: { ...prev[provider], label } }))
         }
-        onAddStart={handleAddStart}
+        onAddStart={(provider) => handleAddStart(provider, `add:${provider}`)}
         onCaptureLogin={handleCaptureLogin}
         onEditCancel={() => setEdit(null)}
         onEditChange={(value) => setEdit((prev) => (prev ? { ...prev, value } : null))}
@@ -659,7 +677,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         onRenameSubmit={handleRenameSubmit}
         onReserveSubmit={handleReserveSubmit}
         onRowMenuAction={handleRowMenuAction}
-        onShowSwitchProgress={() => setDialog((prev) => ({ ...prev, open: true }))}
+        onShowSwitchProgress={reopenDialog}
         onSwitchTarget={handleSwitchTarget}
         onToggleAutoSwitch={handleToggleAutoSwitch}
         open={menuOpen}
@@ -679,6 +697,15 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         onReload={() => {
           if (dialog.target) void loadSwitchPlan(dialog.target);
         }}
+        onSignIn={
+          findAccount(list, dialog.result?.to ?? null)
+            ? () => {
+                setDialog((prev) => ({ ...prev, open: false }));
+                setMenuOpen(true);
+                handleRelogin(dialog.result!.to);
+              }
+            : undefined
+        }
         onSwitch={() => void handleExecuteSwitch()}
         onUndo={() => void handleUndoSwitch()}
         restoredName={nameOf(currentId ?? dialog.undone?.profile ?? null)}

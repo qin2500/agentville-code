@@ -1,0 +1,38 @@
+{
+  "F1": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx",
+      "apps/web/src/agentville/accounts/logic.test.ts"
+    ],
+    "note": "An error is shown in the row, step or button it belongs to, and as a message when the menu was closed meanwhile. A refresh that failed for an account is not announced as updated."
+  },
+  "F2": {
+    "status": "done",
+    "evidence": ["apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"],
+    "note": "A signed-out Gemini account signs in again from its own row."
+  },
+  "F6": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx",
+      "apps/web/src/agentville/accounts/logic.test.ts"
+    ],
+    "note": "The preview promises a restart only where jobs restart. The result counts what happened with every job, failed ones first with their command. A switch that was put back says why and what to do next."
+  },
+  "F16": {
+    "status": "done",
+    "evidence": ["apps/web/src/agentville/accounts/AccountsMenu.browser.test.tsx"],
+    "note": "In the desktop app the free reset page always opens in the Browser panel; Open in my browser leaves the app."
+  },
+  "G6": {
+    "status": "done",
+    "evidence": ["apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx"],
+    "note": "Numbers typed but not saved stay when another setting changes."
+  },
+  "G9": {
+    "status": "done",
+    "evidence": ["apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx"],
+    "note": "Handoffs that wait for an answer are told once, counted on Providers and shown first. One that failed says what to do."
+  }
+}

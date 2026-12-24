@@ -31,6 +31,12 @@ import {
 
 const HOUR = 3_600_000;
 
+/** Today, for a test that depends on it. */
+function clock(now: Date): Disposable {
+  vi.useFakeTimers({ now });
+  return { [Symbol.dispose]: () => void vi.useRealTimers() };
+}
+
 describe("free-reset-view logic [parity:F16]", () => {
   const now = new Date(2026, 11, 22, 13, 5).getTime();
   const grant: FreeResetGrant = {
@@ -221,6 +227,34 @@ describe("accountMenuItems and helpers [parity:F3] [parity:F4]", () => {
     expect(rsvItem && !rsvItem.sep ? rsvItem.title : "").toBe(mSource(RESERVE_TIP));
   });
 
+  it("advises the pool only where there is one, and names the day of a later reset", () => {
+    using _clock = clock(new Date(2026, 11, 24, 13, 0));
+    const warning = (available: boolean, currentId: string, until: Date) =>
+      computeTrouble(
+        {
+          active: currentId,
+          accounts: [],
+          pool: { available },
+          login: { present: true, id: null },
+          autoSwitch: {
+            enabled: true,
+            blocked: { why: "all accounts low", until: until.getTime() },
+            headroom: null,
+          },
+        },
+        new Map(),
+        currentId,
+      ).text;
+    const sunday = new Date(2026, 11, 27, 0, 55);
+    expect(warning(false, "a", sunday)).toMatch(
+      /^Auto-switch can't move: all accounts low · resumes ~Sun,? 12:55\sAM$/,
+    );
+    expect(warning(true, "a", new Date(2026, 11, 24, 18, 0))).toMatch(
+      /^Auto-switch can't move: all accounts low \(the pool was not chosen; .*\) · resumes ~6:00\sPM$/,
+    );
+    expect(warning(true, "pool", sunday)).not.toContain("the pool");
+  });
+
   it("validates reserve inputs, sign-in errors, trouble, and company seat notes", () => {
     expect(reserveValidation("20")).toMatchObject({ ok: true, n: 20 });
     expect(reserveValidation("0")).toMatchObject({ ok: true, n: 0, hint: "No reserve" });
@@ -229,6 +263,7 @@ describe("accountMenuItems and helpers [parity:F3] [parity:F4]", () => {
 
     expect(needsSignIn({ error: "Login expired — sign in again" })).toBe(true);
     expect(needsSignIn({ error: "Saved login is missing — add the account again" })).toBe(true);
+    expect(needsSignIn({ error: "Not signed in to Antigravity" })).toBe(true);
     expect(needsSignIn({ error: "Couldn't reach Anthropic" })).toBe(false);
 
     const trouble = computeTrouble(
@@ -242,6 +277,10 @@ describe("accountMenuItems and helpers [parity:F3] [parity:F4]", () => {
       "a",
     );
     expect(trouble.text).toContain("Active account almost out: 5-hour 96%");
+    const none = { used: 100, resetsAt: null };
+    expect(
+      computeTrouble(null, new Map([["a", { id: "a", fiveHour: none, weekly: none }]]), "a").text,
+    ).toBe("Active account is out of usage: 5-hour 100%, weekly 100%");
 
     const co: SavedAccount = {
       id: "co",
