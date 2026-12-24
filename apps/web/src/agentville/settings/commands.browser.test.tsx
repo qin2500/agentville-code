@@ -16,6 +16,7 @@ import { openAgentMenu, openAgentSheet } from "../menu/events";
 import { GatewayHost } from "../gateway/GatewayHost";
 import { AgentvillePanel } from "../panel/AgentvillePanel";
 import { usePanelStore } from "../panel/panelStore";
+import { agentActions } from "../registry";
 import HelperMenu from "../registry/topbar/Helper";
 import { AgentvilleLayout } from "../shell/AgentvilleLayout";
 import { snapshotFixture } from "./snapshot.fixture";
@@ -262,6 +263,31 @@ describe("Agentville command palette commands", () => {
     expect(
       focusedSurface()!.contains(document.elementFromPoint(x + width / 2, y + height / 2)),
     ).toBe(true);
+  });
+
+  it("keeps the keyboard when the menu under it fills in late", async () => {
+    using _engine = engine();
+    await page.viewport(1400, 900);
+    await using screen = await village();
+    using _shortcuts = shortcuts(screen.router!);
+    const late = "./agentActions/act-late.ts";
+    const loaded = Promise.withResolvers<void>();
+    Object.assign(agentActions, {
+      [late]: () => loaded.promise.then(() => ({ default: [] })),
+    });
+    using _late = { [Symbol.dispose]: () => Reflect.deleteProperty(agentActions, late) };
+    await openOver("an agent's menu");
+    const search = page.getByRole("combobox");
+    const entries = () => document.querySelectorAll("dialog:modal [role=menuitem]").length;
+
+    await userEvent.keyboard(PALETTE_KEYS);
+    await expect.element(search).toHaveFocus();
+    await userEvent.keyboard("fl");
+    expect(entries()).toBe(0);
+    loaded.resolve();
+    await vi.waitFor(() => expect(entries()).toBeGreaterThan(0));
+    await userEvent.keyboard("eet");
+    await expect.element(search).toHaveValue("fleet");
   });
 
   it.each([
