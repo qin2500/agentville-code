@@ -179,6 +179,11 @@
   background: var(--av-waiting);
 }
 
+/* A page draws in a process of its own and could take the pointer from a drag that runs over it. */
+body:has([role="separator"][data-resizing="true"]) :is(iframe, webview) {
+  pointer-events: none;
+}
+
 /* Agentville drew these tones for a dark panel. As text on the light theme they fall as low as
    1.6:1, so light gets deeper shades of the same hues. A row with a notice is dark in both themes. */
 [data-av-tone="stalled"] {

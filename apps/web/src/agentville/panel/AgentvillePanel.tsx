@@ -690,9 +690,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
           onDoubleClick={() => toggleFull()}
           onKeyDown={(event) => {
             const step = event.shiftKey ? 80 : 16;
-            const current =
-              panelWidth ??
-              Math.round(panelRef.current?.getBoundingClientRect().width ?? DEFAULT_PANEL_W);
+            const current = effectiveWidth ?? DEFAULT_PANEL_W;
             if (event.key === "ArrowRight") setPanelWidth(clampPanelWidth(current + step));
             else if (event.key === "ArrowLeft") setPanelWidth(clampPanelWidth(current - step));
             else if (event.key === "Home") setPanelWidth(MIN_LIST_W);
