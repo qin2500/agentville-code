@@ -1,5 +1,9 @@
+// oxlint-disable effecttsgo/node-builtin-import -- one test scans the source tree.
 import type { AgentvilleHumanActionRequest } from "@t3tools/contracts";
+import { AGENTVILLE_PAGE_HEADERS } from "@t3tools/shared/agentvilleHumanActions";
 import * as Schema from "effect/Schema";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 // Compiled here, before any test's time limit starts: the first import is slow on a busy machine.
@@ -84,6 +88,39 @@ describe("engineFetch", () => {
       "Bearer bearer",
       "Bearer bearer",
     ]);
+  });
+
+  it("has no caller whose headers the server would refuse from the desktop page", () => {
+    // Read from the source, as a new header would break one call, and only in the desktop app.
+    // A header this can't name, such as a computed one, counts as one the server refuses.
+    const pages = import.meta.dirname;
+    const files = [pages, NodePath.join(pages, "../../../../packages/agentville-client/src")]
+      .flatMap((folder) =>
+        NodeFS.readdirSync(folder, { encoding: "utf8", recursive: true }).map((name) =>
+          NodePath.join(folder, name),
+        ),
+      )
+      .filter((file) => /\.tsx?$/.test(file) && !/\.(test|fixture)\.|[\\/]testing[\\/]/.test(file));
+    const given = files.flatMap((file) =>
+      Array.from(
+        NodeFS.readFileSync(file, "utf8").matchAll(
+          /\bheaders: *(?:\{([^}]*)\}|([^{\s][^,}]*))|\bheaders\.(?:set|append)\(([^,]*)/g,
+        ),
+        ([, literal, value, name]) => literal?.split(",") ?? [value ?? name ?? ""],
+      )
+        .flat()
+        .map((entry) => entry.split(":")[0]!.replace(/["\s]/g, "").toLowerCase())
+        .filter(Boolean)
+        .map((name) => ({ name, file })),
+    );
+    expect(given.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([...AGENTVILLE_PAGE_HEADERS]),
+    );
+    expect(
+      given.filter(
+        ({ name }) => !(AGENTVILLE_PAGE_HEADERS as ReadonlyArray<string>).includes(name),
+      ),
+    ).toEqual([]);
   });
 
   it.each(["app", "browser"] as const)(
