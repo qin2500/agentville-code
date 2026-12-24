@@ -247,3 +247,14 @@ opened again. A terminal that is only on screen, or in a window without the focu
 - A button that must work the moment it shows gets `atOnce`: Hold, because a countdown may be about to
   run out, and the agent menu. There only the double-click rule holds.
 - A new button of that kind needs the wrapper too. One that only opens a review doesn't.
+
+## A chat is called what the sidebar calls it (2026-12-24)
+
+- Until somebody names a chat, its title is their first message. The bridge never sends that one to
+  the engine; it sends a fixed name (`AGENTVILLE_CODE_UNNAMED_CHAT`), which the page never shows.
+- The page finds the sidebar's title by the chat's id as each answer arrives (`village/chatNames.ts`),
+  so the list, the village, the search, notices and Message agents all show it. A name given in the
+  agent menu wins.
+- The page doesn't hold idle subagents and older settled chats. Those keep the engine's name if
+  somebody chose it, and are "New thread" if not.
+- `snapshot.gateway` keeps the engine's names, because saving a route sends them back.

@@ -36,6 +36,8 @@ export interface AgentsStore {
 export interface AgentsStoreOptions {
   readonly client: EngineClient;
   readonly visibility?: PollVisibility;
+  /** Adds what the page knows to every answer before anyone reads it. */
+  readonly complete?: (snapshot: AgentsSnapshot) => AgentsSnapshot;
 }
 
 /** `document.visibilityState`; always visible where there is no document. */
@@ -51,6 +53,7 @@ const documentVisibility: PollVisibility = {
 export function createAgentsStore({
   client,
   visibility = documentVisibility,
+  complete = (snapshot) => snapshot,
 }: AgentsStoreOptions): AgentsStore {
   let state: AgentsState = { snapshot: null, error: null, updatedAt: null };
   const listeners = new Set<() => void>();
@@ -85,7 +88,7 @@ export function createAgentsStore({
     let next: AgentsState;
     try {
       const snapshot = await client.get("agents", AgentsSnapshot, { signal: controller.signal });
-      next = { snapshot, error: null, updatedAt: Date.now() };
+      next = { snapshot: complete(snapshot), error: null, updatedAt: Date.now() };
     } catch (error) {
       next = { ...state, error };
     } finally {

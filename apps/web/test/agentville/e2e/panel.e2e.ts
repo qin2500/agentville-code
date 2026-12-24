@@ -28,7 +28,7 @@ test.afterAll(async ({ browser, session }) => {
   await page.close();
 });
 
-test("a Replay thread joins the Team panel and the village, and nobody else disappears", async ({
+test("a Replay thread joins the Team panel and the village, and nobody else disappears [parity:C14]", async ({
   page,
   engine,
 }) => {
@@ -60,7 +60,25 @@ test("a Replay thread joins the Team panel and the village, and nobody else disa
   const { id } = (await replay())[0]!;
 
   await openVillage(page);
-  await expect(page.locator(`[data-agent-id="${id}"]`)).toBeVisible();
+  // The page calls it what the sidebar does: the first message, which the engine never gets.
+  const title = "Give me a short tour";
+  const row = page.locator(`[data-agent-id="${id}"]`);
+  await expect(row).toContainText(title);
+  await expect(page.getByRole("navigation", { name: "Threads" })).toContainText(title);
+  await row.click();
+  await expect(page.locator("[data-village-labels] .tag.sel")).toContainText(title);
+  expect(await (await api(page).get("/agents")).text()).not.toContain(title);
+  // The same answer about a chat that this page doesn't hold.
+  await page.route("**/api/agentville/agents", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { agents: Array<Record<string, unknown>> };
+    for (const agent of body.agents)
+      if (agent.id === id) agent.t3 = { environmentId: "another-computer", threadId: "chat" };
+    await route.fulfill({ response, json: body });
+  });
+  await expect(row).toContainText("New thread");
+  await page.unroute("**/api/agentville/agents");
+  await expect(row).toContainText(title);
   await expect(page.locator(`[data-agent-id="${claudeId("boss")}"]`)).toBeVisible();
   expect(await page.locator("[data-agent-id]").count()).toBeGreaterThanOrEqual(before);
   await expect(page.getByText(UNREACHABLE, { exact: false })).toHaveCount(0);

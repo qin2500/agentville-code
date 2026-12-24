@@ -24,6 +24,11 @@ export const AGENTVILLE_CODE_MANAGED_PREFERENCES_PATH = `/Library/Managed Prefer
 export const AGENTVILLE_CODE_COMPILE_CACHE_DIR_NAME = "agentville-code";
 /** Names this app in the record that a running server writes, which T3 Code's servers write too. */
 export const AGENTVILLE_CODE_RUNTIME_RECORD_APP = "agentville-code";
+/**
+ * What the engine gets as the title of a chat nobody has named, since the real one can be the
+ * person's first message. The page knows it by this and never shows it.
+ */
+export const AGENTVILLE_CODE_UNNAMED_CHAT = "Agentville Code thread";
 /** T3 Code prefers 3773. With a port of our own, neither app takes the other's place on a machine. */
 export const AGENTVILLE_CODE_DEFAULT_PORT = 4773;
 

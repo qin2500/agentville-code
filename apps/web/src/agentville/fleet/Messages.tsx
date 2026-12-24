@@ -207,7 +207,7 @@ export function Messages({
           <ul aria-live="polite">
             {preview.recipients.map((r) => (
               <li key={r.id}>
-                {r.name} <small>{r.id}</small>{" "}
+                {snapshot.agents.find((a) => a.id === r.id)?.name ?? r.name} <small>{r.id}</small>{" "}
                 {results &&
                   (results[r.id] ? (
                     <Outcome result={results[r.id]!} />

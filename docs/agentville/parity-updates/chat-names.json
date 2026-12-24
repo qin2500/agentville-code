@@ -1,0 +1,12 @@
+{
+  "C14": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx",
+      "apps/web/src/agentville/chatNames.browser.test.tsx",
+      "apps/web/test/agentville/e2e/panel.e2e.ts",
+      "apps/server/src/agentville/AgentvilleBridge.test.ts"
+    ],
+    "note": "A chat has the sidebar's title in the list, the village, the search, notices and Message agents. The engine gets a title only when somebody chose it."
+  }
+}

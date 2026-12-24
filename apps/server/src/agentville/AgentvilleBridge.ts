@@ -12,6 +12,7 @@ import {
   type BridgeClientMessage,
 } from "@t3tools/agentville-contracts";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts";
+import { AGENTVILLE_CODE_UNNAMED_CHAT } from "@t3tools/shared/agentvilleCodeIdentity";
 import { DateTime, Effect, Exit, FileSystem, Layer, Path, Schema, Stream } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { WebSocket } from "undici";
@@ -79,7 +80,7 @@ function candidate(environmentId: string, thread: Shell, metadata: Metadata | un
     providerThreadId: metadata?.providerThreadId ?? null,
     projectPath: thread.worktreePath ?? metadata?.projectPath ?? null,
     // T3 can seed the default title from the first prompt.
-    title: metadata?.chosenTitle?.slice(0, 120) ?? "Agentville Code thread",
+    title: metadata?.chosenTitle?.slice(0, 120) ?? AGENTVILLE_CODE_UNNAMED_CHAT,
     runStatus:
       thread.activityRunStatus != null ||
       ["preparing", "queued", "starting", "running", "waiting"].includes(thread.status)
