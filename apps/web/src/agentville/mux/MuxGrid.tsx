@@ -14,6 +14,7 @@ import type { TerminalHandle } from "../terminal/handle";
 import { TerminalStatusText } from "../terminal/TerminalStatusText";
 import { useTerminalState } from "../terminal/useTerminalState";
 import { terminalBlock } from "../menu/activate";
+import { FullName } from "../panel/FullName";
 import { paneOfAgent } from "../panes/plain";
 import { villageStore } from "../village/store";
 import { agentDragId, draggedAgentId, isAgentDrag } from "./drag";
@@ -318,12 +319,17 @@ function Pane(
           onPointerCancel={(event) => barUp(event, "cancel")}
           onClick={() => focusPane(id)}
         >
-          <span
-            className="min-w-(--name) truncate font-medium group-data-tight-3/bar:min-w-0"
-            style={nameRoom(name)}
-          >
-            {name}
-          </span>
+          <FullName
+            name={name}
+            render={
+              <span
+                className="min-w-(--name) truncate font-medium group-data-tight-3/bar:min-w-0"
+                style={nameRoom(name)}
+              >
+                {name}
+              </span>
+            }
+          />
           {state && state.status.kind !== "attached" ? (
             <span className="shrink-0 text-muted-foreground">
               <TerminalStatusText status={state.status} />

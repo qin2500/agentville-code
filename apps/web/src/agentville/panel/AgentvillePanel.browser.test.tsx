@@ -195,6 +195,8 @@ function buildFleetAgents(): Agent[] {
   ];
 }
 
+const tooltip = () => document.querySelector('[data-slot="tooltip-popup"]')?.textContent;
+
 /** The numbers of each row of counts, from the top. */
 const counts = (root: Element) =>
   [...root.querySelectorAll("[data-av-tally]")].map((tally) =>
@@ -524,6 +526,8 @@ describe("AgentvillePanel and TopbarCounters", () => {
     expect(line("older")).toContain("Lead · alpha-app · older copy");
     expect(line("by-hand")).toContain("Lead · alpha-app");
     expect(line("by-hand")).not.toContain("older copy");
+    await userEvent.hover(screen.container.querySelector("#pop-hidden b")!);
+    await vi.waitFor(() => expect(tooltip()).toBe("DB Lead"));
   });
 
   it.each([220, 254, 320])(
@@ -597,6 +601,67 @@ describe("AgentvillePanel and TopbarCounters", () => {
       expect(cutCounts(panel)).toEqual([]);
     },
   );
+
+  it("finding T122: a row's cut-off name shows whole on hover, and every click stays the row's", async () => {
+    const whole = "Billing Lead of the night shift, who also answers for refunds";
+    const onSelect = vi.fn();
+    const onActivate = vi.fn();
+    const rows = (name: string) => (
+      <SharedTooltipProvider>
+        <div data-av-panel="" className="w-64 bg-card pt-20">
+          {[makeAgent({ id: "above" }), makeAgent({ id: "long", name })].map((agent) => (
+            <div key={agent.id} className="relative">
+              <AgentRow
+                agent={agent}
+                parent={null}
+                serverTime={FIXTURE_NOW}
+                dup=""
+                selected={false}
+                compact={false}
+                wide={false}
+                showChips={false}
+                onSelect={(selected) => onSelect(selected.id)}
+                onActivate={(activated) => onActivate(activated.id)}
+              />
+            </div>
+          ))}
+        </div>
+      </SharedTooltipProvider>
+    );
+    await using screen = await render(rows(whole), { router: false }); // Row test needs no router.
+    const row = screen.container.querySelector<HTMLElement>('[data-av-row][data-id="long"]')!;
+    const name = row.querySelector<HTMLElement>('[dir="auto"]')!;
+    expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    await userEvent.hover(name);
+    await vi.waitFor(() => expect(tooltip()).toBe(whole));
+    await screen.rerender(rows(`Second ${whole}`));
+    await vi.waitFor(() => expect(tooltip()).toBe(`Second ${whole}`));
+
+    // It lies on the row above, and a click there still means that row.
+    const { left, top, width, height } = document
+      .querySelector('[data-slot="tooltip-popup"]')!
+      .getBoundingClientRect();
+    const under = document.elementFromPoint(left + width / 2, top + height / 2);
+    expect(under?.closest<HTMLElement>("[data-av-row]")?.dataset.id).toBe("above");
+
+    expect(
+      [...row.querySelectorAll<HTMLElement>("*")].filter((node) => node.tabIndex >= 0),
+    ).toEqual([]);
+    await userEvent.click(name);
+    expect(onSelect.mock.calls).toEqual([["long"]]);
+    await vi.waitFor(() => expect(tooltip()).toBeUndefined());
+    await userEvent.dblClick(name);
+    expect(onActivate.mock.calls).toEqual([["long"]]);
+    const menus: Array<string | undefined> = [];
+    screen.container.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      menus.push(
+        (event.target as Element).closest<HTMLElement>("[data-agent-id]")?.dataset.agentId,
+      );
+    });
+    await userEvent.click(name, { button: "right" });
+    expect(menus).toEqual(["long"]);
+  });
 
   it("ends the filter list inside a low window, with its last row in reach", async () => {
     resetPanelState("docked");

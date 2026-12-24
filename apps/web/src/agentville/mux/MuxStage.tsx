@@ -11,6 +11,7 @@ import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { Button } from "../../components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../components/ui/menu";
 import { Deliberate } from "../deliberate";
+import { FullName } from "../panel/FullName";
 import { isObservable, isObserverPane, isPlainPane, paneName } from "../panes/plain";
 import { openObserverPane, openPlainPane } from "../panes/open";
 import type { TerminalHandle } from "../terminal/handle";
@@ -214,13 +215,18 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
         className="group/bar flex h-10 shrink-0 items-center gap-2 border-b px-3 text-sm"
       >
         {/* The agent menu opens from the terminal's name too. */}
-        <h2
-          className="min-w-(--name) truncate font-medium group-data-tight-5/bar:min-w-0"
-          style={nameRoom(name)}
-          data-agent-id={isPlainPane(focus) ? undefined : focus}
-        >
-          {name}
-        </h2>
+        <FullName
+          name={name}
+          render={
+            <h2
+              className="min-w-(--name) truncate font-medium group-data-tight-5/bar:min-w-0"
+              style={nameRoom(name)}
+              data-agent-id={isPlainPane(focus) ? undefined : focus}
+            >
+              {name}
+            </h2>
+          }
+        />
         <span
           role="status"
           aria-live="polite"

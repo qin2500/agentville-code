@@ -420,6 +420,29 @@ it("+ Terminal opens a plain pane; Observe opens an observer on the right of its
   );
 });
 
+it("finding T122: a cut-off name shows whole on hover, in the header and in a pane's bar", async () => {
+  using env = stageFixture();
+  await using screen = await renderStage();
+  openAgentTerminal("d", LONG_NAME);
+  await live(env.fake, "d");
+  screen.container.style.width = "480px";
+  const shows = async (name: HTMLElement) => {
+    await vi.waitFor(() => expect(name.scrollWidth).toBeGreaterThan(name.clientWidth));
+    await userEvent.hover(name);
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-slot="tooltip-popup"]')?.textContent).toBe(LONG_NAME),
+    );
+    await commands.resetPointer();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-slot="tooltip-popup"]')).toBeNull(),
+    );
+  };
+  await shows(screen.container.querySelector<HTMLElement>("header h2")!);
+  await dropAgent(screen.container, "b", "d", 0.9, 0.5);
+  await live(env.fake, "b");
+  await shows(pane(screen.container, "d").querySelector<HTMLElement>("[data-mux-bar] span")!);
+});
+
 it("[parity:B10] a tight header keeps the name readable, the state's dot and every action", async () => {
   using env = stageFixture();
   await using screen = await renderStage();

@@ -19,6 +19,7 @@ import {
 import { setAgentDragData } from "../mux/drag";
 import { useMux } from "../mux/store";
 import { noticeRow } from "../notify/notice";
+import { FullName } from "./FullName";
 import { PixelIcon } from "./PixelIcon";
 import { Tally } from "./Tally";
 import type { StatusTallies } from "./teamLayout";
@@ -202,14 +203,19 @@ function Row({
       </span>
 
       <span className="row-start-1 flex min-w-0 items-center gap-2">
-        <span
-          dir="auto"
-          className={`min-w-[4em] shrink truncate${
-            agent.role === "boss" || agent.role === "lead" ? " font-semibold" : ""
-          }`}
-        >
-          {agent.name}
-        </span>
+        <FullName
+          name={agent.name}
+          render={
+            <span
+              dir="auto"
+              className={`min-w-[4em] shrink truncate${
+                agent.role === "boss" || agent.role === "lead" ? " font-semibold" : ""
+              }`}
+            >
+              {agent.name}
+            </span>
+          }
+        />
         {agent.important && (
           <span
             data-av-tone="waiting"

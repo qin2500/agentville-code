@@ -3,6 +3,7 @@ import { msg, Plural, T, useGT, useMessages, Var } from "gt-react";
 import { useState, type ReactNode } from "react";
 import { ScrollArea } from "../../components/ui/scroll-area";
 import { patchAgentOverride } from "./api";
+import { FullName } from "./FullName";
 import { HARNESS_LABEL, isOlderCopy, ROLE_LABEL } from "./model";
 import { visibleTeamOf, type PanelFilters } from "./teamLayout";
 
@@ -230,7 +231,10 @@ export function HiddenAgentsPopover({
             return (
               <li key={agent.id} className="flex items-center gap-2 border-t border-border py-2">
                 <div className="grid min-w-0 flex-1 gap-0.5">
-                  <b className="truncate font-semibold text-foreground">{agent.name}</b>
+                  <FullName
+                    name={agent.name}
+                    render={<b className="truncate font-semibold text-foreground">{agent.name}</b>}
+                  />
                   <span className="text-muted-foreground">
                     {[roleName, agent.project || "-", isOlderCopy(agent) && gt`older copy`]
                       .filter(Boolean)
