@@ -10,7 +10,7 @@ import { commands, page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { AppSidebarLayout } from "../../components/AppSidebarLayout";
 import { SidebarInset } from "../../components/ui/sidebar";
-import { LOOKED, strayClick } from "../clicks.fixture";
+import { clickAt, LOOKED, middle, strayClick } from "../clicks.fixture";
 import { replaySnapshot } from "../village/replay.fixture";
 import { acquireTerminal, configureTerminals, resetTerminals } from "../terminal/registry";
 import { createFakeEngine } from "../terminal/testing/fakeEngine";
@@ -34,6 +34,10 @@ const KEYS = {
   equalize: mac ? "{Meta>}{Control>}={/Control}{/Meta}" : "{Control>}{Shift>}={/Shift}{/Control}",
   close: mac ? "{Meta>}{Shift>}w{/Shift}{/Meta}" : "{Control>}{Shift>}w{/Shift}{/Control}",
 };
+
+/** As long as the engine lets a name be. */
+const LONG_NAME =
+  "Billing Lead of the night shift, who also answers for refunds and late invoices.";
 
 const agent = (id: string, name: string) => ({
   ...replaySnapshot().agents[0]!,
@@ -86,7 +90,7 @@ function stageFixture(terminal: string | null = "ghostty") {
   configureEngineActions(actions);
   const snapshot = {
     ...replaySnapshot(),
-    agents: [agent("a", "Alpha"), agent("b", "Beta"), agent("c", "Gamma")],
+    agents: [agent("a", "Alpha"), agent("b", "Beta"), agent("c", "Gamma"), agent("d", LONG_NAME)],
     open: { terminal },
     term: { available: true, running: [], plain },
   };
@@ -414,4 +418,113 @@ it("+ Terminal opens a plain pane; Observe opens an observer on the right of its
   await vi.waitFor(() =>
     expect(env.calls.at(-1)).toEqual({ action: "end", body: "shell:shell-0" }),
   );
+});
+
+it("[parity:B10] a tight header keeps the name readable, the state's dot and every action", async () => {
+  using env = stageFixture();
+  await using screen = await renderStage();
+  openAgentTerminal("d", LONG_NAME);
+  await live(env.fake, "d");
+  const header = screen.container.querySelector("header")!;
+  const name = header.querySelector("h2")!;
+  const state = header.querySelector<HTMLElement>("[role=status]")!;
+  const shown = () =>
+    [...header.querySelectorAll("button")]
+      .filter((button) => button.checkVisibility())
+      .map((button) => button.textContent || button.ariaLabel);
+  const more = screen.getByRole("button", { name: "More actions" });
+  const items = () =>
+    [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
+  const item = (label: string) =>
+    [...document.querySelectorAll('[role="menuitem"]')].find((one) => one.textContent === label)!;
+  /** Whole, and nothing lies over it. */
+  const inReach = (label: string) => {
+    const button = [...header.querySelectorAll("button")].find(
+      (one) => (one.ariaLabel ?? one.textContent) === label,
+    )!;
+    const [box, all] = [button.getBoundingClientRect(), header.getBoundingClientRect()];
+    expect(box.left).toBeGreaterThanOrEqual(all.left);
+    expect(box.right).toBeLessThanOrEqual(all.right);
+    for (const x of [box.left + 2, box.right - 2])
+      expect(button.contains(document.elementFromPoint(x, box.top + box.height / 2))).toBe(true);
+  };
+  await vi.waitFor(() => expect(state.textContent).toBe("Attached"));
+
+  // From the whole window down to what the Browser panel leaves of a small one: 360 px of 1100,
+  // and 173 px of 800 beside the list of threads.
+  const widths = [1000, 660, 560, 480, 360, 244, 173];
+  for (const width of widths) {
+    screen.container.style.width = `${width}px`;
+    await vi.waitFor(() => {
+      expect(header.clientWidth).toBe(width);
+      expect(header.scrollWidth).toBe(width);
+    });
+    // Twelve characters, or more where there is room. In the end the buttons come first.
+    expect(name.offsetWidth, `the name at ${width}`).toBeGreaterThan(width > 200 ? 80 : 16);
+    // Whole, or only its dot: never a part of the word.
+    const text = state.querySelector<HTMLElement>("span:last-child")!;
+    expect(text.scrollWidth <= text.clientWidth || text.offsetWidth === 1).toBe(true);
+    expect(state.offsetWidth, `the state at ${width}`).toBeGreaterThan(7);
+    const inBar = shown();
+    for (const label of ["More actions", "Close"]) if (inBar.includes(label)) inReach(label);
+    if (inBar.includes("More actions")) {
+      await more.click();
+      await vi.waitFor(() => expect(items()).not.toEqual([]));
+    }
+    expect([...inBar, ...items()]).toEqual(
+      expect.arrayContaining([
+        "+ Terminal",
+        "+ Claude",
+        "Observe",
+        "Pop out to Ghostty",
+        "Stop",
+        "Close",
+      ]),
+    );
+    if (items().length > 0 && width !== widths.at(-1)) {
+      await userEvent.keyboard("{Escape}");
+      await vi.waitFor(() => expect(items()).toEqual([]));
+    }
+  }
+  expect(shown()).toEqual(["More actions", "Close"]);
+  // The second click of a double click never ends the process, wherever it lands.
+  clickAt(middle(item("Stop")), 2);
+  await vi.waitFor(() => expect(items()).toEqual([]));
+  await more.dblClick();
+  await vi.waitFor(() => expect(items()).toContain("Stop"));
+  expect(env.fake.stops).toEqual([]);
+  await screen.getByRole("menuitem", { name: "Stop" }).click();
+  await vi.waitFor(() => expect(env.fake.stops).toEqual(["d"]));
+
+  await vi.waitFor(() => expect(items()).toEqual([]));
+
+  screen.container.style.width = "360px";
+  const bothInReach = () =>
+    vi.waitFor(() => {
+      expect(header.scrollWidth).toBe(360);
+      for (const label of ["More actions", "Close"]) inReach(label);
+    });
+  await vi.waitFor(() => expect(state.textContent).toContain("Start again"));
+  await bothInReach();
+  await dropAgent(screen.container, "b", "d", 0.9, 0.5);
+  await live(env.fake, "b");
+  await userEvent.click(pane(screen.container, "d"));
+  await vi.waitFor(() => expect(name.textContent).toBe(LONG_NAME));
+  await bothInReach();
+  await more.click();
+  await vi.waitFor(() => expect(items()).toContain("Pop out layout to Ghostty"));
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(items()).toEqual([]));
+
+  // The bar of a pane that shares this room with another says it with a dot as well.
+  const bar = pane(screen.container, "d").querySelector<HTMLElement>("[data-mux-bar]")!;
+  await live(env.fake, "d"); // showing it anew started it again
+  await env.fake.transport.stop("d");
+  await vi.waitFor(() => expect(bar.textContent).toBe(LONG_NAME + "Process exited (code 0)"));
+  await vi.waitFor(() => expect(bar.scrollWidth).toBe(bar.clientWidth));
+  expect(bar.querySelector<HTMLElement>("span")!.offsetWidth).toBeGreaterThan(70);
+  // In a tiny one the name gives way too, and it can still be closed.
+  screen.container.style.width = "160px";
+  await vi.waitFor(() => expect(bar.clientWidth).toBeLessThan(90));
+  await vi.waitFor(() => expect(bar.scrollWidth).toBe(bar.clientWidth));
 });

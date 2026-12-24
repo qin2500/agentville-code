@@ -5,14 +5,17 @@
  */
 import { useGT } from "gt-react";
 import { useRef, useState, useSyncExternalStore } from "react";
+import { EllipsisIcon } from "lucide-react";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 
 import { Button } from "../../components/ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../components/ui/menu";
 import { Deliberate } from "../deliberate";
 import { isObservable, isObserverPane, isPlainPane, paneName } from "../panes/plain";
 import { openObserverPane, openPlainPane } from "../panes/open";
 import type { TerminalHandle } from "../terminal/handle";
 import { canStartAgain } from "../terminal/session";
+import { TerminalStatusText } from "../terminal/TerminalStatusText";
 import { useStatusText, useTerminalState } from "../terminal/useTerminalState";
 import { villageStore } from "../village/store";
 import type { ActionOutcome } from "./actions";
@@ -20,8 +23,27 @@ import * as Mux from "./model";
 import { MuxGrid } from "./MuxGrid";
 import { popOutLayout, popOutPane, popsWholeLayout } from "./popout";
 import { closeAgentTerminal, useMux } from "./store";
+import { nameRoom, useTightBar } from "./useTightBar";
 
 type Busy = "stop" | "popout" | "shell" | "claude" | "observe" | null;
+
+/** One of the header's buttons, or an item of its menu where there is no room for the button. */
+interface HeaderAction {
+  readonly id: Exclude<Busy, null>;
+  readonly label: string;
+  readonly title: string | undefined;
+  readonly disabled: boolean;
+  /** Ends or restarts something, and what: only a click that was meant for it counts. */
+  readonly ends?: string;
+  /** Which step of a tighter header moves it into the menu. */
+  readonly step: 2 | 3 | 4;
+}
+
+const GONE = {
+  2: "flex group-data-tight-2/bar:hidden",
+  3: "flex group-data-tight-3/bar:hidden",
+  4: "flex group-data-tight-4/bar:hidden",
+} as const;
 
 const TERMINAL_NAMES: Readonly<Record<string, string>> = {
   ghostty: "Ghostty",
@@ -47,6 +69,7 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const { bar, tight } = useTightBar(5);
   const nameOf = (id: string) => paneName(snapshot, id, names[id]);
   const name = nameOf(focus);
   const status = state ? statusText(state.status) : null;
@@ -104,6 +127,71 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
       return rest;
     });
 
+  const act = (id: HeaderAction["id"]) => {
+    if (id === "shell" || id === "claude") void run(id, () => openPlainPane(id));
+    else if (id === "observe") void run(id, () => openObserverPane(focus));
+    else if (id === "popout") void popout();
+    else void stop();
+  };
+
+  const actions: readonly HeaderAction[] = [
+    ...(snapshot?.term?.available
+      ? [
+          {
+            id: "shell",
+            label: gt`+ Terminal`,
+            title: gt`Open your login shell in this pane`,
+            disabled: busy !== null,
+            step: 2,
+          } as const,
+          {
+            id: "claude",
+            label: gt`+ Claude`,
+            title: gt`Start Claude in this pane; it joins the village once it runs`,
+            disabled: busy !== null,
+            step: 2,
+          } as const,
+        ]
+      : []),
+    ...(isObservable(snapshot, focus)
+      ? [
+          {
+            id: "observe",
+            label: gt`Observe`,
+            title: gt`Open an observer beside this terminal: a temporary Claude that reads this agent's conversation and answers your questions without interrupting it. It can message the agent if needed; the agent can't message it.`,
+            disabled: busy !== null,
+            step: 3,
+          } as const,
+        ]
+      : []),
+    ...(canPop
+      ? [
+          {
+            id: "popout",
+            label:
+              busy === "popout"
+                ? gt`Popping out…`
+                : whole
+                  ? gt`Pop out layout to ${{ terminalName }}`
+                  : gt`Pop out to ${{ terminalName }}`,
+            title: whole
+              ? gt`Open these ${{ count: String(panes) }} terminals in one ${{ terminalName }} window with the same splits`
+              : undefined,
+            disabled: busy !== null,
+            step: 3,
+          } as const,
+        ]
+      : []),
+    {
+      id: "stop",
+      label: gt`Stop`,
+      title: gt`End the process running in this terminal`,
+      disabled: !handle || busy !== null || (state ? canStartAgain(state.status) : true),
+      ends: focus,
+      step: 4,
+    },
+  ];
+
   return (
     <section
       aria-label={gt`Terminal: ${{ name }}`}
@@ -113,22 +201,37 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
         const target = event.target as HTMLElement;
         if (
           event.button !== 0 ||
-          target.closest("button, a, input, textarea, select, [role=search], [role=separator]")
+          target.closest(
+            "button, a, input, textarea, select, [role=search], [role=separator], [role=menu]",
+          )
         )
           return;
         handle?.focus();
       }}
     >
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-sm">
+      <header
+        ref={bar}
+        className="group/bar flex h-10 shrink-0 items-center gap-2 border-b px-3 text-sm"
+      >
         {/* The agent menu opens from the terminal's name too. */}
-        <h2 className="truncate font-medium" data-agent-id={isPlainPane(focus) ? undefined : focus}>
+        <h2
+          className="min-w-(--name) truncate font-medium group-data-tight-5/bar:min-w-0"
+          style={nameRoom(name)}
+          data-agent-id={isPlainPane(focus) ? undefined : focus}
+        >
           {name}
         </h2>
-        <span role="status" aria-live="polite" className="truncate text-muted-foreground text-xs">
-          {status?.text}
+        <span
+          role="status"
+          aria-live="polite"
+          className="flex shrink-0 items-center gap-1 text-muted-foreground text-xs"
+        >
+          {state ? <TerminalStatusText status={state.status} /> : null}
           {status?.again ? (
             <>
-              {" · "}
+              <span aria-hidden className="group-data-tight-1/bar:hidden">
+                ·
+              </span>
               <Deliberate act={focus}>
                 <button type="button" className="underline underline-offset-2" onClick={again}>
                   {status.again}
@@ -138,70 +241,47 @@ function MuxStageView({ layout, focus }: { readonly layout: Mux.MuxNode; readonl
           ) : null}
         </span>
         <span className="flex-1" />
-        {snapshot?.term?.available ? (
-          <>
-            <Button
-              size="xs"
-              variant="ghost"
-              title={gt`Open your login shell in this pane`}
-              disabled={busy !== null}
-              onClick={() => void run("shell", () => openPlainPane("shell"))}
-            >
-              {gt`+ Terminal`}
-            </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              title={gt`Start Claude in this pane; it joins the village once it runs`}
-              disabled={busy !== null}
-              onClick={() => void run("claude", () => openPlainPane("claude"))}
-            >
-              {gt`+ Claude`}
-            </Button>
-          </>
-        ) : null}
-        {isObservable(snapshot, focus) ? (
-          <Button
-            size="xs"
-            variant="ghost"
-            title={gt`Open an observer beside this terminal: a temporary Claude that reads this agent's conversation and answers your questions without interrupting it. It can message the agent if needed; the agent can't message it.`}
-            disabled={busy !== null}
-            onClick={() => void run("observe", () => openObserverPane(focus))}
-          >
-            {gt`Observe`}
-          </Button>
-        ) : null}
-        {canPop ? (
-          <Button
-            size="xs"
-            variant="ghost"
-            aria-busy={busy === "popout"}
-            title={
-              whole
-                ? gt`Open these ${{ count: String(panes) }} terminals in one ${{ terminalName }} window with the same splits`
-                : undefined
+        {actions.map((action) => (
+          <span key={action.id} className={GONE[action.step]}>
+            <Deliberate act={action.ends}>
+              <Button
+                size="xs"
+                variant="ghost"
+                title={action.title}
+                aria-busy={busy === action.id}
+                disabled={action.disabled}
+                onClick={() => act(action.id)}
+              >
+                {action.label}
+              </Button>
+            </Deliberate>
+          </span>
+        ))}
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                className="hidden group-data-tight-2/bar:inline-flex"
+                aria-label={gt`More actions`}
+              />
             }
-            disabled={busy !== null}
-            onClick={() => void popout()}
           >
-            {busy === "popout"
-              ? gt`Popping out…`
-              : whole
-                ? gt`Pop out layout to ${{ terminalName }}`
-                : gt`Pop out to ${{ terminalName }}`}
-          </Button>
-        ) : null}
-        <Deliberate act={focus}>
-          <Button
-            size="xs"
-            variant="ghost"
-            title={gt`End the process running in this terminal`}
-            disabled={!handle || busy !== null || (state ? canStartAgain(state.status) : true)}
-            onClick={() => void stop()}
-          >
-            {gt`Stop`}
-          </Button>
-        </Deliberate>
+            <EllipsisIcon />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            {actions
+              .filter((action) => action.step <= tight)
+              .map((action) => (
+                <Deliberate key={action.id} act={action.ends} atOnce='[role="menu"]'>
+                  <MenuItem disabled={action.disabled} onClick={() => act(action.id)}>
+                    {action.label}
+                  </MenuItem>
+                </Deliberate>
+              ))}
+          </MenuPopup>
+        </Menu>
         <Button
           size="xs"
           variant="ghost"

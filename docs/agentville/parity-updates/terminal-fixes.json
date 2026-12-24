@@ -28,6 +28,15 @@
     ],
     "note": "The menu names the app it opens and says why it can't, as legacy does."
   },
+  "B10": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/terminal/session.engine.test.ts",
+      "apps/web/src/agentville/terminal/reattach.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ],
+    "note": "In a tight header the name keeps a dozen characters, the state shrinks to its coloured dot and the buttons move into a menu."
+  },
   "B11": {
     "status": "done",
     "evidence": [
