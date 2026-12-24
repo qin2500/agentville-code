@@ -1,8 +1,9 @@
 import * as S from "effect/Schema";
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { T, useGT, useMessages } from "gt-react";
 import { toastManager } from "../../components/ui/toast";
+import { cn } from "../../lib/utils";
 import { Deliberate } from "../deliberate";
 import { failureReason } from "../menu/events";
 import { villageClient } from "../village/store";
@@ -32,6 +33,11 @@ async function submit(item: Item, decision: Decision, agentId: string | null, no
         Result,
       );
 }
+
+/** How much of an area comes into view or leaves it before the browser tells. */
+const STEPS = [...Array.from({ length: 20 }, (_, step) => step / 20), 0.98];
+/** More than the last step leaves out, in px. */
+const SLACK = 3;
 
 function Clock({ item, active, left }: { item: Item; active: boolean; left?: number | undefined }) {
   const m = useMessages();
@@ -64,6 +70,40 @@ function Clock({ item, active, left }: { item: Item; active: boolean; left?: num
   return <small className="tabular-nums text-muted-foreground">{clock(item, now, m, left)}</small>;
 }
 
+/**
+ * Whether the start of a message is in view, or was and is scrolled past: nobody sends what they
+ * can't see, but the agent to choose and the note are below the text. `start` goes on what has to
+ * be in view.
+ */
+function useRead(body: string) {
+  const start = useRef<HTMLSpanElement>(null);
+  const [read, setRead] = useState<string>();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hears from the browser what is in view
+  useEffect(() => {
+    const element = start.current!;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { target, boundingClientRect, rootBounds } of entries) {
+          if (target !== element) {
+            // A jump from below the text to above it is no news of the text itself, so ask again.
+            observer.unobserve(element);
+            observer.observe(element);
+            continue;
+          }
+          const { top, bottom, height } = boundingClientRect;
+          if (!height || bottom > rootBounds!.bottom + SLACK) setRead(undefined);
+          else if (top >= rootBounds!.top - SLACK) setRead(body);
+        }
+      },
+      { root: element.closest("#gw-popup") ?? element.ownerDocument, threshold: STEPS },
+    );
+    observer.observe(element);
+    observer.observe(element.closest("article")!);
+    return () => observer.disconnect();
+  }, [body]);
+  return { start, read: read === body };
+}
+
 export function Card({
   item,
   agents,
@@ -86,6 +126,7 @@ export function Card({
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [held, setHeld] = useState(false);
+  const { start, read } = useRead(item.body);
   const agent = agents.find((a) => a.id === chosen);
   const current = "id" in item && held ? { ...item, held: true, autoAt: null } : item;
   const holdable = "id" in current && !!current.autoAt && !current.held;
@@ -136,12 +177,21 @@ export function Card({
         </div>
       )}
       <div>{item.subject}</div>
-      <pre
-        tabIndex={0}
-        className="max-h-50 overflow-auto rounded border bg-background p-2 font-mono text-xs whitespace-pre-wrap in-data-folded:max-h-10 in-data-folded:p-1"
-      >
-        {item.body}
-      </pre>
+      {/* It fits between the header and the buttons, so that Tab brings all of it into view. */}
+      <div className="relative">
+        {/* The first three lines or all of fewer, and what the header and the buttons cover around them. */}
+        <span
+          ref={start}
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 -top-9 h-[calc(min(100%-0.5rem-1px,3lh+0.5rem+1px)+4.75rem)] text-xs in-data-folded:hidden"
+        />
+        <pre
+          tabIndex={0}
+          className="max-h-[min(12.5rem,calc(var(--room,100vh)-6rem))] overflow-auto rounded border bg-background p-2 font-mono text-xs whitespace-pre-wrap in-data-folded:max-h-10 in-data-folded:p-1"
+        >
+          {item.body}
+        </pre>
+      </div>
       <fieldset disabled={!!busy} className="contents">
         {incoming && (
           <div className="grid gap-2 in-data-folded:hidden">
@@ -175,10 +225,14 @@ export function Card({
         )}
         {/* In view as long as any of the message is: the text scrolls behind them. */}
         <div className="sticky bottom-0 flex items-center gap-3 bg-popover pb-3 in-data-folded:justify-end in-data-folded:pb-2 in-data-left:justify-start! in-data-folded:[&>:not([data-hold])]:hidden">
-          <Deliberate act="send">
+          {/* It keeps its place while the text is out of view, and counts as new when it shows. */}
+          <Deliberate act={read ? "send" : undefined}>
             <button
               type="button"
-              className="rounded bg-primary px-3 py-1 text-primary-foreground disabled:opacity-50"
+              className={cn(
+                "rounded bg-primary px-3 py-1 text-primary-foreground disabled:opacity-50",
+                !read && "invisible",
+              )}
               disabled={!!incoming && !agent}
               onClick={() => decide(incoming ? "send" : "approve")}
             >

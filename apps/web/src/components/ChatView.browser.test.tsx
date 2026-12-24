@@ -759,6 +759,18 @@ it("[parity:H4] finding D24: a waiting message follows the person into a thread'
   [...moved.querySelectorAll("button")].find((button) => button.textContent === "Hold")!.click();
   await vi.waitFor(() => expect(moved.textContent).toContain("Held: waits for you"));
 
+  // One that arrives there can be sent there: its text is in view in that window.
+  const sendable = () =>
+    [...moved.querySelectorAll("button")].filter(
+      (button) =>
+        button.textContent === "Approve and send" &&
+        button.checkVisibility({ visibilityProperty: true }),
+    ).length;
+  gateway.outbox = [message, { ...message, id: "out-2", subject: "New prices" }];
+  await vi.waitFor(() => expect(sendable()).toBe(2), { timeout: 5_000 });
+  gateway.outbox = [message];
+  await vi.waitFor(() => expect(sendable()).toBe(1), { timeout: 5_000 });
+
   closeThreadPopout(threadRef);
   await expect.element(card).toMatchTextContent(/Held: waits for you/);
 

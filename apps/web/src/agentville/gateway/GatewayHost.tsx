@@ -42,7 +42,7 @@ function Popup({
       id="gw-popup"
       aria-label={label}
       // It ends below the village's bar. Its least height is in corners.ts too, where it folds.
-      className="max-h-[min(80vh,max(var(--least),calc(100dvh-var(--village-bar-end,0px)-24px)))] [--least:224px] in-data-folded:[--least:112px] max-w-[calc(100vw-24px)] scroll-py-12 overflow-auto overscroll-contain rounded-xl border bg-popover text-sm text-popover-foreground shadow-xl wrap-anywhere"
+      className="max-h-(--room) [--room:min(80vh,max(var(--least),calc(100dvh-var(--village-bar-end,0px)-24px)))] [--least:224px] in-data-folded:[--least:112px] max-w-[calc(100vw-24px)] scroll-py-12 overflow-auto overscroll-contain rounded-xl border bg-popover text-sm text-popover-foreground shadow-xl wrap-anywhere"
       onKeyDown={(event) => {
         tabOutOfPopup(event);
         if (event.key !== "Escape" || event.nativeEvent.isComposing || !onEscape) return;
@@ -189,7 +189,7 @@ function Mailbox({ mail, waiting }: { mail: typeof Mail.Type; waiting: readonly 
           )}
           <div hidden={!!count && collapsed} className="w-95 max-w-full in-data-folded:w-48">
             {/* Folded, its buttons are on the side of the window's edge: that is where a dialog ends. */}
-            <header className="sticky top-0 flex justify-between gap-2 bg-muted px-3 py-2 in-data-folded:in-data-left:flex-row-reverse">
+            <header className="sticky top-0 z-1 flex justify-between gap-2 bg-muted px-3 py-2 in-data-folded:in-data-left:flex-row-reverse">
               <strong>{mail.name}</strong>
               <button
                 type="button"

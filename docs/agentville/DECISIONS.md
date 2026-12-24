@@ -238,6 +238,10 @@ opened again. A terminal that is only on screen, or in a window without the focu
   scrolls while the buttons of the message stay at its lower edge. It doesn't get lower than 224 px:
   where the bar leaves less, it folds. The bar is not one of the things it moves away from, as it
   would then be folded all the time in a window of 800 px.
+- Nobody sends what they can't see: "Approve and send" and "Send to agent" show while the first three
+  lines of the message, or all of a shorter one, are in view. Otherwise their place is empty, for the
+  keyboard and a screen reader too. They stay when a text that was in view is scrolled past, since
+  the agent to choose and the note are below it. Hold, Keep and Reject are always there.
 - The settings page is a dialog too, although it doesn't look like one, so the card folds there as
   well: Hold at once, everything else after Show. One rule for every dialog is easier to understand
   than an exception.
