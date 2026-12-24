@@ -1,5 +1,6 @@
 import { createEngineClient, EngineRequestError } from "@t3tools/agentville-client";
 import * as S from "effect/Schema";
+import { mSource } from "gt-react";
 import { expect, it, vi } from "vite-plus/test";
 
 import { engine, whyUnread } from "../usage/engine";
@@ -9,7 +10,10 @@ it("says why a request failed without the request itself", async () => {
   const answer = (response: Response) =>
     createEngineClient({ baseUrl: "http://engine", fetch: async () => response })
       .get("helper", S.Struct({ enabled: S.Boolean }))
-      .then(() => "", failureReason);
+      .then(
+        () => "",
+        (error) => failureReason(error, mSource),
+      );
   expect(await answer(Response.json({ error: "disk is full" }, { status: 500 }))).toBe(
     "disk is full",
   );
@@ -19,12 +23,12 @@ it("says why a request failed without the request itself", async () => {
   expect(await answer(Response.json({ enabled: "yes" }))).toBe(
     "The engine's answer couldn't be read.",
   );
-  expect(failureReason(new Error("Write a prompt for the new agent."))).toBe(
+  expect(failureReason(new Error("Write a prompt for the new agent."), mSource)).toBe(
     "Write a prompt for the new agent.",
   );
-  expect(failureReason(new EngineRequestError("act/run", 400, { error: "Too late" }))).toBe(
-    "Too late",
-  );
+  expect(
+    failureReason(new EngineRequestError("act/run", 400, { error: "Too late" }), mSource),
+  ).toBe("Too late");
 });
 
 it("calls the server unreachable only when the request got no answer", async () => {
@@ -32,7 +36,7 @@ it("calls the server unreachable only when the request got no answer", async () 
   const failing = async (request: typeof fetch) => {
     vi.stubGlobal("fetch", request);
     const error: unknown = await engine.get("helper", S.Unknown).catch((e: unknown) => e);
-    return { error, says: [failureReason(error), whyUnread(error)] };
+    return { error, says: [failureReason(error, mSource), whyUnread(error, mSource)] };
   };
   const refused = await failing(() => Promise.reject(new TypeError("Failed to fetch")));
   expect(refused.says).toEqual([

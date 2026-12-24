@@ -1,4 +1,4 @@
-import { T, mSource, msg, useGT } from "gt-react";
+import { T, msg, useGT, useMessages } from "gt-react";
 import { VpnStatus } from "@t3tools/agentville-client";
 import { engine, useReading } from "../../usage/engine";
 
@@ -10,6 +10,7 @@ const tunnel: Record<string, string> = {
 };
 export default function Vpn() {
   const gt = useGT();
+  const m = useMessages();
   const { data: v, error, unsaved, saving, save } = useReading("vpn", VpnStatus, pollSetup);
   const failure = (unsaved || error) && (
     <p role="alert" className="text-destructive-foreground">
@@ -42,12 +43,12 @@ export default function Vpn() {
       }
     >
       {state === "waiting-permission"
-        ? mSource(msg("Open System Settings again"))
+        ? m(msg("Open System Settings again"))
         : state === "error"
-          ? mSource(msg("Try again"))
+          ? m(msg("Try again"))
           : v.enabled
-            ? mSource(msg("Fix"))
-            : mSource(msg("Set up"))}
+            ? m(msg("Fix"))
+            : m(msg("Set up"))}
     </button>
   );
   return (
@@ -56,7 +57,7 @@ export default function Vpn() {
       <p>
         {v.enabled ? (
           <>
-            <T>Off on the pool, on otherwise · now</T> {mSource(tunnel[v.tunnel] ?? msg("unknown"))}
+            <T>Off on the pool, on otherwise · now</T> {m(tunnel[v.tunnel] ?? msg("unknown"))}
           </>
         ) : v.helper.trusted ? (
           <T>Automation is off</T>
@@ -91,8 +92,8 @@ export default function Vpn() {
           {v.enabled && v.last && !v.last.ok && (
             <p role="alert" className="text-destructive-foreground">
               {v.last.action === "disconnect"
-                ? mSource(msg("Couldn't turn NordVPN off:"))
-                : mSource(msg("Couldn't turn NordVPN on:"))}{" "}
+                ? m(msg("Couldn't turn NordVPN off:"))
+                : m(msg("Couldn't turn NordVPN on:"))}{" "}
               {v.last.detail}
             </p>
           )}
@@ -117,7 +118,7 @@ export default function Vpn() {
                 )
               }
             >
-              {v.enabled ? mSource(msg("Turn off")) : mSource(msg("Turn on"))}
+              {v.enabled ? m(msg("Turn off")) : m(msg("Turn on"))}
             </button>
           )}
         </>

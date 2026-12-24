@@ -1,5 +1,5 @@
 import { EngineRequestError } from "@t3tools/agentville-client";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 import { DialogTitle } from "../../components/ui/dialog";
 import { Deliberate } from "../deliberate";
@@ -14,6 +14,7 @@ const ranks = ["boss", "lead", "sub", "solo"];
 
 export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boolean }) {
   const gt = useGT();
+  const m = useMessages();
   // With the text goes who it was for: it must not come back addressed to more people, so a text
   // for one agent stays out of the message to many.
   const kept = single ? "message:one:" : "message:many:";
@@ -96,7 +97,7 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
         setPreview({ ...p, recipients: [{ id: p.id, name: p.name }] });
       } else setPreview(await api<Preview>("broadcast/preview", { ids, text }));
     } catch (e) {
-      setError(failureReason(e));
+      setError(failureReason(e, m));
     }
     setBusy(false);
   }
@@ -128,7 +129,7 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
       setExcluded([]);
       setTarget("");
     } catch (e) {
-      setError(failureReason(e));
+      setError(failureReason(e, m));
       if (e instanceof EngineRequestError) {
         setResults(undefined);
         if (e.status === 409) setPreview(undefined);

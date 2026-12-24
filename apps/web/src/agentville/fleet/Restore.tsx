@@ -1,4 +1,4 @@
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 import { EngineRequestError } from "@t3tools/agentville-client";
 import { Deliberate } from "../deliberate";
@@ -107,6 +107,7 @@ export function Restore() {
 
 function Review() {
   const gt = useGT();
+  const m = useMessages();
   const [now] = useState(Date.now);
   const [lost, setLost] = useState<Lost>();
   const [checked, setChecked] = useState<string[]>([]);
@@ -126,12 +127,12 @@ function Review() {
         }
       })
       .catch((e) => {
-        if (active) setError(failureReason(e));
+        if (active) setError(failureReason(e, m));
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [m]);
   async function review() {
     if (!lost || lost.blocked || !checked.length || busy) return;
     setBusy(true);
@@ -139,7 +140,7 @@ function Review() {
     try {
       setPreview(await api<Preview>("restore/preview", { ids: checked }));
     } catch (e) {
-      setError(failureReason(e));
+      setError(failureReason(e, m));
     }
     setBusy(false);
   }
@@ -163,7 +164,7 @@ function Review() {
     } catch (e) {
       if (refused(e)) {
         pending = undefined;
-        setError(failureReason(e));
+        setError(failureReason(e, m));
         setPreview(undefined);
       } else setUnconfirmed(true);
     }

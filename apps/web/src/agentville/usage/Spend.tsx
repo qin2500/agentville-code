@@ -1,4 +1,4 @@
-import { T, mSource, msg } from "gt-react";
+import { T, msg, useMessages } from "gt-react";
 import type { SpendReport } from "@t3tools/agentville-client";
 import { useState } from "react";
 import { estimate, time, tokens } from "./display";
@@ -28,6 +28,7 @@ export function Sparkline({ values }: { values: readonly number[] }) {
   );
 }
 function Chart({ spend: s }: { spend: Report["spend"] }) {
+  const m = useMessages();
   const [index, setIndex] = useState<number>();
   const end = s.series.length - 1;
   const point = s.series[index ?? end];
@@ -39,7 +40,7 @@ function Chart({ spend: s }: { spend: Report["spend"] }) {
         <Sparkline values={values} />
         <input
           type="range"
-          aria-label={mSource(msg("Tokens over time"))}
+          aria-label={m(msg("Tokens over time"))}
           aria-valuetext={time(point.t) + " · " + tokens(point.tokens) + " tokens"}
           min={0}
           max={end}
@@ -72,6 +73,7 @@ function Chart({ spend: s }: { spend: Report["spend"] }) {
 }
 
 export function Spend({ report }: { report: Report }) {
+  const m = useMessages();
   const { spend: s, projection: p, autoSwitch } = report;
   const cols = [s.last60, s.day, s.week];
   const codex = [s.codex, s.dayCodex, s.weekCodex];
@@ -158,7 +160,7 @@ export function Spend({ report }: { report: Report }) {
         ) : (
           <>
             <p>
-              <T>Session (5-hour) ·</T> {estimate(five)}
+              <T>Session (5-hour) ·</T> {estimate(five, m)}
             </p>
             {five?.perHour != null && (
               <p>
@@ -172,7 +174,7 @@ export function Spend({ report }: { report: Report }) {
               </p>
             )}
             <p>
-              <T>Weekly ·</T> {estimate(week)}
+              <T>Weekly ·</T> {estimate(week, m)}
             </p>
             {week?.basis === "flatOut" && week.ratio != null && (
               <p>
@@ -185,7 +187,7 @@ export function Spend({ report }: { report: Report }) {
                 <T>At this week’s average of</T> {week.average.perHour}%/h ·{" "}
                 {week.average.state === "runsOut"
                   ? time(week.average.at)
-                  : mSource(msg("Lasts until reset"))}
+                  : m(msg("Lasts until reset"))}
               </p>
             )}
             {autoSwitch.enabled && p.binding && p.next && (

@@ -1,4 +1,4 @@
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { useState, useSyncExternalStore } from "react";
 import { Dialog, DialogPopup, DialogTitle } from "../../components/ui/dialog";
 import { villageStore } from "../village/store";
@@ -15,6 +15,7 @@ const TYPED: readonly View[] = ["one", "many", "offline", "reboot", "resume"];
 
 export default function Fleet() {
   const gt = useGT();
+  const m = useMessages();
   const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
   const [view, open] = useState<View>();
   const [error, setError] = useState("");
@@ -56,7 +57,7 @@ export default function Fleet() {
           <button onClick={() => open(nudge.kind)}>
             {nudge.kind === "resume" ? titles.resume : gt`Restore`}
           </button>
-          <button onClick={() => void nudge.dismiss().catch((e) => setError(failureReason(e)))}>
+          <button onClick={() => void nudge.dismiss().catch((e) => setError(failureReason(e, m)))}>
             {nudge.kind === "resume" ? gt`Not now` : gt`Dismiss`}
           </button>
           {error && <span role="alert">{error}</span>}

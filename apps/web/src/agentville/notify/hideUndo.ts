@@ -22,7 +22,7 @@ export async function hideAgent(agent: { readonly id: string; readonly name: str
       label: m(msg`Undo`),
       run: () =>
         void patchAgent(agent.id, { hidden: false }).catch((cause: unknown) => {
-          const reason = failureReason(cause);
+          const reason = failureReason(cause, m);
           showAgentvilleToast(m(msg`Couldn't unhide: ${{ reason }}`));
         }),
     },

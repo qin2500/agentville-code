@@ -167,8 +167,9 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   const { at } = offer;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Load registry chunks on demand, including later action packages.
   useEffect(() => {
-    if (!offer.edit) void loadActions().then(setActions, (err) => setError(failureReason(err)));
-  }, [offer.edit]);
+    if (!offer.edit)
+      void loadActions().then(setActions, (err) => setError(failureReason(err, messages)));
+  }, [offer.edit, messages]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Native modal focus, dismissal and viewport placement.
   useEffect(() => {
     const node = dialog.current;
@@ -211,7 +212,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       await pending;
       close();
     } catch (err) {
-      setError(failureReason(err));
+      setError(failureReason(err, messages));
       setBusy(false);
     }
   }
@@ -227,7 +228,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       await patchAgent(agentId, { color: name || null });
     } catch (err) {
       setPicked(undefined);
-      const reason = failureReason(err);
+      const reason = failureReason(err, messages);
       setError(gt`Couldn't save: ${{ reason }}`);
     }
   }

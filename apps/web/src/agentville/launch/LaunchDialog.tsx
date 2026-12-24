@@ -9,7 +9,7 @@ import {
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "~/components/ui/button";
 import {
@@ -59,6 +59,7 @@ const formOf = (request: Request) =>
 
 function LaunchForm({ request }: { request: Request }) {
   const gt = useGT();
+  const m = useMessages();
   const navigate = useNavigate();
   const environmentId = usePrimaryEnvironmentId();
   const projects = useProjects().filter((p) => p.environmentId === environmentId);
@@ -109,10 +110,10 @@ function LaunchForm({ request }: { request: Request }) {
         );
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(failureReason(e));
+        if (!controller.signal.aborted) setError(failureReason(e, m));
       });
     return () => controller.abort();
-  }, [request]);
+  }, [request, m]);
 
   async function perform(action: () => Promise<void>) {
     if (busy) return;
@@ -122,7 +123,7 @@ function LaunchForm({ request }: { request: Request }) {
       await action();
     } catch (e) {
       setPreview(undefined);
-      setError(failureReason(e));
+      setError(failureReason(e, m));
     }
     setBusy(false);
   }
@@ -137,7 +138,7 @@ function LaunchForm({ request }: { request: Request }) {
         throw new Error(
           e instanceof EngineRequestError && e.status === 409
             ? gt`That confirmation expired. Check the command again.`
-            : failureReason(e),
+            : failureReason(e, m),
           { cause: e },
         );
       }
@@ -282,7 +283,7 @@ function LaunchForm({ request }: { request: Request }) {
                               const result = await villageClient
                                 .post("pick-folder", { start }, FolderChoice)
                                 .catch((e: unknown) => {
-                                  const reason = failureReason(e);
+                                  const reason = failureReason(e, m);
                                   throw new Error(gt`Couldn't pick a folder: ${{ reason }}`, {
                                     cause: e,
                                   });

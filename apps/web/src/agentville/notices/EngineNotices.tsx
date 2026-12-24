@@ -82,7 +82,7 @@ export function EngineNotices() {
   const hidden = useLocation({ select: ({ pathname }) => pathname.startsWith("/village") });
   const down = useEngineDown();
   const nudge = useFleetNudge();
-  const paused = banner(useReading("usage-pause", UsagePause, 30_000).data);
+  const paused = banner(useReading("usage-pause", UsagePause, 30_000).data, m);
   const autoSwitch = useReading("spend?minutes=60", SpendReport, 15_000).data?.autoSwitch;
   const blocked = autoSwitch?.blocked;
 
