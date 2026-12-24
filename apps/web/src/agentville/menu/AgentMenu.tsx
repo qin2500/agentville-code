@@ -5,6 +5,7 @@ import { Spinner } from "../../components/ui/spinner";
 import { agentActions } from "../registry";
 import type { AgentAction, AgentActionContext } from "../registry/agentActions/types";
 import {
+  ago,
   AGENT_COLOR,
   BUCKET_LABEL,
   COLOR_LABEL,
@@ -307,12 +308,22 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
           {agent.hidden && <T>Hidden</T>}
         </h2>
         <p>
-          {agent.severity === "error" ? <T>Error</T> : messages(BUCKET_LABEL[agent.bucket])} ·{" "}
-          {agent.reason}
+          <span className="whitespace-nowrap">
+            {agent.severity === "error" ? <T>Error</T> : messages(BUCKET_LABEL[agent.bucket])} ·{" "}
+            {ago(snapshot.serverTime - (agent.since || snapshot.serverTime))}
+          </span>{" "}
+          <span className="text-muted-foreground">{agent.reason}</span>
         </p>
         <p className="text-xs text-muted-foreground">
-          {agent.project} · {messages(ROLE_LABEL[agent.role])} ·{" "}
-          {HARNESS_LABEL[agent.harness] ?? agent.harness}
+          {[
+            agent.project || gt`No project`,
+            messages(ROLE_LABEL[agent.role]),
+            HARNESS_LABEL[agent.harness] ?? agent.harness,
+            agent.lastActivityAt &&
+              gt`active ${{ time: ago(snapshot.serverTime - agent.lastActivityAt) }} ago`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
         {agent.permissionMode !== undefined && (
           <p>

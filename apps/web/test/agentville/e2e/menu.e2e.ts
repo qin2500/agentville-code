@@ -39,7 +39,8 @@ test("right-click shows the header, PR link and grouped actions, from list and t
   await openVillage(page);
   const menu = await openMenu(page, LEAD, "API Lead");
   await expect(menu.getByRole("heading")).toContainText("API Lead");
-  await expect(menu).toContainText("Building · demo-app · Lead · Claude Code");
+  await expect(menu).toContainText(/Building · <?\d+[mhd]/);
+  await expect(menu).toContainText(/demo-app · Lead · Claude Code · active <?\d+[mhd] ago/);
   const pr = menu.getByRole("link", { name: "#101" });
   await expect(pr).toHaveAttribute("href", "https://github.com/example/demo-app/pull/101");
   await expect(pr).toHaveAttribute("target", "_blank");
