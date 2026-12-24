@@ -28,6 +28,7 @@ import {
   browserApiCorsExposedHeaders,
   DESKTOP_RENDERER_ORIGINS,
 } from "../httpCors.ts";
+import { stripDesktopOriginHeaders } from "../../../desktop/src/window/RemoteRequestHeaders.ts";
 import * as AgentvilleProxy from "./AgentvilleProxy.ts";
 import { parseEngineBaseUrl } from "./config.ts";
 import { ALL_SCOPES, makeProxyFixture } from "../../testkit/AgentvilleProxyFixture.ts";
@@ -899,30 +900,30 @@ const preflight = (method: string, origin: string | undefined) => ({
   },
 });
 
+/** One route a page may call itself for each method, so a refusal is about the origin. */
+const PAGE_CALLS = [
+  ["GET", "/api/agentville/agents"],
+  ["POST", "/api/agentville/term/a1"],
+  ["PUT", "/api/agentville/world-plan"],
+  // A thread's id is free text, so it can hold either kind of slash.
+  ["PATCH", "/api/agentville/overrides/t3%3Alocal%3Aa%2Fb"],
+  ["DELETE", "/api/agentville/term/t3%3Alocal%3Aa%5Cb"],
+] as const;
+
 it.live("lets the app's own pages use every method across origins, and no other page", () =>
   Effect.gen(function* () {
-    // One route a page may call itself for each method, so a refusal is about the origin.
-    const calls = [
-      ["GET", "/api/agentville/agents"],
-      ["POST", "/api/agentville/term/a1"],
-      ["PUT", "/api/agentville/world-plan"],
-      // A thread's id is free text, so it can hold either kind of slash.
-      ["PATCH", "/api/agentville/overrides/t3%3Alocal%3Aa%2Fb"],
-      ["DELETE", "/api/agentville/term/t3%3Alocal%3Aa%5Cb"],
-    ] as const;
     for (const { mode, config, pages, others } of CORS_MODES) {
       const { engine, issue, send } = yield* makeFixture({ config });
       const { token } = yield* issue(ALL_SCOPES);
       for (const origin of [...pages, ...others, undefined]) {
-        const granted =
-          origin !== undefined && pages.includes(origin)
-            ? { "access-control-allow-origin": origin }
-            : {};
+        // Without an Origin it is the packaged desktop page, or a client that ignores CORS.
+        const page = origin ?? DESKTOP_RENDERER_ORIGINS[0];
+        const granted = pages.includes(page) ? { "access-control-allow-origin": page } : {};
         // The proxy's own Origin check on writes knows the desktop pages, not the dev server's.
         const refused =
           origin !== undefined &&
           !(DESKTOP_RENDERER_ORIGINS as ReadonlyArray<string>).includes(origin);
-        for (const [method, path] of calls) {
+        for (const [method, path] of PAGE_CALLS) {
           const who = `${method} from ${origin}, ${mode}`;
           const asked = yield* send(path, preflight(method, origin));
           expect(asked.status, who).toBe(204);
@@ -939,6 +940,53 @@ it.live("lets the app's own pages use every method across origins, and no other 
           expect(engine.seen.length - before, who).toBe(response.status === 200 ? 1 : 0);
           expect(corsHeaders(response), who).toEqual(granted);
           expect(response.headers.vary, who).toContain("Origin");
+        }
+      }
+    }
+  }),
+);
+
+it.live("lets the packaged desktop page read every answer, and no page shown inside it", () =>
+  Effect.gen(function* () {
+    const { issue, send, port } = yield* makeFixture();
+    const { token } = yield* issue(ALL_SCOPES);
+    const [desktop] = DESKTOP_RENDERER_ORIGINS;
+    const shown = [
+      // Electron names no frame for some requests.
+      { origin: desktop, frame: { parent: null } },
+      { origin: desktop, frame: null },
+      { origin: "null", frame: { parent: {} } },
+      { origin: "null", frame: null },
+      { origin: "https://evil.example", frame: { parent: {} } },
+    ];
+    for (const { origin, frame } of shown) {
+      /** As it leaves the packaged app: through the real policy of its main window. */
+      const ask = (path: string, init: NonNullable<Parameters<typeof send>[1]>) => {
+        const requestHeaders = { ...init.headers, Origin: origin, "Sec-Fetch-Mode": "cors" };
+        const kept = stripDesktopOriginHeaders(
+          { desktopOrigin: desktop, mainWebContentsId: 1, isDevelopment: false },
+          { url: `http://127.0.0.1:${port}${path}`, webContentsId: 1, frame, requestHeaders },
+        );
+        return send(path, { ...init, headers: kept ?? requestHeaders });
+      };
+      const canRead = (response: { readonly headers: NodeHttp.IncomingHttpHeaders }) =>
+        ["*", origin].includes(response.headers["access-control-allow-origin"] ?? "");
+      for (const [method, path] of PAGE_CALLS) {
+        const who = `${method} from ${origin}, frame ${frame && String(frame.parent)}`;
+        const asked = yield* ask(path, preflight(method, undefined));
+        expect(canRead(asked), who).toBe(origin === desktop);
+        expect(asked.headers, who).toMatchObject({ ...ENGINE_PREFLIGHT, vary: "Origin" });
+        const answers = [
+          yield* ask(path, { method, token }),
+          yield* ask(path, { method }),
+          yield* ask("/api/agentville/nope", { method, token }),
+        ];
+        expect(answers.map(canRead), who).toEqual(answers.map(() => origin === desktop));
+        if (origin === desktop) {
+          expect(
+            answers.map(({ status }) => status),
+            who,
+          ).toEqual([200, 401, 404]);
         }
       }
     }
