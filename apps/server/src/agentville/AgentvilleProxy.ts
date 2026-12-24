@@ -46,12 +46,11 @@ import * as ServerConfig from "../config.ts";
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
 import { requestUrl } from "../requestUrl.ts";
 import * as AgentvilleEngine from "./AgentvilleEngine.ts";
-import { AGENTVILLE_VIA, AGENTVILLE_VIA_HEADER } from "./config.ts";
+import { AGENTVILLE_VIA, AGENTVILLE_VIA_HEADER, ARTIFACT_VIEW_PREFIX } from "./config.ts";
 import { takeHumanSecretHash } from "./humanSecret.ts";
 
 const AGENTVILLE_ROUTE_PREFIX = AGENTVILLE_API_PREFIX;
 const AGENTVILLE_STATUS_PATH = `${AGENTVILLE_ROUTE_PREFIX}/_status`;
-const ARTIFACT_VIEW_PREFIX = "/artifact-view";
 
 export type EngineRouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "WS";
 
@@ -615,6 +614,8 @@ const artifactHandler = Effect.gen(function* () {
     return refuse(405, "Method not allowed");
   }
   if (!isLocalClientRequest(request)) return refuseRemote();
+  // An artifact is agent-written and knows its own address: a ticket there would open all the others.
+  if (url.value.searchParams.has("wsTicket")) return refuse(401, "An artifact takes no ticket.");
   const session = yield* authenticateLocal(AuthOrchestrationReadScope);
   if (Option.isNone(session)) return refuseRemote();
   const engine = yield* AgentvilleEngine.AgentvilleEngine;

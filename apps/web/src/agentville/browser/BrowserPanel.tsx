@@ -8,6 +8,9 @@ import { isElectron } from "../../env";
 import { observeResize } from "../../lib/observeResize";
 import { ensureLocalApi } from "../../localApi";
 import { usePrimaryEnvironmentId } from "../../state/environments";
+import { usePanelStore } from "../panel/panelStore";
+import { MIN_BROWSER_W, MIN_LIST_W, MIN_VILLAGE_W } from "../shell/room";
+import { usePeekStore } from "../village/peekStore";
 import { villageStore } from "../village/store";
 import { AddressRefused } from "./AddressRefused";
 import { LiveView, type LiveTab } from "./LiveView";
@@ -247,6 +250,10 @@ function recall(key: string) {
   }
 }
 
+/** The keyboard is in the list, or in a menu or form opened from it. */
+const listInUse = () =>
+  document.activeElement?.closest("#panel, dialog[data-av-menu]") instanceof Element;
+
 /** Agents' requests already opened. Kept across mounts: the store may still hold an old snapshot. */
 const handled = new Set<string>();
 
@@ -257,7 +264,10 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   const [pages, setPages] = useState<Page[]>([]);
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [selected, select] = useState("");
-  const [shown, show] = useState(false);
+  // "waiting": an agent opened a page while someone was using the list that would give way to it.
+  const [state, setState] = useState<"closed" | "waiting" | "open">("closed");
+  const shown = state === "open";
+  const show = (on: boolean) => setState(on ? "open" : "closed");
   const [expanded, setExpanded] = useState(() => recall(EXPANDED_KEY) === "1");
   const [width, setWidth] = useState(() => Number(recall(WIDTH_KEY)) || DEFAULT_WIDTH);
   const [ackError, setAckError] = useState(false);
@@ -274,6 +284,12 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
       setRoom(bar.clientWidth);
     });
   }, []);
+  // Too narrow for the panel, the list and the village at once: the list keeps its 40 px rail, or
+  // the peek becomes a sheet, until this panel closes or the window grows.
+  const tight = room < MIN_BROWSER_W + MIN_LIST_W + MIN_VILLAGE_W;
+  const mode = usePanelStore((s) => s.panelMode);
+  const peek = usePeekStore((s) => s.open);
+  const takesList = expanded || (tight && mode === "docked");
   const live: LiveTab[] = (snapshot?.browsers ?? []).flatMap((b) =>
     b.tabs.map((t) => ({
       ...t,
@@ -286,14 +302,15 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   const active = tabs.find((t) => t.id === selected) ?? tabs[0];
 
   const nextId = useRef(0);
-  const open = useStableCallback((url: string, name?: string | null) => {
+  const open = useStableCallback((url: string, name?: string | null, byAgent = false) => {
     const id = "page-" + nextId.current++;
     setPages((old) => [
       ...old,
       { id, url, title: name || (url ? new URL(url).host : gt`New tab`), named: !!name },
     ]);
     select(id);
-    show(true);
+    const next = byAgent && takesList && listInUse() ? "waiting" : "open";
+    setState((old) => (old === "open" ? old : next));
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Terminal links and village anchors enter the same panel.
@@ -339,12 +356,36 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
     for (const item of [...requests].reverse()) {
       if (handled.has(item.id) || !webUrl(item.url)) continue;
       handled.add(item.id);
-      open(item.url, item.agentName);
+      open(item.url, item.agentName, true);
       void client
         .post("browser/open/ack", { id: item.id }, Schema.Struct({ ok: Schema.Boolean }))
         .catch(() => setAckError(true));
     }
   }, [snapshot, visible, open]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A waiting page opens once the keyboard has left the list.
+  useEffect(() => {
+    if (state !== "waiting") return;
+    const look = () => {
+      // On the panel's own button, the person is about to open it themselves.
+      const { activeElement } = document;
+      if (takesList && (listInUse() || activeElement === toggle.current)) return;
+      setState("open");
+    };
+    // Between leaving one element and reaching the next, the focus is nowhere.
+    let timer = window.setTimeout(look);
+    const moved = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(look);
+    };
+    document.addEventListener("focusin", moved);
+    document.addEventListener("focusout", moved);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("focusin", moved);
+      document.removeEventListener("focusout", moved);
+    };
+  }, [state, takesList]);
 
   function close(id: string) {
     if (live.some((t) => t.id === id)) setDismissed((old) => [...old, id]);
@@ -357,8 +398,16 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   }
   // Hidden, the pages stay mounted: a tab switch or collapse must not reload them or lose history.
   const showing = shown && !covered;
+  const both = !tight && (mode === "docked" || (mode === "full" && peek));
   // Agentville's limits: at most 60%, and the village keeps 360 px where the window allows.
-  const docked = Math.round(Math.max(300, Math.min(width, room * 0.6, room - 360)));
+  const rest = both ? MIN_LIST_W + MIN_VILLAGE_W : 40 + 360;
+  const docked = Math.round(Math.max(MIN_BROWSER_W, Math.min(width, room * 0.6, room - rest)));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The agent panel is another tree; it shows its rail while this holds.
+  useLayoutEffect(() => {
+    if (!showing || !tight) return;
+    usePanelStore.setState({ makeRoom: () => setState("closed") });
+    return () => usePanelStore.setState({ makeRoom: null });
+  }, [showing, tight]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The village page beside the panel makes room for it, as in Agentville.
   useLayoutEffect(() => {
     const page = toggle.current?.closest("main");
@@ -394,7 +443,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
           {!expanded && (
             <input
               type="range"
-              min={300}
+              min={MIN_BROWSER_W}
               max={1400}
               value={width}
               aria-label={gt`Resize browser`}

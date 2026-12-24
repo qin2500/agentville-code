@@ -4,16 +4,20 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { onAgentHash, onVillage, readAgentHash, routeIsInHash, selectAgent } from "../address";
 import { usePanelStore } from "./panelStore";
 
+/**
+ * The agent the page opens on. The desktop app starts without an address, so there the last
+ * selection stands in for it.
+ */
+export const openedAgent = () =>
+  readAgentHash() ?? (routeIsInHash() ? usePanelStore.getState().lastAgentId : null);
+
 export function useAgentHash(
   ready: boolean,
   /** `changed`: the address changed while the page was open, rather than being opened with it. */
   show: (id: string | null, changed: boolean) => void,
 ): void {
-  // Read once, before anything can rewrite the address. The desktop app starts without one, so
-  // there the last selection stands in for it.
-  const [linked] = useState(
-    () => readAgentHash() ?? (routeIsInHash() ? usePanelStore.getState().lastAgentId : null),
-  );
+  // Read once, before anything can rewrite the address.
+  const [linked] = useState(openedAgent);
   const followed = useRef(false);
   const follow = useEffectEvent(show);
 

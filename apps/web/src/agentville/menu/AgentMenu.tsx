@@ -50,10 +50,39 @@ export function AgentMenu() {
       const bounds = element.getBoundingClientRect();
       if (id) openAgentMenu(id, point ?? { x: bounds.left, y: bounds.bottom });
     }
+    // A long press opens the menu under the finger, on a villager's drawing too. Lifting that finger
+    // is not a click on the item that appeared there.
+    let touching = false;
+    let swallow = false;
+    const capture = { ...options, capture: true };
     window.addEventListener(
       "agentville:menu",
-      (event) => setOffer((event as CustomEvent<Offer>).detail),
+      (event) => {
+        swallow = touching;
+        setOffer((event as CustomEvent<Offer>).detail);
+      },
       options,
+    );
+    window.addEventListener(
+      "pointerdown",
+      (event) => {
+        touching = event.pointerType !== "mouse";
+        swallow = false;
+      },
+      capture,
+    );
+    for (const name of ["pointerup", "pointercancel"])
+      window.addEventListener(name, () => (touching = false), capture);
+    window.addEventListener("keydown", () => (swallow = false), capture);
+    window.addEventListener(
+      "click",
+      (event) => {
+        if (!swallow) return;
+        swallow = false;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      capture,
     );
     document.addEventListener(
       "contextmenu",
@@ -103,7 +132,7 @@ export function AgentMenu() {
       options,
     );
     for (const name of ["pointerup", "pointermove", "pointercancel", "scroll"]) {
-      document.addEventListener(name, cancel, { ...options, capture: true });
+      document.addEventListener(name, cancel, capture);
     }
     return () => {
       cancel();

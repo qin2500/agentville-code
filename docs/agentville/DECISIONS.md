@@ -41,12 +41,14 @@ These amend PLAN.md. Where they disagree, this file wins.
   the engine's own.
 - In v1, what stops agents from acting on sessions that are not theirs is the engine's ownership
   registry (Keystone change 2), not this header and not the proxy.
-- The desktop page is on another origin than the server, so `/api/agentville` has its own CORS answer
-  (`agentville/apiCors.ts`): GET, POST, PUT, PATCH and DELETE, for the desktop page and, in dev, the
-  dev page. Every other origin gets no grant, `null` (artifact pages) included. The packaged app
-  removes its page's Origin (`RemoteRequestHeaders.ts`), so a request without one gets that page's
-  name, never `*`. The person-only header is never listed, and the proxy checks each request as
-  before.
+- The desktop page is on another origin than the server, so `/api/agentville` and `/artifact-view` have their
+  own CORS answer (`agentville/apiCors.ts`): GET, POST, PUT, PATCH and DELETE, for the desktop page
+  and, in dev, the dev page. Every other origin gets no grant, `null` (artifact pages) included. The
+  packaged app removes its page's Origin (`RemoteRequestHeaders.ts`), so a request without one gets
+  that page's name, never `*`. The person-only header is never listed, and the proxy checks each
+  request as before.
+- An artifact is read signed in, never with a `wsTicket`: the page would know the ticket from its own
+  address, and could read every other artifact with it.
 
 ## SSH hosts: our own install only (2026-12-23)
 
@@ -118,6 +120,25 @@ text left in English. For the owner to decide: change that rule to "translate in
   its name tag, as it does from the docked panel. A later resize, and the first fit when nobody
   asked for an agent, work as in Agentville.
 
+## Messages reach the person on every page (2026-12-23)
+
+- `AgentvilleHost` stands beside the router's pages in `AppRoot`. It draws the gateway's pop-up once
+  and raises its notifications on every page a signed-in person can open. The village's top bar only
+  has the button. Whatever must reach the person anywhere belongs there, not in a top bar control.
+- `TopLayer` keeps the pop-up usable over dialogs, in full screen and in a thread's own window. A
+  message that arrives over a full-screen video ends full screen, because nothing can be drawn on it.
+- With several browser windows each one shows the card, since any of them may be the one in use. The
+  notification comes once, and a decision in one window clears the card in the others.
+- `EngineNotices` does the same for what else the top bar tells: an automatic account switch and the
+  account notice, once each, and, away from the village, a notice that stays while the engine is
+  gone, agents are paused or were lost in a restart, or accounts can't be switched.
+- **Open, for the owner:** the engine starts the countdown when the agent asks, not when the card
+  has been seen. A hidden page asks every 15 s (`agentsStore.ts`), and Chromium slows it further
+  after five minutes, so a short countdown can end before anyone could answer. A countdown that
+  starts on sight needs a change in the engine: `autoAt` in `server/auto-send.mjs` counts from
+  `createdAt`, and would count from a new "seen" time that the page reports. The page would report it
+  in `GatewayHost`, where a new message arrives, once the card is drawn in a visible window.
+
 ## What still points at T3 Code (2026-12-23)
 
 - **Reports are off.** Triage, agent feedback, bug report links and the star prompt act on T3 Code's public
@@ -145,22 +166,3 @@ text left in English. For the owner to decide: change that rule to "translate in
 - **Terms and liability.** The custom frontend window links to T3 Tools' terms of service and their limit of
   liability (`DesktopFrontendPages.ts`). Those terms don't cover this fork. We need our own text, or none,
   first.
-
-## Messages reach the person on every page (2026-12-23)
-
-- `AgentvilleHost` stands beside the router's pages in `AppRoot`. It draws the gateway's pop-up once
-  and raises its notifications on every page a signed-in person can open. The village's top bar only
-  has the button. Whatever must reach the person anywhere belongs there, not in a top bar control.
-- `TopLayer` keeps the pop-up usable over dialogs, in full screen and in a thread's own window. A
-  message that arrives over a full-screen video ends full screen, because nothing can be drawn on it.
-- With several browser windows each one shows the card, since any of them may be the one in use. The
-  notification comes once, and a decision in one window clears the card in the others.
-- `EngineNotices` does the same for what else the top bar tells: an automatic account switch and the
-  account notice, once each, and, away from the village, a notice that stays while the engine is
-  gone, agents are paused or were lost in a restart, or accounts can't be switched.
-- **Open, for the owner:** the engine starts the countdown when the agent asks, not when the card
-  has been seen. A hidden page asks every 15 s (`agentsStore.ts`), and Chromium slows it further
-  after five minutes, so a short countdown can end before anyone could answer. A countdown that
-  starts on sight needs a change in the engine: `autoAt` in `server/auto-send.mjs` counts from
-  `createdAt`, and would count from a new "seen" time that the page reports. The page would report it
-  in `GatewayHost`, where a new message arrives, once the card is drawn in a visible window.

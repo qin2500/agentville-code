@@ -7,6 +7,7 @@ import { icon } from "../../../../../packages/agentville-engine/upstream/web/src
 import { observeResize } from "../../lib/observeResize";
 import { DockSheet } from "../dock/DockSheet";
 import { activateAgent, switchOpenTerminal } from "../menu/activate";
+import { openedAgent } from "../panel/useAgentHash";
 import { OPEN_DIALOG, OWNS_KEYS } from "../panel/usePanelKeys";
 import { onAgentHash, readAgentHash, selectAgent } from "../address";
 import { openAgentMenu } from "../menu/events";
@@ -30,7 +31,7 @@ type PanelState = {
 const [panel] = Object.values(
   import.meta.glob<{
     getState(): PanelState;
-    subscribe(listener: () => void): () => void;
+    subscribe(listener: (state: PanelState, previous: PanelState) => void): () => void;
   }>("../panel/panelStore.ts", { eager: true, import: "usePanelStore" }),
 );
 type Props = { covered?: boolean; peek?: boolean };
@@ -58,9 +59,15 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const controls = useRef<ReturnType<typeof createVillage> | null>(null);
-  // "Show in village" was asked for and the camera has not left yet. A ref: from the full panel
-  // the ask comes to a village that a new one, laid out in the room made for it, replaces.
-  const flight = useRef(false);
+  // A link to an agent or "Show in village" asks for a flight, and the camera has not left yet. A
+  // ref: from the full panel the ask comes to a village that a new one, laid out in the room made
+  // for it, replaces.
+  const [linked] = useState(() => {
+    const id = peek ? null : openedAgent();
+    // Coming back to the village with this agent still selected keeps the camera where it was.
+    return id !== null && id !== panel?.getState().selectedId;
+  });
+  const flight = useRef(linked);
   const [zen, setZen] = useState(false);
   const { open: column, setOpen: setColumn } = usePeekStore();
   const [empty, setEmpty] = useState(false);
@@ -181,7 +188,9 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       update();
     }
     function reveal() {
-      selected = readAgentHash();
+      const id = readAgentHash();
+      const { snapshot } = villageStore.getState();
+      selected = !snapshot || snapshot.agents.some((item) => item.id === id) ? id : null;
       pendingSelect = Boolean(selected);
       // "Show in village" from the full panel makes room for the village, as in Agentville.
       // Select first: the panel's listener would otherwise put its old selection back.
@@ -239,9 +248,11 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     motion.addEventListener("change", changeMotion);
     const stopPanel = peek
       ? undefined
-      : panel?.subscribe(() => {
-          const state = panel.getState();
+      : panel?.subscribe((state, previous) => {
           if (selected === state.selectedId && showHidden === state.filters.showHidden) return;
+          // Until the panel has followed the address, its empty selection says nothing.
+          if (state.selectedId === previous.selectedId && showHidden === state.filters.showHidden)
+            return;
           if (selected !== state.selectedId) flight.current = false;
           selected = state.selectedId;
           showHidden = state.filters.showHidden;
