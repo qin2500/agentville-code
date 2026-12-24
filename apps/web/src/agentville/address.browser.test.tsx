@@ -11,7 +11,9 @@ import { openApp } from "../../test/openApp";
 import { clearWorldLink, readWorldLink } from "./address";
 import { usePanelStore } from "./panel/panelStore";
 import { goToAgent } from "./panel/useAgentHash";
-// Loaded with the file, so the first test does not wait for the route's code.
+// Loaded with the file, so the first test does not wait for the routes' code: 580 files with the
+// chat's, up to 10 s on a busy machine.
+import "../components/ThreadRouteView";
 import "./shell/VillagePage";
 import { paritySnapshot } from "./village/parity.fixture";
 import { settled, type Canvas } from "./village/testing/mountVillage";
