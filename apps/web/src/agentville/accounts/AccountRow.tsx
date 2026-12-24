@@ -241,6 +241,7 @@ export function AccountRow({
     }
   }, [editMode]);
 
+  const signedOut = showUsage && needsSignIn(usage);
   const reset = resetSummary(usage?.resets, timestamp, m, locale);
   const glow =
     showUsage && !active
@@ -248,7 +249,7 @@ export function AccountRow({
       : null;
   const glowState = glow
     ? glow.state
-    : active
+    : active && !signedOut
       ? "active"
       : showUsage && usage && !usage.error
         ? "ready"
@@ -366,10 +367,16 @@ export function AccountRow({
         {/* Together, so a long name is cut short instead of wrapping below its dot. */}
         <span className="flex min-w-0 max-w-full items-center gap-x-1.5">
           <span
-            aria-label={active ? gt`Active` : gt`Not active`}
+            aria-label={
+              !active ? gt`Not active` : signedOut ? gt`Active, not signed in` : gt`Active`
+            }
             className={cn(
               "size-2 shrink-0 rounded-full border",
-              active ? "border-success bg-success" : "border-border bg-muted",
+              !active
+                ? "border-border bg-muted"
+                : signedOut
+                  ? "border-destructive bg-destructive"
+                  : "border-success bg-success",
             )}
             role="img"
           />

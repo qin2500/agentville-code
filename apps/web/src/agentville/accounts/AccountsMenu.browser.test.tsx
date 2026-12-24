@@ -1147,21 +1147,31 @@ describe("adding accounts of two providers", () => {
       .toMatchTextContent("out until Wed");
   });
 
-  it("signs a Gemini account in again with Gemini, not Claude [parity:F2]", async () => {
+  it("offers a signed-out Gemini account Gemini's sign-in, and does not show it as working [parity:F2]", async () => {
+    const gemini = list.byProvider!.gemini!;
     const { state, api } = createMockBackend({
-      list: { ...list, adding: true },
-      usage: [{ id: "G", error: "Couldn't refresh the login" }],
+      list: {
+        ...list,
+        adding: true,
+        byProvider: {
+          gemini: { ...gemini, accounts: gemini.accounts.map((a) => ({ ...a, active: true })) },
+        },
+      },
+      usage: [{ id: "G", error: "Not signed in to Antigravity" }],
     });
     await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
     await page.getByCss("[data-acct-trigger]").click();
+    const row = menu.getByCss('[data-row="G"]');
+    await expect.element(row.getByRole("img", { name: "Active, not signed in" })).toBeVisible();
+    await expect.element(row).not.toHaveAttribute("data-glow");
     // Claude's pending sign-in does not hold Gemini's button back.
     await menu.getByRole("button", { name: "Sign in again as g@example.com" }).click();
-    await expect.element(steps.getByText(providers.gemini.step, { exact: true })).toBeVisible();
+    await expect.element(steps.getByText(providers.gemini.step, { exact: true })).toBeInViewport();
     expect(state.addStarts).toEqual([{ provider: "gemini" }]);
   });
 });
 
-describe("an error of a menu taller than the window", () => {
+describe("a menu taller than the window", () => {
   const list: AccountsListResponse = {
     active: "acct0",
     pool: { available: false },
@@ -1263,6 +1273,20 @@ describe("an error of a menu taller than the window", () => {
       expect(page.getByText(message, { exact: true }).elements()).toHaveLength(1);
     },
   );
+
+  it("goes to the step that signs an account in again [parity:F2]", async () => {
+    await page.viewport(1000, 600);
+    const { api } = createMockBackend({
+      list,
+      usage: [{ id: "acct0", error: "Login expired — sign in again" }],
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    await menu.getByRole("button", { name: "Sign in again as account0@example.com" }).click();
+    const finish = menu.getByRole("button", { name: "I've logged in" });
+    await expect.element(finish).toHaveFocus();
+    await expect.element(finish).toBeInViewport();
+  });
 
   it("says it in a notice when the menu was closed meanwhile [parity:F3]", async () => {
     const answer = Promise.withResolvers<void>();

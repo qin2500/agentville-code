@@ -456,7 +456,7 @@ const isLoginExpired = (usage: Pick<AccountUsageEntry, "error"> | null | undefin
 export const needsSignIn = (usage: Pick<AccountUsageEntry, "error"> | null | undefined): boolean =>
   isLoginExpired(usage) ||
   (typeof usage?.error === "string" &&
-    /^(Couldn't refresh the login|Saved login is missing)/.test(usage.error));
+    /^(Couldn't refresh the login|Saved login is missing|Not signed in)/.test(usage.error));
 
 export function reserveValidation(
   value: string,

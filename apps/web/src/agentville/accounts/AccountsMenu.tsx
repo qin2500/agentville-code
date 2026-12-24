@@ -776,7 +776,13 @@ export function AccountsMenu({
               ) : null}
               {showError("add:claude")}
               <div className="flex flex-wrap gap-2">
-                <Button disabled={Boolean(working)} onClick={() => onAddFinish("claude")} size="xs">
+                <Button
+                  // Brings the step into view, as the name field does for a new account.
+                  autoFocus={Boolean(reloginAccount)}
+                  disabled={Boolean(working)}
+                  onClick={() => onAddFinish("claude")}
+                  size="xs"
+                >
                   {working === "finish" && addProvider === "claude" ? (
                     <T>Saving…</T>
                   ) : (

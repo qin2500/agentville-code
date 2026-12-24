@@ -13276,6 +13276,7 @@
   "562859fa3d62368f": [["name"], " (actif) : appuyez sur la touche menu contextuel ou sur Shift+F10 pour les actions"],
   "81ee176c8cbccad1": [["name"], " : appuyez sur la touche menu contextuel ou sur Shift+F10 pour les actions"],
   "403854ff7df0940a": "Inactif",
+  "b578283eaea7d772": "Actif, non connecté",
   "f85e02efc13d26e0": ["Basculer vers ", ["name"]],
   "263a68303cccdf1c": ["Actions pour ", ["name"]],
   "ecbf2d0071051656": ["Se reconnecter en tant que ", ["name"]],

@@ -263,6 +263,7 @@ describe("accountMenuItems and helpers [parity:F3] [parity:F4]", () => {
 
     expect(needsSignIn({ error: "Login expired — sign in again" })).toBe(true);
     expect(needsSignIn({ error: "Saved login is missing — add the account again" })).toBe(true);
+    expect(needsSignIn({ error: "Not signed in to Antigravity" })).toBe(true);
     expect(needsSignIn({ error: "Couldn't reach Anthropic" })).toBe(false);
 
     const trouble = computeTrouble(

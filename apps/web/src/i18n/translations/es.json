@@ -13207,6 +13207,7 @@
   "562859fa3d62368f": [["name"], " (activa): pulsa la tecla de menú contextual o Shift+F10 para ver las acciones"],
   "81ee176c8cbccad1": [["name"], ": pulsa la tecla de menú contextual o Shift+F10 para ver las acciones"],
   "403854ff7df0940a": "Inactiva",
+  "b578283eaea7d772": "Activa, sin sesión iniciada",
   "f85e02efc13d26e0": ["Cambiar a ", ["name"]],
   "263a68303cccdf1c": ["Acciones para ", ["name"]],
   "ecbf2d0071051656": ["Volver a iniciar sesión como ", ["name"]],
