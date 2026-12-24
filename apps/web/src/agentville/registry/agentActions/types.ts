@@ -6,6 +6,8 @@ export interface AgentActionContext {
   readonly agent: Agent;
   /** Where the action was offered from. */
   readonly surface: "menu" | "sheet" | "shortcut" | "village";
+  /** For an older, stopped copy: the one that replaced it, when it is there and not hidden. */
+  readonly currentCopy?: Agent | undefined;
 }
 
 /**

@@ -3,6 +3,7 @@ import { getMessages, msg, type Msg } from "gt-react";
 import { toastManager } from "~/components/ui/toast";
 import { accountsApi } from "../../accounts/api";
 import { formatApiError } from "../../accounts/logic";
+import { isOlderCopy } from "../../panel/model";
 import type { AgentAction } from "./types";
 
 /** Custom window event that opens the top-bar Accounts dropdown from an agent menu action. */
@@ -56,7 +57,8 @@ const actions: ReadonlyArray<AgentAction> = [
     id: "account.switch",
     label: msg({ context: "Agent menu" })`Switch account…` as Msg,
     group: "account",
-    when: ({ agent }) => agent.harness === "claude-code",
+    // On an older copy it could start that session again, beside the current one.
+    when: ({ agent }) => agent.harness === "claude-code" && !isOlderCopy(agent),
     run: () => {
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent(OPEN_ACCOUNTS_MENU_EVENT));

@@ -136,6 +136,13 @@ export const clock = (timestamp: number): string =>
 export const shortId = (id: string): string =>
   (id.includes(":sub:") ? id.split(":sub:").pop()! : id.slice(id.indexOf(":") + 1)).slice(0, 8);
 
+/** A relaunched job leaves its old, stopped copy behind. The engine hides that one by itself. */
+export const isOlderCopy = (agent: Agent): boolean => Boolean(agent.replacedBy) && !agent.live;
+
+/** The copy that replaced an older one, if the engine still lists it. */
+export const currentCopy = (agent: Agent, agents: ReadonlyArray<Agent> = []): Agent | undefined =>
+  isOlderCopy(agent) ? agents.find((item) => item.id === agent.replacedBy) : undefined;
+
 export function changesLabel(c: AgentChanges): string | Msg {
   const added = (c.added || 0).toLocaleString();
   const removed = (c.removed || 0).toLocaleString();

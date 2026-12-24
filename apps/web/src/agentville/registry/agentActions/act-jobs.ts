@@ -2,6 +2,7 @@ import { ActionSuccess } from "@t3tools/agentville-client";
 import { msg, type Msg } from "gt-react";
 import { canOpen, useLaunch } from "../../launch/actions";
 import { openBlock } from "../../menu/activate";
+import { isOlderCopy } from "../../panel/model";
 import { villageClient, villageStore } from "../../village/store";
 import type { AgentAction, AgentActionContext } from "./types";
 
@@ -67,7 +68,9 @@ export default [
       ctx.agent.harness === "claude-code" &&
       !!ctx.agent.jobId &&
       typeof ctx.agent.permissionMode === "string" &&
-      ctx.agent.permissionMode !== "bypassPermissions",
+      ctx.agent.permissionMode !== "bypassPermissions" &&
+      // It restarts the job: an older copy would run again, beside the current one.
+      !isOlderCopy(ctx.agent),
     run: ({ agent }) => useLaunch.setState({ request: { kind: "bypass", agent } }),
   },
   {
