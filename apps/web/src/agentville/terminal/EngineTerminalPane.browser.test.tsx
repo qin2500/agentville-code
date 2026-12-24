@@ -177,6 +177,86 @@ it("copy a selection, and paste bracketed when the app asked for it", async () =
   await vi.waitFor(() => expect(pane.socket().typed).toContain("\x1b[200~pasted\x1b[201~"));
 });
 
+it.each(["MacIntel", "Win32", "Linux x86_64"])(
+  "[parity:B11] on %s nothing typed with Cmd or the Windows key reaches the session",
+  async (platform) => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+    using engine = engineFixture();
+    const { fake } = engine;
+    // Once at a shell's prompt, once in a full-screen app that asks the Kitty keyboard for
+    // everything (releases and modifiers too).
+    for (const [agentId, screen] of [
+      ["shell", "$ "],
+      ["app", "\x1b[?1049h\x1b[>31u> "],
+    ] as const) {
+      fake.snapshot = () => screen;
+      await using pane = await mountPane(fake, agentId);
+      const typed = () => pane.socket().typed.join("");
+      await userEvent.keyboard("ok");
+      await vi.waitFor(() => expect(typed()).toMatch(/k|107;/));
+      const ok = typed();
+      const pressed: KeyboardEvent[] = [];
+      const heard: string[] = [];
+      using listeners = new DisposableStack();
+      const listening = new AbortController();
+      listeners.defer(() => listening.abort());
+      const { signal } = listening;
+      window.addEventListener("keydown", (event) => pressed.push(event), { capture: true, signal });
+      // Where the app's own shortcuts listen.
+      window.addEventListener("keydown", (event) => heard.push(event.key), { signal });
+      for (const key of ["1", "y", "p", "s", "u", "z", "[[", "]", "{Enter}", "{Backspace}"])
+        await userEvent.keyboard(`{Meta>}${key}{/Meta}`);
+      for (const key of ["F", "O", "C", "{ArrowRight}"])
+        await userEvent.keyboard(`{Meta>}{Shift>}${key}{/Shift}{/Meta}`);
+      await userEvent.keyboard("ok");
+      await vi.waitFor(() => expect(typed().length).toBeGreaterThanOrEqual(ok.length * 2));
+      expect(typed()).toBe(ok + ok);
+      // Held on its own, the key still shows the app's shortcut hints.
+      expect(new Set(heard.filter((key) => key !== "o" && key !== "k"))).toEqual(
+        new Set(["Meta", "Shift"]),
+      );
+      const kept = (key: string) =>
+        pressed.find((event) => event.metaKey && event.key === key)!.defaultPrevented;
+      // Outside macOS the browser would put the letter in the text field. On macOS it does not,
+      // and Cmd+R, Cmd+W and Cmd+Q stay the browser's or the app menu's; Cmd+[ would leave.
+      expect(kept("y")).toBe(platform !== "MacIntel");
+      expect(kept("[")).toBe(true);
+    }
+  },
+);
+
+it("[parity:B11] Ctrl keys, Option letters, AltGr and accents still reach the session", async () => {
+  using engine = engineFixture();
+  await using pane = await mountPane(engine.fake);
+  const { input } = pane.handle.terminal!;
+  const typed = () => pane.socket().typed.join("");
+  const press = (key: string, code: string, init: KeyboardEventInit) => {
+    const event = new KeyboardEvent("keydown", {
+      key,
+      code,
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+    input.dispatchEvent(event);
+    return event;
+  };
+  using platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  await userEvent.keyboard("{Control>}y{/Control}{Control>}l{/Control}");
+  press("ø", "KeyO", { altKey: true });
+  // Option+E, then E: a composition.
+  press("Dead", "KeyE", { altKey: true, keyCode: 229 });
+  input.dispatchEvent(new CompositionEvent("compositionstart", { data: "´" }));
+  input.dispatchEvent(new CompositionEvent("compositionend", { data: "é" }));
+  await vi.waitFor(() => expect(typed()).toBe("\x19\x0cøé"));
+  platform.mockReturnValue("Win32");
+  // AltGr+Q on a German keyboard: the browser inserts the character.
+  const at = press("@", "KeyQ", { ctrlKey: true, altKey: true, modifierAltGraph: true });
+  expect(at.defaultPrevented).toBe(false);
+  document.execCommand("insertText", false, "@");
+  await vi.waitFor(() => expect(typed()).toBe("\x19\x0cøé@"));
+});
+
 it("links: a double-click or the primary-modifier click opens them; a plain click does not", async () => {
   using engine = engineFixture();
   const { fake } = engine;

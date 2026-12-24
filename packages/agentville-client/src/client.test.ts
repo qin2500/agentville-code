@@ -36,17 +36,6 @@ describe("createEngineClient", () => {
     }
   });
 
-  it("uses the global fetch when none is given", async () => {
-    const fetch = fakeFetch();
-    vi.stubGlobal("fetch", fetch);
-    try {
-      await createEngineClient({ baseUrl: "/api/agentville" }).get("agents", Ok);
-      expect(fetch).toHaveBeenCalledOnce();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
   it("reports the status and the engine's message", async () => {
     const client = createEngineClient({
       baseUrl: "/x",

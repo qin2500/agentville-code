@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 import { icon } from "../../../../../packages/agentville-engine/upstream/web/src/ui.js";
+import { observeResize } from "../../lib/observeResize";
 import { DockSheet } from "../dock/DockSheet";
 import { activateAgent, switchOpenTerminal } from "../menu/activate";
 import { OPEN_DIALOG, OWNS_KEYS } from "../panel/usePanelKeys";
@@ -56,6 +57,9 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const controls = useRef<ReturnType<typeof createVillage> | null>(null);
+  // "Show in village" was asked for and the camera has not left yet. A ref: from the full panel
+  // the ask comes to a village that a new one, laid out in the room made for it, replaces.
+  const flight = useRef(false);
   const [zen, setZen] = useState(false);
   const { open: column, setOpen: setColumn } = usePeekStore();
   const [empty, setEmpty] = useState(false);
@@ -74,8 +78,9 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     const fps = () => villageFps(still, motion.matches, isPeek);
 
     let selected = peek ? null : (panel?.getState().selectedId ?? readAgentHash());
-    let pendingReveal = Boolean(selected);
+    let pendingSelect = Boolean(selected);
     let showHidden = panel?.getState().filters.showHidden ?? false;
+    let laidOut = false;
     let hideQuiet = localStorage.getItem("va.hideQuiet") !== "false";
     const visible = () =>
       !paused &&
@@ -83,7 +88,8 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       document.visibilityState === "visible" &&
       root.isConnected;
     function select(id: string | null, options?: { pan?: boolean }) {
-      pendingReveal = false;
+      pendingSelect = false;
+      flight.current = false;
       selected = id;
       village.setSelected(id, options);
       if (peek) return;
@@ -100,6 +106,15 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
         select,
         menu: openAgentMenu,
         openPanel: (href = null) => setDock(href),
+        // After each frame. The village fits the whole island when it is built and whenever its size
+        // changes, so a camera sent off before both is called back.
+        render() {
+          if (!flight.current || !laidOut) return;
+          if (!villageStore.getState().snapshot?.agents.some((item) => item.id === selected))
+            return;
+          flight.current = false;
+          queueMicrotask(() => village.setSelected(selected, { pan: true }));
+        },
         showQuiet() {
           localStorage.setItem("va.hideQuiet", "false");
           window.dispatchEvent(new Event("agentville:hide-quiet"));
@@ -129,6 +144,9 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
         moverFps: 0,
       },
     );
+    const stopLayout = observeResize(root, () => {
+      laidOut = true;
+    });
     controls.current = village;
     village.setBubbles(localStorage.getItem("va.bubbles") !== "0");
     pickFromDock.current = (id) => {
@@ -152,9 +170,9 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
           reduceMotion: fps() === 0,
         }),
       );
-      if (pendingReveal && snapshot.agents.some((item) => item.id === selected)) {
-        village.setSelected(selected, { pan: true });
-        pendingReveal = false;
+      if (pendingSelect && snapshot.agents.some((item) => item.id === selected)) {
+        village.setSelected(selected, { pan: false });
+        pendingSelect = false;
       }
     };
     function changeMotion() {
@@ -163,13 +181,14 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     }
     function reveal() {
       selected = readAgentHash();
-      pendingReveal = Boolean(selected);
+      pendingSelect = Boolean(selected);
       // "Show in village" from the full panel makes room for the village, as in Agentville.
       // Select first: the panel's listener would otherwise put its old selection back.
       const revealed = selected;
       panel?.getState().selectAgent(revealed);
       if (revealed && obscured)
         panel?.getState().setPanelMode(window.innerWidth <= 900 ? "collapsed" : "docked");
+      flight.current = Boolean(selected);
       if (!selected) village.setSelected(null);
       update();
     }
@@ -220,6 +239,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       : panel?.subscribe(() => {
           const state = panel.getState();
           if (selected === state.selectedId && showHidden === state.filters.showHidden) return;
+          if (selected !== state.selectedId) flight.current = false;
           selected = state.selectedId;
           showHidden = state.filters.showHidden;
           update();
@@ -237,6 +257,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       pickFromDock.current = null;
       controls.current = null;
       listeners.abort();
+      stopLayout();
       stopPanel?.();
       unsubscribe();
       unsubscribeNotices();

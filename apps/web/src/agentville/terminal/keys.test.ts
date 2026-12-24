@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isTypedInput, terminalKeyAction } from "./keys";
+import { isTypedInput, surfaceUsesMetaKey, terminalKeyAction } from "./keys";
 
 const key = (
   key: string,
@@ -47,6 +47,41 @@ describe("terminalKeyAction (B11)", () => {
     expect(
       terminalKeyAction({ ...key("Escape", { shift: true }), type: "keyup" }, "MacIntel"),
     ).toBeNull();
+  });
+});
+
+describe("surfaceUsesMetaKey (B11)", () => {
+  const idle = { hasSelection: false, alternateScreen: false };
+  const uses = (
+    name: string,
+    mods: Parameters<typeof key>[1] = {},
+    surface: Partial<typeof idle> = {},
+    platform = "MacIntel",
+  ) => surfaceUsesMetaKey(key(name, { meta: true, ...mods }), { ...idle, ...surface }, platform);
+
+  it("select all, paste, and copy only with a selection", () => {
+    expect(uses("a")).toBe(true);
+    expect(uses("v")).toBe(true);
+    expect(uses("V", { shift: true })).toBe(true);
+    expect(uses("c", {}, { hasSelection: true })).toBe(true);
+    expect(uses("c")).toBe(false);
+  });
+
+  it("the jump to the top or bottom, except in a full-screen app, which would be sent the key", () => {
+    expect(uses("Home", { shift: true })).toBe(true);
+    expect(uses("End", { shift: true })).toBe(true);
+    expect(uses("End", { shift: true }, { alternateScreen: true })).toBe(false);
+    expect(uses("Home")).toBe(false);
+  });
+
+  it("no other key, none with Ctrl held too, and none with the Windows key", () => {
+    for (const name of ["1", "y", "r", "Enter", "Backspace", "ArrowLeft"])
+      expect(uses(name), name).toBe(false);
+    for (const name of ["a", "v"]) {
+      expect(uses(name, { ctrl: true }), name).toBe(false);
+      expect(uses(name, {}, {}, "Win32"), name).toBe(false);
+    }
+    expect(uses("c", {}, { hasSelection: true }, "Linux x86_64")).toBe(false);
   });
 });
 

@@ -37,6 +37,8 @@ import "./panel.css";
 
 const MIN_PANEL_W = 320;
 const DEFAULT_PANEL_W = 400;
+/** Where legacy lays the docked panel over the village. */
+const NARROW_ROW_W = 900;
 const SCROLL_HOLD_MS = 3000;
 const SEARCH_DEBOUNCE_MS = 250;
 const INTERACTIVE_SELECTOR =
@@ -304,7 +306,10 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     setEngaged(nextEngaged);
   };
 
-  const maxPanelW = Math.max(MIN_PANEL_W, containerWidth - 160);
+  // What is left for the village. Legacy, with the whole window to itself, leaves it 400 px at
+  // 800 px; here the app's sidebar takes its share too, so a narrow row holds the panel back.
+  const villageW = containerWidth <= NARROW_ROW_W ? 340 : 160;
+  const maxPanelW = Math.max(MIN_PANEL_W, containerWidth - villageW);
   const clampPanelWidth = (w: number): number =>
     Math.round(Math.max(MIN_PANEL_W, Math.min(maxPanelW, w)));
 
@@ -561,11 +566,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   }
 
   const effectiveWidth =
-    panelMode === "docked"
-      ? panelWidth
-        ? clampPanelWidth(panelWidth)
-        : DEFAULT_PANEL_W
-      : undefined;
+    panelMode === "docked" ? clampPanelWidth(panelWidth || DEFAULT_PANEL_W) : undefined;
   const panelStyle = (panelMode === "docked" ? { width: `${effectiveWidth}px` } : undefined) as
     | CSSProperties
     | undefined;

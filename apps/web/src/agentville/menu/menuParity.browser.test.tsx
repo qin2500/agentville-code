@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { ToastProvider } from "../../components/ui/toast";
+import { BrowserPanel } from "../browser/BrowserPanel";
 import { closeAgentTerminal, useMux } from "../mux/store";
 import { AgentvillePanel } from "../panel/AgentvillePanel";
 import {
@@ -16,7 +17,7 @@ import {
 import { AgentsStoreContext, usePanelStore } from "../panel/panelStore";
 import { villageStore } from "../village/store";
 import { AgentMenu } from "./AgentMenu";
-import { openAgentMenu } from "./events";
+import { openAgentMenu, openAgentSheet } from "./events";
 import "../../index.css";
 
 const url = "https://github.com/example/demo/pull/";
@@ -60,6 +61,7 @@ async function renderPanel(list: ReadonlyArray<Agent> = agents, { keepHash = fal
       <div className="flex h-screen">
         <AgentvillePanel />
         <AgentMenu />
+        <BrowserPanel covered={false} />
       </div>
     </AgentsStoreContext>,
     { router: false },
@@ -73,6 +75,27 @@ async function renderPanel(list: ReadonlyArray<Agent> = agents, { keepHash = fal
       if (!keepHash) history.replaceState(null, "", location.pathname + location.search);
     },
   };
+}
+
+/** WCAG contrast of a text colour on layers painted one over the other. */
+function contrast(text: string, ...layers: string[]) {
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  const luminance = () => {
+    const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data, (part) => {
+      const c = part / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const paint = (colour: string) => {
+    context.fillStyle = colour;
+    context.fillRect(0, 0, 1, 1);
+  };
+  layers.forEach(paint);
+  const behind = luminance();
+  paint(text);
+  const front = luminance();
+  return (Math.max(front, behind) + 0.05) / (Math.min(front, behind) + 0.05);
 }
 
 const row = (container: Element, id: string) =>
@@ -97,11 +120,48 @@ describe("agent menu", () => {
     const colorOf = (i: number) => getComputedStyle(chips[i]!).color;
     // Failing checks, open and merged each look different.
     expect(new Set([colorOf(0), colorOf(1), colorOf(2)]).size).toBe(3);
-    // Following a link leaves the menu behind.
-    chips[0]!.addEventListener("click", (event) => event.preventDefault());
-    chips[0]!.click();
-    await vi.waitFor(() => expect(menu()).toBeNull());
   });
+
+  it.each(["menu", "sheet"])(
+    "[parity:A10] finding V30: a chip in the %s opens its page in view, not behind it",
+    async (surface) => {
+      resetPanelState("docked");
+      const href = `${location.origin}/favicon.ico`;
+      await using screen = await renderPanel([
+        makeAgent({ id: "local", prs: [{ id: "5", href, state: "open" }] }),
+      ]);
+      const opener = row(screen.container, "local")!;
+      opener.focus();
+      if (surface === "menu") openAgentMenu("local", { x: 10, y: 10 });
+      else openAgentSheet("local");
+      await vi.waitFor(() => expect(menu()?.querySelector("[data-av-pr]")).toBeTruthy());
+      await userEvent.click(menu().querySelector("[data-av-pr]")!);
+      await vi.waitFor(() =>
+        expect(document.querySelector<HTMLIFrameElement>("aside iframe")?.src).toBe(href),
+      );
+      await vi.waitFor(() => expect(menu()).toBeNull());
+      expect(document.activeElement).toBe(opener);
+    },
+  );
+
+  it.each(["light", "dark"])(
+    "[parity:A10] finding V30: every PR chip is readable in the %s theme",
+    async (theme) => {
+      resetPanelState("docked");
+      const root = document.documentElement;
+      const dark = root.classList.contains("dark");
+      using _theme = { [Symbol.dispose]: () => void root.classList.toggle("dark", dark) };
+      root.classList.toggle("dark", theme === "dark");
+      await using _screen = await renderPanel();
+      openAgentMenu("prs", { x: 10, y: 10 });
+      await vi.waitFor(() => expect(menu()?.querySelectorAll("[data-av-pr]")).toHaveLength(4));
+      for (const chip of menu().querySelectorAll("[data-av-pr]")) {
+        const { color, backgroundColor } = getComputedStyle(chip);
+        const [popover, muted] = [getComputedStyle(menu()).backgroundColor, backgroundColor];
+        expect(contrast(color, popover, muted), chip.textContent!).toBeGreaterThan(4.5);
+      }
+    },
+  );
 
   it("[parity:D7] picks a swatch without closing: arrows move, Enter picks, the header tints", async () => {
     resetPanelState("docked");

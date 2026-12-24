@@ -2,7 +2,6 @@
  * Typed HTTP client for the Accounts menu and switch dialog (`/api/agentville/*`).
  * Returns discriminated Result objects so callers handle errors without throwing.
  */
-// oxlint-disable effecttsgo/global-fetch -- plain browser/Node HTTP wrapper, no Effect runtime.
 import {
   ACCOUNT_STATUS_PATH,
   ACCOUNT_SWITCH_PATH,
@@ -68,7 +67,8 @@ export type AccountsApiResult<T> =
 
 export interface AccountsApiOptions {
   readonly baseUrl?: string;
-  readonly fetch?: typeof globalThis.fetch;
+  /** No default: a plain fetch works in a browser and never reaches the server on desktop. */
+  readonly fetch: typeof globalThis.fetch;
 }
 
 const DEFAULT_BASE_URL = "/api/agentville";
@@ -97,15 +97,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function createAccountsApi(options: AccountsApiOptions = {}) {
+export function createAccountsApi(options: AccountsApiOptions) {
   const base = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+  const send = options.fetch;
 
   async function request<A>(
     path: string,
     decode: (input: unknown) => ReturnType<typeof decodeUnknown>,
     init: RequestInit = {},
   ): Promise<AccountsApiResult<A>> {
-    const send = options.fetch ?? ((input, sendInit) => globalThis.fetch(input, sendInit));
     let response: Response;
     try {
       response = await send(`${base}/${path.replace(/^\/+/, "")}`, {
@@ -261,5 +261,3 @@ export function createAccountsApi(options: AccountsApiOptions = {}) {
 }
 
 export type AccountsApi = ReturnType<typeof createAccountsApi>;
-
-export const accountsApi: AccountsApi = createAccountsApi();

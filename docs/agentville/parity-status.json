@@ -72,7 +72,7 @@
       "apps/web/src/agentville/menu/menu.engine.test.ts",
       "apps/web/src/agentville/menu/menuParity.browser.test.tsx"
     ],
-    "note": "Chips show state, checks and review, from the Claude Code cache and the engine's live gh polling (fake gh in the test)."
+    "note": "Chips show state, checks and review, from the Claude Code cache and the engine's live gh polling (fake gh in the test), readable in both themes. A chip in the menu or the sheet opens its page in the Browser panel and leaves the menu, as in Agentville."
   },
   "A11": {
     "status": "done",
@@ -181,7 +181,7 @@
       "apps/web/src/agentville/mux/keys.test.ts",
       "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
     ],
-    "note": "Typing while scrolled back jumps to the bottom. The app's shortcuts stay quiet in an engine terminal. A selection can start in the first column."
+    "note": "Typing while scrolled back jumps to the bottom. The app's shortcuts stay quiet in an engine terminal. A selection can start in the first column. Nothing pressed with Cmd or the Windows key reaches the session unless it is a shortcut or a paste, at a prompt and in a full-screen app with the Kitty keyboard; Ctrl keys, Option letters, AltGr and accents still do."
   },
   "B12": {
     "status": "done",
@@ -305,11 +305,12 @@
     "status": "done",
     "wp": "VIL-A",
     "evidence": [
+      "apps/web/src/agentville/village/showInVillage.browser.test.tsx",
       "apps/web/src/agentville/village/parity.browser.test.tsx",
       "apps/web/src/agentville/village/realEngine.browser.test.tsx",
       "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"
     ],
-    "note": "Click and list selection both ways, right-click menu, Alt name tags, Show in village from the full panel; selection, menu and names also on the real vendored engine's fleet. Double-click opening the terminal is covered by the canvas test."
+    "note": "Click and list selection both ways, right-click menu, Alt name tags; selection, menu and names also on the real vendored engine's fleet. Show in village flies to the agent from every way in, on purpose unlike Agentville (DECISIONS.md)."
   },
   "C5": {
     "status": "done",
@@ -477,8 +478,10 @@
     "wp": "PANEL-A",
     "evidence": [
       "apps/web/src/agentville/panel/classifyMatrix.browser.test.tsx",
-      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
-    ]
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx",
+      "apps/web/src/agentville/village/parity.browser.test.tsx"
+    ],
+    "note": "In a row of 900 px or less the docked panel leaves the village 340 px, down to its own 320 px minimum: beside the app's sidebar at 800 px that is 272 px of village with the whole island in view. Agentville lays the panel over the village there."
   },
   "D11": {
     "status": "done",
@@ -600,8 +603,10 @@
     "wp": "BROWSE",
     "evidence": [
       "apps/web/src/agentville/artifacts/ArtifactFrame.test.tsx",
-      "apps/web/src/agentville/artifacts/inline.browser.test.ts"
-    ]
+      "apps/web/src/agentville/artifacts/inline.browser.test.ts",
+      "apps/web/src/agentville/artifacts/Artifacts.browser.test.tsx"
+    ],
+    "note": "In the desktop app, Open on claude.ai opens the page in the Browser panel and leaves the Artifacts window; Agentville keeps its viewer on top of the page. Tested in a browser; not yet checked in the packaged app."
   },
   "E11": {
     "status": "done",

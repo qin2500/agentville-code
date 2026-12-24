@@ -186,6 +186,7 @@ describe("the page's person-only decisions", () => {
     ["a frame that is gone", DECIDE, { sender: { id: 1 }, senderFrame: null }],
     ["no event", DECIDE, undefined],
     ["a route for any client", { method: "POST", path: "/gateway/outbox/hold" }, frame(APP_PAGE)],
+    ["a decision with a query", { ...DECIDE, path: `${DECIDE.path}?x` }, frame(APP_PAGE)],
     ["a terminal", { method: "POST", path: "/term/a1" }, frame(APP_PAGE)],
     ["a path that leaves the list", { method: "DELETE", path: "/accounts/.." }, frame(APP_PAGE)],
     ["another method", { method: "GET", path: "/accounts/acct-1" }, frame(APP_PAGE)],

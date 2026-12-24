@@ -320,6 +320,8 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
       if (bridge.open(href)) {
         event.preventDefault();
         event.stopPropagation();
+        // A modal would stay over the page it opened: leave it, as Esc does.
+        link.closest("dialog")?.requestClose();
       }
     }
     document.addEventListener("click", click, true);

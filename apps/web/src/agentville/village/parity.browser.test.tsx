@@ -553,6 +553,26 @@ it("[parity:C4] village finding F2: keeps the whole top bar inside an 800 px win
   }, slow);
 });
 
+it("[parity:D10] finding V40: docked beside the app's sidebar at 800 px, the panel leaves the village room", async () => {
+  setup();
+  await using view = await mount({ panel: "docked", width: 800, left: 208 });
+  const canvas = await view.canvas();
+  await settled(canvas);
+  const panel = view.screen.container.querySelector<HTMLElement>("#panel")!;
+  const widths = () => [panel, canvas].map((node) => node.getBoundingClientRect().width);
+  await vi.waitFor(() => expect(widths()).toEqual([320, 272]), slow);
+  await shot("dock-800-sidebar");
+  for (const { name, rect } of canvas.describe().projects) {
+    expect(rect.x, name).toBeGreaterThanOrEqual(0);
+    expect(rect.x + rect.w, name).toBeLessThanOrEqual(272);
+  }
+  // A wide panel saved in a wide window is held back here, and comes back there.
+  usePanelStore.getState().setPanelWidth(560);
+  await vi.waitFor(() => expect(widths()).toEqual([320, 272]), slow);
+  await page.viewport(1440, 900);
+  await vi.waitFor(() => expect(widths()).toEqual([560, 1440 - 208 - 560]), slow);
+});
+
 it("[parity:C3] village finding F3: signs show an icon and colour per status, long names stay short", async () => {
   setup();
   await using view = await mount();

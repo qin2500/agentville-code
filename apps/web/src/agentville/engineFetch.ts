@@ -17,6 +17,8 @@ import {
 
 const EMPTY_STATUSES = new Set([204, 205, 304]);
 
+const pathOf = (address: string) => address.split("?", 1)[0]!;
+
 async function sendHumanAction(
   method: string,
   path: string,
@@ -25,7 +27,8 @@ async function sendHumanAction(
   const bridge = window.desktopBridge?.agentville;
   if (!bridge || !path.startsWith(AGENTVILLE_API_PREFIX)) return null;
   const enginePath = path.slice(AGENTVILLE_API_PREFIX.length);
-  if (!isAgentvilleHumanAction(method, enginePath)) return null;
+  // The main process refuses one with a query. Better that than an ordinary request from here.
+  if (!isAgentvilleHumanAction(method, pathOf(enginePath))) return null;
   init?.signal?.throwIfAborted();
   const answer = await bridge.humanAction({
     method: method as "POST" | "PUT" | "PATCH" | "DELETE",
@@ -39,10 +42,12 @@ async function sendHumanAction(
   });
 }
 
-/** `path` starts at the server's root, such as `/api/agentville/agents`. */
+/** `path` starts at the server's root, such as `/api/agentville/agents`, and may have a query. */
 export async function engineFetch(path: string, init?: RequestInit): Promise<Response> {
   if (!isElectron) return fetch(path, init);
-  const url = new URL(resolvePrimaryEnvironmentHttpUrl(path));
+  // The resolver takes a path only: it would escape the "?" of a query.
+  const pathname = pathOf(path);
+  const url = new URL(resolvePrimaryEnvironmentHttpUrl(pathname) + path.slice(pathname.length));
   if (!isLoopbackHostname(url.hostname)) throw new Error("Agentville requires a local server");
   const human = await sendHumanAction(init?.method ?? "GET", path, init);
   if (human) return human;

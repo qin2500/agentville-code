@@ -1,7 +1,7 @@
-import { accountsApi } from "@t3tools/agentville-client";
 import { getMessages, msg, type Msg } from "gt-react";
 
 import { toastManager } from "~/components/ui/toast";
+import { accountsApi } from "../../accounts/api";
 import { formatApiError } from "../../accounts/logic";
 import type { AgentAction } from "./types";
 

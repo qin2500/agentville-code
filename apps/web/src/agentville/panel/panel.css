@@ -307,21 +307,9 @@
   }
 }
 
-/* PR chips in the agent menu; failing checks are amber (needs attention), never red. */
-[data-av-pr="open"] {
-  color: var(--av-building);
-}
-[data-av-pr="merged"] {
-  color: var(--av-waiting);
-}
-[data-av-pr="draft"],
-[data-av-pr="closed"] {
-  color: var(--av-resting);
-}
 [data-av-pr="closed"] {
   text-decoration: line-through;
 }
 [data-av-pr][data-failing="true"] {
-  color: var(--av-stalled);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--av-stalled) 60%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentcolor 60%, transparent);
 }
