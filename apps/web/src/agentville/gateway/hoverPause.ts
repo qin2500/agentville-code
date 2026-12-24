@@ -125,6 +125,7 @@ export function useHoverPause(target: RefObject<HTMLElement | null>, items: read
   }, [hovering, goOn, post]);
 
   return {
+    hovering,
     /** The message with its countdown where this page last put it. */
     shown: (item: Item) => ("id" in item ? resume(item, clocks) : item),
     left: (item: Item) => ("id" in item ? clocks.left[item.id] : undefined),

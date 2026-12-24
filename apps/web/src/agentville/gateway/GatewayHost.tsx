@@ -7,8 +7,11 @@ import { flushSync } from "react-dom";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { villageStore } from "../village/store";
 import { Card } from "./Card";
+import { focusOpener, tabOutOfPopup, useFocusWithin } from "./focus";
 import { useHoverPause } from "./hoverPause";
 import { destination, title, verdict, type Item, type Mail } from "./mail";
+import { useOrder } from "./order";
+import { useOutcomes } from "./outcomes";
 import { idOf, itemsOf, mailOf, useMail, usePopup, useWaiting } from "./popup";
 import { GatewaySettings } from "./Settings";
 import { leaveFullScreenMedia, TopLayer, useUnfold } from "./TopLayer";
@@ -19,22 +22,36 @@ const collapse = (collapsed: boolean) => usePopup.setState({ collapsed });
 function Popup({
   label,
   items,
+  onEscape,
   children,
 }: {
   label: string;
   items: readonly Item[];
-  children: (pause: ReturnType<typeof useHoverPause>) => ReactNode;
+  /** Null where Escape means something else. */
+  onEscape: (() => void) | null;
+  /** Gets the messages with the soonest first, and their countdowns where this page put them. */
+  children: (items: readonly Item[], left: (item: Item) => number | undefined) => ReactNode;
 }) {
   const root = useRef<HTMLElement>(null);
   const pause = useHoverPause(root, items);
+  const focused = useFocusWithin(root);
+  const ordered = useOrder(items.map(pause.shown), pause.hovering || focused);
   return (
     <section
       ref={root}
       id="gw-popup"
       aria-label={label}
       className="max-h-[80vh] max-w-[calc(100vw-24px)] overflow-auto overscroll-contain rounded-xl border bg-popover text-sm text-popover-foreground shadow-xl wrap-anywhere"
+      onKeyDown={(event) => {
+        tabOutOfPopup(event);
+        if (event.key !== "Escape" || event.nativeEvent.isComposing || !onEscape) return;
+        // Not also for a dialog that the pop-up is in front of.
+        event.preventDefault();
+        event.stopPropagation();
+        onEscape();
+      }}
     >
-      {children(pause)}
+      {children(ordered, pause.left)}
     </section>
   );
 }
@@ -46,6 +63,7 @@ export function GatewayHost() {
   const settings = usePopup((state) => state.settings);
   const previous = useRef<Set<string> | null>(null);
   const requested = useRef(false);
+  useOutcomes();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the engine store: a new message opens the pop-up and notifies
   useEffect(() => {
     function arrive() {
@@ -148,9 +166,17 @@ function Mailbox({ mail, waiting }: { mail: typeof Mail.Type; waiting: readonly 
     unfold();
     minimise.current?.focus();
   }
+  function fold() {
+    if (!count) {
+      flushSync(() => usePopup.setState({ settings: false }));
+      return focusOpener();
+    }
+    flushSync(() => collapse(true));
+    pill.current?.focus();
+  }
   return (
-    <Popup label={gt`Gateway`} items={waiting}>
-      {(pause) => (
+    <Popup label={gt`Gateway`} items={waiting} onEscape={count && collapsed ? null : fold}>
+      {(items, left) => (
         <>
           {count > 0 && collapsed && (
             <button ref={pill} type="button" data-minimised="" className="px-4 py-2" onClick={show}>
@@ -175,20 +201,17 @@ function Mailbox({ mail, waiting }: { mail: typeof Mail.Type; waiting: readonly 
                 className="in-data-folded:hidden"
                 onClick={({ detail }) => {
                   // The second click of a double click on "Show", which was here.
-                  if (detail > 1) return;
-                  if (!count) return usePopup.setState({ settings: false });
-                  flushSync(() => collapse(true));
-                  pill.current?.focus();
+                  if (detail <= 1) fold();
                 }}
               >
                 {count ? <T>Minimise</T> : <T>Close</T>}
               </button>
             </header>
-            {waiting.map((item) => (
+            {items.map((item) => (
               <Card
                 key={idOf(item)}
-                item={pause.shown(item)}
-                left={pause.left(item)}
+                item={item}
+                left={left(item)}
                 agents={mail.agents}
                 active={!collapsed}
                 onDone={() =>

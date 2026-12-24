@@ -1,7 +1,9 @@
 import { EngineRequestError } from "@t3tools/agentville-client";
 import { useGT } from "gt-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { DialogTitle } from "../../components/ui/dialog";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { Deliberate } from "../deliberate";
 import { api, broadcast, type Recipient, type Result, type Snapshot } from "./api";
 import { Outcome, toggle } from "./shared";
@@ -10,8 +12,18 @@ type Preview = { confirm: string; text: string; sent: string; recipients: Recipi
 const empty = { name: "", rank: [] as string[], status: [] as string[], project: [] as string[] };
 const ranks = ["boss", "lead", "sub", "solo"];
 
-export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boolean }) {
+export function Messages({
+  snapshot,
+  single,
+  onStepBack,
+}: {
+  snapshot: Snapshot;
+  single: boolean;
+  /** Gets the way back from the review, for Escape: it would close the dialog and lose the text. */
+  onStepBack: (back: (() => void) | null) => void;
+}) {
   const gt = useGT();
+  const message = useRef<HTMLTextAreaElement>(null);
   const [filters, setFilters] = useState(empty);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [target, setTarget] = useState("");
@@ -127,6 +139,21 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
     }
     setBusy(false);
   }
+  function back() {
+    flushSync(() => {
+      setPreview(undefined);
+      setError("");
+    });
+    message.current?.focus();
+  }
+  const reviewing = !!preview && !results;
+  const goBack = useStableCallback(back);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the dialog is outside this component and asks it what Escape means
+  useLayoutEffect(() => {
+    if (!reviewing) return;
+    onStepBack(goBack);
+    return () => onStepBack(null);
+  }, [reviewing, goBack, onStepBack]);
   const n = ids.length;
   const delivered = Object.values(results ?? {}).filter((r) => r.status === "delivered").length;
   const count = preview?.recipients.length ?? 0;
@@ -184,12 +211,7 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
           </ul>
           {!results && (
             <>
-              <button
-                onClick={() => {
-                  setPreview(undefined);
-                  setError("");
-                }}
-              >{gt`Back`}</button>
+              <button onClick={back}>{gt`Back`}</button>
               {changed ? (
                 <>
                   <p role="alert">{gt`Recipients changed. Review the list again.`}</p>
@@ -277,6 +299,7 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
           <label>
             {gt`Message`}
             <textarea
+              ref={message}
               rows={5}
               maxLength={8000}
               value={text}

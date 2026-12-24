@@ -7,7 +7,7 @@ export const START = Date.UTC(2030, 0, 1);
 // The engine here is a mocked fetch, so these prove the page's half of the pause; the e2e suite
 // (test/agentville/e2e/gateway.e2e.ts) proves the rest.
 export function mockEngine(
-  mail: { outbox?: object[]; awaiting?: object[] },
+  mail: { outbox?: object[]; awaiting?: object[]; recent?: object[] },
   pauseStatus = 200,
   /** What other routes answer, and what else `agents` does. */
   others: Readonly<Record<string, object>> = {},
@@ -16,7 +16,7 @@ export function mockEngine(
   const pauses: { ids: string[]; paused: boolean }[] = [];
   /** What was decided, as "approve first". */
   const decisions: string[] = [];
-  const state: Required<typeof mail> = { outbox: [], awaiting: [], ...mail };
+  const state: Required<typeof mail> = { outbox: [], awaiting: [], recent: [], ...mail };
   const request = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
     const path = String(url).replace("/api/agentville/", "");
     if (path === "agents") {
@@ -25,7 +25,6 @@ export function mockEngine(
         name: "Example gateway",
         unread: 0,
         pending: 0,
-        recent: [],
         agents: [
           { id: "lead", name: "Lead", project: "docs", live: true, important: false, talk: 1 },
         ],
