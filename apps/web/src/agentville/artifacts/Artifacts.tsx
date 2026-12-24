@@ -10,10 +10,12 @@ function published(item: Artifact) {
   return /^https:\/\/claude\.ai\/(code\/)?artifact\//.test(item.url);
 }
 
-// Never expose a bearer token or media ticket to scripts in the snapshot.
+/** The saved copy as one document, or null when its file is gone. */
 async function readSnapshot(path: string, signal: AbortSignal) {
   const response = await localFetch(path, { signal });
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error("Snapshot unavailable");
+  // Never expose a bearer token or media ticket to scripts in the snapshot.
   return inlineSnapshot(await response.text(), path, (file) => localFetch(file, { signal }));
 }
 
@@ -34,31 +36,40 @@ export function Artifacts({
   const [error, setError] = useState(false);
   const [viewer, view] = useState<{
     item: Artifact;
-    source: { srcDoc: string };
+    page: { srcDoc: string } | "reading" | "gone" | "failed";
   } | null>(null);
   const pending = useRef<AbortController | null>(null);
   const rows = filterArtifacts(items ?? [], query);
-  async function load(item?: Artifact) {
+  function start() {
     pending.current?.abort();
-    const controller = new AbortController();
-    pending.current = controller;
-    const { signal } = controller;
+    pending.current = new AbortController();
+    return pending.current.signal;
+  }
+  async function load() {
+    const signal = start();
     setError(false);
+    dialog.current?.showModal();
+    onOpenChange(true);
     try {
-      if (!item) {
-        dialog.current?.showModal();
-        onOpenChange(true);
-        const result = await client.get("artifacts", ArtifactList, { signal });
-        if (!signal.aborted) setItems(result.artifacts);
-        return;
-      }
-      const path = snapshotPath(item);
-      if (!path) return;
-      const srcDoc = await readSnapshot(path, signal);
-      if (!signal.aborted) view({ item, source: { srcDoc } });
+      const result = await client.get("artifacts", ArtifactList, { signal });
+      if (!signal.aborted) setItems(result.artifacts);
     } catch {
       if (!signal.aborted) setError(true);
     }
+  }
+  async function open(item: Artifact, path: string) {
+    const signal = start();
+    view({ item, page: "reading" });
+    try {
+      const srcDoc = await readSnapshot(path, signal);
+      if (!signal.aborted) view({ item, page: srcDoc === null ? "gone" : { srcDoc } });
+    } catch {
+      if (!signal.aborted) view({ item, page: "failed" });
+    }
+  }
+  function leave() {
+    pending.current?.abort();
+    view(null);
   }
 
   return (
@@ -73,8 +84,7 @@ export function Artifacts({
         className="m-auto rounded-xl border bg-background text-foreground shadow-xl backdrop:bg-black/40"
         onClose={() => {
           onOpenChange(false);
-          pending.current?.abort();
-          view(null);
+          leave();
         }}
       >
         <div
@@ -86,7 +96,7 @@ export function Artifacts({
         >
           <div className="flex items-center gap-3 border-b p-3">
             {viewer && (
-              <button onClick={() => view(null)}>
+              <button onClick={leave}>
                 ← <T>Artifacts</T>
               </button>
             )}
@@ -108,7 +118,28 @@ export function Artifacts({
             </button>
           </div>
           {viewer ? (
-            <ArtifactFrame title={viewer.item.title || gt`Artifact`} source={viewer.source} />
+            typeof viewer.page === "object" ? (
+              <ArtifactFrame title={viewer.item.title || gt`Artifact`} source={viewer.page} />
+            ) : (
+              <div className="p-3" role={viewer.page === "reading" ? "status" : "alert"}>
+                {viewer.page === "reading" && <T>Reading this artifact…</T>}
+                {viewer.page === "gone" && <T>The saved copy of this artifact is gone.</T>}
+                {viewer.page === "failed" && (
+                  <>
+                    <T>Could not load this artifact.</T>{" "}
+                    <button
+                      className="underline"
+                      onClick={() => {
+                        const path = snapshotPath(viewer.item);
+                        if (path) void open(viewer.item, path);
+                      }}
+                    >
+                      <T>Try again</T>
+                    </button>
+                  </>
+                )}
+              </div>
+            )
           ) : (
             <div className="overflow-auto p-3">
               <input
@@ -146,7 +177,7 @@ export function Artifacts({
                 );
                 const style = "block w-full rounded p-2 text-left hover:bg-muted";
                 return path ? (
-                  <button key={item.id} className={style} onClick={() => void load(item)}>
+                  <button key={item.id} className={style} onClick={() => void open(item, path)}>
                     {label}
                   </button>
                 ) : (
