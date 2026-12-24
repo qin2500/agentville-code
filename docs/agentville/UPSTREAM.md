@@ -49,6 +49,9 @@ Keep the upstream files tracked. After review disable these workflows in the for
 - `release.yml`, `release-desktop.yml`, `publish-aur.yml`, `web-preview.yml`, `desktop-macos-preview*.yml`
 - `pr-*.yml`, `issue-*.yml`, `stale-needs-more-info.yml` and `thread-transfer-report.yml` (upstream CI comment bot)
 
+`agentville.yml` runs the tests beside changed files, the whole desktop suite and the engine's tests. No workflow runs
+the other packages' full suites, so run those by hand after an upstream merge.
+
 ## Parity evidence
 
 Edit `parity-status.json` and run `vp exec node scripts/agentville/parity-report.ts` from the root. Commit the generated Markdown with the JSON. Use repository-relative test paths in `evidence`, one per entry. Tag tests with `[parity:A1]` using the corresponding ID. Record manual checks in `manual` and waiver reasons in `waiver`.
