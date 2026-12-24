@@ -85,5 +85,9 @@ export const ACP_CLIENT = { name: "t3-code", title: "T3 Code" } as const;
 export const AGENTVILLE_CODE_NO_REPORTS_MESSAGE =
   "Agentville Code has no place for problem reports yet, so it doesn't send or file any.";
 export const AGENTVILLE_CODE_UPSTREAM_REPO = "pingdotgg/t3code";
+
+/** Our copy of the guides, for the links in the app. `t3ConnectTroubleshootingUrl` names it too. */
+export const AGENTVILLE_CODE_USER_GUIDES_URL =
+  "https://github.com/qin2500/agentville-code/blob/HEAD/docs/user";
 export const AGENTVILLE_CODE_NO_RELEASES_MESSAGE =
   "Agentville Code updates from its git checkout (see docs/agentville/DEV.md). It does not download releases.";
