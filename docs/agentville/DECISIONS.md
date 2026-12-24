@@ -43,8 +43,10 @@ These amend PLAN.md. Where they disagree, this file wins.
   registry (Keystone change 2), not this header and not the proxy.
 - The desktop page is on another origin than the server, so `/api/agentville` has its own CORS answer
   (`agentville/apiCors.ts`): GET, POST, PUT, PATCH and DELETE, for the desktop page and, in dev, the
-  dev page. Every other origin gets no grant, `null` (artifact pages) included. The person-only
-  header is never listed, and the proxy checks each request as before.
+  dev page. Every other origin gets no grant, `null` (artifact pages) included. The packaged app
+  removes its page's Origin (`RemoteRequestHeaders.ts`), so a request without one gets that page's
+  name, never `*`. The person-only header is never listed, and the proxy checks each request as
+  before.
 
 ## SSH hosts: our own install only (2026-12-23)
 
