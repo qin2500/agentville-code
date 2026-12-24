@@ -257,12 +257,15 @@ const startLocalBackend = Effect.gen(function* () {
     yield* logBootstrapWarning("bootstrap found another server owning the T3 home", {
       owner: Option.getOrNull(owner),
     });
-    yield* (yield* ElectronDialog.ElectronDialog).showErrorBox(
-      m(msg("This T3 home is unavailable")),
-      DesktopHomeOwner.homeOwnedMessage(owner, environment.baseDir),
-    );
-    yield* (yield* ElectronApp.ElectronApp).quit;
-    return false;
+    // Otherwise the backend starts, exits with code 78 and gives the message.
+    if (!DesktopHomeOwner.needsServerRefusal(owner)) {
+      yield* (yield* ElectronDialog.ElectronDialog).showErrorBox(
+        m(msg("This T3 home is unavailable")),
+        DesktopHomeOwner.homeOwnedMessage(owner, environment.baseDir),
+      );
+      yield* (yield* ElectronApp.ElectronApp).quit;
+      return false;
+    }
   }
 
   const backendPortSelection = yield* resolveDesktopBackendPort(environment.configuredBackendPort);

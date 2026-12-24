@@ -48,6 +48,19 @@
     ["flag"],
     "` a cada comando. Después vuelve a abrir T3 Code. También puedes definir otro AGENTVILLE_CODE_HOME y emparejarte con el servidor en ejecución."
   ],
+  "17fd82f12e03c8c4": [
+    "El servicio en segundo plano de ",
+    ["upstream"],
+    ", o el de una compilación anterior de T3 Code, está usando este directorio de T3 (PID ",
+    ["pid"],
+    ", puerto ",
+    ["port"],
+    "). Detenlo con el comando de la app a la que pertenece, `",
+    ["upstreamCommand"],
+    "` o `",
+    ["command"],
+    "`, y vuelve a abrir T3 Code. Para conservar las dos apps, define AGENTVILLE_CODE_HOME con otra carpeta para esta."
+  ],
   "af822707653302e9": [
     "El servicio en segundo plano de T3 Code está usando este directorio de T3 (PID ",
     ["pid"],

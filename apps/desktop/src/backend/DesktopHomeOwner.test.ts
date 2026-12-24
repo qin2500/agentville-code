@@ -202,11 +202,30 @@ describe("DesktopHomeOwner.awaitHomeAvailable", () => {
 describe("DesktopHomeOwner.homeOwnedMessage", () => {
   it("gives a background service owner a stop command that names the T3 home", () => {
     const message = DesktopHomeOwner.homeOwnedMessage(
-      Option.some({ pid: 24684, port: 3773, serviceManaged: true, serverVersion: "0.1.16" }),
+      Option.some({
+        app: "agentville-code",
+        pid: 24684,
+        port: 3773,
+        serviceManaged: true,
+        serverVersion: "0.1.16",
+      }),
       "C:\\Users\\me\\.t3",
     );
+    assert.notInclude(message, "`t3 ");
     assert.match(message, /avcode service uninstall --base-dir \S+/);
     assert.include(message, 'avcode service uninstall --base-dir "C:\\Users\\me\\.t3"');
+  });
+
+  // The record of T3 Code's service has no app name, like that of an older build of ours.
+  it("names both apps' stop commands when a service without an app name holds the folder", () => {
+    const message = DesktopHomeOwner.homeOwnedMessage(
+      Option.some({ pid: 24684, port: 3773, serviceManaged: true, serverVersion: "0.1.16" }),
+      "/srv/t3",
+    );
+    assert.match(message, /^T3 Code's background service, .*\(PID 24684, port 3773\)/u);
+    assert.include(message, '`t3 service uninstall --base-dir "/srv/t3"`');
+    assert.include(message, '`avcode service uninstall --base-dir "/srv/t3"`');
+    assert.include(message, "set AGENTVILLE_CODE_HOME to another folder");
   });
 
   it("names a known home when no owner is recorded, and stays generic when the home is unknown", () => {

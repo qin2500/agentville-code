@@ -48,6 +48,19 @@
     ["flag"],
     "`. Następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne AGENTVILLE_CODE_HOME i sparować się z uruchomionym serwerem."
   ],
+  "17fd82f12e03c8c4": [
+    "Usługa działająca w tle aplikacji ",
+    ["upstream"],
+    " lub starszej kompilacji T3 Code używa tego katalogu domowego T3 (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Zatrzymaj ją poleceniem aplikacji, do której należy, `",
+    ["upstreamCommand"],
+    "` lub `",
+    ["command"],
+    "`, i ponownie otwórz T3 Code. Aby zachować obie aplikacje, ustaw dla tej AGENTVILLE_CODE_HOME na inny folder."
+  ],
   "af822707653302e9": [
     "Usługa w tle T3 Code korzysta z tego katalogu domowego T3 (PID ",
     ["pid"],

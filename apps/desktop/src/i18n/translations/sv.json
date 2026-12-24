@@ -48,6 +48,19 @@
     ["flag"],
     "` till varje kommando. Öppna sedan T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."
   ],
+  "17fd82f12e03c8c4": [
+    "Bakgrundstjänsten för ",
+    ["upstream"],
+    ", eller för ett äldre bygge av T3 Code, använder den här T3-hemkatalogen (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Stoppa den med kommandot för appen den hör till, `",
+    ["upstreamCommand"],
+    "` eller `",
+    ["command"],
+    "`, och öppna T3 Code igen. Om du vill behålla båda apparna anger du en annan mapp för den här i AGENTVILLE_CODE_HOME."
+  ],
   "af822707653302e9": ["T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stoppa den med `", ["command"], "` och öppna T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."],
   "830df8cbf0a2a06c": ["T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], "). Stoppa den med `", ["command"], "` och öppna T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."],
   "85d06925c0d681b4": [

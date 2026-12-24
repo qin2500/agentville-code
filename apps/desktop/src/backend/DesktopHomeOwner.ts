@@ -3,6 +3,8 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 
+import { AGENTVILLE_CODE_RUNTIME_RECORD_APP } from "@t3tools/shared/agentvilleCodeIdentity";
+import { UPSTREAM_CLI_NAME, UPSTREAM_PRODUCT_NAME } from "@t3tools/shared/agentvilleBrand";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -20,12 +22,16 @@ import { BACKEND_QUIT_STOP_TIMEOUT } from "./DesktopBackendManager.ts";
 
 // The fields of the server's `server-runtime.json` that identify the owner of a T3 home.
 const HomeOwnerRuntimeState = Schema.Struct({
+  // Absent from T3 Code's servers and from older builds of ours.
+  app: Schema.optional(Schema.String),
   pid: Schema.Int,
   port: Schema.Int,
   serviceManaged: Schema.optional(Schema.Boolean),
   serverVersion: Schema.optional(Schema.String),
 });
 export type HomeOwner = typeof HomeOwnerRuntimeState.Type;
+
+const isOwnRecord = (owner: HomeOwner) => owner.app === AGENTVILLE_CODE_RUNTIME_RECORD_APP;
 
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 
@@ -242,6 +248,15 @@ export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
 export const upstreamServiceRefusal = (output: string): string | undefined =>
   /\bT3CodeBootServiceError: (.+)/u.exec(output)?.[1]?.trim();
 
+/**
+ * Whether the server has to say who holds the home. It can read which background services are
+ * installed, and exits with the reason. The record names only our own servers.
+ */
+export const needsServerRefusal = Option.match({
+  onNone: () => true,
+  onSome: (owner: HomeOwner) => owner.serviceManaged === true && !isOwnRecord(owner),
+});
+
 /** `baseDir` is the T3 home itself, not its `userdata` state directory. */
 export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: string): string => {
   const uninstallCommand = `avcode service uninstall --base-dir "${baseDir}"`;
@@ -253,6 +268,12 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: strin
         port: String(owner.port),
         version: owner.serverVersion ?? "",
       };
+      if (owner.serviceManaged && !isOwnRecord(owner)) {
+        const upstreamCommand = `${UPSTREAM_CLI_NAME} service uninstall --base-dir "${baseDir}"`;
+        return m(
+          msg`${{ upstream: UPSTREAM_PRODUCT_NAME }}'s background service, or one from an older build of T3 Code, is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with the command of the app it belongs to, \`${{ upstreamCommand }}\` or \`${{ command: uninstallCommand }}\`, and reopen T3 Code. To keep both apps, set AGENTVILLE_CODE_HOME to another folder for this one.`,
+        );
+      }
       if (owner.serviceManaged) {
         return owner.serverVersion
           ? m(

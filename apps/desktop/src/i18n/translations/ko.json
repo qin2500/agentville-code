@@ -48,6 +48,18 @@
     ["flag"],
     "`을 전달하세요. 그런 다음 T3 Code를 다시 여세요. 별도의 AGENTVILLE_CODE_HOME을 설정하고 실행 중인 서버와 페어링할 수도 있습니다."
   ],
+  "17fd82f12e03c8c4": [
+    ["upstream"],
+    "의 백그라운드 서비스 또는 T3 Code 이전 빌드의 백그라운드 서비스가 이 T3 홈을 사용하고 있습니다(PID ",
+    ["pid"],
+    ", 포트 ",
+    ["port"],
+    "). 서비스가 속한 앱의 명령인 `",
+    ["upstreamCommand"],
+    "` 또는 `",
+    ["command"],
+    "`(으)로 중지한 다음 T3 Code를 다시 여세요. 두 앱을 모두 유지하려면 이 앱의 AGENTVILLE_CODE_HOME을 다른 폴더로 설정하세요."
+  ],
   "af822707653302e9": ["T3 Code 백그라운드 서비스가 이 T3 홈을 사용 중입니다(PID ", ["pid"], ", 포트 ", ["port"], ", 버전 ", ["version"], "). `", ["command"], "`로 중지한 후 T3 Code를 다시 여세요. 별도의 AGENTVILLE_CODE_HOME을 설정하고 실행 중인 서버와 페어링할 수도 있습니다."],
   "830df8cbf0a2a06c": ["T3 Code 백그라운드 서비스가 이 T3 홈을 사용 중입니다(PID ", ["pid"], ", 포트 ", ["port"], "). `", ["command"], "`로 중지한 후 T3 Code를 다시 여세요. 별도의 AGENTVILLE_CODE_HOME을 설정하고 실행 중인 서버와 페어링할 수도 있습니다."],
   "85d06925c0d681b4": [

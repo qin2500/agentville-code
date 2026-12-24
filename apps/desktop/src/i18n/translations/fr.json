@@ -48,6 +48,19 @@
     ["flag"],
     "` à chaque commande. Rouvrez ensuite T3 Code. Vous pouvez aussi définir un AGENTVILLE_CODE_HOME distinct et vous appairer avec le serveur en cours d’exécution."
   ],
+  "17fd82f12e03c8c4": [
+    "Le service en arrière-plan de ",
+    ["upstream"],
+    ", ou celui d’une version plus ancienne de T3 Code, utilise ce dossier T3 (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Arrêtez-le avec la commande de l’application à laquelle il appartient, `",
+    ["upstreamCommand"],
+    "` ou `",
+    ["command"],
+    "`, puis rouvrez T3 Code. Pour garder les deux applications, définissez AGENTVILLE_CODE_HOME sur un autre dossier pour celle-ci."
+  ],
   "af822707653302e9": [
     "Le service en arrière-plan de T3 Code utilise ce home T3 (PID ",
     ["pid"],

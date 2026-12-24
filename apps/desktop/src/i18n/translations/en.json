@@ -48,6 +48,18 @@
     ["flag"],
     "` to each command. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server."
   ],
+  "17fd82f12e03c8c4": [
+    ["upstream"],
+    "'s background service, or one from an older build of T3 Code, is using this T3 home (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Stop it with the command of the app it belongs to, `",
+    ["upstreamCommand"],
+    "` or `",
+    ["command"],
+    "`, and reopen T3 Code. To keep both apps, set AGENTVILLE_CODE_HOME to another folder for this one."
+  ],
   "af822707653302e9": ["The T3 Code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server."],
   "830df8cbf0a2a06c": ["The T3 Code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server."],
   "85d06925c0d681b4": [
