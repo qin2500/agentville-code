@@ -21,7 +21,9 @@ export function failureReason(error: unknown, m: MessageResolver): string {
     if (typeof body === "object" && body !== null && "error" in body) return String(body.error);
     return m(msg`The engine refused with status ${{ status }}.`);
   }
-  if (isSchemaError(error)) return m(msg("The engine's answer couldn't be read."));
+  // Not JSON, or not what was asked for.
+  if (error instanceof SyntaxError || isSchemaError(error))
+    return m(msg("The engine's answer couldn't be read."));
   return error instanceof Error ? error.message : String(error);
 }
 

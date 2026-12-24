@@ -298,13 +298,17 @@ describe("the keyboard", () => {
 
   it("[parity:H2] Escape closes the settings and goes back to their button", async () => {
     using _engine = mockEngine({}, 200, {
-      "gateway/status": { configured: true, name: "Example gateway", live: true, unread: 0 },
+      "gateway/status": { live: true, unread: 0, autoMinutes: 5, autoSendSeconds: 15 },
       "gateway/routes": { routes: [] },
       "gateway/outbox": { items: [] },
     });
     usePopup.setState({ collapsed: false, settings: false, decided: [] });
     await using _screen = await render(view);
     await opener.click();
+    // Named by the pop-up they are in, not by a heading of their own as well.
+    const popup = page.getByRole("region", { name: "Gateway", exact: true });
+    await expect.element(popup.getByText(/receives only/)).toBeVisible();
+    await expect.element(popup.getByRole("heading")).not.toBeInTheDocument();
     await userEvent.keyboard("{Tab}");
     await expect.element(page.getByRole("button", { name: "Close" })).toHaveFocus();
     await userEvent.keyboard("{Escape}");

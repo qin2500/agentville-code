@@ -1,4 +1,3 @@
-import { EngineRequestError } from "@t3tools/agentville-client";
 import * as S from "effect/Schema";
 import { mSource, msg } from "gt-react";
 
@@ -87,15 +86,6 @@ export function title(item: Item, resolve: MessageResolver = mSource) {
         msg`${{ agent: String(item.agentName) }} wants to send ${{ destination: destination(item, resolve) }}`,
       )
     : resolve(msg`Message from ${{ sender: item.from }}`);
-}
-/** The engine's own words when it refused, otherwise the error's. */
-export function errorText(error: unknown, fallback: string, resolve: MessageResolver) {
-  if (error instanceof TypeError) return resolve(msg("The Agentville server isn't reachable."));
-  if (error instanceof EngineRequestError) {
-    const body = error.body as { readonly error?: unknown } | undefined;
-    if (typeof body?.error === "string") return body.error;
-  }
-  return error instanceof Error ? error.message : fallback;
 }
 export function groups(agents: readonly Agent[], chosen: string, suggested?: string | null) {
   const short = agents

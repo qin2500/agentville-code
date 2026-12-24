@@ -4,8 +4,9 @@ import { useLayoutEffect, useState } from "react";
 import { T, useGT, useMessages } from "gt-react";
 import { toastManager } from "../../components/ui/toast";
 import { Deliberate } from "../deliberate";
+import { failureReason } from "../menu/events";
 import { villageClient } from "../village/store";
-import { clock, errorText, title, verdict, type Item, type Agent } from "./mail";
+import { clock, title, verdict, type Item, type Agent } from "./mail";
 import { Picker } from "./Picker";
 
 type Decision = "hold" | "approve" | "send" | "reject" | "keep";
@@ -112,7 +113,7 @@ export function Card({
       },
       (cause: unknown) => {
         setBusy("");
-        setError(errorText(cause, failed, m));
+        setError(failureReason(cause, m));
       },
     );
   }

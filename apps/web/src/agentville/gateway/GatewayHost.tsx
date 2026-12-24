@@ -224,7 +224,7 @@ function Mailbox({ mail, waiting }: { mail: typeof Mail.Type; waiting: readonly 
             ))}
             {!count && settings && (
               <div className="in-data-folded:hidden">
-                <GatewaySettings />
+                <GatewaySettings heading={false} />
               </div>
             )}
           </div>

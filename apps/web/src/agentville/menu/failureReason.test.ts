@@ -20,9 +20,8 @@ it("says why a request failed without the request itself", async () => {
   expect(await answer(new Response("<html>", { status: 502 }))).toBe(
     "The engine refused with status 502.",
   );
-  expect(await answer(Response.json({ enabled: "yes" }))).toBe(
-    "The engine's answer couldn't be read.",
-  );
+  for (const unreadable of [Response.json({ enabled: "yes" }), new Response("<html>")])
+    expect(await answer(unreadable)).toBe("The engine's answer couldn't be read.");
   expect(failureReason(new Error("Write a prompt for the new agent."), mSource)).toBe(
     "Write a prompt for the new agent.",
   );

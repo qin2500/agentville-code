@@ -66,6 +66,19 @@ it("[parity:H3] failed hold leaves reject available and preserves the request", 
     expect.objectContaining({ body: JSON.stringify({ id: item.id, decision: "reject" }) }),
   );
 });
+it.each([
+  ["isn't JSON", () => new Response("<html>")],
+  ["isn't what was asked for", () => Response.json({ status: "odd" })],
+])("an answer that %s is told on the card without the parser's own words", async (_, answer) => {
+  using _request = vi.spyOn(window, "fetch").mockImplementation(async () => answer());
+  const done = vi.fn();
+  await using screen = await render(<Card item={item} agents={[]} active onDone={done} />);
+  await screen.getByRole("button", { name: "Reject" }).click(LOOKED);
+  const alert = screen.getByRole("alert");
+  await expect.element(alert).toBeVisible();
+  expect(alert.element().textContent).toBe("The engine's answer couldn't be read.");
+  expect(done).not.toHaveBeenCalled();
+});
 it("[parity:H6] sends an override with the selected agent and owner note", async () => {
   using request = vi
     .spyOn(window, "fetch")

@@ -146,6 +146,21 @@ it("[parity:B17] filters, reviews exact recipients and frame, and renders indivi
     body: { confirm: "fixture", ids: ["Cedar", "Orchid", "Willow"], text: "Example" },
   });
 });
+it("an answer that isn't JSON is told without the parser's own words", async () => {
+  using _engine = fixture();
+  const request = vi.mocked(window.fetch);
+  const others = request.getMockImplementation()!;
+  request.mockImplementation(async (url, init) =>
+    String(url).endsWith("broadcast/preview") ? new Response("<html>") : others(url, init),
+  );
+  await using _screen = await render(<Fleet />);
+  await menu("Message agents");
+  await page.getByRole("textbox").fill("Example");
+  await button("Review").click();
+  const alert = page.getByRole("alert");
+  await expect.element(alert).toBeVisible();
+  expect(alert.element().textContent).toBe("The engine's answer couldn't be read.");
+});
 it("[parity:B17] unticked and departed agents require review of the reduced set", async () => {
   using engine = fixture();
   await using _screen = await render(<Fleet />);
