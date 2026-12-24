@@ -32,6 +32,8 @@ test("a Replay thread joins the Team panel and the village, and nobody else disa
   page,
   engine,
 }) => {
+  // The list fills the page until somebody docks it, and then there is no village to look at.
+  await page.addInitScript(() => localStorage.setItem("va.panel", '"docked"'));
   await openVillage(page);
   const before = await page.locator("[data-agent-id]").count();
   // The free replay provider is the only one on: its threads reach the engine without a provider.
