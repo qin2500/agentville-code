@@ -68,6 +68,23 @@ const TOOL_BUTTON =
 const rowAgent = (target: EventTarget) =>
   (target as Element).closest("button, a, [data-agent-id]")?.getAttribute("data-agent-id") ?? null;
 
+/**
+ * An opening terminal takes `lost` pixels from the list's lower end. A selected row that was in view
+ * stays there, with the least scrolling; one the user has scrolled away from is left alone.
+ */
+function keepSelectedInView(list: Element, lost: number) {
+  const row = list.querySelector(
+    '[data-agent-id]:is([aria-current="true"], [aria-selected="true"])',
+  );
+  // Team scrolls the list itself. Models and Tree have their own scroll port in it.
+  const port = row?.closest(".overflow-auto");
+  if (!row || !port || lost <= 0) return;
+  const { top, height } = row.getBoundingClientRect();
+  const from = top - port.getBoundingClientRect().top;
+  if (from < port.clientHeight + lost)
+    port.scrollTop += Math.max(0, Math.min(from, from + height - port.clientHeight));
+}
+
 const panelOrderTracker = createOrderTracker();
 const awakeAtTracker = new Map<string, number>();
 
@@ -245,10 +262,15 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     if (listEl) targets.push(listEl);
     if (parentEl) targets.push(parentEl);
     if (targets.length === 0) return;
+    let height = 0;
     return observeResize(targets, (entries) => {
       for (const entry of entries) {
         const w = Math.round(entry.contentRect.width);
-        if (entry.target === listEl) setListWidth(w);
+        if (entry.target === listEl) {
+          setListWidth(w);
+          keepSelectedInView(listEl, height - entry.contentRect.height);
+          height = entry.contentRect.height;
+        }
         if (entry.target === parentEl && w > 0) setContainerWidth(w);
       }
     });
