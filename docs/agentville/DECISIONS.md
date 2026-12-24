@@ -162,14 +162,17 @@ text left in English. For the owner to decide: change that rule to "translate in
 - The first answer a window gets may already hold a message. That window then can't tell whether it is
   news, so it shows the card, notifies nobody and marks nothing: a window that was there before the
   message raises the notification.
-- **Open, for the owner:** the engine starts the countdown when the agent asks (after a restart, a
-  changed setting or a sleep it starts again with the full time), not when the card has been seen. A hidden page asks for the whole list every 15 s, but every 3 s which messages wait,
-  and fetches the list at once when one is new (`agentsStore.ts`). The notification then comes within
-  about 6 s, since a hidden page's timers run on whole seconds; Chromium didn't slow them further in 13
-  minutes. A short countdown can still end before anyone could answer. A countdown that
-  starts on sight needs a change in the engine: `autoAt` in `server/auto-send.mjs` counts from
-  `createdAt` or the restart, and would count from a new "seen" time that the page reports. The page would report it
-  in `GatewayHost`, where a new message arrives, once the card is drawn in a visible window.
+- When the countdown for an agent's message starts: the full time runs from the moment the agent asks,
+  or from the last change of the seconds, the engine's start or the computer's last wake, if that came
+  later (`autoAt` in the engine's `server/auto-send.mjs`). A message that was already older by then than
+  the countdown and ten minutes more doesn't go out by itself.
+- **Open, for the owner:** should it start only once the card has been seen? A hidden page asks for the
+  whole list every 15 s, but every 3 s which messages wait, and fetches the list at once when one is new
+  (`agentsStore.ts`). The notification then comes within about 6 s, since a hidden page's timers run on
+  whole seconds; Chromium didn't slow them further in 13 minutes. A short countdown can still end before
+  anyone could answer. Starting on sight needs a change in the engine: `autoAt` would also count from a
+  "seen" time that the page reports. The page would report it in `GatewayHost`, where a new message
+  arrives, once the card is drawn in a visible window.
 
 ## The Browser panel (2026-12-24)
 
