@@ -203,13 +203,14 @@ const counts = (root: Element) =>
     [...tally.querySelectorAll("[data-av-num]")].map((number) => Number(number.textContent)),
   );
 
-/** The counts that reach over an edge of their line, their heading or their card in the tree. */
+/** The counts that reach over an edge of the list, or of their line, heading, row or tree card. */
 const cutCounts = (root: Element) =>
   [...root.querySelectorAll("[data-av-tt]")]
     .filter((count) => {
       const own = count.getBoundingClientRect();
+      if (own.right > count.closest("#panel")!.getBoundingClientRect().right) return true;
       const line = count.closest("[data-av-tally]")!.parentElement;
-      return [line, count.closest("h2"), count.closest("[data-av-tnode]")].some((around) => {
+      return [line, count.closest("h2, [data-av-row], [data-av-tnode]")].some((around) => {
         const box = around?.getBoundingClientRect();
         return (
           box &&
@@ -221,6 +222,12 @@ const cutCounts = (root: Element) =>
       });
     })
     .map((count) => count.closest("h2, [data-av-tsum], [data-av-tnode]")!.textContent);
+
+/** The projects in the tree whose name is cut off. */
+const cutProjects = (root: Element) =>
+  [...root.querySelectorAll("[data-av-tnode]:not([data-agent-id]) .truncate")]
+    .filter((name) => name.scrollWidth > name.clientWidth)
+    .map((name) => name.textContent);
 
 /** How many lines a heading's name and total take, without its counts. */
 function headingLines(heading: Element) {
@@ -595,10 +602,12 @@ describe("AgentvillePanel and TopbarCounters", () => {
       await screen.getByRole("button", { name: "Tree", exact: true }).click();
       await vi.waitFor(() => expect(counts(panel)).toEqual([[101, 101, 101, 105]]));
       expect(cutCounts(panel)).toEqual([]);
+      expect(cutProjects(panel)).toEqual([]);
       // With the team folded, Solo comes into view. Its counts stand beside "+101 resting".
       panel.querySelector<HTMLElement>('[data-agent-id="boss"] button')!.click();
       await vi.waitFor(() => expect(counts(panel)).toContainEqual([101, 101, 101, 101]));
       expect(cutCounts(panel)).toEqual([]);
+      expect(cutProjects(panel)).toEqual([]);
     },
   );
 
