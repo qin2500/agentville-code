@@ -93,8 +93,11 @@ it.each(windows)(
     await vi.waitFor(() => expect(list().width).toBeLessThan(60), slow);
     expect(usePanelStore.getState().panelMode).toBe("docked");
     await page.viewport(1440, 900);
-    await vi.waitFor(() => expect(list().width).toBeGreaterThanOrEqual(320), slow);
-    sideBySide(left, 1440);
+    // The canvas takes its new size after the list has its own.
+    await vi.waitFor(() => {
+      expect(list().width).toBeGreaterThanOrEqual(320);
+      sideBySide(left, 1440);
+    }, slow);
     await toggle.click();
     await vi.waitFor(() => expect(browser()).toBeNull());
   },
