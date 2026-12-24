@@ -54,6 +54,7 @@ type Mount = {
   panel?: "docked" | "collapsed" | "full";
   now?: number;
   width?: number;
+  height?: number;
   // Room the app's own sidebar takes from the window.
   left?: number;
   // A message held for the user, which opens the gateway pop-up.
@@ -77,7 +78,7 @@ const heldMail = {
 };
 
 export async function mount(options: Mount = {}) {
-  await page.viewport(options.width ?? 1440, 900);
+  await page.viewport(options.width ?? 1440, options.height ?? 900);
   if (!options.engine) vi.setSystemTime(options.now ?? NOON);
   usePanelStore.getState().setPanelMode(options.panel ?? "collapsed");
   const first = { ...paritySnapshot(), ...(options.mail ? { gateway: heldMail } : {}) };
