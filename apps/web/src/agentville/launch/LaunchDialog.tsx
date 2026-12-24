@@ -11,7 +11,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -155,6 +155,7 @@ function LaunchForm({ request }: { request: Request }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(request.kind === "stop");
   const [picking, setPicking] = useState(false);
+  const submitButton = useRef<HTMLButtonElement>(null);
   const choices = options?.providers[provider];
   const title =
     request.kind === "start"
@@ -203,6 +204,11 @@ function LaunchForm({ request }: { request: Request }) {
       current = false;
     };
   }, [request]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reviewing locks the form, which drops the focus: give it to the button that runs the command.
+  useEffect(() => {
+    if (preview && !busy) submitButton.current?.focus();
+  }, [preview, busy]);
   // A stop that is only being looked up can still be left.
   const locked = busy && (request.kind !== "stop" || !!preview);
 
@@ -474,6 +480,7 @@ function LaunchForm({ request }: { request: Request }) {
               {(preview || request.kind !== "stop") && (
                 <Deliberate act={thread ? "thread" : preview?.confirm}>
                   <Button
+                    ref={submitButton}
                     type="submit"
                     disabled={
                       busy ||

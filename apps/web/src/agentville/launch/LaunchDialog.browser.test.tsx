@@ -59,7 +59,8 @@ it("[parity:B1] [parity:B2] reviews the selected folder and exact command before
     "/api/agentville/act/preview",
     expect.objectContaining({ cwd, kind: "start", prompt: "two lines\n  with spaces" }),
   ]);
-  await page.getByRole("button", { name: "Start agent" }).click(LOOKED);
+  await expect.element(page.getByRole("button", { name: "Start agent" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
   await expect.element(page.getByRole("dialog", { name: "Started the agent" })).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click(LOOKED);
   await vi.waitFor(() => expect(useLaunch.getState().request).toBeNull());
@@ -88,6 +89,7 @@ it("[parity:B3] shows the command that stops a job at once, or only why it can't
   await using _screen = await render(<LaunchDialog />);
   useLaunch.setState({ request: { kind: "stop", agent: lead } });
   await expect.element(page.getByText("claude stop deadbeef")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Stop job", exact: true })).toHaveFocus();
   await page.getByRole("button", { name: "Cancel" }).click();
   await vi.waitFor(() => expect(useLaunch.getState().request).toBeNull());
 
@@ -264,5 +266,6 @@ it("[parity:B3] a confirmation that ran out says so, and the command can be revi
     .element(page.getByRole("alert"))
     .toHaveTextContent("That confirmation expired. Check the command again.");
   await expect.element(page.getByText("claude stop deadbeef")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Stop job", exact: true })).toHaveFocus();
   useLaunch.setState({ request: null });
 });

@@ -67,7 +67,9 @@ test.describe("launching", () => {
     await expect(dialog).toContainText(cwd);
     expect(startedArgs(engine)).toEqual([]);
 
-    await dialog.getByRole("button", { name: "Start agent" }).click(LOOKED);
+    const start = dialog.getByRole("button", { name: "Start agent" });
+    await expect(start).toBeFocused();
+    await start.click(LOOKED);
     const done = page.getByRole("dialog", { name: "Started Release notes" });
     await expect(done.getByRole("status")).toContainText("New background job");
     expect(startedArgs(engine)).toEqual([
