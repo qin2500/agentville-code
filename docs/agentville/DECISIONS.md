@@ -190,6 +190,22 @@ text left in English. For the owner to decide: change that rule to "translate in
   well: Hold at once, everything else after Show. One rule for every dialog is easier to understand
   than an exception.
 
+## What becomes of a waiting message (2026-12-24)
+
+- The message with the soonest deadline is on top, in both kinds; one that waits for the person comes
+  last. While the pointer or the keyboard is in the pop-up no card changes its place, a new one takes
+  its place among them.
+- A message that nobody decided on says once what became of it: sent, rejected or kept by itself, with
+  the judge's reason, or not delivered. The toast stays until the window has been looked at for ten
+  seconds, because nobody may be there. What a person decided, here or in another window, says
+  nothing more. A failed send does, since its card is gone with the next answer.
+- Up to three such toasts stand on their own. From the fourth on they are one, with the number sent,
+  rejected and kept, and every message under "Show details". It stays until it is closed: no other
+  page lists them, the settings show the last three outgoing ones only. A failure is always its own.
+- Tab leads from "Messages" in the top bar into the pop-up, and from its end back to the bar. Escape
+  folds the pop-up and keeps a note being written. In the review of a message to agents, Escape goes
+  back to the text; before, it closed the dialog and the text was lost.
+
 ## A click only counts on the button it was meant for (2026-12-24)
 
 - A button that sends, decides, restarts, stops or removes something is wrapped in `Deliberate`
