@@ -1413,8 +1413,8 @@ importers:
         specifier: 3.9.0
         version: 3.9.0(patch_hash=3dc242f478d91f79c29691d2ef19f55dc74b0744fa2a56080a9af166ef0f886c)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       '@matthxie/switchboard-city':
-        specifier: git+https://github.com/matthxie/switchboard-city.git#v0.1.14
-        version: https://codeload.github.com/matthxie/switchboard-city/tar.gz/29e0c5a9d2d325548573f2b19f52390c5cfbc753
+        specifier: git+https://github.com/matthxie/switchboard-city.git#v0.1.15
+        version: https://codeload.github.com/matthxie/switchboard-city/tar.gz/c715a95c10a934218c2e2d16bbb00f2ca50ea9fd
       '@noble/ciphers':
         specifier: 2.4.0
         version: 2.4.0
@@ -1853,8 +1853,8 @@ importers:
   packages/agentville-engine:
     dependencies:
       '@matthxie/switchboard-city':
-        specifier: git+https://github.com/matthxie/switchboard-city.git#v0.1.14
-        version: https://codeload.github.com/matthxie/switchboard-city/tar.gz/29e0c5a9d2d325548573f2b19f52390c5cfbc753
+        specifier: git+https://github.com/matthxie/switchboard-city.git#v0.1.15
+        version: https://codeload.github.com/matthxie/switchboard-city/tar.gz/c715a95c10a934218c2e2d16bbb00f2ca50ea9fd
       '@xterm/addon-serialize':
         specifier: ^0.14.0
         version: 0.14.0
@@ -5794,9 +5794,9 @@ packages:
   '@material/material-color-utilities@0.3.0':
     resolution: {integrity: sha512-ztmtTd6xwnuh2/xu+Vb01btgV8SQWYCaK56CkRK8gEkWe5TuDyBcYJ0wgkMRn+2VcE9KUmhvkz+N9GHrqw/C0g==}
 
-  '@matthxie/switchboard-city@https://codeload.github.com/matthxie/switchboard-city/tar.gz/29e0c5a9d2d325548573f2b19f52390c5cfbc753':
-    resolution: {gitHosted: true, integrity: sha512-HaBpL/WRnQWll+WkWWZdCtJsNZms0GFA1Lun0AuTo9tWThTaMz/BByfJ7AOS5IZBWPf9lM1bbrTCWxfhpKH7TQ==, tarball: https://codeload.github.com/matthxie/switchboard-city/tar.gz/29e0c5a9d2d325548573f2b19f52390c5cfbc753}
-    version: 0.1.14
+  '@matthxie/switchboard-city@https://codeload.github.com/matthxie/switchboard-city/tar.gz/c715a95c10a934218c2e2d16bbb00f2ca50ea9fd':
+    resolution: {gitHosted: true, integrity: sha512-ioAmg/T9t5ASj0ZKZbNE5LPCWLYch1+NHUMtWu10fePta4MXEwKo8pr/Atr0xOwcvOuvzAHNPhS8GwFZv91H5g==, tarball: https://codeload.github.com/matthxie/switchboard-city/tar.gz/c715a95c10a934218c2e2d16bbb00f2ca50ea9fd}
+    version: 0.1.15
     engines: {node: '>=22.13'}
 
   '@mermaid-js/parser@2.0.1':
@@ -18946,7 +18946,7 @@ snapshots:
 
   '@material/material-color-utilities@0.3.0': {}
 
-  '@matthxie/switchboard-city@https://codeload.github.com/matthxie/switchboard-city/tar.gz/29e0c5a9d2d325548573f2b19f52390c5cfbc753': {}
+  '@matthxie/switchboard-city@https://codeload.github.com/matthxie/switchboard-city/tar.gz/c715a95c10a934218c2e2d16bbb00f2ca50ea9fd': {}
 
   '@mermaid-js/parser@2.0.1':
     dependencies:
