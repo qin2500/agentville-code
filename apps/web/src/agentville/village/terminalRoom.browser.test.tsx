@@ -160,19 +160,24 @@ it.each(places)(
     await zoomIn(list.canvas);
     const bounds = list.canvas.getBoundingClientRect();
     const before = list.port().clientHeight;
-    /** One whose row is still out of view, or down where the terminal will be. */
-    const villager = list.canvas
+    const all = list.canvas
       .describe()
       .agents.flatMap(({ id, rect }) =>
         rect ? [{ id, x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }] : [],
-      )
+      );
+    type Place = (typeof all)[number];
+    /** How far away the next one stands: a click must not hit that one. */
+    const apart = (a: Place) =>
+      Math.min(...all.filter((b) => b !== a).map((b) => Math.hypot(a.x - b.x, a.y - b.y)));
+    const { id, ...position } = all
       .filter(
         ({ x, y }) => document.elementFromPoint(bounds.left + x, bounds.top + y) === list.canvas,
       )
-      .find(({ id }) => !list.row(id) || list.edges(id).bottom > before - 100)!;
-    await userEvent.dblClick(list.canvas, { position: { x: villager.x, y: villager.y } });
-    const id = state().selectedId!;
-    expect(id).toBeTruthy();
+      // Whose row is still out of view, or down where the terminal will be.
+      .filter((one) => !list.row(one.id) || list.edges(one.id).bottom > before - 100)
+      .toSorted((a, b) => apart(b) - apart(a))[0]!;
+    await userEvent.dblClick(list.canvas, { position });
+    expect(state().selectedId).toBe(id);
     await list.opened(id, before);
     await list.expectInView(id);
   },
