@@ -6,6 +6,7 @@ import {
   type ChatGptTransferredProfile,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
+import { CHATGPT_AGENT_NAME_HINT } from "@t3tools/shared/agentvilleCodeIdentity";
 import { codexCallbackUrl } from "@t3tools/shared/codexAuthHandoff";
 import * as Clock from "effect/Clock";
 import * as Cause from "effect/Cause";
@@ -678,7 +679,7 @@ export const makeCodexChatGptAuth = Effect.fn("makeCodexChatGptAuth")(function* 
               ? { prompt: "consent" }
               : {}),
           }
-        : { agent_name_hint: "T3 Code" }),
+        : { agent_name_hint: CHATGPT_AGENT_NAME_HINT }),
       ext_agent_host_id: hostId,
       response_type: "code",
       redirect_uri: redirectUri,

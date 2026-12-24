@@ -42,6 +42,20 @@ export let AGENTVILLE_CODE_REPORT_REPO: string | null = null;
 export function setAgentvilleCodeReportRepoForTesting(repo: string | null): void {
   AGENTVILLE_CODE_REPORT_REPO = repo;
 }
+
+/**
+ * The names providers get for this app. They are still upstream's: a provider may treat a name it
+ * doesn't know differently, so each one changes only after the owner decides (DECISIONS.md).
+ */
+/** Claude Code's `CLAUDE_CODE_ENTRYPOINT`: how the session was launched, in usage telemetry. */
+export const CLAUDE_ENTRYPOINT_NAME = "t3-code";
+/** Codex's client name and originator. OpenAI fits the model list to it. */
+export const CODEX_CLIENT_NAME = "T3 Code";
+/** The name OpenAI's consent page suggests when a ChatGPT account first connects. */
+export const CHATGPT_AGENT_NAME_HINT = "T3 Code";
+/** `clientInfo` for agents that speak ACP, and Muse's protocol of the same shape. */
+export const ACP_CLIENT = { name: "t3-code", title: "T3 Code" } as const;
+
 export const AGENTVILLE_CODE_NO_REPORTS_MESSAGE =
   "Agentville Code has no place for problem reports yet, so it doesn't send or file any.";
 export const AGENTVILLE_CODE_UPSTREAM_REPO = "pingdotgg/t3code";
