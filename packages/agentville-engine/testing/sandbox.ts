@@ -6,6 +6,7 @@
  */
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch, effecttsgo/global-date, effecttsgo/global-timers, t3code/no-global-process-runtime -- a Node test helper with no Effect runtime.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
@@ -27,15 +28,21 @@ export const jsonl = (records: ReadonlyArray<unknown>) =>
 /** Exits with the test process, also when that is killed outright: its stdin closes. */
 const WATCHDOG = `process.stdin.on('end', () => process.exit(0)); process.stdin.on('error', () => process.exit(0)); process.stdin.resume(); await import(${JSON.stringify(NodeURL.pathToFileURL(NodePath.join(UPSTREAM, "server/cli.mjs")).href)})`;
 
-export const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const server = NodeNet.createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as NodeNet.AddressInfo;
-      server.close(() => resolve(port));
+/**
+ * A free port, from below the range that the system hands out for outgoing connections (from 32768
+ * on Linux, 49152 elsewhere): one of those could take it again before the engine does.
+ */
+export async function freePort(): Promise<number> {
+  for (;;) {
+    const port = NodeCrypto.randomInt(20_000, 32_000);
+    const free = await new Promise<boolean>((resolve) => {
+      const server = NodeNet.createServer();
+      server.once("error", () => resolve(false));
+      server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
     });
-  });
+    if (free) return port;
+  }
+}
 
 export interface SandboxOptions {
   /** Writes the fixture homes under `dir` and returns the engine settings that point at them. */
@@ -146,19 +153,28 @@ export async function startSandboxEngine(options: SandboxOptions = {}): Promise<
         );
         child = engine;
         let seen = "";
+        const fail = (what: string) => {
+          clearTimeout(limit);
+          engine.kill("SIGKILL");
+          reject(new Error(`The test engine ${what}: ${seen || "it printed nothing."}`));
+        };
+        const limit = setTimeout(() => fail("did not start in 45 s"), 45_000);
         const read = (chunk: Buffer) => {
           output += String(chunk);
           seen += String(chunk);
-          if (seen.includes("Agentville running at")) resolve();
-          // The engine survives any error by design; one before it listens means it never will.
-          else if (seen.includes("Agentville kept running after")) {
-            reject(new Error(`The test engine could not start: ${seen}`));
+          if (seen.includes("Agentville running at")) {
+            clearTimeout(limit);
+            resolve();
           }
+          // The engine survives any error by design; one before it listens means it never will.
+          else if (seen.includes("Agentville kept running after")) fail("could not start");
+          // It would try again until the test's own limit, which names no reason.
+          else if (seen.includes("Agentville is waiting:")) fail("could not start");
         };
         engine.stdout.on("data", read);
         engine.stderr.on("data", read);
-        engine.once("exit", () => reject(new Error(`The test engine exited: ${seen}`)));
-        engine.once("error", reject);
+        engine.once("exit", () => fail("exited"));
+        engine.once("error", (error) => fail(`could not run (${error.message})`));
       });
     const stop = () =>
       new Promise<void>((resolve) => {

@@ -8,10 +8,18 @@ import * as NodePath from "node:path";
 
 import { defineConfig } from "playwright/test";
 
+// Not a port the system hands out by itself (from 32768 on Linux, 49152 elsewhere): it could go to
+// something else in the half minute before the first engine starts. The app's server listens 8040
+// above the web port, so that one stays below too.
 const freePort = () =>
   NodeChildProcess.execFileSync(process.execPath, [
     "-e",
-    "const s = require('net').createServer().listen(0, '127.0.0.1', () => { process.stdout.write(String(s.address().port)); s.close() })",
+    `const free = () => {
+      const port = 20000 + Math.floor(Math.random() * 4000);
+      const server = require("net").createServer().once("error", free);
+      server.listen(port, "127.0.0.1", () => { process.stdout.write(String(port)); server.close(); });
+    };
+    free();`,
   ]).toString();
 
 // The runner picks the ports once; its workers and the app read them from the environment.
