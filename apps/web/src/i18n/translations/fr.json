@@ -12411,6 +12411,7 @@
   "53df0600313b6fc3": [["count", "plural", { "one": [["count"], " exécution"], "many": [["count"], " exécutions"], "other": [["count"], " exécutions"] }]],
   "6e273cbecdaed47a": [["count"], " en attente de votre réponse"],
   "eea200a1bede92b3": [["count"], " en attente"],
+  "5d9c5e7471917c9e": "Agentville ne peut pas afficher les messages qui vous attendent. Un message sortant peut quand même partir tout seul.",
   "417e75621733422e": [["count"], " répondues"],
   "63b544ca065ab8d5": "Masquer les éléments ignorés",
   "8ee0c7ef7b01eb58": ["Afficher ", ["count"], " ignorés"],

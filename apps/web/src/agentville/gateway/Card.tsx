@@ -1,16 +1,11 @@
 import * as S from "effect/Schema";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 
 import { T, useGT, useMessages } from "gt-react";
 import { toastManager } from "../../components/ui/toast";
-import { villageClient, villageStore } from "../village/store";
-import { clock, errorText, Mail, title, verdict, type Item, type Agent } from "./mail";
+import { villageClient } from "../village/store";
+import { clock, errorText, title, verdict, type Item, type Agent } from "./mail";
 import { Picker } from "./Picker";
-
-const readMail = S.decodeUnknownSync(Mail);
-export function idOf(item: Item) {
-  return "id" in item ? "out:" + item.id : "in:" + item.key;
-}
 
 type Decision = "hold" | "approve" | "send" | "reject" | "keep";
 const Result = S.Struct({
@@ -197,10 +192,4 @@ export function Card({
       </fieldset>
     </article>
   );
-}
-
-export function useMail() {
-  const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
-  const gateway = snapshot?.gateway;
-  return gateway ? readMail(gateway) : null;
 }

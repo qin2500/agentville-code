@@ -1,0 +1,23 @@
+{
+  "H2": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/gateway/TopLayer.browser.test.tsx",
+      "apps/web/src/agentville/gateway/Gateway.popup.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/gateway-mail.test.mjs"
+    ],
+    "note": "The pop-up is drawn once for the whole app and stays usable over app and native dialogs and in full screen."
+  },
+  "H4": {
+    "status": "done",
+    "evidence": [
+      "apps/web/test/agentville/e2e/gateway.e2e.ts",
+      "apps/web/src/agentville/AgentvilleHost.browser.test.tsx",
+      "apps/web/src/agentville/gateway/mail.test.ts",
+      "apps/web/src/agentville/gateway/Gateway.browser.test.tsx",
+      "apps/web/src/components/ChatView.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/auto-send.test.mjs"
+    ],
+    "note": "A waiting message shows its card, its time and one notification on every page, not only the village. Two windows share the notification and the decision. Whether the time should start only once the card is seen is the owner's open decision (DECISIONS.md)."
+  }
+}

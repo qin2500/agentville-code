@@ -71,3 +71,19 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
   camera leaves after the new size is fitted, from every way in, and stops at 2x on the agent with
   its name tag, as it does from the docked panel. A later resize, and the first fit when nobody
   asked for an agent, work as in Agentville.
+
+## Messages reach the person on every page (2026-12-23)
+
+- `AgentvilleHost` stands beside the router's pages in `AppRoot`. It draws the gateway's pop-up once
+  and raises its notifications on every page a signed-in person can open. The village's top bar only
+  has the button. Whatever must reach the person anywhere belongs there, not in a top bar control.
+- `TopLayer` keeps the pop-up usable over dialogs, in full screen and in a thread's own window. A
+  message that arrives over a full-screen video ends full screen, because nothing can be drawn on it.
+- With several browser windows each one shows the card, since any of them may be the one in use. The
+  notification comes once, and a decision in one window clears the card in the others.
+- **Open, for the owner:** the engine starts the countdown when the agent asks, not when the card
+  has been seen. A hidden page asks every 15 s (`agentsStore.ts`), and Chromium slows it further
+  after five minutes, so a short countdown can end before anyone could answer. A countdown that
+  starts on sight needs a change in the engine: `autoAt` in `server/auto-send.mjs` counts from
+  `createdAt`, and would count from a new "seen" time that the page reports. The page would report it
+  in `GatewayHost`, where a new message arrives, once the card is drawn in a visible window.

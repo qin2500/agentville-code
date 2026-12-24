@@ -11811,6 +11811,7 @@
   "53df0600313b6fc3": [["count", "plural", { "one": [["count"], " run"], "other": [["count"], " runs"] }]],
   "6e273cbecdaed47a": [["count"], " waiting on you"],
   "eea200a1bede92b3": [["count"], " waiting"],
+  "5d9c5e7471917c9e": "Agentville can't show the messages waiting for you. An outgoing one may still send by itself.",
   "417e75621733422e": [["count"], " answered"],
   "63b544ca065ab8d5": "Hide skipped",
   "8ee0c7ef7b01eb58": ["Show ", ["count"], " skipped"],
