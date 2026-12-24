@@ -249,10 +249,5 @@ jobs:
         run: node scripts/agentville/install-desktop.ts --build --install-dir "${{ runner.temp }}\Agentville Code"
       - name: Build the installer
         run: node scripts/build-desktop-artifact.ts --platform win --target nsis --skip-build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: agentville-code-windows
-          path: |
-            release/*.exe
-            release/win-unpacked
-          if-no-files-found: error
+      # Don't upload the app from any job. This repository is public, so anyone with a GitHub account
+      # could download it, and the owner hasn't released a build. workflow.test.ts checks this.

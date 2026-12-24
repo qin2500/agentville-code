@@ -93,10 +93,23 @@ test("[parity:H2] finding D30: at the app's start size every control of a dialog
   const usable = async (name: string) => {
     const dialog = page.getByRole("dialog", { name, exact: true });
     await expect(dialog).toBeVisible();
-    const controls = await dialog.locator("button:enabled, input:visible, select, textarea").all();
-    expect(controls.length).toBeGreaterThan(2);
-    // A trial click fails when something else would take the click.
-    for (const control of controls) await control.click({ trial: true });
+    // Where the dialog stands: a click of Playwright's would first scroll the control into the free.
+    const underCard = () =>
+      dialog.evaluate((element) => {
+        const controls = [
+          ...element.querySelectorAll<HTMLElement>("button:enabled, input, select, textarea"),
+        ].filter((control) => control.checkVisibility());
+        const covered = controls.filter((control) => {
+          const { left, right, top, height } = control.getBoundingClientRect();
+          return [left + 4, (left + right) / 2, right - 4].some((x) =>
+            document.elementFromPoint(x, top + height / 2)?.closest("#gw-popup"),
+          );
+        });
+        const name = (control: HTMLElement) =>
+          control.innerText || control.getAttribute("name") || control.tagName;
+        return { some: controls.length > 2, covered: covered.map(name) };
+      });
+    await expect.poll(underCard).toEqual({ some: true, covered: [] });
     await expect(card(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -314,7 +327,9 @@ test("[parity:H4] finding D24: moving between pages keeps the card and its time,
   await page.getByRole("button", { name: "Village", exact: true }).click();
   await expect(page).toHaveURL(/\/village/);
   await expect(card(page)).toHaveCount(1);
-  expect(await left()).toBeLessThan(before);
+  // Not started again, and still running: the moves alone can take less than a second.
+  expect(await left()).toBeLessThanOrEqual(before);
+  await expect.poll(left).toBeLessThan(before);
   await card(page).getByRole("button", { name: "Hold" }).click();
   await expect(card(page)).toContainText("Held: waits for you");
   await expect.poll(async () => (await outbox(engine))[0]?.held).toBe(true);

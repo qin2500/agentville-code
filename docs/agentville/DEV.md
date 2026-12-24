@@ -188,6 +188,20 @@ vp run check packages/shared/src/agentvilleCodeIdentity.ts
 vp run check:changed
 ```
 
+### Changes that need a packaged build
+
+The packaged app's page has its own address, `agentville-code://app`. To its server that is another origin,
+while web dev and the browser tests have one origin for both, so they can't show what breaks there.
+
+A change to how the desktop page reaches the server, to headers, cookies, origins or the app's address lands only
+after it has run in a packaged build: `install-desktop.ts --build --install-dir <dir>`, then `desktop-check.ts` on
+that copy, and by hand, with `AGENTVILLE_HEADLESS_TEST=1` and a temporary home:
+
+- The village says Live and the Team list fills.
+- Renaming an agent (`PATCH`), syncing the town layout (`PUT`) and Stop in a terminal (`DELETE`) work, and the new
+  name is still there after a restart.
+- An artifact opens with its own pictures, styles and scripts.
+
 ### By hand: a Linux desktop (not tested yet)
 
 No machine of ours runs a Linux desktop, so the names below are checked only by unit tests. Try each on a computer
