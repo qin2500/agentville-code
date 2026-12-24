@@ -173,6 +173,33 @@ it("a flight to an agent holds when a terminal opens before it has landed", asyn
   await expectAt(view);
 });
 
+it("a flight to an agent leaves the view set by hand for the next visit", async () => {
+  const forget = () => usePanelStore.getState().selectAgent(null);
+  forget();
+  setup();
+  using _terminals = fakeTerminals();
+  const camera = async (view: View) => (await view.canvas()).describe().camera;
+  let byHand: Awaited<ReturnType<typeof camera>>;
+  {
+    await using view = await mount({ panel: "docked" });
+    await fitted(await view.canvas());
+    while ((await camera(view)).z < 2) button(await view.canvas(), "Zoom in").click();
+    await settled(await view.canvas());
+    byHand = await camera(view);
+    await showInVillage();
+    await expectAt(view);
+    expect(await camera(view)).not.toEqual(byHand);
+    await terminal(view, () => openAgentTerminal(agent.id, agent.name));
+    await terminal(view, closeAgentTerminal);
+    await expectAt(view);
+  }
+  forget();
+  history.replaceState(history.state, "", location.pathname + location.search);
+  await using again = await mount({ panel: "docked" });
+  await settled(await again.canvas());
+  expect(await camera(again)).toEqual(byHand);
+});
+
 it("a village nobody has moved shows the whole island beside a terminal", async () => {
   setup();
   using _terminals = fakeTerminals();

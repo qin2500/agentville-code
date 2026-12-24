@@ -41,7 +41,7 @@ declare module "@matthxie/switchboard-city" {
     setSelected(id: string | null, options?: { pan?: boolean }): void;
     /** Where the camera is, or is flying to. */
     camera(): { v: 2; x: number; y: number; z: number };
-    /** Goes there at once, and is kept like a zoom by hand. */
+    /** Goes there at once, stays there like after a zoom by hand, and saves it as the view. */
     setCamera(camera: { v: 2; x: number; y: number; z: number }): void;
     update(snapshot: unknown): void;
     release(): void;

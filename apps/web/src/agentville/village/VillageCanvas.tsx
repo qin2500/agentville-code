@@ -93,6 +93,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     let showHidden = panel?.getState().filters.showHidden ?? false;
     let laidOut = false;
     let flyingTo: ReturnType<typeof village.camera> | null = null;
+    let landing = false;
     let hideQuiet = localStorage.getItem("va.hideQuiet") !== "false";
     const visible = () =>
       !paused &&
@@ -110,7 +111,9 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       if (to.x !== from.x || to.y !== from.y || to.z !== from.z) flyingTo = to;
     }
     function land() {
+      landing = true;
       if (flyingTo) village.setCamera(flyingTo);
+      landing = false;
       flyingTo = null;
     }
     function select(id: string | null, options?: { pan?: boolean }) {
@@ -169,7 +172,13 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
           labels: root.querySelector<HTMLElement>("[data-village-labels]")!,
           quietNote: root.querySelector<HTMLElement>("[data-village-quiet]")!,
         },
-        store: town.store,
+        store: {
+          ...town.store,
+          // `setCamera` saves the view, but only one set by hand is for the next visit.
+          set(key: string, value: unknown) {
+            if (!landing) town.store.set(key, value);
+          },
+        },
         world,
         icon,
         assetsBase: import.meta.env.BASE_URL + "village-art/",
