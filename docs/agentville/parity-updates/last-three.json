@@ -1,0 +1,23 @@
+{
+  "H1": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/settings/settings.engine.test.ts",
+      "apps/web/src/agentville/settings/AgentvilleSettings.browser.test.tsx",
+      "apps/web/test/agentville/e2e/settings.e2e.ts",
+      "apps/web/src/agentville/gateway/gateway.engine.test.ts",
+      "apps/web/src/agentville/gateway/Gateway.browser.test.tsx",
+      "apps/web/src/agentville/doubleClick.browser.test.tsx",
+      "apps/web/src/agentville/gateway/Settings.browser.test.tsx"
+    ],
+    "note": "Settings: routes and both deadlines survive a restart of the real engine, and a new outgoing message gets the new deadline. Terminal: it starts with the gateway's own HOME and folder through a fake launcher; no real gateway login used. Removing a route does not remove the one that slides up with the second click. While they are on screen the settings ask every 5 s, as Agentville does, whether the gateway runs, and keep a number somebody is typing."
+  },
+  "A9": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/panel/teamLayout.test.ts",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx"
+    ],
+    "note": "The age of a stopped agent of any colour is at least 4.5:1 in light and dark, measured in the docked and the full panel."
+  }
+}
