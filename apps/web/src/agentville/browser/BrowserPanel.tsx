@@ -1,7 +1,7 @@
 import { useStableCallback } from "../../hooks/useStableCallback";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { usePreviewWebviewConfig } from "../../browser/previewWebviewConfigState";
 import { isElectron } from "../../env";
@@ -263,11 +263,16 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   const [ackError, setAckError] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const [top, setTop] = useState(44);
+  // The width the panel and the village share: the window without the app's sidebar.
+  const [room, setRoom] = useState(() => window.innerWidth);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The top bar wraps to more rows by itself; the panel starts below it.
   useEffect(() => {
     const bar = toggle.current?.closest("header");
     if (!bar) return;
-    return observeResize(bar, () => setTop(bar.getBoundingClientRect().bottom));
+    return observeResize(bar, () => {
+      setTop(bar.getBoundingClientRect().bottom);
+      setRoom(bar.clientWidth);
+    });
   }, []);
   const live: LiveTab[] = (snapshot?.browsers ?? []).flatMap((b) =>
     b.tabs.map((t) => ({
@@ -350,6 +355,15 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   }
   // Hidden, the pages stay mounted: a tab switch or collapse must not reload them or lose history.
   const showing = shown && !covered;
+  // Agentville's limits: at most 60%, and the village keeps 360 px where the window allows.
+  const docked = Math.round(Math.max(300, Math.min(width, room * 0.6, room - 360)));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The village page beside the panel makes room for it, as in Agentville.
+  useLayoutEffect(() => {
+    const page = toggle.current?.closest("main");
+    if (!page || !showing) return;
+    page.style.setProperty("--browser-w", docked + "px");
+    return () => void page.style.removeProperty("--browser-w");
+  }, [showing, docked]);
   return (
     <>
       <button
@@ -372,7 +386,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
           className="fixed right-0 bottom-0 z-40 flex max-w-full flex-col border-l bg-background text-sm shadow-xl [&_button]:rounded [&_button]:px-2 [&_button:hover]:bg-muted [&_button:disabled]:opacity-40"
           style={{
             top,
-            width: expanded ? "100%" : `max(300px, min(${width}px, 60vw, 100vw - 360px))`,
+            width: expanded ? "100%" : docked,
           }}
         >
           {!expanded && (

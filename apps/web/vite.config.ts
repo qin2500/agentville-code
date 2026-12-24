@@ -17,6 +17,7 @@ import { cliTestFiles } from "../../scripts/lib/cli-test-files";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
+import { villageEnginePlugin } from "./test/villageEngine";
 import { villagePlugin } from "./vite/village";
 import { agentvilleBrandPlugin } from "./vite/agentvilleBrand";
 import { desktopFrontendPlugin } from "./vite/desktopFrontend";
@@ -130,7 +131,7 @@ function pendingResponsePlugin(): Plugin {
 
 const browserTestProject = {
   extends: true,
-  plugins: [pendingResponsePlugin()],
+  plugins: [pendingResponsePlugin(), villageEnginePlugin()],
   // Pre-bundle lazy browser and worker dependencies to avoid mid-run reloads.
   optimizeDeps: {
     include: [

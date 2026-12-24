@@ -43,8 +43,17 @@ declare module "@matthxie/switchboard-city" {
     describe(): {
       selected: string | null;
       camera: { x: number; y: number; z: number };
-      projects: { name: string; tiles: { x: number; y: number; w: number; h: number } }[];
-      agents: { id: string; rect: { x: number; y: number; w: number; h: number } | null }[];
+      projects: {
+        name: string;
+        tiles: { x: number; y: number; w: number; h: number };
+        // The same ground as drawn, in canvas CSS pixels.
+        rect: { x: number; y: number; w: number; h: number };
+      }[];
+      agents: {
+        id: string;
+        project: string | null;
+        rect: { x: number; y: number; w: number; h: number } | null;
+      }[];
       labels: { text: string; cls: string; x: number; y: number }[];
       badges: { id: string; kind: string }[];
       loop: { active: boolean; art: string; frames: number; fps: number; moverFrames: number };

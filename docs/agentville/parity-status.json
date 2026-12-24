@@ -281,8 +281,11 @@
   "C1": {
     "status": "done",
     "wp": "V1",
-    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
-    "note": "A town per project with villagers for leads and subagents, finished PR buildings and the empty-state text. That subagents stand in their lead's yard comes from the shared village package and is not asserted."
+    "evidence": [
+      "apps/web/src/agentville/village/parity.browser.test.tsx",
+      "apps/web/src/agentville/village/realEngine.browser.test.tsx"
+    ],
+    "note": "A town per project with villagers for leads and subagents, subagents standing at their lead's home, finished PR buildings and the empty-state text. Real vendored engine on its fixture homes: every agent it reports, both projects, homes for leads only, a merged and an open PR."
   },
   "C2": {
     "status": "done",
@@ -292,17 +295,21 @@
   "C3": {
     "status": "done",
     "wp": "VIL-A",
-    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
-    "note": "Badge kinds per status, the Important star, resting indoors, a notice clears on click, Map signs with legacy icons and colours, status words readable (4.5:1) in the light and dark themes."
+    "evidence": [
+      "apps/web/src/agentville/village/parity.browser.test.tsx",
+      "apps/web/src/agentville/village/realEngine.browser.test.tsx"
+    ],
+    "note": "Badge kinds per status, the Important star, resting indoors, a notice clears on click, Map signs with legacy icons and colours, status words readable (4.5:1) in the light and dark themes. Real vendored engine: badges for its error, needs-you, waiting, building and notice states; reading the notice clears it in the engine."
   },
   "C4": {
     "status": "done",
     "wp": "VIL-A",
     "evidence": [
       "apps/web/src/agentville/village/parity.browser.test.tsx",
+      "apps/web/src/agentville/village/realEngine.browser.test.tsx",
       "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"
     ],
-    "note": "Click and list selection both ways, right-click menu, Alt name tags, Show in village from the full panel. Double-click opening the terminal is covered by the existing canvas test."
+    "note": "Click and list selection both ways, right-click menu, Alt name tags, Show in village from the full panel; selection, menu and names also on the real vendored engine's fleet. Double-click opening the terminal is covered by the canvas test."
   },
   "C5": {
     "status": "done",
@@ -314,13 +321,16 @@
     "status": "done",
     "wp": "VIL-A",
     "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
-    "note": "Night is darker than day, animals move, another world redraws and is remembered, reduced motion runs at 0 fps. Light pools and sails were checked by screenshot only."
+    "note": "Night is darker than day while lamps and doors keep pools of light, windmill sails turn, animals move, another world redraws and is remembered, reduced motion runs at 0 fps."
   },
   "C7": {
-    "status": "wip",
+    "status": "done",
     "wp": "VIL-A",
-    "evidence": ["apps/web/src/agentville/village/parity.browser.test.tsx"],
-    "note": "A project that does more work moves up a tier and takes more ground. Missing: a test that each project gets its own architecture style; that was only compared by screenshot."
+    "evidence": [
+      "apps/web/src/agentville/village/realEngine.browser.test.tsx",
+      "apps/web/src/agentville/village/parity.browser.test.tsx"
+    ],
+    "note": "Beside the vendored engine's own village page over the same fleet: every home is drawn the same, and against that page with each building family forced (?citystyle=), each project matches only its own family (stone, timber, mediterranean). A project that does more work moves up a tier and takes more ground. Both sides draw with the same installed village package, so this can't show one of them falling behind on its version."
   },
   "C8": {
     "status": "done",
@@ -372,9 +382,10 @@
     "wp": "VIL-A",
     "evidence": [
       "apps/web/src/agentville/village/parity.browser.test.tsx",
+      "apps/web/src/agentville/village/realEngine.browser.test.tsx",
       "apps/web/src/components/ChatView.browser.test.tsx"
     ],
-    "note": "Resizable, remembered column beside the full panel; Esc and focus; Village only from inside it; no control covered at 1440, 1024 and 800 px; keys stay with an open terminal. The right-panel village surface beside a thread with its terminal open draws in full detail at far zoom (fake environment, real app)."
+    "note": "Resizable, remembered column beside the full panel; Esc and focus; Village only from inside it; no control covered at 1440, 1024 and 800 px; keys stay with an open terminal; the browser panel makes room for it at all three widths, as the live app does. Shows the real vendored engine's fleet. The right-panel village surface beside a thread with its terminal open draws in full detail at far zoom (fake environment, real app)."
   },
   "C17": {
     "status": "waived",
