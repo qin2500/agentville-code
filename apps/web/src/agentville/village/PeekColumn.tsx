@@ -1,12 +1,13 @@
 import { T, useGT } from "gt-react";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { observeResize } from "../../lib/observeResize";
+import { MIN_LIST_W, MIN_VILLAGE_W } from "../shell/room";
 
 // Agentville's village peek: a resizable column beside the full panel, a bottom sheet when narrow.
 const WIDTH_KEY = "va.peekW";
-const MIN_W = 260;
 const DEFAULT_W = 380;
 const MIN_CENTRE = 420;
 
@@ -26,8 +27,8 @@ function write(key: string, value: unknown) {
 }
 
 function peekWidth(wanted: number, main: number) {
-  const max = Math.max(MIN_W, Math.min(Math.round(main * 0.6), main - MIN_CENTRE));
-  return { width: Math.round(Math.max(MIN_W, Math.min(max, wanted))), max };
+  const max = Math.max(MIN_VILLAGE_W, Math.min(Math.round(main * 0.6), main - MIN_CENTRE));
+  return { width: Math.round(Math.max(MIN_VILLAGE_W, Math.min(max, wanted))), max };
 }
 
 export function PeekColumn({
@@ -45,14 +46,19 @@ export function PeekColumn({
   const dragging = useRef(false);
   const latest = useRef(0);
   const [wanted, setWanted] = useState(() => Number(read(WIDTH_KEY)) || DEFAULT_W);
-  const [main, setMain] = useState(() => window.innerWidth);
+  // The row the column sits in: the window without the app's own sidebar.
+  const [{ left, main }, setRow] = useState(() => ({ left: 0, main: window.innerWidth }));
   const { width, max } = peekWidth(wanted, main);
+  // The browser panel can narrow the row of a wide window too.
+  const sheet = useMediaQuery("(max-width: 900px)") || main < MIN_LIST_W + MIN_VILLAGE_W;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The limits follow the row the column sits in.
   useEffect(() => {
     const row = column.current?.parentElement?.closest<HTMLElement>("[data-village-row]");
     if (!row) return;
-    return observeResize(row, () => setMain(row.clientWidth));
+    return observeResize(row, () =>
+      setRow({ left: row.getBoundingClientRect().left, main: row.clientWidth }),
+    );
   }, []);
 
   function resize(to: number, persist: boolean) {
@@ -67,9 +73,13 @@ export function PeekColumn({
       ref={column}
       aria-label={gt`Village peek`}
       data-village-peek=""
-      style={{ "--peek-w": `${width}px` } as CSSProperties}
+      style={sheet ? { left } : { width }}
       // The narrow sheet stays under the browser panel and the gateway pop-up (z-40 and z-50).
-      className={`relative flex w-(--peek-w) shrink-0 flex-col border-l bg-background max-[900px]:fixed max-[900px]:left-0 max-[900px]:right-(--browser-w,0px) max-[900px]:bottom-0 max-[900px]:h-[min(60dvh,520px)] max-[900px]:w-auto max-[900px]:border-t ${raised ? "max-[900px]:z-50" : "max-[900px]:z-30"}`}
+      className={`flex flex-col bg-background ${
+        sheet
+          ? `fixed right-(--browser-w,0px) bottom-0 h-[min(60dvh,520px)] border-t ${raised ? "z-50" : "z-30"}`
+          : "relative shrink-0 border-l"
+      }`}
       onKeyDown={(event) => {
         // Esc with the keyboard inside the peek closes it, and nothing underneath reacts.
         // A dialog opened from the village closes itself first.
@@ -109,11 +119,12 @@ export function PeekColumn({
               tabIndex={0}
               aria-orientation="vertical"
               aria-label={gt`Resize village peek`}
-              aria-valuemin={MIN_W}
+              aria-valuemin={MIN_VILLAGE_W}
               aria-valuemax={max}
               aria-valuenow={width}
               aria-valuetext={gt`${{ width }} pixels wide`}
-              className="absolute inset-y-0 -left-px z-10 w-2 cursor-col-resize touch-none focus-visible:bg-ring max-[900px]:hidden"
+              hidden={sheet}
+              className="absolute inset-y-0 -left-px z-10 w-2 cursor-col-resize touch-none focus-visible:bg-ring"
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 event.preventDefault();
@@ -135,7 +146,7 @@ export function PeekColumn({
                 const step = event.shiftKey ? 80 : 16;
                 if (event.key === "ArrowLeft") resize(width + step, true);
                 else if (event.key === "ArrowRight") resize(width - step, true);
-                else if (event.key === "Home") resize(MIN_W, true);
+                else if (event.key === "Home") resize(MIN_VILLAGE_W, true);
                 else if (event.key === "End") resize(max, true);
                 else return;
                 event.preventDefault();

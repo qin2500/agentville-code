@@ -160,3 +160,47 @@ it("[parity:C4] Show in village flies to the agent in a town built before its fi
   await showInVillage();
   await expectAt(view);
 });
+
+it.each(["docked", "full"] as const)(
+  "[parity:C4] [parity:D13] a link to an agent flies there when the page opens with the panel %s",
+  async (panel) => {
+    usePanelStore.getState().selectAgent(null);
+    setup();
+    history.replaceState(history.state, "", "#agent=" + agent.id);
+    await using view = await mount({ panel });
+    if (panel === "full") {
+      await vi.waitFor(() => expect(usePanelStore.getState().selectedId).toBe(agent.id), slow);
+      usePanelStore.getState().setPanelMode("docked");
+    }
+    await expectAt(view);
+    // The flight is over: looking away again holds.
+    button(await view.canvas(), "Recenter").click();
+    await fitted(await view.canvas());
+    await settled(await view.canvas());
+    expect((await view.canvas()).describe().camera.z).toBeLessThan(1);
+    setup();
+  },
+);
+
+it("[parity:C5] coming back to the village with the agent still selected keeps the camera", async () => {
+  usePanelStore.getState().selectAgent(agent.id);
+  setup();
+  history.replaceState(history.state, "", "#agent=" + agent.id);
+  await using view = await mount({ panel: "docked" });
+  await fitted(await view.canvas());
+  await settled(await view.canvas());
+  await vi.waitFor(async () => expect((await view.canvas()).describe().selected).toBe(agent.id));
+  expect((await view.canvas()).describe().camera.z).toBeLessThan(1);
+});
+
+it("[parity:D13] an unknown agent in the address lets go of the one before it", async () => {
+  setup();
+  history.replaceState(history.state, "", "#agent=" + agent.id);
+  await using view = await mount({ panel: "docked" });
+  const canvas = await view.canvas();
+  await vi.waitFor(() => expect(canvas.describe().selected).toBe(agent.id), slow);
+  location.hash = "#agent=nobody";
+  await vi.waitFor(() => expect(canvas.describe().selected).toBeNull(), slow);
+  expect(usePanelStore.getState().selectedId).toBeNull();
+  expect(location.hash).toBe("");
+});
