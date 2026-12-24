@@ -59,7 +59,7 @@ export default function Usage() {
           </span>
         </PopoverTrigger>
         <PopoverPopup className="w-[28rem] max-w-[95vw]">
-          <div className="max-h-[75vh] space-y-3 overflow-y-auto px-1 text-sm [&_p]:text-xs [&_p]:text-muted-foreground [&_section]:space-y-1 [&_section]:border-t [&_section]:pt-3">
+          <div className="max-h-[75vh] space-y-3 overflow-y-auto px-1 text-sm [&_p]:text-xs [&_p:not([role=alert])]:text-muted-foreground [&_section]:space-y-1 [&_section]:border-t [&_section]:pt-3">
             <PopoverTitle>
               <T>Token spend</T>
             </PopoverTitle>
@@ -82,7 +82,11 @@ export default function Usage() {
                 </button>
               ))}
             </div>
-            {reading.error && <p role="alert">{reading.error}</p>}
+            {reading.error && (
+              <p role="alert" className="text-destructive-foreground">
+                {reading.error}
+              </p>
+            )}
             {report && report.spend.minutes === minutes ? (
               <Spend report={report} />
             ) : (

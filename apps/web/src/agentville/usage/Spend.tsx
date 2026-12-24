@@ -152,7 +152,9 @@ export function Spend({ report }: { report: Report }) {
             <T>Checking the new account…</T>
           </p>
         ) : p.error && !five ? (
-          <p role="alert">{p.error}</p>
+          <p role="alert" className="text-destructive-foreground">
+            {p.error}
+          </p>
         ) : (
           <>
             <p>

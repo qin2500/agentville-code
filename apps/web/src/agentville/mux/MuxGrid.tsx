@@ -162,7 +162,7 @@ export function MuxGrid(props: MuxGridProps) {
           className={cn(
             "pointer-events-none absolute z-10 flex items-center justify-center rounded-sm border-2 text-xs",
             zone.block
-              ? "border-destructive/60 bg-destructive/10 text-destructive"
+              ? "border-destructive/60 bg-destructive/10 text-destructive-foreground"
               : "border-primary/60 bg-primary/10 text-primary",
           )}
           style={zone.box}

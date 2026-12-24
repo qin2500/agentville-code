@@ -309,7 +309,7 @@ export function AccountsMenu({
         }
       >
         {trouble.text ? (
-          <TriangleAlertIcon aria-hidden="true" className="size-3.5 text-destructive" />
+          <TriangleAlertIcon aria-hidden="true" className="size-3.5 text-destructive-foreground" />
         ) : null}
         <span className="hidden text-muted-foreground sm:inline">
           <T>Account:</T>
@@ -870,7 +870,7 @@ export function AccountsMenu({
           </div>
 
           {menuError ? (
-            <p className="text-xs text-destructive" role="alert">
+            <p className="text-xs text-destructive-foreground" role="alert">
               {menuError}
             </p>
           ) : null}

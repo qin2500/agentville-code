@@ -12,7 +12,11 @@ export default function Dns() {
       <h3 className="font-medium">
         <T>DNS recovery on macOS</T>
       </h3>
-      {warning && <p role="alert">{warning.split("Run once")[0]}</p>}
+      {warning && (
+        <p role="alert" className="text-destructive-foreground">
+          {warning.split("Run once")[0]}
+        </p>
+      )}
       <p>
         <T>
           If Anthropic lookups stall, the engine can clear the DNS cache. To allow this once, run
