@@ -22,7 +22,10 @@ const ROLE_OPTIONS: ReadonlyArray<{
   { value: "solo", label: ROLE_LABEL.solo },
 ];
 
-/** It fades at an edge that has more to scroll to: a Mac shows no scrollbar until one scrolls. */
+/**
+ * Over the list, and never past its end: a low window's last rows would be out of reach.
+ * It fades at an edge that has more to scroll to: a Mac shows no scrollbar until one scrolls.
+ */
 function Popover({
   id,
   label,
@@ -40,9 +43,9 @@ function Popover({
       data-av-pop=""
       role="dialog"
       aria-label={label}
-      className={`absolute top-full z-20 mt-1.5 rounded-md border border-border bg-card text-xs shadow-lg ${className}`}
+      className={`absolute top-1.5 row-start-3 z-20 flex max-h-[min(32rem,calc(100%-0.75rem))] flex-col rounded-md border border-border bg-card text-xs shadow-lg ${className}`}
     >
-      <ScrollArea scrollFade className="h-auto max-h-[min(32rem,70dvh)]">
+      <ScrollArea scrollFade className="flex h-auto flex-col">
         <div className="grid gap-3 p-3">{children}</div>
       </ScrollArea>
     </div>
