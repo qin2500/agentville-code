@@ -28,5 +28,14 @@
       "apps/web/src/agentville/browser/model.test.ts"
     ],
     "note": "Tabs keep history and page over a switch or collapse, live tabs stream only while visible, refused addresses say why, the panel starts below a wrapped top bar. The desktop view is proven against a stand-in for Electron's webview. A page that can't load says why, with Try again; the tab that is shown stays in sight, close button included, as its title arrives or the panel gets narrower. Manual check in the desktop app: open http://127.0.0.1:1 and press Try again, open two pages, go to a second address in each, switch tabs, collapse and reopen (nothing reloads), back, forward, reload, resize, expand, open externally, then restart and see width and expanded state kept."
+  },
+  "D10": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/panel/classifyMatrix.browser.test.tsx",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx",
+      "apps/web/src/agentville/village/parity.browser.test.tsx"
+    ],
+    "note": "In a row of 900 px or less the docked panel leaves the village 340 px, down to its own 320 px. Where even that leaves the village less than 260 px, as at 800 px beside the desktop app's sidebar of 286 px, the panel goes on down to 220 px: 254 px of list and 260 px of village there, with the whole island in view and every control in reach. Agentville lays the panel over the village there."
   }
 }

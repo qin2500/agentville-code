@@ -555,25 +555,41 @@ it("[parity:C4] village finding F2: keeps the whole top bar inside an 800 px win
   }, slow);
 });
 
-it("[parity:D10] finding V40: docked beside the app's sidebar at 800 px, the panel leaves the village room", async () => {
-  setup();
-  await using view = await mount({ panel: "docked", width: 800, left: 208 });
-  const canvas = await view.canvas();
-  await settled(canvas);
-  const panel = view.screen.container.querySelector<HTMLElement>("#panel")!;
-  const widths = () => [panel, canvas].map((node) => node.getBoundingClientRect().width);
-  await vi.waitFor(() => expect(widths()).toEqual([320, 272]), slow);
-  await shot("dock-800-sidebar");
-  for (const { name, rect } of canvas.describe().projects) {
-    expect(rect.x, name).toBeGreaterThanOrEqual(0);
-    expect(rect.x + rect.w, name).toBeLessThanOrEqual(272);
-  }
-  // A wide panel saved in a wide window is held back here, and comes back there.
-  usePanelStore.getState().setPanelWidth(560);
-  await vi.waitFor(() => expect(widths()).toEqual([320, 272]), slow);
-  await page.viewport(1440, 900);
-  await vi.waitFor(() => expect(widths()).toEqual([560, 1440 - 208 - 560]), slow);
-});
+// The app's sidebar at its narrowest, as a browser opens it, and as the desktop app opens it.
+it.each([
+  { left: 208, list: 320 },
+  { left: 256, list: 284 },
+  { left: 286, list: 254 },
+])(
+  "[parity:D10] finding V40: docked at 800 px beside a sidebar of $left px, the panel leaves the village room",
+  async ({ left, list }) => {
+    setup();
+    await using view = await mount({ panel: "docked", width: 800, left });
+    const canvas = await view.canvas();
+    await settled(canvas);
+    const panel = view.screen.container.querySelector<HTMLElement>("#panel")!;
+    const village = 800 - left - list;
+    const widths = () => [panel, canvas].map((node) => node.getBoundingClientRect().width);
+    await vi.waitFor(() => expect(widths()).toEqual([list, village]), slow);
+    await shot("dock-800-sidebar-" + left);
+    for (const { name, rect } of canvas.describe().projects) {
+      expect(rect.x, name).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.w, name).toBeLessThanOrEqual(village);
+    }
+    // Nothing of the list is cut off, and every control can be reached.
+    const outside = [...panel.querySelectorAll<HTMLElement>("button, input, [role=tab]")]
+      .filter((node) => node.checkVisibility())
+      .filter((node) => node.getBoundingClientRect().right > panel.getBoundingClientRect().right);
+    expect(outside.map((node) => node.outerHTML.slice(0, 120))).toEqual([]);
+    expect(coveredControls(view.screen.container)).toEqual([]);
+    // A wide panel saved in a wide window is held back here, and comes back there.
+    usePanelStore.getState().setPanelWidth(560);
+    await vi.waitFor(() => expect(widths()).toEqual([list, village]), slow);
+    await page.viewport(1440, 900);
+    await vi.waitFor(() => expect(widths()).toEqual([560, 1440 - left - 560]), slow);
+    usePanelStore.getState().setPanelWidth(null);
+  },
+);
 
 it("[parity:C3] village finding F3: signs show an icon and colour per status, long names stay short", async () => {
   setup();

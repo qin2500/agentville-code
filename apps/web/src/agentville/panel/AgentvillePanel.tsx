@@ -25,7 +25,7 @@ import { useAgentHash } from "./useAgentHash";
 import { usePanelKeys } from "./usePanelKeys";
 import { createOrderTracker, mergeHeldOrder } from "./order";
 import { FiltersPopover, HiddenAgentsPopover } from "./PanelPopovers";
-import { MIN_LIST_W, MIN_VILLAGE_W } from "../shell/room";
+import { MIN_LIST_W, MIN_TIGHT_LIST_W, MIN_VILLAGE_W } from "../shell/room";
 import {
   activePanelView,
   AgentsStoreContext,
@@ -333,9 +333,14 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   // What is left for the village. Legacy, with the whole window to itself, leaves it 400 px at
   // 800 px; here the app's sidebar takes its share too, so a narrow row holds the panel back.
   const villageW = containerWidth <= NARROW_ROW_W ? 340 : MIN_VILLAGE_W;
-  const maxPanelW = Math.max(MIN_LIST_W, containerWidth - villageW);
+  // The desktop app opens its sidebar at 286 px. Of 800 px that leaves too little for both minimums.
+  const minPanelW = Math.max(
+    MIN_TIGHT_LIST_W,
+    Math.min(MIN_LIST_W, containerWidth - MIN_VILLAGE_W),
+  );
+  const maxPanelW = Math.max(minPanelW, containerWidth - villageW);
   const clampPanelWidth = (w: number): number =>
-    Math.round(Math.max(MIN_LIST_W, Math.min(maxPanelW, w)));
+    Math.round(Math.max(minPanelW, Math.min(maxPanelW, w)));
 
   const select = (id: string | null, open = true) => {
     setEngaged(false);
@@ -658,7 +663,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
           aria-orientation="vertical"
           aria-controls="panel"
           aria-label={gt`Resize agent panel`}
-          aria-valuemin={MIN_LIST_W}
+          aria-valuemin={minPanelW}
           aria-valuemax={maxPanelW}
           aria-valuenow={effectiveWidth ?? DEFAULT_PANEL_W}
           aria-valuetext={gt`${{ width: effectiveWidth ?? DEFAULT_PANEL_W }} pixels wide`}
@@ -703,7 +708,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
             const current = effectiveWidth ?? DEFAULT_PANEL_W;
             if (event.key === "ArrowRight") setPanelWidth(clampPanelWidth(current + step));
             else if (event.key === "ArrowLeft") setPanelWidth(clampPanelWidth(current - step));
-            else if (event.key === "Home") setPanelWidth(MIN_LIST_W);
+            else if (event.key === "Home") setPanelWidth(minPanelW);
             else if (event.key === "End") setPanelWidth(maxPanelW);
             else if (event.key === "Enter") toggleFull();
             else return;
