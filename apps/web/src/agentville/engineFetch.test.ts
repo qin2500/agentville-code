@@ -43,7 +43,6 @@ const load = async (desktop: "browser" | "app" | "older app") => {
             ],
             getLocalEnvironmentEnabled: () => true,
             getLocalEnvironmentBearerToken: async () => "bearer",
-            getRelayTelemetryEnabled: () => false,
             ...(desktop === "app"
               ? {
                   agentville: {

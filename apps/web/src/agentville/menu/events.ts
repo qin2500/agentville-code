@@ -2,8 +2,7 @@ import { EngineRequestError, type Agent } from "@t3tools/agentville-client";
 import { isSchemaError } from "effect/Schema";
 import { msg } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
-import { ServerUnreachableError } from "../engineFetch";
-import { villageFetch } from "../village/store";
+import { engineFetch, ServerUnreachableError } from "../engineFetch";
 
 export type Offer = { id: string; at?: { x: number; y: number }; edit?: boolean };
 export function openAgentMenu(id: string, at: { x: number; y: number }) {
@@ -33,8 +32,9 @@ export async function patchAgent(
   },
 ) {
   const path = "/api/agentville/overrides/" + encodeURIComponent(id);
-  const response = await villageFetch(path, {
+  const response = await engineFetch(path, {
     method: "PATCH",
+    redirect: "error",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(changes),
   });
