@@ -3,6 +3,7 @@
  * Never spawns or supervises the engine; restarts ask launchd (`launchctl kickstart -k`).
  */
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { lsofPortHolderCommand, parseLsofPortHolder } from "@t3tools/shared/portHolder";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -37,10 +38,18 @@ import {
 } from "./AgentvilleDesktopConfig.ts";
 export type DesktopEngineHealth = "ok" | "refused" | "down";
 
+/** Why a `refused` engine doesn't run: `pid` is the other engine's. */
+export type DesktopEngineRefusal =
+  | { readonly reason: "port-taken" }
+  | { readonly reason: "locked"; readonly pid: number | null }
+  | { readonly reason: "newer-data" };
+
 export interface DesktopEngineProbeResult {
   readonly health: DesktopEngineHealth;
   readonly pid: number | null;
   readonly version: string | null;
+  /** Missing for a reason this app doesn't know. */
+  readonly refusal?: DesktopEngineRefusal;
 }
 
 export interface DesktopEngineRestartResult {
@@ -71,20 +80,41 @@ const EngineInfoResponse = Schema.Struct({
   state: Schema.optional(Schema.String),
   version: Schema.optional(Schema.String),
   pid: Schema.optional(Schema.Number),
+  refusal: Schema.optional(
+    Schema.Struct({ code: Schema.String, holder: Schema.optional(Schema.Unknown) }),
+  ),
 });
 const decodeEngineInfo = Schema.decodeUnknownOption(EngineInfoResponse);
+const decodeRefusalHolder = Schema.decodeUnknownOption(Schema.Struct({ pid: Schema.Number }));
+
+const readRefusal = (refusal: (typeof EngineInfoResponse.Type)["refusal"]) => {
+  if (refusal?.code === "newer-data") return { reason: "newer-data" } as const;
+  if (refusal?.code !== "locked") return undefined;
+  const holder = Option.getOrUndefined(decodeRefusalHolder(refusal.holder));
+  return { reason: "locked", pid: holder?.pid ?? null } as const;
+};
 
 const PROBE_TIMEOUT = Duration.seconds(2);
 const HEALTH_POLL_INTERVAL = Duration.seconds(15);
 const RESTART_COMMAND_TIMEOUT = Duration.seconds(10);
 const DOWNS_BEFORE_PROMPT = 2;
+const PORT_HOLDER_TIMEOUT = Duration.seconds(5);
 
 const { logInfo, logWarning } = makeComponentLogger("agentville-desktop-engine");
 
 interface HealthTrackerState {
   readonly consecutiveDowns: number;
   readonly promptedForOutage: boolean;
+  /** The reason the last probe gave, and the ones already told since the engine last ran. */
+  readonly refusal: string | null;
+  readonly told: ReadonlyArray<string>;
 }
+const NOTHING_WRONG: HealthTrackerState = {
+  consecutiveDowns: 0,
+  promptedForOutage: false,
+  refusal: null,
+  told: [],
+};
 
 const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
@@ -101,10 +131,7 @@ const make = Effect.gen(function* () {
   const baseUrl = resolveAgentvilleEngineBaseUrl(env);
   const launchdLabel = resolveLaunchdLabel(env);
   const headless = isHeadlessTestEnv(env);
-  const trackerRef = yield* Ref.make<HealthTrackerState>({
-    consecutiveDowns: 0,
-    promptedForOutage: false,
-  });
+  const trackerRef = yield* Ref.make(NOTHING_WRONG);
   const probe: Effect.Effect<DesktopEngineProbeResult> = Effect.gen(function* () {
     const response = yield* httpClient.execute(
       HttpClientRequest.get(`${baseUrl}/api/engine`).pipe(
@@ -118,15 +145,22 @@ const make = Effect.gen(function* () {
     const body = yield* response.json.pipe(Effect.option);
     const info = Option.flatMap(body, decodeEngineInfo);
     if (Option.isNone(info) || response.status !== 200) {
-      return { health: "refused", pid: null, version: null } as const;
+      return {
+        health: "refused",
+        pid: null,
+        version: null,
+        refusal: { reason: "port-taken" },
+      } as const;
     }
     const isRunning =
       info.value.engine === "agentville" &&
       (info.value.state === undefined || info.value.state === "running");
+    const refusal = isRunning ? undefined : readRefusal(info.value.refusal);
     return {
       health: isRunning ? "ok" : "refused",
       pid: info.value.pid ?? null,
       version: info.value.version ?? null,
+      ...(refusal && { refusal }),
     } as const;
   }).pipe(
     Effect.scoped,
@@ -298,19 +332,102 @@ const make = Effect.gen(function* () {
     return "restarted";
   });
 
+  /** Null also on Windows, and when the system doesn't tell this user. */
+  const findPortHolder = (port: number) =>
+    environment.platform === "win32"
+      ? Effect.succeed(null)
+      : Effect.scoped(
+          Effect.gen(function* () {
+            const { command, args } = lsofPortHolderCommand(port);
+            const handle = yield* spawner.spawn(
+              ChildProcess.make(command, args, {
+                stdin: "ignore",
+                stdout: "pipe",
+                stderr: "ignore",
+              }),
+            );
+            return parseLsofPortHolder(yield* Stream.mkString(Stream.decodeText(handle.stdout)));
+          }),
+        ).pipe(
+          Effect.timeout(PORT_HOLDER_TIMEOUT),
+          Effect.orElseSucceed(() => null),
+        );
+
+  /** The same words as in the village and the list (apps/web notices/engineProblem.ts). */
+  const explainRefusal = Effect.fnUntraced(function* (refusal: DesktopEngineRefusal) {
+    if (refusal.reason === "newer-data") {
+      return {
+        message: m(msg("A newer version of Agentville wrote this data.")),
+        detail: m(msg("Update Agentville Code, then restart its engine.")),
+      };
+    }
+    if (refusal.reason === "locked") {
+      return {
+        message:
+          refusal.pid === null
+            ? m(msg("Another Agentville engine is already running."))
+            : m(
+                msg`Another Agentville engine is already running (process ${{ pid: String(refusal.pid) }}).`,
+              ),
+        detail: m(msg("Quit that one. This engine then starts by itself.")),
+      };
+    }
+    const port = new URL(baseUrl).port || "80";
+    const holder = yield* findPortHolder(Number(port));
+    const program =
+      holder &&
+      (holder.name
+        ? m(msg`${{ name: holder.name }} (process ${{ pid: String(holder.pid) }})`)
+        : m(msg`process ${{ pid: String(holder.pid) }}`));
+    return {
+      message: m(msg`Another program has port ${{ port }}, which the Agentville engine needs.`),
+      detail: program
+        ? m(msg`Quit ${{ program }}. The engine then starts by itself.`)
+        : m(msg("Quit that program. The engine then starts by itself.")),
+    };
+  });
+
+  const showRefusal = Effect.fn("agentville.desktop.showRefusal")(function* (
+    refusal: DesktopEngineRefusal,
+  ) {
+    if (headless || (yield* Ref.get(desktopState.quitting))) return;
+    yield* electronDialog
+      .showMessageBox({
+        type: "warning",
+        title: m(msg("Agentville Engine Not Running")),
+        ...(yield* explainRefusal(refusal)),
+        buttons: [m(msg("OK"))],
+      })
+      .pipe(Effect.ignore);
+  });
+
   const checkHealthTransition: Effect.Effect<DesktopEngineHealth> = Effect.gen(function* () {
-    const { health } = yield* probe;
-    // One missed probe is a launchd restart or a slow reply, so wait for a second one.
+    const { health, refusal } = yield* probe;
+    // One missed probe is a launchd restart or a slow reply, so wait for a second one. The same goes
+    // for a reason: an engine that starts while the old one stops is refused for a moment.
     const shouldPrompt = yield* Ref.modify(trackerRef, (current): [boolean, HealthTrackerState] => {
-      if (health !== "down") {
-        return [false, { consecutiveDowns: 0, promptedForOutage: false }];
+      if (health === "ok") return [false, NOTHING_WRONG];
+      if (health === "refused") {
+        const reason = refusal?.reason ?? null;
+        const prompt =
+          reason !== null && reason === current.refusal && !current.told.includes(reason);
+        const told = prompt ? [...current.told, reason] : current.told;
+        return [prompt, { ...NOTHING_WRONG, refusal: reason, told }];
       }
       const consecutiveDowns = current.consecutiveDowns + 1;
       const prompt = consecutiveDowns >= DOWNS_BEFORE_PROMPT && !current.promptedForOutage;
-      return [prompt, { consecutiveDowns, promptedForOutage: current.promptedForOutage || prompt }];
+      return [
+        prompt,
+        {
+          consecutiveDowns,
+          promptedForOutage: current.promptedForOutage || prompt,
+          refusal: null,
+          told: current.told,
+        },
+      ];
     });
     if (shouldPrompt) {
-      yield* offerRestartDialog();
+      yield* refusal ? showRefusal(refusal) : offerRestartDialog();
     }
     return health;
   });

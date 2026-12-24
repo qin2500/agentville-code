@@ -28,26 +28,43 @@ import {
 } from "./AgentvilleDesktopConfig.ts";
 import * as AgentvilleDesktopEngine from "./AgentvilleDesktopEngine.ts";
 
+type FakeMode = "running" | "refused" | "locked" | "newer-data" | "other-program" | "down";
+
 interface FakeEngineServer {
   readonly baseUrl: string;
-  setMode: (mode: "running" | "refused" | "down") => void;
+  setMode: (mode: FakeMode) => void;
   close: () => Promise<void>;
 }
 
 async function startFakeEngineServer(): Promise<FakeEngineServer> {
-  let mode: "running" | "refused" | "down" = "running";
+  let mode: FakeMode = "running";
   const server = NodeHttp.createServer((req, res) => {
     if (mode === "down") {
       req.socket.destroy();
       return;
     }
+    if (mode === "other-program") {
+      res.writeHead(404, { "content-type": "text/html" });
+      res.end("<h1>Someone else's page</h1>");
+      return;
+    }
     if (req.url === "/api/engine") {
+      const refusal = {
+        ...(mode === "locked" && { code: "locked", message: "raw", holder: { pid: 99 } }),
+        ...(mode === "newer-data" && { code: "newer-data", message: "raw" }),
+      };
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
         JSON.stringify(
           mode === "running"
             ? { engine: "agentville", state: "running", version: "1.2.3", pid: 4242 }
-            : { engine: "agentville", state: "refused", version: "1.2.3", pid: 4242 },
+            : {
+                engine: "agentville",
+                state: "refused",
+                version: "1.2.3",
+                pid: 4242,
+                ...("code" in refusal && { refusal }),
+              },
         ),
       );
       return;
@@ -80,6 +97,8 @@ function makeTestHarness(options: {
   readonly dialogResponse?: number;
   readonly launchctlExitCode?: number;
   readonly launchctlStderr?: string;
+  /** What lsof prints about the port. */
+  readonly lsof?: string;
 }) {
   const spawned: SpawnedCall[] = [];
   const dialogs: Electron.MessageBoxOptions[] = [];
@@ -114,7 +133,10 @@ function makeTestHarness(options: {
         ChildProcessSpawner.makeHandle({
           pid: ChildProcessSpawner.ProcessId(99999),
           stdin: undefined as never,
-          stdout: Stream.empty,
+          stdout:
+            command.command === "/bin/sh" && options.lsof
+              ? Stream.succeed(new TextEncoder().encode(options.lsof))
+              : Stream.empty,
           stderr: stderr ? Stream.succeed(new TextEncoder().encode(stderr)) : Stream.empty,
           all: Stream.empty,
           getInputFd: () => undefined as never,
@@ -293,6 +315,79 @@ describe("AgentvilleDesktopEngine", () => {
           }).pipe(Effect.provide(harness.fullLayer));
         }),
       ),
+  );
+
+  it.effect("says once for each reason why the engine doesn't run, and what to do", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fake = yield* Effect.acquireRelease(
+          Effect.promise(() => startFakeEngineServer()),
+          (server) => Effect.promise(() => server.close()),
+        );
+        const homeDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "av-desk-reason-"));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => NodeFS.rmSync(homeDir, { recursive: true, force: true })),
+        );
+        const { port } = new URL(fake.baseUrl);
+        const harness = makeTestHarness({
+          baseUrl: fake.baseUrl,
+          homeDirectory: homeDir,
+          lsof: "p812\ncpython3\nf5\n",
+        });
+        const told = () => harness.dialogs.map(({ message, detail }) => `${message} ${detail}`);
+
+        yield* Effect.gen(function* () {
+          const engine = yield* AgentvilleDesktopEngine.AgentvilleDesktopEngine;
+          // Only once is a restart in which the old engine hasn't let go yet.
+          fake.setMode("locked");
+          assert.strictEqual(yield* engine.checkHealthTransition, "refused");
+          fake.setMode("running");
+          assert.strictEqual(yield* engine.checkHealthTransition, "ok");
+          assert.deepStrictEqual(told(), []);
+
+          const taken = `Another program has port ${port}, which the Agentville engine needs. Quit python3 (process 812). The engine then starts by itself.`;
+          const locked =
+            "Another Agentville engine is already running (process 99). Quit that one. This engine then starts by itself.";
+          const newer =
+            "A newer version of Agentville wrote this data. Update Agentville Code, then restart its engine.";
+          for (const mode of [
+            "other-program",
+            "other-program",
+            "other-program",
+            "locked",
+            "locked",
+            "other-program",
+            "other-program",
+            "newer-data",
+            "newer-data",
+          ] as const) {
+            fake.setMode(mode);
+            assert.strictEqual(yield* engine.checkHealthTransition, "refused");
+          }
+          assert.deepStrictEqual(told(), [taken, locked, newer]);
+          assert.deepStrictEqual(harness.dialogs[0]?.buttons, ["OK"]);
+
+          // It ran in between, so the same reason is news again.
+          fake.setMode("running");
+          yield* engine.checkHealthTransition;
+          fake.setMode("locked");
+          yield* engine.checkHealthTransition;
+          yield* engine.checkHealthTransition;
+          assert.deepStrictEqual(told(), [taken, locked, newer, locked]);
+
+          // A reason this app doesn't know: the engine's own words are not shown.
+          fake.setMode("refused");
+          yield* engine.checkHealthTransition;
+          yield* engine.checkHealthTransition;
+          assert.strictEqual(harness.dialogs.length, 4);
+        }).pipe(Effect.provide(harness.fullLayer));
+        // It asked who has the port, and restarted or stopped nothing.
+        assert.deepStrictEqual(
+          harness.spawned.map(({ command }) => command),
+          ["/bin/sh"],
+        );
+      }),
+    ),
   );
 
   it.effect("[parity:I2] skips offer-restart dialog when headless or quitting", () =>
