@@ -1076,6 +1076,17 @@ for (const entry of fs.readdirSync(dir)) {
 }
 NODE
 }
+# The PID of a server here whose runtime record has no app name: T3 Code's, or one from an older
+# build of ours. Neither can be used, so waiting for it never helps. The record's own PID is the
+# first in it.
+unnamed_owner() {
+  UNNAMED_RECORD="$(cat "$DEFAULT_RUNTIME_FILE" 2>/dev/null)" || return 1
+  case "$UNNAMED_RECORD" in
+    *'"app":'*) return 1 ;;
+  esac
+  UNNAMED_PID="$(printf '%s' "$UNNAMED_RECORD" | tr '{,' '\\n\\n' | sed -n 's/^[[:space:]]*"pid":[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' | head -n 1)"
+  pid_ours "$UNNAMED_PID" && printf '%s' "$UNNAMED_PID"
+}
 resolve_default_runtime_port() {
   if [ "$T3_ARCHIVE_MODE" = "1" ]; then
     "$RUNNER_FILE" __ssh-helper runtime-port "$DEFAULT_RUNTIME_FILE"
@@ -1336,6 +1347,12 @@ while [ -z "$REMOTE_PORT" ] && ! managed_server_running "$(cat "$PID_FILE" 2>/de
     printf 'The T3 server that holds %s runs on %s, which shares this home directory, so no server was started here. To use T3 on both machines, stop that server and replace %s with a symlink to a directory on a disk the machines do not share. Each machine then has its own T3 home.\\n' "$DEFAULT_SERVER_HOME" "$OWNER_HOST" "$DEFAULT_SERVER_HOME" >&2
     exit 1
   fi
+  # Look twice: a server that has just started replaces the record that a crashed one left.
+  UNNAMED_OWNER="$(unnamed_owner || true)"
+  if [ "$OWNER_WAITED" -gt 0 ] && [ -n "$UNNAMED_OWNER" ]; then
+    printf 'An older ${AGENTVILLE_CODE_PRODUCT_NAME} build or T3 Code is running here (PID %s). Stop it, then connect again.\\n' "$UNNAMED_OWNER" >&2
+    exit 1
+  fi
   if [ "$OWNER_WAITED" -ge @@T3_READY_TIMEOUT_SECONDS@@ ] || [ "$(date +%s)" -ge "$OWNER_DEADLINE" ]; then
     printf 'A T3 server or boot service holds %s but did not become ready, so no second server was started. Retry once it has started. If it is from an older build or from T3 Code, stop it first.\\n' "$DEFAULT_SERVER_HOME" >&2
     exit 1
@@ -1374,15 +1391,18 @@ if [ -z "$REMOTE_PORT" ]; then
       printf 'The remote T3 server is still upgrading its database. It was left running. Retry the connection later.\\n' >&2
       exit 1
     fi
+    # Stop it before the first message: over a cut connection that message ends this script.
+    if managed_server_running "$REMOTE_PID"; then
+      kill "$REMOTE_PID" 2>/dev/null || true
+      wait_for_pid_exit "$REMOTE_PID"
+    fi
+    rm -f "$PID_FILE" "$PORT_FILE" "$MANAGED_FILE"
     printf 'The ${AGENTVILLE_CODE_PRODUCT_NAME} server did not become ready on 127.0.0.1:%s. If its log says that the port is in use, another program took it first; connect again to use another port.\\n' "$REMOTE_PORT" >&2
     if [ -s "$LOG_FILE" ]; then
       tail -n 80 "$LOG_FILE" >&2 2>/dev/null || true
     else
       printf 'It wrote nothing to %s, so it exited before producing any output.\\n' "$LOG_FILE" >&2
     fi
-    kill "$REMOTE_PID" 2>/dev/null || true
-    wait_for_pid_exit "$REMOTE_PID"
-    rm -f "$PID_FILE" "$PORT_FILE" "$MANAGED_FILE"
     exit 1
   fi
   # The lock is kept until here, where another alias's launch can find this server. Before, it

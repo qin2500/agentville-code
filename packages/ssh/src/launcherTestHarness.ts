@@ -124,6 +124,21 @@ function holdLock(path: string, held = true) {
   return { [Symbol.dispose]: () => db.close() };
 }
 
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+function stopStartedServer(home: string) {
+  const file = NodePath.join(home, "started-server");
+  const pid = NodeFS.existsSync(file) ? Number(NodeFS.readFileSync(file, "utf8")) : 0;
+  if (pid > 0 && isAlive(pid)) process.kill(pid, "SIGKILL");
+}
+
 export function runLauncher(
   script: string,
   options: {
@@ -152,6 +167,12 @@ export function runLauncher(
     readonly serviceServing?: boolean;
     // A server holds the home; `machine` is the claim file it left or still holds.
     readonly serverOwner?: { readonly machine: string; readonly held: boolean };
+    /** The runtime record a server left in this app's folder, read as the launcher reads it. */
+    readonly ownerRecord?: object;
+    /** The started server never answers and runs on until it is stopped, for real. */
+    readonly serverHangs?: boolean;
+    /** The SSH connection is cut, so nothing reads what the launcher prints. */
+    readonly outputClosed?: boolean;
     readonly allowFailure?: boolean;
     /** What is on the host instead of this app's own folder. */
     readonly host?: {
@@ -207,6 +228,7 @@ Date.now = () => Number(fs.readFileSync(process.env.HOME + '/clock', 'utf8'));
       `
 case "\${2:-}" in
   */server-runtime.json)
+    [ "$TEST_OWNER_RECORD" = 0 ] || exec "$TEST_REAL_NODE" "$@"
     # A started server publishes its runtime record, which the launch waits for.
     # The fake nohup runs in the background, so wait for it instead of racing it.
     if [ -e "$HOME/picked-port" ]; then
@@ -266,7 +288,9 @@ fi`,
       "nohup",
       `env | grep '^T3CODE_' >> "$HOME/inherited" || true
 printf '%s\\n' "$*" > "$HOME/started-args"
-printf "%s" "$$" > "$HOME/started-server"`,
+printf "%s" "$$" > "$HOME/started-server"
+[ "$TEST_SERVER_HANGS" = 1 ] || exit 0
+while :; do /bin/sleep 0.05; done`,
     );
     // The test process stands in for a recorded server; report the serve command it would run.
     executable(
@@ -385,17 +409,26 @@ await Effect.runPromise(Command.runWith(sshHelperCommand, { version: "1.2.3" })(
     using _owner = options.serverOwner
       ? holdLock(NodePath.join(userdata, "server-owner.sqlite"))
       : undefined;
+    if (options.ownerRecord) {
+      NodeFS.mkdirSync(userdata, { recursive: true });
+      NodeFS.writeFileSync(
+        NodePath.join(userdata, "server-runtime.json"),
+        `${JSON.stringify(options.ownerRecord)}\n`,
+      );
+    }
     using _machine = options.serverOwner
       ? holdLock(NodePath.join(machines, options.serverOwner.machine), options.serverOwner.held)
       : undefined;
+    const args = ["-s", "--", options.host?.t3Code?.stateKey ?? "test-target"];
     const result = NodeChildProcess.spawnSync(
       "/bin/sh",
-      ["-s", "--", options.host?.t3Code?.stateKey ?? "test-target"],
+      options.outputClosed ? ["-c", '/bin/sh "$@" 2>&1 | exec true', "sh", ...args] : args,
       {
         input: `kill() {
   if [ "$1" = -0 ]; then command kill "$@"; else
     printf 'kill %s\\n' "$*" >> "$HOME/events"
-    return 1
+    [ "$TEST_SERVER_HANGS" = 1 ] || return 1
+    [ "$1" = "$TEST_SERVER_PID" ] || command kill "$@"
   fi
 }
 printf() {
@@ -421,6 +454,8 @@ ${script}`,
           TEST_INITIAL_PORT: options.initialPort === undefined ? "" : String(options.initialPort),
           TEST_INITIAL_PORT_AT: String(options.initialPortAt ?? 0),
           TEST_SERVER_RECORD: options.serverRecord ?? "",
+          TEST_OWNER_RECORD: options.ownerRecord ? "1" : "0",
+          TEST_SERVER_HANGS: options.serverHangs ? "1" : "0",
           TEST_SERVER_STAT: options.recordedServer?.stat ?? "",
           TEST_PS_WITHOUT_PID: options.psWithoutPid ? "1" : "0",
           TEST_SERVER_UID:
@@ -444,7 +479,9 @@ ${script}`,
       const file = NodePath.join(home, name);
       return NodeFS.existsSync(file) ? NodeFS.readFileSync(file, "utf8").trim().split("\n") : [];
     };
+    const startedPid = Number(lines("started-server")[0]);
     return {
+      startedServerLeft: startedPid > 0 && isAlive(startedPid),
       // What T3 Code would notice, and what stays behind on the host.
       t3TreeBefore,
       t3TreeAfter: fileTree(t3Home),
@@ -462,6 +499,7 @@ ${script}`,
       breakLockExists: NodeFS.existsSync(NodePath.join(sshLaunchDir, ".launch.lock.break")),
     };
   } finally {
+    if (options.serverHangs) stopStartedServer(home);
     NodeFS.rmSync(home, { recursive: true, force: true });
   }
 }
