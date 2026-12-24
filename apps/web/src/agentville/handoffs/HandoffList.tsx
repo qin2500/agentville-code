@@ -49,8 +49,7 @@ export function HandoffList({
         {rows.map((h) => (
           <li key={h.id} className="space-y-1 border-t py-3 break-words">
             <strong>
-              {h.from.name || h.from.agentId} ({h.from.provider}) →{" "}
-              {h.to.name || h.to.agentId || h.to.provider}
+              {h.from.name || h.from.agentId} ({h.from.provider}) → {h.to.name || h.to.provider}
             </strong>
             <p>{waitsForAnswer(h) ? gt`Waits for your answer` : (states[h.state] ?? h.state)}</p>
             {h.noteUrl && /^https?:\/\//i.test(h.noteUrl) ? (
@@ -58,7 +57,16 @@ export function HandoffList({
                 <T>Note</T>
               </a>
             ) : (
-              <code className="break-all">{h.notePath}</code>
+              h.notePath && (
+                <p>
+                  <T>Note</T>: <code className="break-all">{h.notePath}</code>
+                </p>
+              )
+            )}
+            {h.state === "failed" && (
+              <p>
+                <T>The new agent didn't start. Retry, or dismiss it and go on with the old one.</T>
+              </p>
             )}
             <p>{[h.note, h.warning, h.error].filter(Boolean).join(" · ")}</p>
             <div className="flex gap-2">

@@ -7,7 +7,7 @@ import type {
 } from "@t3tools/agentville-client";
 import { useGT, useMessages } from "gt-react";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
 import { toastManager } from "~/components/ui/toast";
@@ -145,7 +145,12 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     }
     if (!quiet) {
       setUsageBusy(false);
-      if (fresh && res.ok) setLiveMessage(gt`Usage updated`);
+      if (fresh && res.ok)
+        setLiveMessage(
+          res.data.accounts.some((entry) => entry.error || entry.stale)
+            ? gt`Couldn't check the usage of every account`
+            : gt`Usage updated`,
+        );
     }
   };
 
@@ -362,7 +367,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
       if (!res.ok) return { ok: false, error: formatApiError(res.error, m) };
       setAddStep(provider, undefined);
       if (provider === "claude") setReloginId("");
-      return { ok: true, announcement: gt`Adding cancelled` };
+      return { ok: true, announcement: gt`Sign-in cancelled` };
     });
   };
 
@@ -641,7 +646,10 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     return Boolean(agents.find((agent) => agent.id === id)?.live);
   };
 
-  const termName = villageStore.getState().snapshot?.open?.terminal ?? undefined;
+  const termName = useSyncExternalStore(
+    villageStore.subscribe,
+    () => villageStore.getState().snapshot?.open?.terminal ?? undefined,
+  );
 
   return (
     <>

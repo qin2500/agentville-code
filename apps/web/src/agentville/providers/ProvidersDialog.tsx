@@ -1,4 +1,4 @@
-import { T, useGT } from "gt-react";
+import { T, useGT, Var } from "gt-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/ui/button";
 import {
@@ -9,6 +9,7 @@ import {
   DialogTitle,
   DialogPanel,
 } from "../../components/ui/dialog";
+import { time } from "../usage/display";
 import { villageStore } from "../village/store";
 import { HandoffList } from "../handoffs/HandoffList";
 import { loadHandoffs, useHandoffs, useWaitingCount, useWaitingText } from "../handoffs/waiting";
@@ -128,8 +129,13 @@ function Panel() {
             )}
             {p.exhausted && (
               <p>
-                <T>Quota exhausted</T>{" "}
-                {p.exhausted.until ? new Date(p.exhausted.until).toLocaleString() : null}
+                {p.exhausted.until ? (
+                  <T>
+                    Quota exhausted until <Var>{time(p.exhausted.until)}</Var>
+                  </T>
+                ) : (
+                  <T>Quota exhausted</T>
+                )}
               </p>
             )}
             {group?.error}

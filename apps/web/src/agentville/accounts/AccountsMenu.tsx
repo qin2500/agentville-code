@@ -6,7 +6,7 @@ import type {
   ProviderAvailability,
   SavedAccount,
 } from "@t3tools/agentville-client";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { ChevronDownIcon, ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -269,6 +269,9 @@ export function AccountsMenu({
     window.setTimeout(() => setCopyStatus("idle"), 1500);
   };
 
+  // The buttons say themselves whether they are open.
+  const accountCount = (count: number) =>
+    gt`${plural({ count }, { one: part`${{ count }} account`, other: part`${{ count }} accounts` })}`;
   const claudeOpen = !collapsed.claude;
   const geminiOpen = !collapsed.gemini;
   const showPoolRow = Boolean(list && (list.pool.available || currentId === "pool"));
@@ -488,11 +491,7 @@ export function AccountsMenu({
             <div className="grid gap-1" data-provider="claude">
               <button
                 aria-expanded={claudeOpen}
-                aria-label={
-                  claudeOpen
-                    ? gt`Claude · ${{ count: accounts.length }} accounts, collapse`
-                    : gt`Claude · ${{ count: accounts.length }} accounts, expand`
-                }
+                aria-label={`Claude · ${accountCount(accounts.length)}`}
                 className="flex w-full cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left text-2xs font-semibold uppercase tracking-wider text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                 onClick={() => toggleSection("claude")}
                 type="button"
@@ -616,11 +615,7 @@ export function AccountsMenu({
             <div className="grid gap-1" data-provider="gemini">
               <button
                 aria-expanded={geminiOpen}
-                aria-label={
-                  geminiOpen
-                    ? gt`Gemini (Antigravity) · ${{ count: geminiAccounts.length }} accounts, collapse`
-                    : gt`Gemini (Antigravity) · ${{ count: geminiAccounts.length }} accounts, expand`
-                }
+                aria-label={gt`Gemini (Antigravity) · ${{ accounts: accountCount(geminiAccounts.length) }}`}
                 className="flex w-full cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left text-2xs font-semibold uppercase tracking-wider text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                 onClick={() => toggleSection("gemini")}
                 type="button"

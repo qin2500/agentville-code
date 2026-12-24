@@ -3,6 +3,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { act, fakeTimers, render } from "../../../test/render";
 import { LOOKED } from "../clicks.fixture";
 import { ToastProvider } from "../../components/ui/toast";
+import { useHandoffs } from "../handoffs/waiting";
 import { EngineNotices } from "../notices/EngineNotices";
 import { replaySnapshot } from "../village/replay.fixture";
 import ProvidersDialog from "./ProvidersDialog";
@@ -11,6 +12,7 @@ const id = "0123456789abcdef";
 
 /** An engine that keeps what it is asked to change, and answers with `fixtures`. */
 function engine() {
+  useHandoffs.setState({}, true);
   const writes: unknown[] = [];
   const snapshot = replaySnapshot();
   Object.assign(snapshot.agents[0]!, {
@@ -175,4 +177,40 @@ it("[parity:G9] the list unfolds when handoffs come while the dialog is open", a
     .getByRole("group")
     .getByRole("listitem");
   await expect.element(rows.nth(0)).toBeVisible();
+});
+
+it("[parity:G4] [parity:G9] says when a provider is back, and what to do with a handoff that failed", async () => {
+  using _timers = fakeTimers({ now: new Date(2030, 0, 1, 12) });
+  using state = engine();
+  const providers = state.fixtures.providers as { providers: Array<{ id: string }> };
+  state.fixtures.providers = {
+    ...providers,
+    providers: providers.providers.map((provider) => ({
+      ...provider,
+      exhausted: provider.id === "claude" ? { until: new Date(2030, 0, 3, 7).getTime() } : null,
+    })),
+  };
+  state.fixtures.handoffs = {
+    handoffs: [
+      {
+        id,
+        state: "failed",
+        error: "start refused (400)",
+        from: { name: "Builder", provider: "claude" },
+        to: { provider: "gemini", agentId: "gemini:0123" },
+      },
+    ],
+  };
+  await using _screen = await render(<ProvidersDialog />);
+  await page.getByRole("button", { name: "Providers" }).click();
+  await expect.element(page.getByText(/^Quota exhausted until Thu,? 7:00\sAM$/)).toBeVisible();
+  await page.getByText("Handoffs · 1").click();
+  const row = page.getByRole("dialog").getByRole("listitem");
+  await expect.element(row).toMatchTextContent("Builder (claude) → gemini");
+  await expect.element(row).not.toMatchTextContent("gemini:0123");
+  await expect
+    .element(row)
+    .toMatchTextContent(
+      "The new agent didn't start. Retry, or dismiss it and go on with the old one.",
+    );
 });

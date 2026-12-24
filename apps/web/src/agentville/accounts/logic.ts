@@ -562,8 +562,11 @@ export function computeTrouble(
     const summary = high
       .map(([name, win]) => `${resolve(name)} ${Math.round(win!.used)}%`)
       .join(", ");
+    const out = high.some(([, win]) => Math.round(win!.used) >= 100);
     return {
-      text: resolve(msg`Active account almost out: ${{ summary }}`),
+      text: out
+        ? resolve(msg`Active account is out of usage: ${{ summary }}`)
+        : resolve(msg`Active account almost out: ${{ summary }}`),
       blocked: false,
     };
   }

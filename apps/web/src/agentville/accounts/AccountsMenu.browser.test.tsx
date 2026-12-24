@@ -12,6 +12,7 @@ import { locators, page, userEvent, type Locator } from "vite-plus/test/browser"
 import { render } from "../../../test/render";
 import { LOOKED, strayClick } from "../clicks.fixture";
 import { ToastProvider } from "../../components/ui/toast";
+import { replaySnapshot } from "../village/replay.fixture";
 import { AccountsTopbarItem } from "./AccountsTopbarItem";
 import "../../index.css";
 
@@ -1443,6 +1444,46 @@ describe("a menu taller than the window", () => {
   });
 });
 
+describe("what the menu says", () => {
+  const list: AccountsListResponse = {
+    active: "A",
+    pool: { available: false },
+    login: { present: true, id: "A" },
+    accounts: [{ id: "A", label: "Work", email: "work@example.com", signedIn: true }],
+  };
+  const menu = page.getByCss("[data-acct-menu-pop]");
+
+  it("counts one account as one, and calls an ended sign-in a sign-in [parity:F1] [parity:F2]", async () => {
+    const { api } = createMockBackend({ list });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const group = menu.getByRole("button", { name: "Claude · 1 account", exact: true });
+    await expect.element(group).toHaveAttribute("aria-expanded", "true");
+    await menu.getByCss('[data-row="A"]').click({ button: "right" });
+    await page
+      .getByCss("[data-acct-ctx]")
+      .getByRole("menuitem", { name: "Sign in again…" })
+      .click();
+    await menu.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(menu.getByText("Sign-in cancelled")).toBeInTheDocument();
+  });
+
+  it("does not call the usage updated when an account could not be checked [parity:F1]", async () => {
+    const { state, api } = createMockBackend({ list, usage: [{ id: "A", error: "HTTP 500" }] });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const refresh = menu.getByRole("button", { name: "Refresh usage" });
+    await refresh.click();
+    await expect
+      .element(menu.getByText("Couldn't check the usage of every account"))
+      .toBeInTheDocument();
+    const full = { used: 10, resetsAt: null };
+    state.usage = [{ id: "A", fiveHour: full, weekly: full }];
+    await refresh.click();
+    await expect.element(menu.getByText("Usage updated")).toBeInTheDocument();
+  });
+});
+
 describe("account rows and the switch preview", () => {
   const long = "A very long account name that fills nearly all sixty letters";
   const list: AccountsListResponse = {
@@ -1493,6 +1534,62 @@ describe("account rows and the switch preview", () => {
     await expect.element(row.getByRole("alert")).not.toBeInTheDocument();
     await row.getByRole("button", { name: "Save" }).click();
     await vi.waitFor(() => expect(state.patches).toEqual([{ id: "B", body: { label: "Side" } }]));
+  });
+
+  it("does not promise restarts for a switch between two accounts [parity:F6]", async () => {
+    const { api } = createMockBackend({
+      list,
+      status: {
+        profile: "personal",
+        personalReady: true,
+        poolStashed: true,
+        blocked: "",
+        plan: { jobs: [{ id: "aaaa0001", name: "API Lead", live: true }], sessions: [] },
+        confirm: "confirm-1",
+        restarts: [],
+      },
+      switchHandler: (to) =>
+        Response.json({
+          to,
+          restored: false,
+          results: [{ id: "aaaa0001", status: "unchanged" }],
+          sessions: [],
+        }),
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const row = page.getByCss('[data-acct-menu-pop] [data-row="B"]');
+    await row.hover(); // shows the row's buttons
+    await row.getByRole("button", { name: /^Switch to/ }).click();
+    const dialog = page.getByCss("[data-acct-dialog]");
+    await expect
+      .element(dialog)
+      .toMatchTextContent("They go on and use the new login from their next request.");
+    await expect.element(dialog).not.toMatchTextContent("One at a time");
+    await dialog.hover();
+    await dialog.getByRole("button", { name: /^Switch to/ }).click(LOOKED);
+    await dialog.getByRole("button", { name: "Undo" }).click(LOOKED);
+    await expect
+      .element(dialog)
+      .toHaveAccessibleDescription(
+        "The saved settings and login are back as they were before the switch. Running jobs use that login again from their next request.",
+      );
+  });
+
+  it("names the person's terminal as soon as the engine has said it [parity:F6]", async () => {
+    const answer = Promise.withResolvers<Response>();
+    using _fetch = vi.spyOn(window, "fetch").mockImplementation(() => answer.promise);
+    const { api } = createMockBackend({ list });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const row = page.getByCss('[data-acct-menu-pop] [data-row="B"]');
+    await row.hover(); // shows the row's buttons
+    await row.getByRole("button", { name: /^Switch to/ }).click();
+    answer.resolve(Response.json({ ...replaySnapshot(), open: { terminal: "kitty" } }));
+    const sessions = page.getByCss("[data-switch-sessions]");
+    await expect
+      .element(sessions.getByRole("button", { name: "Open in kitty" }).first())
+      .toBeVisible();
   });
 
   it("counts the terminal sessions once in the switch preview [parity:F6]", async () => {

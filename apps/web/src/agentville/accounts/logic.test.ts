@@ -277,6 +277,10 @@ describe("accountMenuItems and helpers [parity:F3] [parity:F4]", () => {
       "a",
     );
     expect(trouble.text).toContain("Active account almost out: 5-hour 96%");
+    const none = { used: 100, resetsAt: null };
+    expect(
+      computeTrouble(null, new Map([["a", { id: "a", fiveHour: none, weekly: none }]]), "a").text,
+    ).toBe("Active account is out of usage: 5-hour 100%, weekly 100%");
 
     const co: SavedAccount = {
       id: "co",

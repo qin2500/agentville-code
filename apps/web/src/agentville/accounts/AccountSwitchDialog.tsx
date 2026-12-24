@@ -344,6 +344,8 @@ export function AccountSwitchDialog({
     target === "personal" && status?.profile === "pool" && status.personalReady === false;
   const personalFromPool = target === "personal" && status?.profile === "pool";
   const swapsLogin = target !== null && target !== "pool" && target !== "personal";
+  // From one account to another a job keeps running; only to or from the pool it must restart.
+  const keepsRunning = swapsLogin && status?.profile === "personal";
   const noStash = target === "pool" && Boolean(status && !status.poolStashed);
 
   const renderContent = () => {
@@ -499,31 +501,44 @@ export function AccountSwitchDialog({
           <DialogPanel>
             <section className="space-y-2">
               <h3 className="text-sm font-semibold">
-                <T>
-                  <Plural
-                    n={jobs.length}
-                    one={
-                      <>
-                        <Var>{jobs.length}</Var> background job
-                      </>
-                    }
-                  >
-                    <Var>{jobs.length}</Var> background jobs
-                  </Plural>{" "}
-                  restart with full context on <Var>{targetLongName}</Var>
-                </T>
+                {keepsRunning ? (
+                  <T>
+                    Background jobs · <Var>{jobs.length}</Var>
+                  </T>
+                ) : (
+                  <T>
+                    <Plural
+                      n={jobs.length}
+                      one={
+                        <>
+                          <Var>{jobs.length}</Var> background job
+                        </>
+                      }
+                    >
+                      <Var>{jobs.length}</Var> background jobs
+                    </Plural>{" "}
+                    restart with full context on <Var>{targetLongName}</Var>
+                  </T>
+                )}
               </h3>
               {jobs.length > 0 ? (
                 <>
                   <p className="text-xs text-muted-foreground">
-                    <T>
-                      One at a time, with{" "}
-                      <code className="font-mono text-foreground" dir="ltr">
-                        claude respawn
-                      </code>
-                      ; each keeps its conversation. If the first one doesn't come back healthy,
-                      everything is put back and the rest are left alone.
-                    </T>
+                    {keepsRunning ? (
+                      <T>
+                        They go on and use the new login from their next request. Only those whose
+                        settings change restart, with their full context.
+                      </T>
+                    ) : (
+                      <T>
+                        One at a time, with{" "}
+                        <code className="font-mono text-foreground" dir="ltr">
+                          claude respawn
+                        </code>
+                        ; each keeps its conversation. If the first one doesn't come back healthy,
+                        everything is put back and the rest are left alone.
+                      </T>
+                    )}
                   </p>
                   <ul className="divide-y divide-border rounded-md border">
                     {jobs.map((job) => (
@@ -604,19 +619,23 @@ export function AccountSwitchDialog({
             <Deliberate act="switch">
               <Button aria-busy={busy || undefined} disabled={busy} onClick={onSwitch}>
                 {busy ? (
-                  <T>
-                    Switching… restarting{" "}
-                    <Plural
-                      n={jobs.length}
-                      one={
-                        <>
-                          <Var>{jobs.length}</Var> job
-                        </>
-                      }
-                    >
-                      <Var>{jobs.length}</Var> jobs
-                    </Plural>
-                  </T>
+                  keepsRunning ? (
+                    <T>Switching…</T>
+                  ) : (
+                    <T>
+                      Switching… restarting{" "}
+                      <Plural
+                        n={jobs.length}
+                        one={
+                          <>
+                            <Var>{jobs.length}</Var> job
+                          </>
+                        }
+                      >
+                        <Var>{jobs.length}</Var> jobs
+                      </Plural>
+                    </T>
+                  )
                 ) : (
                   <T>
                     Switch to <Var>{targetShortName}</Var>
@@ -661,7 +680,12 @@ export function AccountSwitchDialog({
             )}
           </DialogTitle>
           <DialogDescription>
-            {state.undone ? (
+            {state.undone && unchangedCount > 0 ? (
+              <T>
+                The saved settings and login are back as they were before the switch. Running jobs
+                use that login again from their next request.
+              </T>
+            ) : state.undone ? (
               <T>
                 The saved settings and login are back as they were before the switch. Running jobs
                 keep their current account until they restart. Switch again to move them now.
