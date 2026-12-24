@@ -145,6 +145,9 @@ function LaunchForm({ request }: { request: Request }) {
     (p) => p.enabled && p.models.length,
   );
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const rename = useOrchestrationCommand(threadEnvironment.updateMetadata, {
+    reportFailure: false,
+  });
   const [options, setOptions] = useState<LaunchOptions>();
   const [provider, setProvider] = useState("");
   const [folder, setFolder] = useState("");
@@ -270,6 +273,10 @@ function LaunchForm({ request }: { request: Request }) {
       );
       const result = await startTurn(command);
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+      // The village shows only a title someone chose, and a rename is what counts as choosing.
+      const title = name.trim();
+      if (title)
+        await rename({ environmentId, input: { threadId: command.input.threadId, title } });
       close();
       await navigate({
         to: "/$environmentId/$threadId",

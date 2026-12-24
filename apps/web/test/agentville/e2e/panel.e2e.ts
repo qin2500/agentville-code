@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import type { Page } from "playwright/test";
 
-import { api, claudeId, expect, openVillage, test } from "./fixtures.ts";
+import { api, claudeId, expect, LOOKED, openVillage, test } from "./fixtures.ts";
 
 const UNREACHABLE = "Can't reach the Agentville engine";
 const projectId = NodeCrypto.randomUUID();
@@ -49,12 +49,15 @@ test("a Replay thread joins the Team panel and the village, and nobody else disa
 
   const replay = async () => {
     const { agents } = (await (await api(page).get("/agents")).json()) as {
-      agents: ReadonlyArray<{ id: string; provider: string | null }>;
+      agents: ReadonlyArray<{ id: string; provider: string | null; name: string }>;
     };
-    return agents.find((agent) => agent.id.startsWith("t3:"));
+    return agents.filter((agent) => agent.id.startsWith("t3:"));
   };
-  await expect.poll(replay, { timeout: 30_000 }).toMatchObject({ provider: null });
-  const { id } = (await replay())!;
+  // Only a name that someone chose leaves the app: this thread has none.
+  await expect
+    .poll(replay, { timeout: 30_000 })
+    .toEqual([expect.objectContaining({ provider: null, name: "Agentville Code thread" })]);
+  const { id } = (await replay())[0]!;
 
   await openVillage(page);
   await expect(page.locator(`[data-agent-id="${id}"]`)).toBeVisible();
@@ -62,6 +65,21 @@ test("a Replay thread joins the Team panel and the village, and nobody else disa
   expect(await page.locator("[data-agent-id]").count()).toBeGreaterThanOrEqual(before);
   await expect(page.getByText(UNREACHABLE, { exact: false })).toHaveCount(0);
   await expect(page.getByText("Village unavailable", { exact: false })).toHaveCount(0);
+
+  // A thread named in "New agent" has one, there and in the village.
+  await page.getByRole("button", { name: "New agent", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New agent" });
+  await dialog
+    .locator("select")
+    .filter({ has: page.locator('option[value="thread"]') })
+    .selectOption("thread");
+  await dialog.getByRole("textbox", { name: "Prompt" }).fill("Write the release notes");
+  await dialog.locator('input[name="name"]').fill("Release notes");
+  await dialog.getByRole("button", { name: "Start thread" }).click(LOOKED);
+  await expect(dialog).toBeHidden();
+  await expect
+    .poll(replay, { timeout: 30_000 })
+    .toContainEqual(expect.objectContaining({ name: "Release notes" }));
 });
 
 test("one agent the page can't read is left out, and the rest stay", async ({ page }) => {
