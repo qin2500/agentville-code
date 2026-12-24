@@ -14,6 +14,8 @@ import {
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
 import type { ServerAuthSessionMethod } from "@t3tools/contracts";
+import { AGENTVILLE_API_PREFIX } from "@t3tools/shared/agentvilleHumanActions";
+import * as Mac from "effect/crypto/Mac";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -40,12 +42,14 @@ import { INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT } from "../auth/EnvironmentAu
 import * as SessionStore from "../auth/SessionStore.ts";
 import { deriveAuthClientMetadata } from "../auth/utils.ts";
 import { upstreamWebSocketConstructor } from "../device/DeviceHubProxy.ts";
+import * as ServerConfig from "../config.ts";
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
 import { requestUrl } from "../requestUrl.ts";
 import * as AgentvilleEngine from "./AgentvilleEngine.ts";
 import { AGENTVILLE_VIA, AGENTVILLE_VIA_HEADER } from "./config.ts";
+import { takeHumanSecretHash } from "./humanSecret.ts";
 
-const AGENTVILLE_ROUTE_PREFIX = "/api/agentville";
+const AGENTVILLE_ROUTE_PREFIX = AGENTVILLE_API_PREFIX;
 const AGENTVILLE_STATUS_PATH = `${AGENTVILLE_ROUTE_PREFIX}/_status`;
 const ARTIFACT_VIEW_PREFIX = "/artifact-view";
 
@@ -65,7 +69,8 @@ export interface EngineRoute {
   readonly timeout?: Duration.Input;
   /**
    * A decision only the person at the page may make: the request needs a browser session cookie
-   * and an Origin, so bearer and DPoP clients are refused. Writes only.
+   * and an Origin, or the desktop app's own session and its per-launch secret (`isDesktopHuman`).
+   * Any other bearer or DPoP client is refused. Writes only.
    */
   readonly humanOnly?: true;
   /** A second scope the session needs, for a route that acts in two domains. */
@@ -258,9 +263,11 @@ const matchRoute = (
   return found ? { _tag: "Matched", route: found } : { _tag: "MethodNotAllowed" };
 };
 
+const DESKTOP_SESSION_SUBJECT = "desktop-bootstrap";
+
 /** Session subjects minted on this machine: the desktop shell, the CLI's startup link, dev auth. */
 const LOCAL_SESSION_SUBJECTS: ReadonlySet<string> = new Set([
-  "desktop-bootstrap",
+  DESKTOP_SESSION_SUBJECT,
   INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT,
   "reusable-dev-token",
   "reusable-dev-token-child",
@@ -343,6 +350,20 @@ const isAllowedOrigin = (request: HttpServerRequest.HttpServerRequest) => {
 
 /** Browsers send Origin on every cross-origin write; only bearer and DPoP clients omit it. */
 const mayOmitOrigin = (method: ServerAuthSessionMethod) => method !== "browser-session-cookie";
+
+/**
+ * Whether the desktop app's main process sent this: its own bearer session, and the secret it gave
+ * this server at launch. The app sends it only for its own page (`agentville/humanAction.ts`).
+ */
+const isDesktopHuman = (
+  session: { readonly subject: string; readonly method: ServerAuthSessionMethod },
+  presentedHash: Uint8Array,
+  secretHash: Uint8Array | undefined,
+) =>
+  secretHash !== undefined &&
+  session.subject === DESKTOP_SESSION_SUBJECT &&
+  session.method === "bearer-access-token" &&
+  Mac.timingSafeEqual(presentedHash, secretHash);
 
 /**
  * The only client headers the engine sees. Cookies, Authorization, DPoP, `x-agentville-*`,
@@ -505,10 +526,14 @@ const API_CSP = "default-src 'none'; sandbox";
 /** Artifacts are agent-written pages: scripts run, but in an opaque origin with no T3 access. */
 const ARTIFACT_CSP = "sandbox allow-scripts";
 
-const makeProxyHandler = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) => {
+const makeProxyHandler = (
+  routes: ReadonlyArray<EngineRoute>,
+  humanSecretHash: Uint8Array | undefined,
+) => {
   const compiled = compileRoutes(routes);
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
+    const presentedHash = takeHumanSecretHash(request);
     const url = requestUrl(request);
     if (Option.isNone(url) || !url.value.pathname.startsWith(`${AGENTVILLE_ROUTE_PREFIX}/`)) {
       return refuse(400, "Bad request");
@@ -537,8 +562,12 @@ const makeProxyHandler = (routes: ReadonlyArray<EngineRoute> = ENGINE_ROUTES) =>
     if (writes && request.headers.origin === undefined && !mayOmitOrigin(session.value.method)) {
       return refuse(403, "Cross-origin request refused.");
     }
+    const desktopHuman =
+      presentedHash !== undefined && isDesktopHuman(session.value, presentedHash, humanSecretHash);
+    if (presentedHash !== undefined && !desktopHuman) return refuse(403, "Not the desktop app.");
     if (
       match.route.humanOnly &&
+      !desktopHuman &&
       (session.value.method !== "browser-session-cookie" || request.headers.origin === undefined)
     ) {
       return refuse(403, "Do this in a browser signed in to Agentville Code on this machine.");
@@ -605,13 +634,14 @@ const artifactHandler = Effect.gen(function* () {
 export const routesLayer = Layer.unwrap(
   Effect.gen(function* () {
     const engine = yield* AgentvilleEngine.AgentvilleEngine;
+    const { desktopHumanSecretHash } = yield* ServerConfig.ServerConfig;
     const withEngine = Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine);
     return Layer.mergeAll(
       HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler)),
       HttpRouter.add(
         "*",
         `${AGENTVILLE_ROUTE_PREFIX}/*`,
-        withEngine(makeProxyHandler(ENGINE_ROUTES)),
+        withEngine(makeProxyHandler(ENGINE_ROUTES, desktopHumanSecretHash)),
       ),
       HttpRouter.add("*", `${ARTIFACT_VIEW_PREFIX}/*`, withEngine(artifactHandler)),
     );

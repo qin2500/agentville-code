@@ -1,9 +1,4 @@
-import { isElectron } from "../../env";
-import { readDesktopPrimaryBearerToken } from "../../environments/primary/desktopAuth";
-import {
-  isLoopbackHostname,
-  resolvePrimaryEnvironmentHttpUrl,
-} from "../../environments/primary/target";
+import { engineFetch } from "../engineFetch";
 
 export interface ConversationSearchHit {
   readonly id: string;
@@ -27,20 +22,8 @@ export type OverridePatchResult =
       readonly detail?: string;
     };
 
-async function engineFetch(path: string, init?: RequestInit): Promise<Response> {
-  const fullPath = `/api/agentville/${path.replace(/^\/+/, "")}`;
-  if (!isElectron) {
-    return window.fetch(fullPath, init);
-  }
-  const url = new URL(resolvePrimaryEnvironmentHttpUrl(fullPath));
-  if (!isLoopbackHostname(url.hostname)) {
-    throw new Error("Village requires a local server");
-  }
-  const token = await readDesktopPrimaryBearerToken();
-  const headers = new Headers(init?.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  return window.fetch(url, { ...init, headers, redirect: "error" });
-}
+const request = (path: string, init?: RequestInit) =>
+  engineFetch(`/api/agentville/${path.replace(/^\/+/, "")}`, init);
 
 export async function searchConversations(
   query: string,
@@ -49,7 +32,7 @@ export async function searchConversations(
   const q = query.trim().toLowerCase();
   if (q.length < 2) return null;
   try {
-    const res = await engineFetch(`search?q=${encodeURIComponent(q)}`, {
+    const res = await request(`search?q=${encodeURIComponent(q)}`, {
       cache: "no-store",
       ...(signal ? { signal } : {}),
     });
@@ -69,7 +52,7 @@ export async function patchAgentOverride(
   body: Record<string, unknown>,
 ): Promise<OverridePatchResult> {
   try {
-    const res = await engineFetch(`overrides/${encodeURIComponent(id)}`, {
+    const res = await request(`overrides/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),

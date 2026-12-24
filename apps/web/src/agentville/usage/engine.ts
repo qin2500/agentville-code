@@ -1,22 +1,9 @@
 import { createEngineClient, type EngineSchema } from "@t3tools/agentville-client";
 import { useEffect, useState } from "react";
-import { isElectron } from "../../env";
-import { readDesktopPrimaryBearerToken } from "../../environments/primary/desktopAuth";
-import {
-  isLoopbackHostname,
-  resolvePrimaryEnvironmentHttpUrl,
-} from "../../environments/primary/target";
+import { engineFetch } from "../engineFetch";
 
 const baseUrl = "/api/agentville";
-async function request(path: RequestInfo | URL, init?: RequestInit) {
-  if (!isElectron) return fetch(path, init);
-  const url = new URL(resolvePrimaryEnvironmentHttpUrl(String(path)));
-  if (!isLoopbackHostname(url.hostname)) throw new Error("Usage requires a local server");
-  const token = await readDesktopPrimaryBearerToken();
-  const headers = new Headers(init?.headers);
-  if (token) headers.set("Authorization", "Bearer " + token);
-  return fetch(url, { ...init, headers, redirect: "error" });
-}
+const request: typeof fetch = (path, init) => engineFetch(String(path), init);
 export const engine = createEngineClient({ baseUrl, fetch: request });
 
 export async function updateAccount(
@@ -28,7 +15,13 @@ export async function updateAccount(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(change),
   });
-  if (!result.ok) throw new Error("Could not update this account (" + result.status + ")");
+  if (result.ok) return;
+  const body = (await result.json().catch(() => null)) as { readonly error?: unknown } | null;
+  throw new Error(
+    typeof body?.error === "string"
+      ? body.error
+      : "Could not update this account (" + result.status + ")",
+  );
 }
 
 export function useReading<A>(

@@ -1,10 +1,5 @@
 import * as S from "effect/Schema";
-import { isElectron } from "../../env";
-import { readDesktopPrimaryBearerToken } from "../../environments/primary/desktopAuth";
-import {
-  isLoopbackHostname,
-  resolvePrimaryEnvironmentHttpUrl,
-} from "../../environments/primary/target";
+import { engineFetch } from "../engineFetch";
 
 export async function request<A>(
   path: string,
@@ -12,22 +7,13 @@ export async function request<A>(
   signal?: AbortSignal,
   body?: unknown,
 ) {
-  const relative = "/api/agentville/" + path;
-  const url = isElectron ? new URL(resolvePrimaryEnvironmentHttpUrl(relative)) : relative;
-  const headers = new Headers();
-  if (typeof url !== "string") {
-    if (!isLoopbackHostname(url.hostname)) throw new Error("Village requires a local server");
-    const token = await readDesktopPrimaryBearerToken();
-    if (token) headers.set("Authorization", "Bearer " + token);
-  }
-  if (body !== undefined) headers.set("Content-Type", "application/json");
-  const response = await fetch(url, {
-    headers,
+  const response = await engineFetch("/api/agentville/" + path, {
     redirect: "error",
     cache: "no-store",
     ...(signal && { signal }),
     ...(body !== undefined && {
       method: path === "providers/settings" ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
   });

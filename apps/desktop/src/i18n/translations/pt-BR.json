@@ -169,6 +169,8 @@
   "54a2c988e7b9590b": "Copiar endereço do link",
   "6b2c16fbd26e0fd9": "Abrir link em nova aba",
   "c185d8b11e76c235": "Abrir no navegador padrão",
+  "c669b49e4a04328f": "Um frontend personalizado não pode fazer isso. Restaure o frontend incluído e reinicie o aplicativo.",
+  "4c4bab770d102a09": "Um frontend personalizado foi aberto nesta janela. Reinicie o aplicativo para usar isto.",
   "f3ff0e3448460f67": "Forçar recarregamento",
   "27887a295c8c4ffa": "Alternar ferramentas do desenvolvedor",
   "dd0d11e600a7b1c0": "Usar interface personalizada…",

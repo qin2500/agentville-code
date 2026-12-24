@@ -501,7 +501,7 @@ it.live("a waiting message's countdown stops while the page says the pointer is 
     expect(direct.status, "without the page's header").toBe(403);
     expect((yield* pause({ ids: ["o-1", "unknown"], paused: true })).status).toBe(200);
     yield* shows(["o-1"]);
-    // Another program with a valid token, or the desktop app, may neither end the pause nor start one.
+    // Another program with a valid token may neither end the pause nor start one.
     const { token } = yield* proxy.issue(ALL_SCOPES);
     for (const paused of [false, true]) {
       const refused = yield* proxy.send("/api/agentville/gateway/outbox/pause", {

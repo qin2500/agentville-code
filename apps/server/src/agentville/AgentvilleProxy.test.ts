@@ -11,6 +11,7 @@ import {
   AuthTerminalReadScope,
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
+import { AGENTVILLE_HUMAN_ACTIONS } from "@t3tools/shared/agentvilleHumanActions";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as NodeFS from "node:fs";
@@ -154,10 +155,13 @@ const isListening = (port: number) =>
   });
 
 const makeFixture = Effect.fn("makeFixture")(function* (
-  options: FakeEngineOptions & { readonly engineUrl?: string } = {},
+  options: FakeEngineOptions & {
+    readonly engineUrl?: string;
+    readonly humanSecret?: string;
+  } = {},
 ) {
   const engine = yield* startFakeEngine(options);
-  return { engine, ...(yield* makeProxyFixture(options.engineUrl ?? engine.origin)) };
+  return { engine, ...(yield* makeProxyFixture(options.engineUrl ?? engine.origin, options)) };
 });
 
 it.live("strips client credentials and x-agentville-* headers and sets the engine's origin", () =>
@@ -743,6 +747,108 @@ it.live("lets only a browser session with an Origin make human-only decisions", 
       expect(engine.seen.length, "a refused decision never reaches the engine").toBe(before);
       expect((yield* post({ cookie: cookie(browser.token), origin: own })).status, path).toBe(200);
     }
+  }),
+);
+
+const HUMAN_SECRET = "5e".repeat(32);
+const HUMAN_SCOPES = [
+  AuthOrchestrationOperateScope,
+  AuthSettingsWriteScope,
+  AuthProvidersManageScope,
+  AuthTerminalOperateScope,
+];
+
+it("gives the desktop app exactly the human-only routes", () => {
+  const listed = (entry: { readonly method: string; readonly path: string }) =>
+    `${entry.method} ${entry.path}`;
+  expect(AGENTVILLE_HUMAN_ACTIONS.map(listed).toSorted()).toEqual(
+    AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.humanOnly)
+      .map(listed)
+      .toSorted(),
+  );
+});
+
+it.live("lets the desktop app's main process make human-only decisions with its secret", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture({ humanSecret: HUMAN_SECRET });
+    const { token } = yield* issue(HUMAN_SCOPES);
+    for (const { method, path } of AgentvilleProxy.ENGINE_ROUTES.filter((e) => e.humanOnly)) {
+      const ask = (headers: Record<string, string>) =>
+        send(`/api/agentville${path}`, { method, token, headers });
+      const before = engine.seen.length;
+      expect((yield* ask({})).status, `${path} without the secret`).toBe(403);
+      for (const wrong of ["", "0", HUMAN_SECRET.slice(1), `${HUMAN_SECRET}0`, "0".repeat(64)]) {
+        const refused = yield* ask({ "x-agentville-human": wrong });
+        expect(refused.status, `${path} with ${JSON.stringify(wrong)}`).toBe(403);
+      }
+      expect(engine.seen.length, "a refused decision never reaches the engine").toBe(before);
+      expect((yield* ask({ "x-agentville-human": HUMAN_SECRET })).status, path).toBe(200);
+      expect(JSON.stringify(engine.seen.at(-1)), "the engine never sees it").not.toContain(
+        HUMAN_SECRET,
+      );
+      expect(engine.seen.at(-1)!.headers["x-agentville-human"]).toBeUndefined();
+    }
+  }),
+);
+
+it.live("refuses the desktop secret from any other session, client, scope or server", () =>
+  Effect.gen(function* () {
+    const { engine, issue, issueBrowser, cookie, send, port } = yield* makeFixture({
+      humanSecret: HUMAN_SECRET,
+    });
+    const secret = { "x-agentville-human": HUMAN_SECRET };
+    const path = "/api/agentville/gateway/outbox/decide";
+    const desktop = (yield* issue(HUMAN_SCOPES)).token;
+    const refused = {
+      "a CLI session": yield* send(path, {
+        method: "POST",
+        token: (yield* issue(HUMAN_SCOPES, "reusable-dev-token")).token,
+        headers: secret,
+      }),
+      "a browser session": yield* send(path, {
+        method: "POST",
+        headers: {
+          ...secret,
+          cookie: cookie((yield* issueBrowser(HUMAN_SCOPES)).token),
+          origin: `http://127.0.0.1:${port}`,
+        },
+      }),
+      "a client behind a proxy": yield* send(path, {
+        method: "POST",
+        token: desktop,
+        headers: { ...secret, "x-forwarded-for": "192.168.1.20" },
+      }),
+      "a client on another host name": yield* send(path, {
+        method: "POST",
+        token: desktop,
+        headers: { ...secret, host: "studio.example" },
+      }),
+      "another page": yield* send(path, {
+        method: "POST",
+        token: desktop,
+        headers: { ...secret, origin: "http://localhost:3000" },
+      }),
+      "a session without the scope": yield* send(path, {
+        method: "POST",
+        token: (yield* issue([AuthTerminalOperateScope])).token,
+        headers: secret,
+      }),
+      "a CLI session on an open route": yield* send("/api/agentville/agents", {
+        token: (yield* issue([AuthOrchestrationReadScope], "reusable-dev-token")).token,
+        headers: secret,
+      }),
+    };
+    for (const [who, response] of Object.entries(refused)) expect(response.status, who).toBe(403);
+    expect(engine.seen).toEqual([]);
+
+    const plain = yield* makeFixture();
+    const response = yield* plain.send(path, {
+      method: "POST",
+      token: (yield* plain.issue(HUMAN_SCOPES)).token,
+      headers: secret,
+    });
+    expect(response.status, "a server started without a secret").toBe(403);
+    expect(plain.engine.seen).toEqual([]);
   }),
 );
 

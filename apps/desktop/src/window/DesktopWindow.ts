@@ -68,6 +68,7 @@ import {
   openExternallyMenuItem,
   openInPanelMenuItem,
 } from "../agentville/contextMenus.ts";
+import { headlessWindowOptions } from "../agentville/headless.ts";
 import { hasBrowserPanel, openInBrowserPanel, routeLink } from "../agentville/linkRouting.ts";
 import * as AgentvilleGuards from "../agentville/permissionGuards.ts";
 import { renderHtml } from "../DesktopHtml.ts";
@@ -974,7 +975,7 @@ export const make = Effect.gen(function* () {
       const { workAreaSize } = Electron.screen.getDisplayMatching(window.getBounds());
       return {
         action: "allow",
-        overrideBrowserWindowOptions: {
+        overrideBrowserWindowOptions: headlessWindowOptions({
           width: Math.min(THREAD_POPOUT_SIZE.width, workAreaSize.width),
           height: Math.min(THREAD_POPOUT_SIZE.height, workAreaSize.height),
           minWidth: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.width,
@@ -984,7 +985,7 @@ export const make = Effect.gen(function* () {
           ...iconOption,
           // The chat draws its own header, like the main window.
           ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
-        },
+        }),
       };
     });
     // Deny by default. This also covers "openExternal", which Chromium grants when nothing

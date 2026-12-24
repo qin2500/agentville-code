@@ -169,6 +169,8 @@
   "54a2c988e7b9590b": "Linkadresse kopieren",
   "6b2c16fbd26e0fd9": "Link in neuem Tab öffnen",
   "c185d8b11e76c235": "Im Standardbrowser öffnen",
+  "c669b49e4a04328f": "Ein eigenes Frontend kann das nicht. Stelle das mitgelieferte Frontend wieder her und starte dann die App neu.",
+  "4c4bab770d102a09": "In diesem Fenster war ein eigenes Frontend geöffnet. Starte die App neu, um das zu verwenden.",
   "f3ff0e3448460f67": "Neu laden erzwingen",
   "27887a295c8c4ffa": "Entwicklertools ein-/ausblenden",
   "dd0d11e600a7b1c0": "Eigenes Frontend verwenden…",

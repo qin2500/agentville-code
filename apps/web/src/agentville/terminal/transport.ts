@@ -12,11 +12,8 @@ import {
 import * as Schema from "effect/Schema";
 
 import { isElectron } from "../../env";
-import { readDesktopPrimaryBearerToken } from "../../environments/primary/desktopAuth";
-import {
-  isLoopbackHostname,
-  resolvePrimaryEnvironmentHttpUrl,
-} from "../../environments/primary/target";
+import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary/target";
+import { engineFetch } from "../engineFetch";
 
 /** The parts of a WebSocket the session uses; the browser's and Node's both fit. */
 export interface TerminalSocket {
@@ -137,21 +134,11 @@ export function createHttpTerminalTransport(
 
 const ENGINE_PATH = "/api/agentville";
 
-/** The desktop shell's requests go to the local server with its bearer token, never elsewhere. */
-async function desktopFetch(input: string, init?: RequestInit): Promise<Response> {
-  const url = new URL(resolvePrimaryEnvironmentHttpUrl(input));
-  if (!isLoopbackHostname(url.hostname)) throw new Error("Terminals require a local server");
-  const token = await readDesktopPrimaryBearerToken();
-  const headers = new Headers(init?.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetch(url, { ...init, headers, redirect: "error" });
-}
-
 /** How this page reaches the engine's `/api` over HTTP: the proxy path and a fetch with its auth. */
 export function pageEngineHttp(): { readonly httpBase: string; readonly fetch: Fetch } {
   return {
     httpBase: ENGINE_PATH,
-    fetch: isElectron ? desktopFetch : (input, init) => globalThis.fetch(input, init),
+    fetch: engineFetch,
   };
 }
 
@@ -168,10 +155,10 @@ export function pageTerminalTransport(): TerminalTransport {
   }
   return createHttpTerminalTransport({
     httpBase: ENGINE_PATH,
-    fetch: desktopFetch,
+    fetch: engineFetch,
     wsBase: () => resolvePrimaryEnvironmentHttpUrl(ENGINE_PATH).replace(/^http/, "ws"),
     socketQuery: async () => {
-      const response = await desktopFetch("/api/auth/websocket-ticket/media", { method: "POST" });
+      const response = await engineFetch("/api/auth/websocket-ticket/media", { method: "POST" });
       if (!response.ok) throw new Error(`Socket ticket refused (${response.status})`);
       const minted = decodeMediaTicket(await response.json());
       return { wsTicket: minted.ticket };

@@ -169,6 +169,8 @@
   "54a2c988e7b9590b": "Copier l’adresse du lien",
   "6b2c16fbd26e0fd9": "Ouvrir le lien dans un nouvel onglet",
   "c185d8b11e76c235": "Ouvrir dans le navigateur par défaut",
+  "c669b49e4a04328f": "Un frontend personnalisé ne peut pas faire cela. Restaurez le frontend intégré, puis redémarrez l'application.",
+  "4c4bab770d102a09": "Un frontend personnalisé était ouvert dans cette fenêtre. Redémarrez l'application pour utiliser cette fonction.",
   "f3ff0e3448460f67": "Forcer le rechargement",
   "27887a295c8c4ffa": "Afficher/masquer les outils de développement",
   "dd0d11e600a7b1c0": "Utiliser une interface personnalisée…",

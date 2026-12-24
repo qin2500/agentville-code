@@ -1109,6 +1109,20 @@ export const DesktopMediaReadSchema = Schema.Struct({
 });
 export type DesktopMediaRead = typeof DesktopMediaReadSchema.Type;
 
+/** `path` is the engine path after `/api/agentville`. The main process sends only listed ones. */
+export const AgentvilleHumanActionRequest = Schema.Struct({
+  method: Schema.Literals(["POST", "PUT", "PATCH", "DELETE"]),
+  path: Schema.String.check(Schema.isMaxLength(1_024)),
+  body: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256 * 1_024))),
+});
+export type AgentvilleHumanActionRequest = typeof AgentvilleHumanActionRequest.Type;
+export const AgentvilleHumanActionResponse = Schema.Struct({
+  status: Schema.Int,
+  contentType: Schema.NullOr(Schema.String),
+  body: Schema.String,
+});
+export type AgentvilleHumanActionResponse = typeof AgentvilleHumanActionResponse.Type;
+
 /** `value` is the resolved locale from `prepare` and the transcript from `transcribe`. */
 export const DesktopAppleSpeechResultSchema = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), value: Schema.String }),
@@ -1177,6 +1191,12 @@ export interface DesktopBridge {
   /** The environment ID recorded in this app's T3 home, such as its own machine's background service. */
   getHostEnvironmentId?: () => Promise<string | null>;
   getLocalEnvironmentBearerToken: () => Promise<string>;
+  /** Agentville decisions only a person may make, sent by the main process. Older apps lack it. */
+  agentville?: {
+    readonly humanAction: (
+      request: AgentvilleHumanActionRequest,
+    ) => Promise<AgentvilleHumanActionResponse>;
+  };
   getClientSettings: () => Promise<ClientSettings | null>;
   setClientSettings: (settings: ClientSettings) => Promise<void>;
   getConnectionCatalog: () => Promise<string | null>;
