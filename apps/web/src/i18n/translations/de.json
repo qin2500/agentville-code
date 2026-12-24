@@ -13449,8 +13449,24 @@
   "15ef78770d651f55": ["Die Anmeldung von ", { "i": 1, "v": "v" }, " konnte nicht bestätigt werden: ", { "i": 2, "v": "v" }, ". Versuche es in ein paar Minuten erneut."],
   "f6023248d6a8a795": ["Zurückgewechselt: ", { "i": 1, "v": "v" }],
   "806e7ff0b1b61885": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " Job"] }, "other": [{ "i": 2, "v": "v" }, " Jobs"] }, "t": "p" } }, " ", "auf ", { "i": 2, "v": "v" }, " neu gestartet."],
+  "eee6883ed7d799ca": {
+    "t": "Plural",
+    "i": 1,
+    "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " Job läuft ohne Neustart weiter und nutzt ab der nächsten Anfrage die neue Anmeldung."] }, "other": [{ "i": 2, "v": "v" }, " Jobs laufen ohne Neustart weiter und nutzen ab der nächsten Anfrage die neue Anmeldung."] }, "t": "p" }
+  },
+  "3985a607f7b479a1": { "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " Job startet später neu; die Liste sagt, wann."] }, "other": [{ "i": 2, "v": "v" }, " Jobs starten später neu; die Liste sagt, wann."] }, "t": "p" } },
   "ff89aebfdcf9e024": ["Neue Anmeldung konnte nicht überprüft werden: ", { "i": 1, "v": "v" }],
-  "4640ee7dd384f50a": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " Agent wird"] }, "other": [{ "i": 2, "v": "v" }, " Agenten werden"] }, "t": "p" } }, " ", "im Leerlauf neu gestartet"],
+  "b964969ac7bc0deb": {
+    "t": "Plural",
+    "i": 1,
+    "d": {
+      "b": {
+        "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " Job wurde nicht neu gestartet und nutzt vielleicht noch das vorherige Konto. Führe seinen Befehl unten in einem Terminal aus."] },
+        "other": [{ "i": 2, "v": "v" }, " Jobs wurden nicht neu gestartet und nutzen vielleicht noch das vorherige Konto. Führe ihre Befehle unten in einem Terminal aus."]
+      },
+      "t": "p"
+    }
+  },
   "fdf443d8e0d854f6": ["Hintergrundjobs · ", { "i": 1, "v": "v" }],
   "27d1fe3c5fb5c73d": "Es liefen keine Hintergrundjobs.",
   "fb947954dc85a332": "Wird rückgängig gemacht…",
@@ -13589,7 +13605,7 @@
   "950f0bfa2dcfe8ec": "Neu gestartet",
   "4274e4a70697fb4c": "Kein Neustart nötig",
   "a6ee110f418bad8b": "Startet bei Leerlauf neu",
-  "b0c603eff6ad7496": "Noch beschäftigt: nicht neu gestartet",
+  "370088ec4bd2af63": "Startet später neu",
   "0a03564865db5296": "Läuft noch. Beenden Sie es zuerst im Terminal und öffnen Sie es dann hier.",
   "717205dfd9996ca8": ["Befehl zum Fortsetzen für ", ["name"], " kopieren"],
   "0384c367ad078380": "ein Terminal",
@@ -13597,6 +13613,7 @@
   "e391fb3a72d26b18": "unbekannter Grund",
   "42be0b9c0118d5ca": ["geprüft: ", ["verified"]],
   "22d392bda743163d": ["danach ", ["restarted"]],
+  "2c50fd8baf03c1a1": ["Befehl zum Neustarten von ", ["name"], " kopieren"],
   "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " Terminalsitzung"] }, "other": [{ "i": 2, "v": "v" }, " Terminalsitzungen"] }, "t": "p" } }, " ", "zum selbst Fortsetzen"],
   "19c126df554d1a0f": "Agentville fasst diese nie an. Beenden Sie jede einzelne in ihrem Terminal und öffnen Sie sie erneut.",
   "264293d91243f251": ["Öffnen in ", { "i": 1, "v": "v" }],

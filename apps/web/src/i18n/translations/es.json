@@ -13200,8 +13200,24 @@
   "15ef78770d651f55": ["No se pudo confirmar el inicio de sesión de ", { "i": 1, "v": "v" }, ": ", { "i": 2, "v": "v" }, ". Vuelve a intentarlo en unos minutos."],
   "f6023248d6a8a795": ["Se volvió a: ", { "i": 1, "v": "v" }],
   "806e7ff0b1b61885": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " trabajo reiniciado"] }, "other": [{ "i": 2, "v": "v" }, " trabajos reiniciados"] }, "t": "p" } }, " ", "en ", { "i": 2, "v": "v" }, "."],
+  "eee6883ed7d799ca": {
+    "t": "Plural",
+    "i": 1,
+    "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " trabajo sigue sin reiniciarse y usa la nueva cuenta desde su próxima solicitud."] }, "other": [{ "i": 2, "v": "v" }, " trabajos siguen sin reiniciarse y usan la nueva cuenta desde su próxima solicitud."] }, "t": "p" }
+  },
+  "3985a607f7b479a1": { "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " trabajo se reinicia más tarde; la lista indica cuándo."] }, "other": [{ "i": 2, "v": "v" }, " trabajos se reinician más tarde; la lista indica cuándo."] }, "t": "p" } },
   "ff89aebfdcf9e024": ["No se pudo verificar el nuevo inicio de sesión: ", { "i": 1, "v": "v" }],
-  "4640ee7dd384f50a": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " agente se reiniciará"] }, "other": [{ "i": 2, "v": "v" }, " agentes se reiniciarán"] }, "t": "p" } }, " ", "cuando no haya actividad"],
+  "b964969ac7bc0deb": {
+    "t": "Plural",
+    "i": 1,
+    "d": {
+      "b": {
+        "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " trabajo no se reinició y puede que siga usando la cuenta anterior. Ejecuta su comando de abajo en un terminal."] },
+        "other": [{ "i": 2, "v": "v" }, " trabajos no se reiniciaron y puede que sigan usando la cuenta anterior. Ejecuta sus comandos de abajo en un terminal."]
+      },
+      "t": "p"
+    }
+  },
   "fdf443d8e0d854f6": ["Trabajos en segundo plano · ", { "i": 1, "v": "v" }],
   "27d1fe3c5fb5c73d": "No había trabajos en segundo plano en ejecución.",
   "fb947954dc85a332": "Deshaciendo…",
@@ -13340,7 +13356,7 @@
   "950f0bfa2dcfe8ec": "Reiniciado",
   "4274e4a70697fb4c": "No necesita reinicio",
   "a6ee110f418bad8b": "Se reiniciará al quedar inactivo",
-  "b0c603eff6ad7496": "Aún ocupado: no reiniciado",
+  "370088ec4bd2af63": "Se reinicia más tarde",
   "0a03564865db5296": "Sigue en ejecución. Ciérralo primero en su terminal y luego ábrelo aquí.",
   "717205dfd9996ca8": ["Copiar el comando para reanudar ", ["name"]],
   "0384c367ad078380": "una terminal",
@@ -13348,6 +13364,7 @@
   "e391fb3a72d26b18": "motivo desconocido",
   "42be0b9c0118d5ca": ["verificado: ", ["verified"]],
   "22d392bda743163d": ["luego ", ["restarted"]],
+  "2c50fd8baf03c1a1": ["Copiar el comando para reiniciar ", ["name"]],
   "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " sesión de terminal"] }, "other": [{ "i": 2, "v": "v" }, " sesiones de terminal"] }, "t": "p" } }, " ", "para reanudar manualmente"],
   "19c126df554d1a0f": "Agentville nunca toca estas sesiones. Cierra cada una en su terminal y vuelve a abrirla.",
   "264293d91243f251": ["Abrir en ", { "i": 1, "v": "v" }],

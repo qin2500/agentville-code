@@ -61,7 +61,7 @@ const JOB_STATUS_LABELS: Readonly<Record<string, string>> = {
   failed: msg("Failed"),
   unchanged: msg("No restart needed"),
   waiting: msg("Will restart when idle"),
-  pending: msg("Still busy: not restarted"),
+  pending: msg("Restarts later"),
 };
 
 function CopyButton({
@@ -222,6 +222,91 @@ function SessionsSection({
   );
 }
 
+/** What became of each background job; what needs the person comes first. */
+function JobResults({
+  jobs,
+  results,
+}: {
+  readonly jobs: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly results: AccountSwitchResponse["results"];
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const sorted = results.toSorted(
+    (a, b) => Number(b.status === "failed") - Number(a.status === "failed"),
+  );
+  return (
+    <section className="space-y-2" data-acct-results="">
+      <h3 className="text-sm font-semibold">
+        <T>
+          Background jobs · <Var>{results.length}</Var>
+        </T>
+      </h3>
+      {results.length > 0 ? (
+        <ul className="divide-y divide-border rounded-md border">
+          {sorted.map((entry) => {
+            const jobName = jobs.find((j) => j.id === entry.id)?.name || entry.id;
+            const respawn = `claude respawn ${entry.id}`;
+            const details = [
+              m(JOB_STATUS_LABELS[entry.status] ?? msg("Skipped")),
+              entry.detail,
+              entry.verified ? gt`verified: ${{ verified: entry.verified }}` : "",
+              entry.restarted ? gt`then ${{ restarted: entry.restarted }}` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <li
+                key={entry.id}
+                className="grid gap-0.5 px-3 py-2 text-xs"
+                data-status={entry.status}
+              >
+                <b className="flex items-center gap-1.5 font-semibold">
+                  {entry.status === "respawned" ? (
+                    <CheckIcon aria-hidden="true" className="size-3.5 text-success-foreground" />
+                  ) : entry.status === "failed" ? (
+                    <CircleAlertIcon aria-hidden="true" className="size-3.5 text-destructive" />
+                  ) : (
+                    <MinusIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                  )}
+                  <span className="truncate" dir="auto">
+                    {jobName}
+                  </span>
+                </b>
+                <code
+                  className={cn(
+                    "font-mono text-2xs break-words",
+                    entry.status === "failed" ? "text-destructive" : "text-muted-foreground",
+                  )}
+                  dir="ltr"
+                >
+                  {details}
+                </code>
+                {entry.status === "failed" ? (
+                  <span className="flex items-baseline gap-2">
+                    <code className="font-mono text-2xs" dir="ltr">
+                      {respawn}
+                    </code>
+                    <CopyButton
+                      ariaLabel={gt`Copy the restart command for ${{ name: jobName }}`}
+                      inline
+                      text={respawn}
+                    />
+                  </span>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          <T>No background jobs were running.</T>
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function AccountSwitchDialog({
   state,
   currentName,
@@ -239,7 +324,6 @@ export function AccountSwitchDialog({
   onSignIn,
 }: AccountSwitchDialogProps) {
   const gt = useGT();
-  const m = useMessages();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const focusKey = `${state.view}:${Boolean(state.undone)}`;
 
@@ -547,8 +631,12 @@ export function AccountSwitchDialog({
 
     const result = state.result;
     if (!result) return null;
-    const respawnedCount = result.results.filter((entry) => entry.status === "respawned").length;
-    const waitingCount = status?.restarts?.length ?? 0;
+    const count = (...statuses: ReadonlyArray<string>) =>
+      result.results.filter((entry) => statuses.includes(entry.status)).length;
+    const respawnedCount = count("respawned");
+    const unchangedCount = count("unchanged");
+    const waitingCount = count("waiting", "pending");
+    const failedCount = count("failed");
     // A reason comes only with a switch that was put back, or that could not even be put back.
     const failed = Boolean(result.restored || result.reason);
     const unconfirmed = unconfirmedLogin(result.reason);
@@ -595,19 +683,53 @@ export function AccountSwitchDialog({
                 Switched back: <Var>{result.reason || gt`the switch could not be completed`}</Var>
               </T>
             ) : (
-              <T>
-                <Plural
-                  n={respawnedCount}
-                  one={
-                    <>
-                      <Var>{respawnedCount}</Var> job
-                    </>
-                  }
-                >
-                  <Var>{respawnedCount}</Var> jobs
-                </Plural>{" "}
-                restarted on <Var>{resultLongName}</Var>.
-              </T>
+              <>
+                {respawnedCount > 0 ? (
+                  <T>
+                    <Plural
+                      n={respawnedCount}
+                      one={
+                        <>
+                          <Var>{respawnedCount}</Var> job
+                        </>
+                      }
+                    >
+                      <Var>{respawnedCount}</Var> jobs
+                    </Plural>{" "}
+                    restarted on <Var>{resultLongName}</Var>.
+                  </T>
+                ) : null}{" "}
+                {unchangedCount > 0 ? (
+                  <T>
+                    <Plural
+                      n={unchangedCount}
+                      one={
+                        <>
+                          <Var>{unchangedCount}</Var> job goes on without a restart and uses the new
+                          login from its next request.
+                        </>
+                      }
+                    >
+                      <Var>{unchangedCount}</Var> jobs go on without a restart and use the new login
+                      from their next request.
+                    </Plural>
+                  </T>
+                ) : null}{" "}
+                {waitingCount > 0 ? (
+                  <T>
+                    <Plural
+                      n={waitingCount}
+                      one={
+                        <>
+                          <Var>{waitingCount}</Var> job restarts later; the list says when.
+                        </>
+                      }
+                    >
+                      <Var>{waitingCount}</Var> jobs restart later; the list says when.
+                    </Plural>
+                  </T>
+                ) : null}
+              </>
             )}
           </DialogDescription>
         </DialogHeader>
@@ -621,92 +743,28 @@ export function AccountSwitchDialog({
             </p>
           ) : null}
 
-          {waitingCount > 0 ? (
-            <p className="text-xs text-muted-foreground">
+          {failedCount > 0 && !failed && !state.undone ? (
+            <p className="text-xs text-destructive" role="alert">
               <T>
                 <Plural
-                  n={waitingCount}
+                  n={failedCount}
                   one={
                     <>
-                      <Var>{waitingCount}</Var> agent
+                      <Var>{failedCount}</Var> job did not restart and may still use the previous
+                      account. Run its command below in a terminal.
                     </>
                   }
                 >
-                  <Var>{waitingCount}</Var> agents
-                </Plural>{" "}
-                will restart when idle
+                  <Var>{failedCount}</Var> jobs did not restart and may still use the previous
+                  account. Run their commands below in a terminal.
+                </Plural>
               </T>
             </p>
           ) : null}
 
           {/* Before a switch that failed touched any, the engine names none, whatever is running. */}
           {failed && result.results.length === 0 ? null : (
-            <section className="space-y-2" data-acct-results="">
-              <h3 className="text-sm font-semibold">
-                <T>
-                  Background jobs · <Var>{result.results.length}</Var>
-                </T>
-              </h3>
-              {result.results.length > 0 ? (
-                <ul className="divide-y divide-border rounded-md border">
-                  {result.results.map((entry) => {
-                    const jobName = jobs.find((j) => j.id === entry.id)?.name || entry.id;
-                    const details = [
-                      m(JOB_STATUS_LABELS[entry.status] ?? msg("Skipped")),
-                      entry.detail,
-                      entry.verified ? gt`verified: ${{ verified: entry.verified }}` : "",
-                      entry.restarted ? gt`then ${{ restarted: entry.restarted }}` : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ");
-                    return (
-                      <li
-                        key={entry.id}
-                        className="grid gap-0.5 px-3 py-2 text-xs"
-                        data-status={entry.status}
-                      >
-                        <b className="flex items-center gap-1.5 font-semibold">
-                          {entry.status === "respawned" ? (
-                            <CheckIcon
-                              aria-hidden="true"
-                              className="size-3.5 text-success-foreground"
-                            />
-                          ) : entry.status === "failed" ? (
-                            <CircleAlertIcon
-                              aria-hidden="true"
-                              className="size-3.5 text-destructive"
-                            />
-                          ) : (
-                            <MinusIcon
-                              aria-hidden="true"
-                              className="size-3.5 text-muted-foreground"
-                            />
-                          )}
-                          <span className="truncate" dir="auto">
-                            {jobName}
-                          </span>
-                        </b>
-                        <code
-                          className={cn(
-                            "font-mono text-2xs",
-                            entry.status === "failed"
-                              ? "whitespace-normal text-destructive"
-                              : "truncate text-muted-foreground",
-                          )}
-                          dir="ltr"
-                        >
-                          {details}
-                        </code>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  <T>No background jobs were running.</T>
-                </p>
-              )}
-            </section>
+            <JobResults jobs={jobs} results={result.results} />
           )}
 
           {!state.undone ? (

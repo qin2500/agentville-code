@@ -13269,8 +13269,24 @@
   "15ef78770d651f55": ["La connexion de ", { "i": 1, "v": "v" }, " n'a pas pu être confirmée : ", { "i": 2, "v": "v" }, ". Réessayez dans quelques minutes."],
   "f6023248d6a8a795": ["Retour à : ", { "i": 1, "v": "v" }],
   "806e7ff0b1b61885": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " tâche redémarrée"] }, "other": [{ "i": 2, "v": "v" }, " tâches redémarrées"] }, "t": "p" } }, " ", "sur ", { "i": 2, "v": "v" }, "."],
+  "eee6883ed7d799ca": {
+    "t": "Plural",
+    "i": 1,
+    "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " tâche continue sans redémarrer et utilise la nouvelle connexion dès sa prochaine requête."] }, "other": [{ "i": 2, "v": "v" }, " tâches continuent sans redémarrer et utilisent la nouvelle connexion dès leur prochaine requête."] }, "t": "p" }
+  },
+  "3985a607f7b479a1": { "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " tâche redémarre plus tard ; la liste indique quand."] }, "other": [{ "i": 2, "v": "v" }, " tâches redémarrent plus tard ; la liste indique quand."] }, "t": "p" } },
   "ff89aebfdcf9e024": ["Impossible de vérifier la nouvelle connexion : ", { "i": 1, "v": "v" }],
-  "4640ee7dd384f50a": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " agent redémarrera"] }, "other": [{ "i": 2, "v": "v" }, " agents redémarreront"] }, "t": "p" } }, " ", "en phase d'inactivité"],
+  "b964969ac7bc0deb": {
+    "t": "Plural",
+    "i": 1,
+    "d": {
+      "b": {
+        "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " tâche n'a pas redémarré et utilise peut-être encore le compte précédent. Exécutez sa commande ci-dessous dans un terminal."] },
+        "other": [{ "i": 2, "v": "v" }, " tâches n'ont pas redémarré et utilisent peut-être encore le compte précédent. Exécutez leurs commandes ci-dessous dans un terminal."]
+      },
+      "t": "p"
+    }
+  },
   "fdf443d8e0d854f6": ["Tâches en arrière-plan · ", { "i": 1, "v": "v" }],
   "27d1fe3c5fb5c73d": "Aucune tâche en arrière-plan n'était en cours.",
   "fb947954dc85a332": "Annulation…",
@@ -13413,7 +13429,7 @@
   "950f0bfa2dcfe8ec": "Redémarré",
   "4274e4a70697fb4c": "Aucun redémarrage nécessaire",
   "a6ee110f418bad8b": "Redémarrera quand il sera inactif",
-  "b0c603eff6ad7496": "Encore occupé : non redémarré",
+  "370088ec4bd2af63": "Redémarre plus tard",
   "0a03564865db5296": "Toujours en cours d'exécution. Quittez d'abord dans son terminal, puis ouvrez-le ici.",
   "717205dfd9996ca8": ["Copier la commande de reprise pour ", ["name"]],
   "0384c367ad078380": "un terminal",
@@ -13421,6 +13437,7 @@
   "e391fb3a72d26b18": "raison inconnue",
   "42be0b9c0118d5ca": ["vérifié : ", ["verified"]],
   "22d392bda743163d": ["puis ", ["restarted"]],
+  "2c50fd8baf03c1a1": ["Copier la commande de redémarrage pour ", ["name"]],
   "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " session de terminal"] }, "other": [{ "i": 2, "v": "v" }, " sessions de terminal"] }, "t": "p" } }, " ", "à reprendre manuellement"],
   "19c126df554d1a0f": "Agentville n'y touche jamais. Quittez chaque session dans son terminal, puis rouvrez-la.",
   "264293d91243f251": ["Ouvrir dans ", { "i": 1, "v": "v" }],

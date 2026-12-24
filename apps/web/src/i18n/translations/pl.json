@@ -13975,8 +13975,28 @@
   "15ef78770d651f55": ["Nie udało się potwierdzić logowania ", { "i": 1, "v": "v" }, ": ", { "i": 2, "v": "v" }, ". Spróbuj ponownie za kilka minut."],
   "f6023248d6a8a795": ["Przełączono z powrotem: ", { "i": 1, "v": "v" }],
   "806e7ff0b1b61885": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " zadanie"] }, "other": [{ "i": 2, "v": "v" }, " zadań"] }, "t": "p" } }, " ", "uruchomiono ponownie na ", { "i": 2, "v": "v" }, "."],
+  "eee6883ed7d799ca": {
+    "t": "Plural",
+    "i": 1,
+    "d": { "b": { "one": { "t": "C2", "i": 2, "c": ["Zadania działające dalej bez restartu: ", { "i": 3, "v": "v" }, ". Od następnego żądania używają nowego logowania."] }, "other": ["Zadania działające dalej bez restartu: ", { "i": 2, "v": "v" }, ". Od następnego żądania używają nowego logowania."] }, "t": "p" }
+  },
+  "3985a607f7b479a1": {
+    "t": "Plural",
+    "i": 1,
+    "d": { "b": { "one": { "t": "C2", "i": 2, "c": ["Zadania, które uruchomią się ponownie później: ", { "i": 3, "v": "v" }, ". Lista podaje, kiedy."] }, "other": ["Zadania, które uruchomią się ponownie później: ", { "i": 2, "v": "v" }, ". Lista podaje, kiedy."] }, "t": "p" }
+  },
   "ff89aebfdcf9e024": ["Nie udało się zweryfikować nowego logowania: ", { "i": 1, "v": "v" }],
-  "4640ee7dd384f50a": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " agent"] }, "other": [{ "i": 2, "v": "v" }, " agentów"] }, "t": "p" } }, " ", "uruchomi się ponownie w stanie bezczynności"],
+  "b964969ac7bc0deb": {
+    "t": "Plural",
+    "i": 1,
+    "d": {
+      "b": {
+        "one": { "t": "C2", "i": 2, "c": ["Zadania, które nie uruchomiły się ponownie: ", { "i": 3, "v": "v" }, ". Mogą nadal używać poprzedniego konta. Uruchom poniższe polecenie w terminalu."] },
+        "other": ["Zadania, które nie uruchomiły się ponownie: ", { "i": 2, "v": "v" }, ". Mogą nadal używać poprzedniego konta. Uruchom poniższe polecenie w terminalu."]
+      },
+      "t": "p"
+    }
+  },
   "fdf443d8e0d854f6": ["Zadania w tle · ", { "i": 1, "v": "v" }],
   "27d1fe3c5fb5c73d": "Nie działały żadne zadania w tle.",
   "fb947954dc85a332": "Cofanie…",
@@ -14115,7 +14135,7 @@
   "950f0bfa2dcfe8ec": "Uruchomiono ponownie",
   "4274e4a70697fb4c": "Restart niepotrzebny",
   "a6ee110f418bad8b": "Uruchomi się ponownie, gdy będzie bezczynne",
-  "b0c603eff6ad7496": "Nadal zajęte: nie uruchomiono ponownie",
+  "370088ec4bd2af63": "Uruchomi się ponownie później",
   "0a03564865db5296": "Nadal działa. Najpierw zakończ je w jego terminalu, a potem otwórz tutaj.",
   "717205dfd9996ca8": ["Kopiuj polecenie wznowienia dla ", ["name"]],
   "0384c367ad078380": "terminal",
@@ -14123,6 +14143,7 @@
   "e391fb3a72d26b18": "nieznany powód",
   "42be0b9c0118d5ca": ["zweryfikowano: ", ["verified"]],
   "22d392bda743163d": ["następnie ", ["restarted"]],
+  "2c50fd8baf03c1a1": ["Kopiuj polecenie ponownego uruchomienia dla ", ["name"]],
   "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " sesja terminala"] }, "other": [{ "i": 2, "v": "v" }, " sesji terminala"] }, "t": "p" } }, " ", "do ręcznego wznowienia"],
   "19c126df554d1a0f": "Agentville nigdy ich nie rusza. Zakończ każdą z nich w jej terminalu, a następnie otwórz ją ponownie.",
   "264293d91243f251": ["Otwórz w ", { "i": 1, "v": "v" }],

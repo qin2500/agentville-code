@@ -411,6 +411,51 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
       .toMatchTextContent("Nothing changed: the switch was rolled back");
   });
 
+  it("sums up what became of every job, and what to do with one that failed [parity:F6]", async () => {
+    const waits = "Restarted 1 min ago: waits until it stops or 15 min pass";
+    const results = [
+      { id: "aaaa0002", status: "waiting", detail: "Busy: restarts at its next turn boundary" },
+      { id: "aaaa0003", status: "pending", detail: waits },
+      { id: "aaaa0004", status: "unchanged", detail: "Not restarted" },
+      { id: "aaaa0001", status: "failed", detail: "Respawn failed (exit 1)" },
+    ];
+    const { state, api } = createMockBackend({
+      switchHandler: () => {
+        state.status = { ...state.status, restarts: [{ id: "aaaa0003", status: "pending" }] };
+        return Response.json({ to: "personal", restored: false, results, sessions: [] });
+      },
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    await page.getByCss('[data-row="personal"]').hover();
+    await page
+      .getByCss("[data-acct-menu-pop]")
+      .getByRole("button", { name: "Switch to your personal account" })
+      .click();
+    const dialog = page.getByCss("[data-acct-dialog]");
+    await dialog.hover();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click(LOOKED);
+
+    await expect
+      .element(dialog)
+      .toHaveAccessibleDescription(
+        "1 job goes on without a restart and uses the new login from its next request. 2 jobs restart later; the list says when.",
+      );
+    await expect
+      .element(dialog.getByRole("alert"))
+      .toHaveTextContent(
+        "1 job did not restart and may still use the previous account. Run its command below in a terminal.",
+      );
+    const rows = dialog.getByCss("[data-acct-results] li");
+    await expect.element(rows.nth(0)).toMatchTextContent("API Lead");
+    await expect.element(rows.nth(0)).toMatchTextContent("claude respawn aaaa0001");
+    const copy = rows.nth(0).getByRole("button", { name: "Copy the restart command for API Lead" });
+    await expect.element(copy).toBeVisible();
+    await expect.element(rows.nth(2)).toMatchTextContent(`Restarts later · ${waits}`);
+    const line = rows.nth(2).getByCss("code").element();
+    expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+  });
+
   describe("a login that is not confirmed", () => {
     const menu = page.getByCss("[data-acct-menu-pop]");
     const dialog = page.getByCss("[data-acct-dialog]");

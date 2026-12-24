@@ -12937,8 +12937,24 @@
   "15ef78770d651f55": ["Inloggningen för ", { "i": 1, "v": "v" }, " kunde inte bekräftas: ", { "i": 2, "v": "v" }, ". Försök igen om några minuter."],
   "f6023248d6a8a795": ["Bytte tillbaka: ", { "i": 1, "v": "v" }],
   "806e7ff0b1b61885": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " jobb omstartat"] }, "other": [{ "i": 2, "v": "v" }, " jobb omstartade"] }, "t": "p" } }, " ", "på ", { "i": 2, "v": "v" }, "."],
+  "eee6883ed7d799ca": {
+    "t": "Plural",
+    "i": 1,
+    "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " jobb fortsätter utan omstart och använder den nya inloggningen från nästa begäran."] }, "other": [{ "i": 2, "v": "v" }, " jobb fortsätter utan omstart och använder den nya inloggningen från nästa begäran."] }, "t": "p" }
+  },
+  "3985a607f7b479a1": { "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " jobb startar om senare; listan säger när."] }, "other": [{ "i": 2, "v": "v" }, " jobb startar om senare; listan säger när."] }, "t": "p" } },
   "ff89aebfdcf9e024": ["Kunde inte verifiera den nya inloggningen: ", { "i": 1, "v": "v" }],
-  "4640ee7dd384f50a": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " agent"] }, "other": [{ "i": 2, "v": "v" }, " agenter"] }, "t": "p" } }, " ", "startas om vid inaktivitet"],
+  "b964969ac7bc0deb": {
+    "t": "Plural",
+    "i": 1,
+    "d": {
+      "b": {
+        "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " jobb startade inte om och använder kanske fortfarande det tidigare kontot. Kör dess kommando nedan i en terminal."] },
+        "other": [{ "i": 2, "v": "v" }, " jobb startade inte om och använder kanske fortfarande det tidigare kontot. Kör deras kommandon nedan i en terminal."]
+      },
+      "t": "p"
+    }
+  },
   "fdf443d8e0d854f6": ["Bakgrundsjobb · ", { "i": 1, "v": "v" }],
   "27d1fe3c5fb5c73d": "Inga bakgrundsjobb kördes.",
   "fb947954dc85a332": "Ångrar…",
@@ -13077,7 +13093,7 @@
   "950f0bfa2dcfe8ec": "Omstartad",
   "4274e4a70697fb4c": "Ingen omstart behövs",
   "a6ee110f418bad8b": "Startar om när den är ledig",
-  "b0c603eff6ad7496": "Fortfarande upptagen: inte omstartad",
+  "370088ec4bd2af63": "Startar om senare",
   "0a03564865db5296": "Körs fortfarande. Avsluta i dess terminal först och öppna den sedan här.",
   "717205dfd9996ca8": ["Kopiera återupptagningskommandot för ", ["name"]],
   "0384c367ad078380": "en terminal",
@@ -13085,6 +13101,7 @@
   "e391fb3a72d26b18": "okänd orsak",
   "42be0b9c0118d5ca": ["verifierad: ", ["verified"]],
   "22d392bda743163d": ["sedan ", ["restarted"]],
+  "2c50fd8baf03c1a1": ["Kopiera omstartskommandot för ", ["name"]],
   "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " terminalsession"] }, "other": [{ "i": 2, "v": "v" }, " terminalsessioner"] }, "t": "p" } }, " ", "att återuppta själv"],
   "19c126df554d1a0f": "Agentville rör aldrig dessa. Avsluta var och en i sin terminal och öppna den sedan igen.",
   "264293d91243f251": ["Öppna i ", { "i": 1, "v": "v" }],

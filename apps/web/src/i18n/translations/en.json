@@ -12663,8 +12663,21 @@
   "15ef78770d651f55": ["The login of ", { "i": 1, "v": "v" }, " couldn't be confirmed:", " ", { "i": 2, "v": "v" }, ". Try again in a few minutes."],
   "f6023248d6a8a795": ["Switched back: ", { "i": 1, "v": "v" }],
   "806e7ff0b1b61885": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " job"] }, "other": [{ "i": 2, "v": "v" }, " jobs"] }, "t": "p" } }, " ", "restarted on ", { "i": 2, "v": "v" }, "."],
+  "eee6883ed7d799ca": {
+    "t": "Plural",
+    "i": 1,
+    "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " job goes on without a restart and uses the new login from its next request."] }, "other": [{ "i": 2, "v": "v" }, " jobs go on without a restart and use the new login from their next request."] }, "t": "p" }
+  },
+  "3985a607f7b479a1": { "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " job restarts later; the list says when."] }, "other": [{ "i": 2, "v": "v" }, " jobs restart later; the list says when."] }, "t": "p" } },
   "ff89aebfdcf9e024": ["Couldn't verify the new login: ", { "i": 1, "v": "v" }],
-  "4640ee7dd384f50a": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " agent"] }, "other": [{ "i": 2, "v": "v" }, " agents"] }, "t": "p" } }, " ", "will restart when idle"],
+  "b964969ac7bc0deb": {
+    "t": "Plural",
+    "i": 1,
+    "d": {
+      "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " job did not restart and may still use the previous account. Run its command below in a terminal."] }, "other": [{ "i": 2, "v": "v" }, " jobs did not restart and may still use the previous account. Run their commands below in a terminal."] },
+      "t": "p"
+    }
+  },
   "fdf443d8e0d854f6": ["Background jobs · ", { "i": 1, "v": "v" }],
   "27d1fe3c5fb5c73d": "No background jobs were running.",
   "fb947954dc85a332": "Undoing…",
@@ -12803,7 +12816,7 @@
   "950f0bfa2dcfe8ec": "Restarted",
   "4274e4a70697fb4c": "No restart needed",
   "a6ee110f418bad8b": "Will restart when idle",
-  "b0c603eff6ad7496": "Still busy: not restarted",
+  "370088ec4bd2af63": "Restarts later",
   "0a03564865db5296": "Still running. Quit it in its terminal first, then open it here.",
   "717205dfd9996ca8": ["Copy the resume command for ", ["name"]],
   "0384c367ad078380": "a terminal",
@@ -12811,6 +12824,7 @@
   "e391fb3a72d26b18": "unknown reason",
   "42be0b9c0118d5ca": ["verified: ", ["verified"]],
   "22d392bda743163d": ["then ", ["restarted"]],
+  "2c50fd8baf03c1a1": ["Copy the restart command for ", ["name"]],
   "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " terminal session"] }, "other": [{ "i": 2, "v": "v" }, " terminal sessions"] }, "t": "p" } }, " ", "to resume yourself"],
   "19c126df554d1a0f": "Agentville never touches these. Quit each one in its terminal, then reopen it.",
   "264293d91243f251": ["Open in ", { "i": 1, "v": "v" }],

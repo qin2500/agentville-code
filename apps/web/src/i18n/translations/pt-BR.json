@@ -13154,8 +13154,24 @@
   "15ef78770d651f55": ["Não foi possível confirmar o login de ", { "i": 1, "v": "v" }, ": ", { "i": 2, "v": "v" }, ". Tente novamente em alguns minutos."],
   "f6023248d6a8a795": ["Voltou para: ", { "i": 1, "v": "v" }],
   "806e7ff0b1b61885": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " tarefa reiniciada"] }, "other": [{ "i": 2, "v": "v" }, " tarefas reiniciadas"] }, "t": "p" } }, " ", "em ", { "i": 2, "v": "v" }, "."],
+  "eee6883ed7d799ca": {
+    "t": "Plural",
+    "i": 1,
+    "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " tarefa continua sem reiniciar e usa o novo login a partir da próxima solicitação."] }, "other": [{ "i": 2, "v": "v" }, " tarefas continuam sem reiniciar e usam o novo login a partir da próxima solicitação."] }, "t": "p" }
+  },
+  "3985a607f7b479a1": { "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " tarefa reinicia mais tarde; a lista diz quando."] }, "other": [{ "i": 2, "v": "v" }, " tarefas reiniciam mais tarde; a lista diz quando."] }, "t": "p" } },
   "ff89aebfdcf9e024": ["Não foi possível verificar o novo login: ", { "i": 1, "v": "v" }],
-  "4640ee7dd384f50a": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " agente será reiniciado"] }, "other": [{ "i": 2, "v": "v" }, " agentes serão reiniciados"] }, "t": "p" } }, " ", "quando não houver atividade"],
+  "b964969ac7bc0deb": {
+    "t": "Plural",
+    "i": 1,
+    "d": {
+      "b": {
+        "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " tarefa não reiniciou e talvez ainda use a conta anterior. Execute o comando dela abaixo em um terminal."] },
+        "other": [{ "i": 2, "v": "v" }, " tarefas não reiniciaram e talvez ainda usem a conta anterior. Execute os comandos delas abaixo em um terminal."]
+      },
+      "t": "p"
+    }
+  },
   "fdf443d8e0d854f6": ["Tarefas em segundo plano · ", { "i": 1, "v": "v" }],
   "27d1fe3c5fb5c73d": "Nenhuma tarefa em segundo plano estava em execução.",
   "fb947954dc85a332": "Desfazendo…",
@@ -13294,7 +13310,7 @@
   "950f0bfa2dcfe8ec": "Reiniciado",
   "4274e4a70697fb4c": "Não precisa reiniciar",
   "a6ee110f418bad8b": "Reiniciará quando ficar ocioso",
-  "b0c603eff6ad7496": "Ainda ocupado: não reiniciado",
+  "370088ec4bd2af63": "Reinicia mais tarde",
   "0a03564865db5296": "Ainda em execução. Feche primeiro no terminal dele e depois abra aqui.",
   "717205dfd9996ca8": ["Copiar o comando de retomada para ", ["name"]],
   "0384c367ad078380": "um terminal",
@@ -13302,6 +13318,7 @@
   "e391fb3a72d26b18": "motivo desconhecido",
   "42be0b9c0118d5ca": ["verificado: ", ["verified"]],
   "22d392bda743163d": ["depois ", ["restarted"]],
+  "2c50fd8baf03c1a1": ["Copiar o comando de reinicialização para ", ["name"]],
   "4393d069bcb0fc8b": [{ "t": "Plural", "i": 1, "d": { "b": { "one": { "t": "C2", "i": 2, "c": [{ "i": 3, "v": "v" }, " sessão de terminal"] }, "other": [{ "i": 2, "v": "v" }, " sessões de terminal"] }, "t": "p" } }, " ", "para retomar manualmente"],
   "19c126df554d1a0f": "O Agentville nunca mexe nestas sessões. Feche cada uma no seu terminal e abra novamente.",
   "264293d91243f251": ["Abrir em ", { "i": 1, "v": "v" }],
