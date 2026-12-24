@@ -6,7 +6,7 @@ import { render } from "../../../test/render";
 import { AgentMenu } from "../menu/AgentMenu";
 import { leaves } from "../mux/model";
 import { MuxStage } from "../mux/MuxStage";
-import { openAgentTerminal, resetMux, useMux } from "../mux/store";
+import { openAgentTerminal, resetMux, splitPane, useMux } from "../mux/store";
 import { configureTerminals, resetTerminals } from "../terminal/registry";
 import { createFakeEngine } from "../terminal/testing/fakeEngine";
 import { villageStore } from "../village/store";
@@ -212,6 +212,21 @@ it("[parity:B12] switches the open terminal on a single click, but not to one th
   await vi.waitFor(() => expect(useMux.getState().focus).toBe("b"));
   await userEvent.click(screen.row("s"));
   expect(useMux.getState().focus).toBe("b");
+});
+
+it("[parity:B12] marks the agent whose pane has the keyboard, in the list and the address", async () => {
+  await using screen = await renderAll();
+  openAgentTerminal("a", "Alpha");
+  splitPane("b", "a", "right");
+  const pane = (id: string) =>
+    screen.container.querySelector<HTMLElement>(`[data-agentville-terminal-pane="${id}"]`)!;
+  for (const id of ["b", "a"]) {
+    await vi.waitFor(() => expect(pane(id)?.querySelector("textarea")).toBeTruthy());
+    pane(id).querySelector("textarea")!.focus();
+    await vi.waitFor(() => expect(screen.row(id).getAttribute("aria-current")).toBe("true"));
+    expect(location.hash).toBe(`#agent=${id}`);
+  }
+  expect(screen.row("b").getAttribute("aria-current")).not.toBe("true");
 });
 
 it("[parity:D5] gives focus back to the row when Escape closes a keyboard-opened menu", async () => {

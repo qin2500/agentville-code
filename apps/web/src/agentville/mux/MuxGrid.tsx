@@ -26,6 +26,7 @@ import {
   focusPane,
   movePaneFocus,
   nudgeDivider,
+  paneFocused,
   resizeSplit,
   splitPane,
   swapPanes,
@@ -346,7 +347,7 @@ function Pane(
         agentId={id}
         name={name}
         focused={focus === id}
-        onFocus={() => focusPane(id)}
+        onFocus={() => paneFocused(id)}
         onClose={closeAgentTerminal}
         onKey={onKey}
         onHandle={(next) => {
