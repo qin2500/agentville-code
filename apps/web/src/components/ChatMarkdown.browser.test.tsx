@@ -630,6 +630,8 @@ it("treats a thread link on the app's own origin as a thread, not a web page", a
     <ChatMarkdown
       cwd={undefined}
       text={[
+        "- [Copied](agentville-code://threads/env-1/thread-1)",
+        // This app has no hosted copy; upstream's is a web page here.
         "- [Hosted](https://app.t3.codes/threads/env-1/thread-1)",
         `- [Short](${origin}/env-1/thread-1)`,
         `- [Canonical](${origin}/threads/env-1/thread-1)`,
@@ -638,10 +640,9 @@ it("treats a thread link on the app's own origin as a thread, not a web page", a
     />,
   );
   await expect.element(screen.getByText("Elsewhere")).toBeVisible();
-  const webLinks = [...screen.container.querySelectorAll("a[target=_blank]")].map(
-    (anchor) => anchor.textContent,
-  );
-  expect(webLinks).toEqual(["Elsewhere"]);
+  // A thread link that lost its target is still an anchor, so this counts every one.
+  const webLinks = [...screen.container.querySelectorAll("a")].map((anchor) => anchor.textContent);
+  expect(webLinks).toEqual(["Hosted", "Elsewhere"]);
 });
 
 it("keeps a relative workflow run link in the app instead of opening a new window", async () => {

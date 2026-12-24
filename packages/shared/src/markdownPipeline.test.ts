@@ -1,3 +1,4 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { type PluggableList, unified } from "unified";
 import rehypeRaw from "rehype-raw";
@@ -14,6 +15,7 @@ import {
   remarkAssistantInsights,
 } from "./markdownPipeline.ts";
 import { markdownImageSizeKey } from "./markdownLinks.ts";
+import { hostedThreadLink } from "./threadLinks.ts";
 
 it.each([["default", CHAT_MARKDOWN_REMARK_PLUGINS]] as const)(
   "preserves bare URL boundaries (%s)",
@@ -282,6 +284,24 @@ it("preserves in-app thread links through the shared Markdown sanitizer", () => 
     ],
   });
   expect(JSON.stringify(tree)).not.toContain("javascript:");
+});
+
+// Without a hosted app, "Copy thread" writes this app's own scheme.
+it("keeps a copied thread link through the shared Markdown sanitizer", () => {
+  const href = hostedThreadLink({
+    environmentId: EnvironmentId.make("env-1"),
+    threadId: ThreadId.make("thread-1"),
+  });
+  const processor = unified()
+    .use(remarkParse)
+    .use(CHAT_MARKDOWN_REMARK_PLUGINS)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(CHAT_MARKDOWN_REHYPE_PLUGINS);
+  const tree = processor.runSync(processor.parse(`[Fix login](${href}) and <${href}>`));
+  const link = { tagName: "a", properties: { href } };
+  expect(tree.children[0]).toMatchObject({
+    children: [link, { type: "text", value: " and " }, link],
+  });
 });
 
 it("builds the tree rehype-raw builds for markdown without HTML", () => {
