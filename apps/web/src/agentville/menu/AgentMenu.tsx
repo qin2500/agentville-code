@@ -13,6 +13,7 @@ import {
 } from "../panel/model";
 import { Deliberate } from "../deliberate";
 import { villageStore } from "../village/store";
+import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { useKept } from "../kept";
 import { failureReason, openAgentMenu, patchAgent, type Offer } from "./events";
 import { PrChips } from "./PrChips";
@@ -185,7 +186,8 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   }, [at, close, agent?.id]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move focus once lazy action buttons exist.
   useEffect(() => {
-    if (agent?.id && actions.length)
+    // The command palette can have been opened over the menu before they came.
+    if (agent?.id && actions.length && !isCommandPaletteOpen())
       dialog.current
         ?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')
         ?.focus();
