@@ -179,9 +179,10 @@ text left in English. For the owner to decide: change that rule to "translate in
   passes on the agent's name only, so two agents of the same name share a tab.
 - While the keyboard is in the address field or in a page, what an agent opens gets its tab in the
   background. Agentville switches to it, and the rest of what is typed goes nowhere.
-- The tabs outlast a visit to Settings or a chat, but their pages load again on the way back, so what was
-  typed into one is gone, and in the desktop app its Back and Forward too. Agentville has no other page to
-  go to, so there a page only goes when it is closed. While the village is left, nothing of the panel runs.
+- The tabs outlast a visit to Settings or a chat, but their pages load again on the way back: what was
+  typed into one is gone, and in the desktop app its Back and Forward too. Agentville keeps its pages, as
+  it has no other page to go to. Here that would leave them running unseen, with their sound and memory,
+  while somebody is in Settings or a chat.
 
 ## What still points at T3 Code (2026-12-23)
 
