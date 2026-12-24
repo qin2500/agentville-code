@@ -145,6 +145,17 @@ function engine() {
 const box = (name: string | RegExp) => page.getByRole("checkbox", { name });
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
+/** A failure stands out from the quiet notes around it. */
+async function failureShown() {
+  const alert = page.getByRole("alert").first();
+  await expect.element(alert).toBeVisible();
+  const red = document.createElement("i");
+  red.className = "text-destructive-foreground";
+  document.body.append(red);
+  expect(getComputedStyle(alert.element()).color).toBe(getComputedStyle(red).color);
+  red.remove();
+}
+
 describe("Agentville settings page", () => {
   it.each([
     ["Helper (Haiku)", "helper", "helper", { enabled: true }],
@@ -172,7 +183,7 @@ describe("Agentville settings page", () => {
         expect((box(name).element() as HTMLInputElement).checked).toBe(before);
         fake.failing.add(path);
         await box(name).click();
-        await expect.element(page.getByRole("alert").first()).toBeVisible();
+        await failureShown();
         expect((box(name).element() as HTMLInputElement).checked).toBe(before);
         fake.failing.clear();
         await box(name).click();
@@ -195,7 +206,7 @@ describe("Agentville settings page", () => {
       await expect.element(auto).toBeChecked();
       fake.failing.add("autoswitch");
       await auto.click();
-      await expect.element(page.getByRole("alert").first()).toBeVisible();
+      await failureShown();
       await expect.element(auto).toBeChecked();
       fake.failing.clear();
       await auto.click();
@@ -204,7 +215,7 @@ describe("Agentville settings page", () => {
       await expect.element(button("Unmark this network")).toBeVisible();
       fake.failing.add("vpn/enabled");
       await button("Turn on").click();
-      await expect.element(page.getByRole("alert").first()).toBeVisible();
+      await failureShown();
       fake.failing.clear();
       await button("Turn on").click();
       await expect.element(button("Turn off")).toBeVisible();
@@ -222,7 +233,7 @@ describe("Agentville settings page", () => {
       await using _screen = await render(settings());
       fake.failing.add(path);
       await box("Low priority").click();
-      await expect.element(page.getByRole("alert").first()).toBeVisible();
+      await failureShown();
       await expect.element(box("Low priority")).not.toBeChecked();
       fake.failing.clear();
       await box("Low priority").click();
@@ -253,11 +264,8 @@ describe("Agentville settings page", () => {
       await seconds().fill("60");
       seconds().element().closest("form")!.querySelector("button")!.click();
       await expect.element(page.getByRole("alert").first()).toHaveTextContent("Disk is full");
-      const failure = page.getByRole("alert").first().element();
-      await expectReadable(failure);
-      // Not in the quiet grey of the notes around it.
-      const note = document.querySelector("section p:not([role=alert])")!;
-      expect(getComputedStyle(failure).color).not.toBe(getComputedStyle(note).color);
+      await failureShown();
+      await expectReadable(page.getByRole("alert").first().element());
       fake.failing.clear();
       seconds().element().closest("form")!.querySelector("button")!.click();
       await vi.waitFor(() => expect(fake.state.autoSendSeconds).toBe(60));

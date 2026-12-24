@@ -82,7 +82,11 @@ export default function Usage() {
                 </button>
               ))}
             </div>
-            {reading.error && <p role="alert">{reading.error}</p>}
+            {reading.error && (
+              <p role="alert" className="text-destructive-foreground">
+                {reading.error}
+              </p>
+            )}
             {report && report.spend.minutes === minutes ? (
               <Spend report={report} />
             ) : (

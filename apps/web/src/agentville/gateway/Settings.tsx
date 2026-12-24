@@ -92,7 +92,9 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
   if (!mail) return null;
   if (!state)
     return error ? (
-      <p role="alert">{error}</p>
+      <p role="alert" className="text-destructive-foreground">
+        {error}
+      </p>
     ) : (
       <p>
         <T>Loading gateway…</T>

@@ -9,7 +9,11 @@ export default function Pool() {
       <h3 className="font-medium">
         <T>Pool and account limits</T>
       </h3>
-      {error && <p role="alert">{error} </p>}
+      {error && (
+        <p role="alert" className="text-destructive-foreground">
+          {error}{" "}
+        </p>
+      )}
       {data && (
         <>
           <p>

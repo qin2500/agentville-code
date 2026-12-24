@@ -29,7 +29,11 @@ function Option({
           {label}
         </label>
       )}
-      {reading.error && <p role="alert">{reading.error}</p>}
+      {reading.error && (
+        <p role="alert" className="text-destructive-foreground">
+          {reading.error}
+        </p>
+      )}
     </div>
   );
 }

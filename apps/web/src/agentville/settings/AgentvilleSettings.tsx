@@ -163,7 +163,11 @@ function Usage({ locks }: { locks: Locks }) {
   return (
     <>
       <Locked reason={locks.accounts}>
-        {spend.error && <p role="alert">{spend.error}</p>}
+        {spend.error && (
+          <p role="alert" className="text-destructive-foreground">
+            {spend.error}
+          </p>
+        )}
         {!spend.data && !spend.error && (
           <p>
             <T>Loading usage…</T>
