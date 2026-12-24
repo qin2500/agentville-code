@@ -411,6 +411,99 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
       .toMatchTextContent("Nothing changed: the switch was rolled back");
   });
 
+  describe("a login that is not confirmed", () => {
+    const menu = page.getByCss("[data-acct-menu-pop]");
+    const dialog = page.getByCss("[data-acct-dialog]");
+    const switchToSide = async (answer: object) => {
+      const gate = Promise.withResolvers<Response>();
+      const backend = createMockBackend({
+        list: {
+          active: "A",
+          pool: { available: false },
+          login: { present: true, id: "A" },
+          accounts: [
+            { id: "A", label: "Work", email: "work@example.com", signedIn: true },
+            { id: "B", label: "Side", email: "side@example.com", signedIn: false },
+          ],
+        },
+        switchHandler: () => gate.promise,
+      });
+      const screen = await render(
+        <ToastProvider>
+          <AccountsTopbarItem api={backend.api} now={FIXED_NOW} />
+        </ToastProvider>,
+      );
+      await page.getByCss("[data-acct-trigger]").click();
+      await menu.getByCss('[data-row="B"]').hover();
+      await menu.getByRole("button", { name: "Switch to Side" }).click();
+      await dialog.hover();
+      await dialog.getByRole("button", { name: "Switch to Side" }).click(LOOKED);
+      return {
+        ...backend,
+        answer: () =>
+          gate.resolve(Response.json({ to: "B", results: [], sessions: [], ...answer })),
+        [Symbol.asyncDispose]: () => screen[Symbol.asyncDispose](),
+      };
+    };
+    const putBack = (cause: string) => ({
+      restored: true,
+      verified: false,
+      reason: `The new login couldn't be confirmed (${cause}); everything was put back`,
+    });
+
+    it("says why the switch was put back, once, and signs in again [parity:F6]", async () => {
+      await using side = await switchToSide(putBack("signed in to a different account"));
+      await userEvent.keyboard("{Escape}");
+      await expect.element(dialog).not.toBeInTheDocument();
+      side.answer();
+      await expect
+        .element(
+          page.getByText("Account switch rolled back: the login of Side couldn't be confirmed"),
+        )
+        .toBeVisible();
+      await page.getByRole("button", { name: "Details" }).click();
+      await expect
+        .element(dialog)
+        .toHaveAccessibleDescription(
+          "The login of Side couldn't be confirmed: signed in to a different account. Sign in to it again, then switch once more.",
+        );
+      expect(dialog.element().textContent!.match(/confirm|verify/g)).toHaveLength(1);
+      await expect.element(dialog).not.toMatchTextContent("Background jobs");
+
+      await dialog.getByRole("button", { name: "Sign in to Side again" }).click(LOOKED);
+      await expect.element(dialog).not.toBeInTheDocument();
+      await expect
+        .element(menu.getByRole("group", { name: "Sign in as side@example.com · step 2 of 2" }))
+        .toBeVisible();
+      expect(side.state.addStarts).toHaveLength(1);
+    });
+
+    it("does not blame a login that could not be checked [parity:F6]", async () => {
+      await using side = await switchToSide(putBack("could not reach Anthropic"));
+      side.answer();
+      await expect
+        .element(dialog)
+        .toHaveAccessibleDescription(
+          "The login of Side couldn't be confirmed: could not reach Anthropic. Try again in a few minutes.",
+        );
+      await expect
+        .element(dialog.getByRole("button", { name: /^Sign in/ }))
+        .not.toBeInTheDocument();
+    });
+
+    it("does not call a switch done that could not be put back [parity:F6]", async () => {
+      const reason =
+        "The new login couldn't be confirmed (login rejected), and putting it back failed: use Undo";
+      await using side = await switchToSide({ restored: false, verified: false, reason });
+      side.answer();
+      await expect
+        .element(dialog.getByRole("heading", { level: 2 }))
+        .toHaveTextContent("The switch failed and could not be put back");
+      await expect.element(dialog).toHaveAccessibleDescription(reason);
+      await expect.element(dialog.getByRole("button", { name: "Undo" })).toBeVisible();
+    });
+  });
+
   it("closes the menu when it shows a hidden switch again [parity:F6]", async () => {
     const answer = Promise.withResolvers<Response>();
     const { api } = createMockBackend({ switchHandler: () => answer.promise });

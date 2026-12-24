@@ -458,6 +458,21 @@ export const needsSignIn = (usage: Pick<AccountUsageEntry, "error"> | null | und
   (typeof usage?.error === "string" &&
     /^(Couldn't refresh the login|Saved login is missing|Not signed in)/.test(usage.error));
 
+/**
+ * Why the engine put a switch back before it touched a job, from its one English sentence. Null for
+ * anything else, whose whole reason is then shown.
+ */
+export function unconfirmedLogin(
+  reason: string | null | undefined,
+): { readonly cause: string; readonly signIn: boolean } | null {
+  const cause = /^The new login couldn't be confirmed \((.+)\); everything was put back$/.exec(
+    reason ?? "",
+  )?.[1];
+  if (!cause) return null;
+  // The others are a store or a network that did not answer: the login may be fine.
+  return { cause, signIn: /different account|no login stored|login rejected/.test(cause) };
+}
+
 export function reserveValidation(
   value: string,
   resolve: MessageResolver = mSource,

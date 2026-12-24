@@ -523,6 +523,12 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     }));
   };
 
+  /** The menu would cover it. */
+  const reopenDialog = () => {
+    setMenuOpen(false);
+    setDialog((prev) => ({ ...prev, open: true }));
+  };
+
   const handleSwitchTarget = (target: string) => {
     setMenuOpen(false);
     void loadSwitchPlan(target);
@@ -573,19 +579,24 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
       view: "results",
       result: res.data,
     }));
-    const succeeded = !res.data.restored;
+    const { restored, reason, results } = res.data;
+    const succeeded = !restored && !reason;
     if (!dialogOpenRef.current) {
       toastManager.add({
         type: succeeded ? "success" : "warning",
         title: succeeded
           ? gt`Switched to ${{ name: longNameOf(res.data.to, refreshedList) }}`
-          : gt`Account switch rolled back: the first job failed`,
+          : !restored
+            ? gt`The account switch failed and could not be put back`
+            : results.some((entry) => entry.status === "failed")
+              ? gt`Account switch rolled back: the first job failed`
+              : gt`Account switch rolled back: the login of ${{ name: longNameOf(target, refreshedList) }} couldn't be confirmed`,
         ...(succeeded
           ? {}
           : {
               actionProps: {
                 children: gt`Details`,
-                onClick: () => setDialog((prev) => ({ ...prev, open: true })),
+                onClick: reopenDialog,
               },
             }),
       });
@@ -666,10 +677,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         onRenameSubmit={handleRenameSubmit}
         onReserveSubmit={handleReserveSubmit}
         onRowMenuAction={handleRowMenuAction}
-        onShowSwitchProgress={() => {
-          setMenuOpen(false);
-          setDialog((prev) => ({ ...prev, open: true }));
-        }}
+        onShowSwitchProgress={reopenDialog}
         onSwitchTarget={handleSwitchTarget}
         onToggleAutoSwitch={handleToggleAutoSwitch}
         open={menuOpen}
@@ -689,6 +697,15 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         onReload={() => {
           if (dialog.target) void loadSwitchPlan(dialog.target);
         }}
+        onSignIn={
+          findAccount(list, dialog.result?.to ?? null)
+            ? () => {
+                setDialog((prev) => ({ ...prev, open: false }));
+                setMenuOpen(true);
+                handleRelogin(dialog.result!.to);
+              }
+            : undefined
+        }
         onSwitch={() => void handleExecuteSwitch()}
         onUndo={() => void handleUndoSwitch()}
         restoredName={nameOf(currentId ?? dialog.undone?.profile ?? null)}

@@ -21,7 +21,7 @@ import {
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { cn } from "~/lib/utils";
 import { Deliberate } from "../deliberate";
-import { LOGIN_CMD, RELOGIN_CMD } from "./logic";
+import { LOGIN_CMD, RELOGIN_CMD, unconfirmedLogin } from "./logic";
 
 export type SwitchDialogView = "loading" | "error" | "confirm" | "busy" | "results";
 
@@ -52,6 +52,8 @@ export interface AccountSwitchDialogProps {
   readonly onSwitch: () => void;
   readonly onUndo: () => void;
   readonly onOpenSession: (id: string) => Promise<string | null>;
+  /** Signs in again to the account of the result; absent when that is not a saved one. */
+  readonly onSignIn?: (() => void) | undefined;
 }
 
 const JOB_STATUS_LABELS: Readonly<Record<string, string>> = {
@@ -234,6 +236,7 @@ export function AccountSwitchDialog({
   onSwitch,
   onUndo,
   onOpenSession,
+  onSignIn,
 }: AccountSwitchDialogProps) {
   const gt = useGT();
   const m = useMessages();
@@ -546,6 +549,10 @@ export function AccountSwitchDialog({
     if (!result) return null;
     const respawnedCount = result.results.filter((entry) => entry.status === "respawned").length;
     const waitingCount = status?.restarts?.length ?? 0;
+    // A reason comes only with a switch that was put back, or that could not even be put back.
+    const failed = Boolean(result.restored || result.reason);
+    const unconfirmed = unconfirmedLogin(result.reason);
+    const signIn = unconfirmed?.signIn && !state.undone ? onSignIn : undefined;
 
     return (
       <>
@@ -557,6 +564,8 @@ export function AccountSwitchDialog({
               </T>
             ) : result.restored ? (
               <T>Nothing changed: the switch was rolled back</T>
+            ) : failed ? (
+              <T>The switch failed and could not be put back</T>
             ) : (
               <T>
                 Now on <Var>{resultLongName}</Var>
@@ -569,6 +578,18 @@ export function AccountSwitchDialog({
                 The saved settings and login are back as they were before the switch. Running jobs
                 keep their current account until they restart. Switch again to move them now.
               </T>
+            ) : unconfirmed?.signIn ? (
+              <T>
+                The login of <Var>{resultLongName}</Var> couldn't be confirmed:{" "}
+                <Var>{unconfirmed.cause}</Var>. Sign in to it again, then switch once more.
+              </T>
+            ) : unconfirmed ? (
+              <T>
+                The login of <Var>{resultLongName}</Var> couldn't be confirmed:{" "}
+                <Var>{unconfirmed.cause}</Var>. Try again in a few minutes.
+              </T>
+            ) : failed && !result.restored ? (
+              result.reason
             ) : result.restored ? (
               <T>
                 Switched back: <Var>{result.reason || gt`the switch could not be completed`}</Var>
@@ -592,7 +613,7 @@ export function AccountSwitchDialog({
         </DialogHeader>
 
         <DialogPanel>
-          {result.verified === false ? (
+          {result.verified === false && !failed ? (
             <p className="text-xs text-muted-foreground">
               <T>
                 Couldn't verify the new login: <Var>{result.note || gt`unknown reason`}</Var>
@@ -618,72 +639,75 @@ export function AccountSwitchDialog({
             </p>
           ) : null}
 
-          <section className="space-y-2" data-acct-results="">
-            <h3 className="text-sm font-semibold">
-              <T>
-                Background jobs · <Var>{result.results.length}</Var>
-              </T>
-            </h3>
-            {result.results.length > 0 ? (
-              <ul className="divide-y divide-border rounded-md border">
-                {result.results.map((entry) => {
-                  const jobName = jobs.find((j) => j.id === entry.id)?.name || entry.id;
-                  const details = [
-                    m(JOB_STATUS_LABELS[entry.status] ?? msg("Skipped")),
-                    entry.detail,
-                    entry.verified ? gt`verified: ${{ verified: entry.verified }}` : "",
-                    entry.restarted ? gt`then ${{ restarted: entry.restarted }}` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  return (
-                    <li
-                      key={entry.id}
-                      className="grid gap-0.5 px-3 py-2 text-xs"
-                      data-status={entry.status}
-                    >
-                      <b className="flex items-center gap-1.5 font-semibold">
-                        {entry.status === "respawned" ? (
-                          <CheckIcon
-                            aria-hidden="true"
-                            className="size-3.5 text-success-foreground"
-                          />
-                        ) : entry.status === "failed" ? (
-                          <CircleAlertIcon
-                            aria-hidden="true"
-                            className="size-3.5 text-destructive"
-                          />
-                        ) : (
-                          <MinusIcon
-                            aria-hidden="true"
-                            className="size-3.5 text-muted-foreground"
-                          />
-                        )}
-                        <span className="truncate" dir="auto">
-                          {jobName}
-                        </span>
-                      </b>
-                      <code
-                        className={cn(
-                          "font-mono text-2xs",
-                          entry.status === "failed"
-                            ? "whitespace-normal text-destructive"
-                            : "truncate text-muted-foreground",
-                        )}
-                        dir="ltr"
+          {/* Before a switch that failed touched any, the engine names none, whatever is running. */}
+          {failed && result.results.length === 0 ? null : (
+            <section className="space-y-2" data-acct-results="">
+              <h3 className="text-sm font-semibold">
+                <T>
+                  Background jobs · <Var>{result.results.length}</Var>
+                </T>
+              </h3>
+              {result.results.length > 0 ? (
+                <ul className="divide-y divide-border rounded-md border">
+                  {result.results.map((entry) => {
+                    const jobName = jobs.find((j) => j.id === entry.id)?.name || entry.id;
+                    const details = [
+                      m(JOB_STATUS_LABELS[entry.status] ?? msg("Skipped")),
+                      entry.detail,
+                      entry.verified ? gt`verified: ${{ verified: entry.verified }}` : "",
+                      entry.restarted ? gt`then ${{ restarted: entry.restarted }}` : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <li
+                        key={entry.id}
+                        className="grid gap-0.5 px-3 py-2 text-xs"
+                        data-status={entry.status}
                       >
-                        {details}
-                      </code>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                <T>No background jobs were running.</T>
-              </p>
-            )}
-          </section>
+                        <b className="flex items-center gap-1.5 font-semibold">
+                          {entry.status === "respawned" ? (
+                            <CheckIcon
+                              aria-hidden="true"
+                              className="size-3.5 text-success-foreground"
+                            />
+                          ) : entry.status === "failed" ? (
+                            <CircleAlertIcon
+                              aria-hidden="true"
+                              className="size-3.5 text-destructive"
+                            />
+                          ) : (
+                            <MinusIcon
+                              aria-hidden="true"
+                              className="size-3.5 text-muted-foreground"
+                            />
+                          )}
+                          <span className="truncate" dir="auto">
+                            {jobName}
+                          </span>
+                        </b>
+                        <code
+                          className={cn(
+                            "font-mono text-2xs",
+                            entry.status === "failed"
+                              ? "whitespace-normal text-destructive"
+                              : "truncate text-muted-foreground",
+                          )}
+                          dir="ltr"
+                        >
+                          {details}
+                        </code>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  <T>No background jobs were running.</T>
+                </p>
+              )}
+            </section>
+          )}
 
           {!state.undone ? (
             <SessionsSection
@@ -713,9 +737,24 @@ export function AccountSwitchDialog({
               </Button>
             </Deliberate>
           ) : null}
-          <Button onClick={onClose}>
-            <T>Done</T>
-          </Button>
+          {signIn ? (
+            <Button onClick={onClose} variant="ghost">
+              <T>Close</T>
+            </Button>
+          ) : (
+            <Button onClick={onClose}>
+              <T>Done</T>
+            </Button>
+          )}
+          {signIn ? (
+            <Deliberate act="sign-in">
+              <Button onClick={signIn}>
+                <T>
+                  Sign in to <Var>{resultLongName}</Var> again
+                </T>
+              </Button>
+            </Deliberate>
+          ) : null}
         </DialogFooter>
       </>
     );
