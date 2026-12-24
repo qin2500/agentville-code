@@ -1,5 +1,5 @@
 import { T, useGT } from "gt-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
 import { Deliberate } from "../deliberate";
 import { actions, waitsForAnswer, type Handoffs } from "./model";
@@ -7,9 +7,12 @@ import { actions, waitsForAnswer, type Handoffs } from "./model";
 export function HandoffList({
   records,
   run,
+  refusal,
 }: {
   records: typeof Handoffs.Type.handoffs;
-  run: (path: string, body: object) => void;
+  /** `at`: the handoff whose button was pressed, for `refusal` to say there what went wrong. */
+  run: (path: string, body: object, at: string) => void;
+  refusal?: (at: string) => ReactNode;
 }) {
   const gt = useGT();
   const labels: Record<string, string> = {
@@ -75,13 +78,14 @@ export function HandoffList({
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => run("handoffs/" + h.id + "/" + action, {})}
+                    onClick={() => run("handoffs/" + h.id + "/" + action, {}, h.id)}
                   >
                     {labels[action]}
                   </Button>
                 </Deliberate>
               ))}
             </div>
+            {refusal?.(h.id)}
           </li>
         ))}
       </ul>

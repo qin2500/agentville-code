@@ -1,13 +1,13 @@
 import { useEffect, useRef } from "react";
 
-/** What went wrong in the Account menu, and beside what: a row's id, a sign-in step or the top. */
+/** What went wrong in the Account menu or the Providers dialog, and beside what it is told. */
 export interface MenuErrorState {
   readonly at: string;
   readonly text: string;
 }
 
 /**
- * With many accounts the menu is taller than the window, so it scrolls to what it has to say.
+ * Either can be taller than the window, so it scrolls to what it has to say.
  * Keyed by its text, because a new one is worth another scroll.
  */
 export function MenuError({ text }: { readonly text: string }) {

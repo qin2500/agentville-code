@@ -1,4 +1,4 @@
-import { page, userEvent } from "vite-plus/test/browser";
+import { page, userEvent, type Locator } from "vite-plus/test/browser";
 import { expect, it, vi } from "vite-plus/test";
 import { act, fakeTimers, render } from "../../../test/render";
 import { LOOKED } from "../clicks.fixture";
@@ -52,16 +52,20 @@ function engine() {
       ],
     },
   };
+  /** While set, every change fails once this has resolved. */
+  const fault: { failing?: Promise<void> | undefined } = {};
   const spy = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
     const path = String(url).replace("/api/agentville/", "");
     if (init?.body) {
       writes.push([path, init.method, JSON.parse(String(init.body))]);
-      return Response.json({});
+      if (!fault.failing) return Response.json({});
+      await fault.failing;
+      return Response.json({ error: "disk is full" }, { status: 500 });
     }
     if (!(path in fixtures)) throw new Error(path);
     return Response.json(fixtures[path]);
   });
-  return { fixtures, writes, [Symbol.dispose]: () => spy.mockRestore() };
+  return { fixtures, writes, fault, [Symbol.dispose]: () => spy.mockRestore() };
 }
 
 it("[parity:G1] [parity:G3] [parity:G4] [parity:G6] [parity:G9] shows accounts and waits for explicit actions", async () => {
@@ -242,5 +246,151 @@ it("[parity:G6] keeps numbers that are typed but not saved when another setting 
       "PUT",
       { handoff: { minWaitMs: 720000 }, agentStarts: { perHour: 3, maxDepth: 2 } },
     ]),
+  );
+});
+
+const button = (name: string) => page.getByRole("button", { name });
+const select = (name: string) => page.getByRole("combobox", { name });
+const number = (name: string) => page.getByRole("spinbutton", { name });
+const allow = page.getByRole("checkbox", { name: "Allow agents to start agents" });
+
+it.each<[string, boolean, () => Promise<unknown>, () => Locator, string, () => Promise<unknown>]>([
+  [
+    "the default provider",
+    false,
+    () => select("Default provider").selectOptions("gemini"),
+    () => select("Default provider"),
+    "Couldn't save: disk is full",
+    () => expect.element(select("Default provider")).toHaveValue("claude"),
+  ],
+  [
+    "what happens when one is out",
+    false,
+    () => select("Handoff when out").selectOptions("auto"),
+    () => select("Handoff when out"),
+    "Couldn't save: disk is full",
+    () => expect.element(select("Handoff when out")).toHaveValue("off"),
+  ],
+  [
+    "whether agents start agents",
+    false,
+    () => allow.click(),
+    () => allow,
+    "Couldn't save: disk is full",
+    () => expect.element(allow).not.toBeChecked(),
+  ],
+  [
+    "the limits",
+    false,
+    async () => {
+      await number("Wait for a reset under (minutes)").fill("45");
+      await number("Starts per hour").fill("7");
+      await number("Maximum depth").fill("1");
+      await button("Save limits").click();
+    },
+    () => button("Save limits"),
+    "Couldn't save: disk is full",
+    async () => {
+      await expect.element(number("Wait for a reset under (minutes)")).toHaveValue(30);
+      await expect.element(number("Starts per hour")).toHaveValue(20);
+      await expect.element(number("Maximum depth")).toHaveValue(3);
+    },
+  ],
+  [
+    "a new sign-in",
+    false,
+    () => button("Sign in again").click(),
+    () => button("Sign in again"),
+    "Couldn't start adding: disk is full",
+    () => expect.element(button("Sign in again")).toBeEnabled(),
+  ],
+  [
+    "the end of a sign-in",
+    true,
+    () => button("Finish sign-in").click(),
+    () => button("Finish sign-in"),
+    "Couldn't finish adding: disk is full",
+    () => expect.element(button("Finish sign-in")).toBeEnabled(),
+  ],
+  [
+    "a sign-in to be given up",
+    true,
+    () => button("Cancel").click(),
+    () => button("Cancel"),
+    "Couldn't cancel: disk is full",
+    () => expect.element(button("Finish sign-in")).toBeEnabled(),
+  ],
+  [
+    "an answer to a handoff",
+    false,
+    async () => {
+      await expect.element(page.getByText("Handoffs · 1")).toBeInTheDocument();
+      document.querySelector("details")!.open = true;
+      await button("Approve").click(LOOKED);
+    },
+    () => button("Approve"),
+    "disk is full",
+    () => expect.element(button("Approve")).toBeEnabled(),
+  ],
+])(
+  "[parity:G6] a failed change of %s is told beside it, until one works",
+  async (_, adding, change, control, message, expectUnchanged) => {
+    await page.viewport(1024, 700);
+    using state = engine();
+    state.fixtures.accounts = {
+      byProvider: {
+        claude: { accounts: Array.from({ length: 24 }, (_, i) => ({ id: "c" + i, label: null })) },
+        gemini: { adding, accounts: [{ id: "g", label: "Secondary" }] },
+      },
+    };
+    await using _screen = await render(<ProvidersDialog />);
+    await button("Providers").click();
+    state.fault.failing = Promise.resolve();
+    await change();
+    const alert = page.getByRole("dialog").getByRole("alert");
+    await expect.element(alert).toHaveTextContent(message);
+    await expect.element(alert).toBeInViewport({ ratio: 1 });
+    const gap =
+      alert.element().getBoundingClientRect().top -
+      control().element().getBoundingClientRect().bottom;
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(24);
+    await expectUnchanged();
+    state.fault.failing = undefined;
+    const before = state.writes.length;
+    await change();
+    await vi.waitFor(() => expect(state.writes.length).toBe(before + 1));
+    await expect.element(alert).not.toBeInTheDocument();
+  },
+);
+
+it("[parity:G6] a change that fails after the dialog was closed is told in a notice", async () => {
+  using state = engine();
+  const answer = Promise.withResolvers<void>();
+  await using _screen = await render(
+    <ToastProvider>
+      <ProvidersDialog />
+    </ToastProvider>,
+  );
+  await button("Providers").click();
+  await expect.element(allow).toBeInTheDocument();
+  state.fault.failing = answer.promise;
+  await allow.click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  answer.resolve();
+  await expect.element(page.getByText("Couldn't save: disk is full")).toBeVisible();
+});
+
+it("[parity:G6] what can't be loaded is told at the top of the dialog", async () => {
+  using state = engine();
+  delete state.fixtures.accounts;
+  await using _screen = await render(<ProvidersDialog />);
+  await button("Providers").click();
+  const alert = page.getByRole("dialog").getByRole("alert");
+  await expect.element(alert).toHaveTextContent("accounts");
+  await expect.element(select("Default provider")).toBeInTheDocument();
+  expect(alert.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    button("Refresh").element().getBoundingClientRect().top,
   );
 });

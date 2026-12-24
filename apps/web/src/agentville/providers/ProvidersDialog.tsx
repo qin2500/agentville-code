@@ -1,5 +1,5 @@
-import { T, useGT, Var } from "gt-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { T, useGT, useMessages, Var } from "gt-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -9,6 +9,9 @@ import {
   DialogTitle,
   DialogPanel,
 } from "../../components/ui/dialog";
+import { toastManager } from "../../components/ui/toast";
+import { MenuError, type MenuErrorState } from "../accounts/MenuError";
+import { failureReason } from "../menu/events";
 import { time } from "../usage/display";
 import { villageStore } from "../village/store";
 import { HandoffList } from "../handoffs/HandoffList";
@@ -46,6 +49,7 @@ export default function ProvidersDialog({ variant = "ghost" }: { variant?: "ghos
 
 function Panel() {
   const gt = useGT();
+  const messages = useMessages();
   const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
   const [providers, setProviders] = useState<typeof Providers.Type>();
   const [accounts, setAccounts] = useState<typeof Accounts.Type>();
@@ -53,7 +57,10 @@ function Panel() {
   // What waits for an answer is what the dialog was opened for. It stays there while it is answered.
   const [asked] = useState(useWaitingCount() > 0);
   const [busy, setBusy] = useState(false);
+  // What failed to load concerns the whole dialog. A change that failed is told beside its control.
   const [error, setError] = useState("");
+  const [refused, setRefused] = useState<MenuErrorState>();
+  const open = useRef(false);
   const adding = accounts?.byProvider.gemini?.adding;
   function load(signal?: AbortSignal) {
     function failed(e: unknown) {
@@ -66,24 +73,58 @@ function Panel() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reads the engine while the dialog is open and aborts on close.
   useEffect(() => {
     const controller = new AbortController();
+    open.current = true;
     load(controller.signal);
-    return () => controller.abort();
+    return () => {
+      open.current = false;
+      controller.abort();
+    };
   }, [load]);
-  async function run(path: string, body: object) {
+  /** `at`: what the person pressed, which is where it says what went wrong. */
+  async function run(
+    path: string,
+    body: object,
+    at: string,
+    sentence: (reason: string) => string,
+  ): Promise<boolean> {
+    function refuse(text: string) {
+      // Nobody sees it in a dialog that was closed meanwhile, and opening it starts afresh.
+      if (open.current) setRefused({ at, text });
+      else toastManager.add({ type: "error", title: text });
+    }
+    let done = false;
     setBusy(true);
     setError("");
+    setRefused(undefined);
     try {
       const result = await request(path, AddResult, undefined, body);
-      if (result.error) setError(result.error);
+      // It was done, but not all of it: a sign-in has begun, and no terminal opened for it.
+      if (result.error) refuse(result.error);
       load();
+      done = true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      refuse(sentence(failureReason(e, messages)));
     }
     setBusy(false);
+    return done;
   }
-  const save = (patch: object) => run("providers/settings", patch);
-  const gemini = { provider: "gemini" };
-  const handoffs = records && <HandoffList records={records} run={run} />;
+  const save = (at: string, patch: object) =>
+    run("providers/settings", patch, at, (reason) => gt`Couldn't save: ${{ reason }}`);
+  const signIn = (step: string, verb: string) =>
+    run(
+      "accounts/add/" + step,
+      { provider: "gemini" },
+      "gemini",
+      (reason) => gt`Couldn't ${{ verb }}: ${{ reason }}`,
+    );
+  const refusal = (at: string) => refused?.at === at && <MenuError text={refused.text} />;
+  const handoffs = records && (
+    <HandoffList
+      records={records}
+      run={(path, body, at) => run(path, body, at, (reason) => reason)}
+      refusal={refusal}
+    />
+  );
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">
       {error && (
@@ -96,6 +137,7 @@ function Panel() {
         variant="outline"
         onClick={() => {
           setError("");
+          setRefused(undefined);
           load();
         }}
       >
@@ -164,13 +206,13 @@ function Panel() {
                         here.
                       </T>
                     </p>
-                    <Button size="sm" onClick={() => run("accounts/add/finish", gemini)}>
+                    <Button size="sm" onClick={() => signIn("finish", gt`finish adding`)}>
                       <T>Finish sign-in</T>
                     </Button>
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => run("accounts/add/cancel", gemini)}
+                      onClick={() => signIn("cancel", gt`cancel`)}
                     >
                       <T>Cancel</T>
                     </Button>
@@ -179,11 +221,12 @@ function Panel() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => run("accounts/add/start", gemini)}
+                    onClick={() => signIn("start", gt`start adding`)}
                   >
                     {group?.accounts.length ? <T>Sign in again</T> : <T>Add Gemini account</T>}
                   </Button>
                 )}
+                {refusal("gemini")}
               </>
             )}
           </section>
@@ -194,13 +237,19 @@ function Panel() {
           className="space-y-3 border-t pt-3 [&_label]:flex [&_label]:justify-between [&_input]:w-16 [&_select]:bg-background"
           onSubmit={(event) => {
             event.preventDefault();
-            const data = new FormData(event.currentTarget);
+            const form = event.currentTarget;
+            const data = new FormData(form);
             const minutes = Number(data.get("minutes")),
               perHour = Number(data.get("perHour")),
               maxDepth = Number(data.get("maxDepth"));
-            void save({
+            void save("limits", {
               handoff: { minWaitMs: minutes * 60000 },
               agentStarts: { perHour, maxDepth },
+            }).then((saved) => {
+              // As in Agentville: what wasn't saved doesn't look as if it were.
+              if (!saved)
+                for (const input of form.querySelectorAll<HTMLInputElement>('[type="number"]'))
+                  input.value = input.defaultValue;
             });
           }}
         >
@@ -208,7 +257,7 @@ function Panel() {
             <T>Default provider</T>
             <select
               value={providers.defaultProvider}
-              onChange={(e) => save(pinDefault(providers.providerOrder, e.target.value))}
+              onChange={(e) => save("default", pinDefault(providers.providerOrder, e.target.value))}
             >
               {providers.providers
                 .filter((p) => p.id !== "codex")
@@ -219,6 +268,7 @@ function Panel() {
                 ))}
             </select>
           </label>
+          {refusal("default")}
           <p>
             <T>Try accounts within the same provider first.</T>
           </p>
@@ -229,13 +279,14 @@ function Panel() {
             <T>Handoff when out</T>
             <select
               value={providers.handoff.mode}
-              onChange={(e) => save({ handoff: { mode: e.target.value } })}
+              onChange={(e) => save("mode", { handoff: { mode: e.target.value } })}
             >
               <option value="off">{gt`Off · Pause and wait`}</option>
               <option value="ask">{gt`Ask first`}</option>
               <option value="auto">{gt`Automatic`}</option>
             </select>
           </label>
+          {refusal("mode")}
           {providers.handoff.mode === "off" && (
             <p>
               <T>Automatic Gemini handoff is off. Wait for quota to reset.</T>
@@ -259,9 +310,10 @@ function Panel() {
             <input
               type="checkbox"
               checked={providers.agentStarts.enabled}
-              onChange={(e) => save({ agentStarts: { enabled: e.target.checked } })}
+              onChange={(e) => save("starts", { agentStarts: { enabled: e.target.checked } })}
             />
           </label>
+          {refusal("starts")}
           <label>
             <T>Starts per hour</T>
             <input
@@ -289,6 +341,7 @@ function Panel() {
           <Button type="submit" size="sm">
             <T>Save limits</T>
           </Button>
+          {refusal("limits")}
         </form>
       )}
       {!asked && handoffs}
