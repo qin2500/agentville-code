@@ -411,6 +411,28 @@ describe("AccountsMenu browser parity (ported from e2e/account.spec.mjs)", () =>
       .toMatchTextContent("Nothing changed: the switch was rolled back");
   });
 
+  it("closes the menu when it shows a hidden switch again [parity:F6]", async () => {
+    const answer = Promise.withResolvers<Response>();
+    const { api } = createMockBackend({ switchHandler: () => answer.promise });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    await page.getByCss('[data-row="personal"]').hover();
+    const menu = page.getByCss("[data-acct-menu-pop]");
+    await menu.getByRole("button", { name: "Switch to your personal account" }).click();
+    const dialog = page.getByCss("[data-acct-dialog]");
+    await dialog.hover();
+    await dialog.getByRole("button", { name: "Switch to Personal" }).click(LOOKED);
+    await dialog.getByRole("button", { name: "Hide" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+
+    await page.getByCss("[data-acct-trigger]").click();
+    await menu.getByRole("button", { name: "Switching… show progress" }).click();
+    await expect.element(dialog.getByRole("status")).toMatchTextContent(/^Switching now/);
+    await expect.element(menu).not.toBeInTheDocument();
+    answer.resolve(Response.json({ error: "Never mind" }, { status: 409 }));
+    await expect.element(dialog.getByRole("alert")).toMatchTextContent("Never mind");
+  });
+
   it("shows unknown personal login tip with Copy and recovers from 409 expired preview [parity:F6]", async () => {
     let attempts = 0;
     const { state, api } = createMockBackend({

@@ -666,7 +666,10 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
         onRenameSubmit={handleRenameSubmit}
         onReserveSubmit={handleReserveSubmit}
         onRowMenuAction={handleRowMenuAction}
-        onShowSwitchProgress={() => setDialog((prev) => ({ ...prev, open: true }))}
+        onShowSwitchProgress={() => {
+          setMenuOpen(false);
+          setDialog((prev) => ({ ...prev, open: true }));
+        }}
         onSwitchTarget={handleSwitchTarget}
         onToggleAutoSwitch={handleToggleAutoSwitch}
         open={menuOpen}
