@@ -8,6 +8,9 @@ import { isElectron } from "../../env";
 import { observeResize } from "../../lib/observeResize";
 import { ensureLocalApi } from "../../localApi";
 import { usePrimaryEnvironmentId } from "../../state/environments";
+import { usePanelStore } from "../panel/panelStore";
+import { MIN_BROWSER_W, MIN_LIST_W, MIN_VILLAGE_W } from "../shell/room";
+import { usePeekStore } from "../village/peekStore";
 import { villageStore } from "../village/store";
 import { AddressRefused } from "./AddressRefused";
 import { LiveView, type LiveTab } from "./LiveView";
@@ -357,8 +360,21 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   }
   // Hidden, the pages stay mounted: a tab switch or collapse must not reload them or lose history.
   const showing = shown && !covered;
+  // Too narrow for the panel, the list and the village at once: the list keeps its 40 px rail, or
+  // the peek becomes a sheet, until this panel closes or the window grows.
+  const tight = room < MIN_BROWSER_W + MIN_LIST_W + MIN_VILLAGE_W;
+  const mode = usePanelStore((s) => s.panelMode);
+  const peek = usePeekStore((s) => s.open);
+  const both = !tight && (mode === "docked" || (mode === "full" && peek));
   // Agentville's limits: at most 60%, and the village keeps 360 px where the window allows.
-  const docked = Math.round(Math.max(300, Math.min(width, room * 0.6, room - 360)));
+  const rest = both ? MIN_LIST_W + MIN_VILLAGE_W : 40 + 360;
+  const docked = Math.round(Math.max(MIN_BROWSER_W, Math.min(width, room * 0.6, room - rest)));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The agent panel is another tree; it shows its rail while this holds.
+  useLayoutEffect(() => {
+    if (!showing || !tight) return;
+    usePanelStore.setState({ makeRoom: () => show(false) });
+    return () => usePanelStore.setState({ makeRoom: null });
+  }, [showing, tight]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The village page beside the panel makes room for it, as in Agentville.
   useLayoutEffect(() => {
     const page = toggle.current?.closest("main");
@@ -394,7 +410,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
           {!expanded && (
             <input
               type="range"
-              min={300}
+              min={MIN_BROWSER_W}
               max={1400}
               value={width}
               aria-label={gt`Resize browser`}

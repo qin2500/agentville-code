@@ -122,9 +122,14 @@ describe("agent menu", () => {
     expect(new Set([colorOf(0), colorOf(1), colorOf(2)]).size).toBe(3);
   });
 
-  it.each(["menu", "sheet"])(
-    "[parity:A10] finding V30: a chip in the %s opens its page in view, not behind it",
-    async (surface) => {
+  it.each([
+    { surface: "menu", width: 1440 },
+    { surface: "sheet", width: 1440 },
+    { surface: "menu", width: 800 },
+  ])(
+    "[parity:A10] finding V30: a chip in the $surface opens its page in view at $width px, not behind it",
+    async ({ surface, width }) => {
+      await page.viewport(width, 900);
       resetPanelState("docked");
       const href = `${location.origin}/favicon.ico`;
       await using screen = await renderPanel([
@@ -140,7 +145,9 @@ describe("agent menu", () => {
         expect(document.querySelector<HTMLIFrameElement>("aside iframe")?.src).toBe(href),
       );
       await vi.waitFor(() => expect(menu()).toBeNull());
-      expect(document.activeElement).toBe(opener);
+      // At 800 px the list has given way to the page: the button that brings it back has the focus.
+      const back = () => document.querySelector("#btn-expand");
+      await vi.waitFor(() => expect(document.activeElement).toBe(width === 800 ? back() : opener));
     },
   );
 

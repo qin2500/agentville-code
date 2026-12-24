@@ -60,6 +60,6 @@ export async function showLaunch() {
 export async function showPanelView(view: "tree" | "models") {
   const { usePanelStore } = await import("../panel/panelStore");
   const panel = usePanelStore.getState();
-  if (panel.panelMode === "collapsed") panel.setPanelMode("docked");
+  if (panel.panelMode !== "full") panel.setPanelMode("docked");
   panel.setView(view);
 }

@@ -1,6 +1,13 @@
 import type { Agent } from "@t3tools/agentville-client";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { flushSync } from "react-dom";
 import { observeResize } from "~/lib/observeResize";
 import { searchConversations, type ConversationSearchResult } from "./api";
@@ -16,7 +23,14 @@ import { useAgentHash } from "./useAgentHash";
 import { usePanelKeys } from "./usePanelKeys";
 import { createOrderTracker, mergeHeldOrder } from "./order";
 import { FiltersPopover, HiddenAgentsPopover } from "./PanelPopovers";
-import { activePanelView, AgentsStoreContext, useAgentsState, usePanelStore } from "./panelStore";
+import { MIN_LIST_W } from "../shell/room";
+import {
+  activePanelView,
+  AgentsStoreContext,
+  shownPanelMode,
+  useAgentsState,
+  usePanelStore,
+} from "./panelStore";
 import { PixelIcon } from "./PixelIcon";
 import {
   buildAgentIndex,
@@ -36,7 +50,6 @@ import {
 } from "./TeamView";
 import "./panel.css";
 
-const MIN_PANEL_W = 320;
 const DEFAULT_PANEL_W = 400;
 /** Where legacy lays the docked panel over the village. */
 const NARROW_ROW_W = 900;
@@ -68,7 +81,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   const agentsStore = useContext(AgentsStoreContext);
   const agentsState = useAgentsState();
 
-  const panelMode = usePanelStore((s) => s.panelMode);
+  const panelMode = usePanelStore(shownPanelMode);
   const panelWidth = usePanelStore((s) => s.panelWidth);
   const views = usePanelStore((s) => s.views);
   const compact = usePanelStore((s) => s.compact);
@@ -310,9 +323,9 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   // What is left for the village. Legacy, with the whole window to itself, leaves it 400 px at
   // 800 px; here the app's sidebar takes its share too, so a narrow row holds the panel back.
   const villageW = containerWidth <= NARROW_ROW_W ? 340 : 160;
-  const maxPanelW = Math.max(MIN_PANEL_W, containerWidth - villageW);
+  const maxPanelW = Math.max(MIN_LIST_W, containerWidth - villageW);
   const clampPanelWidth = (w: number): number =>
-    Math.round(Math.max(MIN_PANEL_W, Math.min(maxPanelW, w)));
+    Math.round(Math.max(MIN_LIST_W, Math.min(maxPanelW, w)));
 
   const select = (id: string | null, open = true) => {
     setEngaged(false);
@@ -425,6 +438,26 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     row?.scrollIntoView({ block: "nearest" });
     row?.focus();
   };
+
+  // The list gives way to the browser panel: a focused row leaves the page, so the button that
+  // brings the list back takes the keyboard.
+  const focusRail = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The store tells of it while the row is still there.
+  useEffect(
+    () =>
+      usePanelStore.subscribe((state, previous) => {
+        if (!state.makeRoom || shownPanelMode(state) !== "collapsed") return;
+        if (shownPanelMode(previous) !== "collapsed")
+          focusRail.current = Boolean(panelRef.current?.contains(document.activeElement));
+      }),
+    [],
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Focus follows once the rail is drawn.
+  useLayoutEffect(() => {
+    if (panelMode !== "collapsed" || !focusRail.current) return;
+    focusRail.current = false;
+    panelRef.current?.querySelector<HTMLElement>("#btn-expand")?.focus();
+  }, [panelMode]);
 
   // `#agent=` deep links: the row is selected, unfolded and scrolled to.
   useAgentHash(snapshot !== null, (id, changed) => {
@@ -615,7 +648,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
           aria-orientation="vertical"
           aria-controls="panel"
           aria-label={gt`Resize agent panel`}
-          aria-valuemin={MIN_PANEL_W}
+          aria-valuemin={MIN_LIST_W}
           aria-valuemax={maxPanelW}
           aria-valuenow={effectiveWidth ?? DEFAULT_PANEL_W}
           aria-valuetext={gt`${{ width: effectiveWidth ?? DEFAULT_PANEL_W }} pixels wide`}
@@ -662,7 +695,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
               Math.round(panelRef.current?.getBoundingClientRect().width ?? DEFAULT_PANEL_W);
             if (event.key === "ArrowRight") setPanelWidth(clampPanelWidth(current + step));
             else if (event.key === "ArrowLeft") setPanelWidth(clampPanelWidth(current - step));
-            else if (event.key === "Home") setPanelWidth(MIN_PANEL_W);
+            else if (event.key === "Home") setPanelWidth(MIN_LIST_W);
             else if (event.key === "End") setPanelWidth(maxPanelW);
             else if (event.key === "Enter") toggleFull();
             else return;

@@ -82,6 +82,9 @@ export interface PanelStoreState {
     readonly onAction?: () => void;
   } | null;
 
+  /** Puts the browser panel away; set while it leaves no room for the list beside the village. */
+  makeRoom: (() => void) | null;
+
   setPanelMode: (mode: PanelMode) => void;
   toggleFull: () => void;
   setPanelWidth: (width: number | null, persist?: boolean) => void;
@@ -134,6 +137,7 @@ function makeInitialData() {
     activePopover: null as ActivePopover,
     liveAnnouncement: "",
     toast: null as PanelStoreState["toast"],
+    makeRoom: null as PanelStoreState["makeRoom"],
   };
 }
 
@@ -141,7 +145,10 @@ export const usePanelStore = create<PanelStoreState>((set, get) => ({
   ...makeInitialData(),
 
   setPanelMode(mode) {
-    if (get().panelMode === mode) return;
+    const { panelMode, makeRoom } = get();
+    // The list was asked for, so now the browser panel gives way.
+    if (mode === "docked" && panelMode !== "full") makeRoom?.();
+    if (panelMode === mode) return;
     writeStorage(PANEL_KEY, mode);
     set({ panelMode: mode, activePopover: null });
   },
@@ -313,6 +320,10 @@ export const usePanelStore = create<PanelStoreState>((set, get) => ({
     set(makeInitialData());
   },
 }));
+
+/** What the panel shows: in a narrow window an open browser panel leaves only the list's rail. */
+export const shownPanelMode = (state: Pick<PanelStoreState, "panelMode" | "makeRoom">): PanelMode =>
+  state.makeRoom && state.panelMode === "docked" ? "collapsed" : state.panelMode;
 
 export function activePanelView(state: Pick<PanelStoreState, "panelMode" | "views">): PanelView {
   return state.views[state.panelMode === "full" ? "full" : "docked"];
