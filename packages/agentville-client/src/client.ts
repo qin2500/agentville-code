@@ -7,9 +7,6 @@
 // oxlint-disable effecttsgo/extends-native-error -- a Promise client, no Effect runtime.
 import * as Schema from "effect/Schema";
 
-/** The engine refuses a change without it. The server proxy decides whether a caller may send it. */
-const OPERATE_HEADER = "X-Agentville-UI";
-
 export interface EngineClientOptions {
   readonly baseUrl: string;
   /** No default: a plain fetch works in a browser and never reaches the server on desktop. */
@@ -18,11 +15,6 @@ export interface EngineClientOptions {
 
 export interface EngineRequestOptions {
   readonly signal?: AbortSignal;
-}
-
-export interface EnginePostOptions extends EngineRequestOptions {
-  /** Mark the request as a user's action that may change something. */
-  readonly operate?: boolean;
 }
 
 /** A schema that decodes without services. */
@@ -38,7 +30,7 @@ export interface EngineClient {
     path: string,
     body: unknown,
     schema: EngineSchema<A>,
-    options?: EnginePostOptions,
+    options?: EngineRequestOptions,
   ) => Promise<A>;
 }
 
@@ -81,14 +73,11 @@ export function createEngineClient(options: EngineClientOptions): EngineClient {
     path: string,
     body: unknown,
     schema: EngineSchema<A>,
-    { signal, operate }: EnginePostOptions = {},
+    { signal }: EngineRequestOptions = {},
   ) =>
     request(path, schema, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(operate === true && { [OPERATE_HEADER]: "1" }),
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body ?? {}),
       ...(signal && { signal }),
     });
