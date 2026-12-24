@@ -4,18 +4,37 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeSqlite from "node:sqlite";
+import { AGENTVILLE_CODE_HOME_DIR_NAME as OWN_HOME } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NetService from "@t3tools/shared/Net";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import { ChildProcessSpawner } from "effect/process";
-import { launchOrReuseRemoteServer, type RemoteT3RunnerOptions } from "./tunnel.ts";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import type * as Digest from "effect/crypto/Digest";
+import type * as SecureRandom from "effect/crypto/SecureRandom";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
+import * as SshAuth from "./auth.ts";
+import { remoteStateKey } from "./command.ts";
+import {
+  issueRemotePairingToken,
+  launchOrReuseRemoteServer,
+  type RemoteT3RunnerOptions,
+  SshEnvironmentManager,
+} from "./tunnel.ts";
+
+type TestServices = Digest.Digest | FileSystem.FileSystem | Path.Path | SecureRandom.SecureRandom;
+
+// Disconnecting resolves the alias again, so both names match to give one record name.
+const TARGET = { alias: "test", hostname: "test", username: null, port: null } as const;
 
 // Capture exactly the script sent over SSH, then run it with fake remote commands.
-export const captureLauncherFor = Effect.fn("test.captureLauncher")(function* (
-  runner: RemoteT3RunnerOptions,
+const captureScript = Effect.fn("test.captureScript")(function* <A, E>(
+  send: Effect.Effect<A, E, ChildProcessSpawner.ChildProcessSpawner | TestServices>,
 ) {
   let script = "";
   const spawner = ChildProcessSpawner.make((command) =>
@@ -28,7 +47,9 @@ export const captureLauncherFor = Effect.fn("test.captureLauncher")(function* (
       }
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(123),
-        stdout: Stream.make(new TextEncoder().encode('{"remotePort":3773}\n')),
+        stdout: Stream.make(
+          new TextEncoder().encode('{"remotePort":3773,"credential":"test","stopped":true}\n'),
+        ),
         stderr: Stream.empty,
         all: Stream.empty,
         exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
@@ -42,11 +63,7 @@ export const captureLauncherFor = Effect.fn("test.captureLauncher")(function* (
       });
     }),
   );
-  yield* launchOrReuseRemoteServer(
-    { alias: "test", hostname: "test.invalid", username: null, port: null },
-    undefined,
-    runner,
-  ).pipe(
+  yield* send.pipe(
     Effect.provide(
       Layer.mergeAll(
         NodeServices.layer,
@@ -58,7 +75,48 @@ export const captureLauncherFor = Effect.fn("test.captureLauncher")(function* (
   return script;
 });
 
+export const captureLauncherFor = (runner: RemoteT3RunnerOptions) =>
+  captureScript(launchOrReuseRemoteServer(TARGET, undefined, runner));
+
 export const captureLauncher = captureLauncherFor({ nodeScriptPath: "/fake/server.ts" });
+
+export const capturePairingFor = (runner: RemoteT3RunnerOptions) =>
+  captureScript(issueRemotePairingToken(TARGET, undefined, runner));
+
+export const captureStop = captureScript(
+  Effect.flatMap(SshEnvironmentManager, (manager) => manager.disconnectEnvironment(TARGET)).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        SshEnvironmentManager.layer({
+          resolveCliRunner: Effect.succeed({ archiveVersion: "1.2.3" }),
+        }),
+        FetchHttpClient.layer,
+        NetService.layer,
+        SshAuth.SshPasswordPrompt.disabledLayer,
+      ),
+    ),
+  ),
+);
+
+/** The name both apps give this connection's folder under `ssh-launch`. */
+export const captureStateKey = remoteStateKey(TARGET).pipe(Effect.provide(NodeCrypto.layer));
+
+/** Every file below `root` with what a write, a chmod or a touch would change. */
+function fileTree(root: string): string[] {
+  if (!NodeFS.existsSync(root)) return [];
+  return NodeFS.readdirSync(root, { recursive: true, withFileTypes: true })
+    .map((entry) => {
+      const file = NodePath.join(entry.parentPath, entry.name);
+      const stat = NodeFS.lstatSync(file);
+      const content = entry.isFile()
+        ? NodeFS.readFileSync(file, "base64")
+        : entry.isSymbolicLink()
+          ? NodeFS.readlinkSync(file)
+          : "";
+      return `${NodePath.relative(root, file)} ${stat.mode.toString(8)} ${stat.mtimeMs} ${content}`;
+    })
+    .toSorted();
+}
 
 function holdLock(path: string, held = true) {
   const db = new NodeSqlite.DatabaseSync(path);
@@ -89,6 +147,17 @@ export function runLauncher(
     // A server holds the home; `machine` is the claim file it left or still holds.
     readonly serverOwner?: { readonly machine: string; readonly held: boolean };
     readonly allowFailure?: boolean;
+    /** What is on the host instead of this app's own folder. */
+    readonly host?: {
+      /** T3 Code's folder and the `t3` on the PATH; `running` adds its server, started over SSH. */
+      readonly t3Code?: {
+        readonly version: string;
+        readonly running: boolean;
+        readonly stateKey: string;
+      };
+      /** The version of the `avcode` on the PATH. */
+      readonly avcode?: string;
+    };
     // The desktop publishes runtime and removes the marker right after the first runtime read.
     readonly publishAfterFirstRuntimeRead?: boolean;
     // Writing a lock owner fails after the file is created (a full disk) until this clock time.
@@ -105,9 +174,9 @@ export function runLauncher(
   const home = NodeFS.mkdtempSync(NodePath.join(root, "packages/ssh/.ssh-launcher-test-"));
   try {
     const bin = NodePath.join(home, "bin");
-    const runtime = NodePath.join(home, ".t3/runtime");
+    const runtime = NodePath.join(home, OWN_HOME, "runtime");
     NodeFS.mkdirSync(bin);
-    NodeFS.mkdirSync(runtime, { recursive: true });
+    if (!options.host) NodeFS.mkdirSync(runtime, { recursive: true });
     const markerPath = NodePath.join(runtime, "desktop-update-in-progress");
     if (options.marker)
       NodeFS.writeFileSync(
@@ -148,7 +217,7 @@ case "\${2:-}" in
     elif [ "$TEST_PUBLISH_AFTER_FIRST_READ" = 1 ]; then
       mkdir -p "\${2%/*}"
       printf '{}' > "$2"
-      rm -f "$HOME/.t3/runtime/desktop-update-in-progress"
+      rm -f "$HOME/${OWN_HOME}/runtime/desktop-update-in-progress"
       exit 1
     elif [ -n "$TEST_INITIAL_PORT" ]; then printf '%s %s' "$TEST_SERVER_PID" "$TEST_INITIAL_PORT"
     else exit 1; fi ;;
@@ -159,7 +228,7 @@ case "\${2:-}" in
   [0-9]*)
     NOW="$(cat "$HOME/clock")"
     printf 'probe %s %s\\n' "$2" "$NOW" >> "$HOME/events"
-    [ "$2" = 5999 ] || { [ "$2" = 4888 ] && { [ "$NOW" -ge "$TEST_READY_AT" ] || [ -e "$HOME/.t3/userdata/server-runtime.json" ]; }; } ;;
+    [ "$2" = 5999 ] || { [ "$2" = 4888 ] && { [ "$NOW" -ge "$TEST_READY_AT" ] || [ -e "$HOME/${OWN_HOME}/userdata/server-runtime.json" ]; }; } ;;
   */desktop-update-in-progress)
     printf 'marker %s\\n' "$(cat "$HOME/clock")" >> "$HOME/events"
     exec "$TEST_REAL_NODE" --require "$HOME/clock.cjs" "$@" ;;
@@ -171,18 +240,21 @@ esac`,
       `awk -v seconds="$1" '{ printf "%.0f", $1 + seconds * 1000 }' "$HOME/clock" > "$HOME/clock.next"
 mv "$HOME/clock.next" "$HOME/clock"
 if [ "$TEST_CLEAR_MARKER" = 1 ] && [ "$(cat "$HOME/clock")" -ge "$TEST_READY_AT" ]; then
-  rm -f "$HOME/.t3/runtime/desktop-update-in-progress"
+  rm -f "$HOME/${OWN_HOME}/runtime/desktop-update-in-progress"
 fi
 if [ -n "$TEST_CLOCK_JUMP" ] && [ ! -e "$HOME/jumped" ]; then
   printf '%s' "$TEST_CLOCK_JUMP" > "$HOME/clock"
   touch "$HOME/jumped"
 fi
 if [ -n "$TEST_RELEASE_LOCKS_AT" ] && [ ! -e "$HOME/released-locks" ] && [ "$(cat "$HOME/clock")" -ge "$TEST_RELEASE_LOCKS_AT" ]; then
-  rm -f "$HOME/.t3/ssh-launch/.launch.lock" "$HOME/.t3/ssh-launch/.launch.lock.break"
+  rm -f "$HOME/${OWN_HOME}/ssh-launch/.launch.lock" "$HOME/${OWN_HOME}/ssh-launch/.launch.lock.break"
   touch "$HOME/released-locks"
 fi`,
     );
-    executable("nohup", 'printf "%s" "$$" > "$HOME/started-server"');
+    executable(
+      "nohup",
+      `printf '%s\\n' "$*" > "$HOME/started-args"\nprintf "%s" "$$" > "$HOME/started-server"`,
+    );
     // The test process stands in for a recorded server; report the serve command it would run.
     executable(
       "ps",
@@ -190,7 +262,7 @@ fi`,
   case " $* " in *" -p "*) printf 'ps: unrecognized option: p\\n' >&2; exit 1 ;; esac
 fi
 if [ "$*" = "-ww -o args= -p $TEST_SERVER_PID" ]; then
-  printf '/bin/sh %s/.t3/ssh-launch/test-target/run-t3.sh serve --host 127.0.0.1 --port 5999\\n' "$HOME"
+  printf '/bin/sh %s/%s/ssh-launch/test-target/run-t3.sh serve --host 127.0.0.1 --port 5999 --base-dir %s/%s\\n' "$HOME" "$TEST_SERVER_HOME" "$HOME" "$TEST_SERVER_HOME"
   exit 0
 fi
 if [ -n "$TEST_SERVER_STAT" ] && [ "$*" = "-o stat= -p $TEST_SERVER_PID" ]; then
@@ -203,7 +275,7 @@ if [ -n "$TEST_SERVER_UID$TEST_SERVER_RUID" ] && [ "$*" = "-o ruid= -o uid= -p $
 fi
 PATH=/usr/bin:/bin exec ps "$@"`,
     );
-    const sshLaunchDir = NodePath.join(home, ".t3/ssh-launch");
+    const sshLaunchDir = NodePath.join(home, OWN_HOME, "ssh-launch");
     if (options.launchLocks) {
       NodeFS.mkdirSync(sshLaunchDir, { recursive: true });
       if (options.launchLocks.lock !== undefined)
@@ -215,7 +287,7 @@ PATH=/usr/bin:/bin exec ps "$@"`,
         );
     }
     if (options.recordedKind) {
-      const state = NodePath.join(home, ".t3/ssh-launch/test-target");
+      const state = NodePath.join(home, OWN_HOME, "ssh-launch/test-target");
       NodeFS.mkdirSync(state, { recursive: true });
       NodeFS.writeFileSync(NodePath.join(state, "pid"), String(process.pid));
       NodeFS.writeFileSync(NodePath.join(state, "port"), "5999");
@@ -224,11 +296,22 @@ PATH=/usr/bin:/bin exec ps "$@"`,
       if (!runner) throw new Error("runner missing");
       NodeFS.writeFileSync(NodePath.join(state, "run-t3.sh"), runner + "\n");
     }
+    // What the CLI answers the launcher, logging each call.
+    const cli = (name: string, version: string) => `#!/bin/sh
+set -eu
+printf '%s\\n' "$*" >> "$HOME/${name}-calls"
+if [ "$1" = --version ]; then printf '${name} v${version}\\n'; exit; fi
+if [ "$1" = auth ]; then printf '{"credential":"${name}"}\\n'; exit; fi
+[ "$1" = __ssh-helper ]
+case "$2" in
+  update-remaining) printf 'marker %s\\n' "$(cat "$HOME/clock")" >> "$HOME/events"; exec "$TEST_REAL_NODE" --require "$HOME/clock.cjs" "$HOME/helper.ts" "$2" "$3" ;;
+  home-owned | owner-elsewhere) exec "$TEST_REAL_NODE" "$HOME/helper.ts" "$2" "$3" ;;
+  runtime-port | pick-port | wait-ready) exec "$HOME/bin/test-node" - "$3" ;;
+  *) exit 1 ;;
+esac
+`;
     if (options.archive) {
       executable("node", 'printf "unexpected host node invocation\\n" >&2; exit 1');
-      const version = NodePath.join(home, ".t3/runtime/versions/1.2.3");
-      NodeFS.mkdirSync(version, { recursive: true });
-      NodeFS.writeFileSync(NodePath.join(version, ".install-complete"), "1.2.3");
       NodeFS.writeFileSync(
         NodePath.join(home, "helper.ts"),
         `
@@ -239,26 +322,49 @@ import { sshHelperCommand } from ${JSON.stringify(NodePath.join(root, "apps/serv
 await Effect.runPromise(Command.runWith(sshHelperCommand, { version: "1.2.3" })(process.argv.slice(2)).pipe(Effect.provide(NodeServices.layer)));
 `,
       );
-      NodeFS.writeFileSync(
-        NodePath.join(version, "t3"),
-        `#!/bin/sh
-set -eu
-if [ "$1" = --version ]; then printf 1.2.3; exit; fi
-[ "$1" = __ssh-helper ]
-case "$2" in
-  update-remaining) printf 'marker %s\\n' "$(cat "$HOME/clock")" >> "$HOME/events"; exec "$TEST_REAL_NODE" --require "$HOME/clock.cjs" "$HOME/helper.ts" "$2" "$3" ;;
-  home-owned | owner-elsewhere) exec "$TEST_REAL_NODE" "$HOME/helper.ts" "$2" "$3" ;;
-  runtime-port | pick-port | wait-ready) exec "$HOME/bin/test-node" - "$3" ;;
-  *) exit 1 ;;
-esac
-`,
-        { mode: 0o755 },
-      );
+      if (options.host) {
+        if (options.host.avcode !== undefined)
+          NodeFS.writeFileSync(NodePath.join(bin, "avcode"), cli("avcode", options.host.avcode), {
+            mode: 0o755,
+          });
+      } else {
+        const version = NodePath.join(home, OWN_HOME, "runtime/versions/1.2.3");
+        NodeFS.mkdirSync(version, { recursive: true });
+        NodeFS.writeFileSync(NodePath.join(version, ".install-complete"), "1.2.3");
+        NodeFS.writeFileSync(NodePath.join(version, "t3"), cli("avcode", "1.2.3"), { mode: 0o755 });
+      }
     }
+    const t3Home = NodePath.join(home, ".t3");
+    const t3Code = options.host?.t3Code;
+    if (t3Code) {
+      const t3 = cli("t3", t3Code.version);
+      const version = NodePath.join(t3Home, "runtime/versions", t3Code.version);
+      const state = NodePath.join(t3Home, "ssh-launch", t3Code.stateKey);
+      for (const dir of [version, state, NodePath.join(t3Home, "userdata")])
+        NodeFS.mkdirSync(dir, { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(bin, "t3"), t3, { mode: 0o755 });
+      NodeFS.writeFileSync(NodePath.join(version, "t3"), t3, { mode: 0o755 });
+      NodeFS.writeFileSync(NodePath.join(version, ".install-complete"), t3Code.version);
+      NodeFS.writeFileSync(NodePath.join(t3Home, "userdata/statev2.sqlite"), "threads");
+      NodeFS.writeFileSync(NodePath.join(state, "run-t3.sh"), "#!/bin/sh\n");
+      if (t3Code.running) {
+        NodeFS.writeFileSync(NodePath.join(state, "pid"), `${process.pid}\n`);
+        NodeFS.writeFileSync(NodePath.join(state, "port"), "4888\n");
+        NodeFS.writeFileSync(NodePath.join(state, "managed"), "managed\n");
+        NodeFS.writeFileSync(
+          NodePath.join(t3Home, "userdata/server-runtime.json"),
+          JSON.stringify({ pid: process.pid, port: 4888, origin: "http://127.0.0.1:4888" }),
+        );
+      }
+    }
+    using _t3Owner = t3Code?.running
+      ? holdLock(NodePath.join(t3Home, "userdata/server-owner.sqlite"))
+      : undefined;
+    const t3TreeBefore = fileTree(t3Home);
     using _serving = options.serviceServing
       ? holdLock(NodePath.join(runtime, "service-serving.lock"))
       : undefined;
-    const userdata = NodePath.join(home, ".t3/userdata");
+    const userdata = NodePath.join(home, OWN_HOME, "userdata");
     const machines = NodePath.join(userdata, "server-owner-machines");
     if (options.serverOwner) NodeFS.mkdirSync(machines, { recursive: true });
     using _owner = options.serverOwner
@@ -267,8 +373,11 @@ esac
     using _machine = options.serverOwner
       ? holdLock(NodePath.join(machines, options.serverOwner.machine), options.serverOwner.held)
       : undefined;
-    const result = NodeChildProcess.spawnSync("/bin/sh", ["-s", "--", "test-target"], {
-      input: `kill() {
+    const result = NodeChildProcess.spawnSync(
+      "/bin/sh",
+      ["-s", "--", options.host?.t3Code?.stateKey ?? "test-target"],
+      {
+        input: `kill() {
   if [ "$1" = -0 ]; then command kill "$@"; else
     printf 'kill %s\\n' "$*" >> "$HOME/events"
     return 1
@@ -281,35 +390,50 @@ printf() {
   command printf "$@"
 }
 ${script}`,
-      encoding: "utf8",
-      timeout: 30_000,
-      env: {
-        ...process.env,
-        HOME: home,
-        PATH: `${bin}:/usr/bin:/bin`,
-        TEST_REAL_NODE: process.execPath,
-        TEST_CLEAR_MARKER: options.clearMarkerOnReady ? "1" : "0",
-        TEST_CLOCK_JUMP: options.clockJump === undefined ? "" : String(options.clockJump),
-        TEST_SERVER_PID: String(process.pid),
-        TEST_READY_AT: String(options.readyAt ?? 1_000_000),
-        TEST_INITIAL_PORT: options.initialPort === undefined ? "" : String(options.initialPort),
-        TEST_SERVER_STAT: options.recordedServer?.stat ?? "",
-        TEST_PS_WITHOUT_PID: options.psWithoutPid ? "1" : "0",
-        TEST_SERVER_UID:
-          options.recordedServer?.uid === undefined ? "" : String(options.recordedServer.uid),
-        TEST_SERVER_RUID:
-          options.recordedServer?.ruid === undefined ? "" : String(options.recordedServer.ruid),
-        TEST_PUBLISH_AFTER_FIRST_READ: options.publishAfterFirstRuntimeRead ? "1" : "0",
-        TEST_LOCK_WRITES_FAIL_UNTIL: String(options.lockWritesFailUntil ?? 0),
-        TEST_RELEASE_LOCKS_AT:
-          options.launchLocks?.releaseAt === undefined ? "" : String(options.launchLocks.releaseAt),
+        encoding: "utf8",
+        timeout: 30_000,
+        env: {
+          ...process.env,
+          HOME: home,
+          PATH: `${bin}:/usr/bin:/bin`,
+          TEST_REAL_NODE: process.execPath,
+          TEST_CLEAR_MARKER: options.clearMarkerOnReady ? "1" : "0",
+          TEST_CLOCK_JUMP: options.clockJump === undefined ? "" : String(options.clockJump),
+          TEST_SERVER_PID: String(process.pid),
+          TEST_SERVER_HOME: t3Code?.running ? ".t3" : OWN_HOME,
+          TEST_READY_AT: String(options.readyAt ?? 1_000_000),
+          TEST_INITIAL_PORT: options.initialPort === undefined ? "" : String(options.initialPort),
+          TEST_SERVER_STAT: options.recordedServer?.stat ?? "",
+          TEST_PS_WITHOUT_PID: options.psWithoutPid ? "1" : "0",
+          TEST_SERVER_UID:
+            options.recordedServer?.uid === undefined ? "" : String(options.recordedServer.uid),
+          TEST_SERVER_RUID:
+            options.recordedServer?.ruid === undefined ? "" : String(options.recordedServer.ruid),
+          TEST_PUBLISH_AFTER_FIRST_READ: options.publishAfterFirstRuntimeRead ? "1" : "0",
+          TEST_LOCK_WRITES_FAIL_UNTIL: String(options.lockWritesFailUntil ?? 0),
+          TEST_RELEASE_LOCKS_AT:
+            options.launchLocks?.releaseAt === undefined
+              ? ""
+              : String(options.launchLocks.releaseAt),
+        },
       },
-    });
+    );
     if (result.error || (result.status !== 0 && !options.allowFailure))
       throw new Error(
         `launcher failed: ${result.error ?? result.status}\n${result.stderr}\n${result.stdout}\n${NodeFS.readFileSync(NodePath.join(home, "events"), "utf8")}`,
       );
+    const lines = (name: string) => {
+      const file = NodePath.join(home, name);
+      return NodeFS.existsSync(file) ? NodeFS.readFileSync(file, "utf8").trim().split("\n") : [];
+    };
     return {
+      // What T3 Code would notice, and what stays behind on the host.
+      t3TreeBefore,
+      t3TreeAfter: fileTree(t3Home),
+      t3Calls: lines("t3-calls"),
+      avcodeCalls: lines("avcode-calls"),
+      startedArgs: lines("started-args").map((args) => args.replaceAll(home, "~")),
+      ownTree: fileTree(NodePath.join(home, OWN_HOME)),
       status: result.status,
       stderr: result.stderr,
       output: result.status === 0 ? JSON.parse(result.stdout.trim()) : undefined,

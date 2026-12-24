@@ -102,6 +102,24 @@ Install Vite+ and git, then run `vp i` in the checkout. There is no launchd, so 
 warns on first launch. `AGENTVILLE_PORT` picks another port, and `AGENTVILLE_WINDOWS_ACTIONS=off` turns
 account switching and starting, stopping and restoring agents off.
 
+### SSH hosts
+
+The desktop app connects over SSH only to a machine that has `avcode` of the app's own version. There are
+no releases to download, so build it there, from a checkout of the commit the app was built from. That
+machine needs git, Vite+ and Node 26.15.1:
+
+```sh
+vp i
+vp run --filter t3 build
+chmod +x apps/server/dist/bin.mjs
+mkdir -p ~/.local/bin
+ln -sf "$PWD/apps/server/dist/bin.mjs" ~/.local/bin/avcode
+```
+
+Both `avcode` and Node must be on a login shell's `PATH`. Check from your own machine with
+`ssh <host> 'sh -lc "avcode --version"'`. Without a match, the app says what is missing and leaves nothing
+on the host.
+
 ### Providers during development
 
 Use the built-in `Replay (dev)` provider for zero-cost local iteration. Until the engine bridge (`E1`) is running on the live Agentville engine, run any dev Claude threads with a non-default `homePath` or use `Replay (dev)`.

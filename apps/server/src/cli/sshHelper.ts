@@ -4,6 +4,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
+import * as NodePath from "node:path";
 
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -112,17 +113,26 @@ const runtimePort = Command.make("runtime-port", {
   runtimeFile: Argument.String("runtime-file"),
 }).pipe(
   Command.withHandler(({ runtimeFile }) =>
-    Effect.sync(() => {
+    Effect.promise(async () => {
       try {
         // oxlint-disable-next-line effecttsgo/global-json-in-effect -- mirrors the shell snippet's loose parse.
         const runtime = JSON.parse(NodeFS.readFileSync(runtimeFile, "utf8")) as {
           pid?: unknown;
           port?: unknown;
           origin?: unknown;
+          ownerId?: unknown;
         };
         const pid = Number(runtime.pid);
         const port = Number(runtime.port);
         if (!Number.isInteger(pid) || pid <= 0 || !Number.isInteger(port)) {
+          process.exitCode = 1;
+          return;
+        }
+        // A crashed server leaves its record, and another app's server can take its port and PID.
+        if (
+          runtime.ownerId !== undefined &&
+          !(await stateDirOwned(NodePath.dirname(NodePath.dirname(runtimeFile))))
+        ) {
           process.exitCode = 1;
           return;
         }

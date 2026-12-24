@@ -8,7 +8,11 @@ import type {
   DesktopSshEnvironmentTarget,
 } from "@t3tools/contracts";
 import { waitForHttpReady as waitForHttpReadyShared } from "@t3tools/shared/httpReadiness";
-import { AGENTVILLE_CODE_NO_RELEASES_MESSAGE } from "@t3tools/shared/agentvilleCodeIdentity";
+import {
+  AGENTVILLE_CODE_CLI_NAME,
+  AGENTVILLE_CODE_HOME_DIR_NAME,
+  AGENTVILLE_CODE_PRODUCT_NAME,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import { cliReleaseDownloadBaseUrl, cliReleasesAvailable } from "@t3tools/shared/cliRelease";
 import {
   DATABASE_MIGRATION_PROGRESS_MESSAGE,
@@ -665,6 +669,34 @@ t3_acquire_lock() {
   exit 1
 }`;
 
+// Only this app's CLI, at this version: a host's `t3` is T3 Code, whose threads are not ours.
+const REMOTE_FIND_CLI_SCRIPT = `T3_ARCHIVE_VERSION=@@T3_ARCHIVE_VERSION@@
+T3_RUNTIME_DIR="$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}/runtime/versions/$T3_ARCHIVE_VERSION"
+t3_runtime_ready() {
+  [ -x "$T3_RUNTIME_DIR/t3" ] && [ "$(cat "$T3_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$T3_ARCHIVE_VERSION" ]
+}
+# Sets T3_EXECUTABLE, empty when this host has no CLI of this version.
+t3_find_cli() {
+  T3_HOST_CLI="$(command -v ${AGENTVILLE_CODE_CLI_NAME} 2>/dev/null || true)"
+  T3_HOST_VERSION=
+  if [ -n "$T3_HOST_CLI" ]; then T3_HOST_VERSION="$("$T3_HOST_CLI" --version 2>/dev/null || true)"; fi
+  T3_EXECUTABLE=
+  if [ "$T3_HOST_VERSION" = "${AGENTVILLE_CODE_CLI_NAME} v$T3_ARCHIVE_VERSION" ]; then T3_EXECUTABLE="$T3_HOST_CLI"
+  elif t3_runtime_ready; then T3_EXECUTABLE="$T3_RUNTIME_DIR/t3"
+  fi
+}
+t3_cli_missing() {
+  if [ -z "$T3_HOST_CLI" ]; then
+    printf '${AGENTVILLE_CODE_PRODUCT_NAME} %s is not installed on this host: ${AGENTVILLE_CODE_CLI_NAME} is not on the login shell'"'"'s PATH.' "$T3_ARCHIVE_VERSION" >&2
+  elif [ -z "$T3_HOST_VERSION" ]; then
+    printf '%s does not run on this host. Check that a login shell finds Node.' "$T3_HOST_CLI" >&2
+  else
+    printf 'This host has %s, but this app needs ${AGENTVILLE_CODE_CLI_NAME} v%s.' "$T3_HOST_VERSION" "$T3_ARCHIVE_VERSION" >&2
+  fi
+  printf ' Nothing was changed there. Install that version by hand from its git checkout (see "SSH hosts" in docs/agentville/DEV.md), then connect again.\\n' >&2
+  exit 1
+}`;
+
 const REMOTE_RUNNER_SCRIPT = `#!/bin/sh
 set -eu
 @@T3_NODE_ENV_SCRIPT@@
@@ -679,32 +711,20 @@ if [ -n "$T3_NODE_SCRIPT_PATH" ]; then
   fi
   exec node "$T3_NODE_SCRIPT_PATH" "$@"
 fi
-T3_ARCHIVE_VERSION=@@T3_ARCHIVE_VERSION@@
+${REMOTE_FIND_CLI_SCRIPT}
 if [ -z "$T3_ARCHIVE_VERSION" ]; then
   printf 'No t3 release version was provided for the remote runtime.\\n' >&2
   exit 1
 fi
-T3_SYSTEM_EXECUTABLE="$(command -v t3 2>/dev/null || true)"
-if [ -n "$T3_SYSTEM_EXECUTABLE" ] && T3_SYSTEM_VERSION="$("$T3_SYSTEM_EXECUTABLE" --version 2>/dev/null)" && [ "$T3_SYSTEM_VERSION" = "t3 v$T3_ARCHIVE_VERSION" ]; then
-  # A matching host-provided runtime supports platforms such as musl Linux,
-  # where the portable release archive cannot run.
-  exec "$T3_SYSTEM_EXECUTABLE" "$@"
-fi
+t3_find_cli
+if [ -n "$T3_EXECUTABLE" ]; then exec "$T3_EXECUTABLE" "$@"; fi
 # Self-contained release archive: no Node, npm, or compiler on the remote.
 # Unpacked into the pinned-runtime layout so \`t3 service install\` reuses it.
 T3_RELEASE_BASE_URL=@@T3_RELEASE_BASE_URL@@
 T3_RELEASE_BASE_URL_SHOWN=@@T3_RELEASE_BASE_URL_SHOWN@@
-T3_RUNTIME_DIR="$HOME/.t3/runtime/versions/$T3_ARCHIVE_VERSION"
-t3_runtime_ready() {
-  [ -x "$T3_RUNTIME_DIR/t3" ] && [ "$(cat "$T3_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$T3_ARCHIVE_VERSION" ]
-}
-if t3_runtime_ready; then exec "$T3_RUNTIME_DIR/t3" "$@"; fi
-if [ -z "$T3_RELEASE_BASE_URL" ]; then
-  printf '%s\\n' @@T3_NO_RELEASES_MESSAGE@@ >&2
-  exit 1
-fi
-mkdir -p "$HOME/.t3/runtime/versions"
-T3_LOCK="$HOME/.t3/runtime/versions/.$T3_ARCHIVE_VERSION.install.lock"
+if [ -z "$T3_RELEASE_BASE_URL" ]; then t3_cli_missing; fi
+mkdir -p "$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}/runtime/versions"
+T3_LOCK="$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}/runtime/versions/.$T3_ARCHIVE_VERSION.install.lock"
 T3_STAGING=
 ${REMOTE_LOCK_SCRIPT}
 t3_cleanup_install() {
@@ -727,7 +747,7 @@ if ! t3_runtime_ready; then
     printf 'Remote host needs tar to unpack %s. Install tar on it and try again.\\n' "$T3_ARCHIVE" >&2
     exit 1
   fi
-  T3_STAGING="$(mktemp -d "$HOME/.t3/runtime/versions/.staging-XXXXXX")"
+  T3_STAGING="$(mktemp -d "$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}/runtime/versions/.staging-XXXXXX")"
   t3_fetch() {
     if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 30 --max-time "$3" "$1" -o "$2"
     elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 --tries=1 "$1" -O "$2"
@@ -772,7 +792,8 @@ exec "$T3_RUNTIME_DIR/t3" "$@"
 
 // kill -0 also passes for a zombie, a thread ID, and for root any account's process, so a PID
 // counts only while both its real and effective uid are this account's: ps, else /proc
-// (BusyBox ps has no -p), else not at all. A managed server must also run the serve command.
+// (BusyBox ps has no -p), else not at all. A managed server must also run the serve command on this
+// app's own folder: T3 Code runs the same command on its own when it connects over SSH.
 const REMOTE_MANAGED_SERVER_RUNNING_SCRIPT = `pid_ours() {
   [ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
   OWN_UID="$(id -u 2>/dev/null || true)"
@@ -799,18 +820,32 @@ managed_server_running() {
   pid_ours "$1" || return 1
   if MANAGED_ARGS="$(ps -ww -o args= -p "$1" 2>/dev/null)"; then
     case "$MANAGED_ARGS" in
-      *" serve --host 127.0.0.1 --port "[0-9]*) return 0 ;;
+      *" serve --host 127.0.0.1 --port "[0-9]*" --base-dir $HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}"*) return 0 ;;
     esac
     return 1
   fi
   ! ps -ww -o args= -p "$$" >/dev/null 2>&1
 }`;
 
-// NFS-shared homes can link ~/.t3 to a directory that does not exist yet, and
+// NFS-shared homes can link ~/.agentville-code to a directory that does not exist yet, and
 // mkdir -p fails with EEXIST on a dangling symlink, so create its target first.
-const REMOTE_ENSURE_T3_HOME_SCRIPT = `if [ -L "$HOME/.t3" ] && [ ! -e "$HOME/.t3" ]; then
-  (cd "$HOME" && mkdir -p "$(readlink .t3)")
+const REMOTE_ENSURE_T3_HOME_SCRIPT = `if [ -L "$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}" ] && [ ! -e "$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}" ]; then
+  (cd "$HOME" && mkdir -p "$(readlink ${AGENTVILLE_CODE_HOME_DIR_NAME})")
 fi`;
+
+const REMOTE_LOCK_HELD_SCRIPT = `const { DatabaseSync } = require("node:sqlite");
+const held = (file) => {
+  if (!fs.existsSync(file)) return false;
+  const db = new DatabaseSync(file);
+  try {
+    db.exec("PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE;");
+    return false;
+  } catch (error) {
+    return error?.errcode === 5;
+  } finally {
+    db.close();
+  }
+};`;
 
 // The desktop app on the host also takes .launch.lock while it takes the home back from a managed server (DesktopHomeOwner.ts).
 const REMOTE_LAUNCH_SCRIPT = `set -eu
@@ -818,10 +853,11 @@ const REMOTE_LAUNCH_SCRIPT = `set -eu
 # taking the lock, then exit without waiting for SSH to deliver EOF.
 {
 @@T3_NODE_ENV_SCRIPT@@
+@@T3_CLI_CHECK_SCRIPT@@
 STATE_KEY="$1"
 LAUNCHER_ID="\${2:-}"
-STATE_DIR="$HOME/.t3/ssh-launch/$STATE_KEY"
-DEFAULT_SERVER_HOME="$HOME/.t3"
+STATE_DIR="$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}/ssh-launch/$STATE_KEY"
+DEFAULT_SERVER_HOME="$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}"
 DEFAULT_RUNTIME_FILE="$DEFAULT_SERVER_HOME/userdata/server-runtime.json"
 PORT_FILE="$STATE_DIR/port"
 PID_FILE="$STATE_DIR/pid"
@@ -949,19 +985,7 @@ home_owned() {
   node - "$DEFAULT_SERVER_HOME" 2>/dev/null <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
-const { DatabaseSync } = require("node:sqlite");
-const held = (file) => {
-  if (!fs.existsSync(file)) return false;
-  const db = new DatabaseSync(file);
-  try {
-    db.exec("PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE;");
-    return false;
-  } catch (error) {
-    return error?.errcode === 5;
-  } finally {
-    db.close();
-  }
-};
+${REMOTE_LOCK_HELD_SCRIPT}
 const home = process.argv[2];
 process.exitCode =
   held(path.join(home, "runtime", "service-serving.lock")) ||
@@ -1014,6 +1038,8 @@ resolve_default_runtime_port() {
   fi
   node - "$DEFAULT_RUNTIME_FILE" <<'NODE'
 const fs = require("node:fs");
+const path = require("node:path");
+${REMOTE_LOCK_HELD_SCRIPT}
 const runtimePath = process.argv[2] ?? "";
 try {
 	  const runtime = JSON.parse(fs.readFileSync(runtimePath, "utf8"));
@@ -1022,6 +1048,10 @@ try {
 	  if (!Number.isInteger(pid) || pid <= 0 || !Number.isInteger(port)) {
 	    process.exit(1);
 	  }
+  // A crashed server leaves its record, and another app's server can take its port and PID.
+  if ("ownerId" in runtime && !held(path.join(path.dirname(runtimePath), "server-owner.sqlite"))) {
+    process.exit(1);
+  }
   const origin = new URL(String(runtime.origin ?? ""));
   const host =
     origin.hostname === "[::1]"
@@ -1336,8 +1366,9 @@ exit 0
 `;
 
 const REMOTE_PAIRING_SCRIPT = `set -eu
-STATE_DIR="$HOME/.t3/ssh-launch/@@T3_STATE_KEY@@"
-DEFAULT_SERVER_HOME="$HOME/.t3"
+@@T3_CLI_CHECK_SCRIPT@@
+STATE_DIR="$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}/ssh-launch/@@T3_STATE_KEY@@"
+DEFAULT_SERVER_HOME="$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}"
 RUNNER_FILE="$STATE_DIR/run-t3.sh"
 @@T3_ENSURE_T3_HOME_SCRIPT@@
 mkdir -p "$STATE_DIR"
@@ -1350,7 +1381,7 @@ PAIRING_BASE_DIR="$DEFAULT_SERVER_HOME"
 `;
 
 const REMOTE_STOP_SCRIPT = `set -eu
-STATE_DIR="$HOME/.t3/ssh-launch/@@T3_STATE_KEY@@"
+STATE_DIR="$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}/ssh-launch/@@T3_STATE_KEY@@"
 PID_FILE="$STATE_DIR/pid"
 PORT_FILE="$STATE_DIR/port"
 MANAGED_FILE="$STATE_DIR/managed"
@@ -1382,7 +1413,7 @@ printf '{"stopped":true}\\n'
 `;
 
 const REMOTE_LOG_TAIL_SCRIPT = `set -eu
-STATE_DIR="$HOME/.t3/ssh-launch/@@T3_STATE_KEY@@"
+STATE_DIR="$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}/ssh-launch/@@T3_STATE_KEY@@"
 LOG_FILE="$STATE_DIR/server.log"
 if [ -f "$LOG_FILE" ]; then
   tail -n 80 "$LOG_FILE" 2>/dev/null || true
@@ -1431,7 +1462,6 @@ export function buildRemoteT3RunnerScript(input?: RemoteT3RunnerOptions): string
       T3_NODE_SCRIPT_PATH: shellSingleQuote(nodeScriptPath),
       T3_ARCHIVE_VERSION: shellSingleQuote(archiveVersion),
       T3_RELEASE_BASE_URL: shellSingleQuote(releaseBaseUrl),
-      T3_NO_RELEASES_MESSAGE: shellSingleQuote(AGENTVILLE_CODE_NO_RELEASES_MESSAGE),
       // The download error reaches the desktop's error and trace, so it names the mirror
       // without its credentials.
       T3_RELEASE_BASE_URL_SHOWN: shellSingleQuote(redactConfiguredUrl(releaseBaseUrl)),
@@ -1440,6 +1470,17 @@ export function buildRemoteT3RunnerScript(input?: RemoteT3RunnerOptions): string
       T3_ARCHIVE_CHECKSUMS_SECONDS: String(REMOTE_ARCHIVE_CHECKSUMS_SECONDS),
       T3_NODE_ENV_SCRIPT: buildRemoteNodeEnvScript(input),
     }),
+  );
+}
+
+/** With nothing to download, a host without the CLI is refused before anything is written there. */
+function buildRemoteCliCheckScript(input?: RemoteT3RunnerOptions): string {
+  if (isNodeScriptRunner(input) || cliReleasesAvailable(input?.releaseBaseUrl ?? undefined)) {
+    return "";
+  }
+  return applyScriptPlaceholders(
+    `${REMOTE_FIND_CLI_SCRIPT}\nt3_find_cli\nif [ -z "$T3_EXECUTABLE" ]; then t3_cli_missing; fi`,
+    { T3_ARCHIVE_VERSION: shellSingleQuote(input?.archiveVersion?.trim() || "") },
   );
 }
 
@@ -1458,6 +1499,7 @@ export function buildRemoteLaunchScript(input?: RemoteT3RunnerOptions): string {
     T3_UPDATE_TTL_MS: String(DESKTOP_UPDATE_IN_PROGRESS_TTL_MS),
     T3_UPDATE_TTL_SECONDS: String(DESKTOP_UPDATE_IN_PROGRESS_TTL_MS / 1000),
     T3_ARCHIVE_MODE: isNodeScriptRunner(input) ? "0" : "1",
+    T3_CLI_CHECK_SCRIPT: buildRemoteCliCheckScript(input),
     T3_NODE_ENV_SCRIPT: buildRemoteNodeEnvScript(input),
     T3_RUNNER_SCRIPT: stripTrailingNewlines(buildRemoteT3RunnerScript(input)),
     T3_PICK_PORT_SCRIPT: stripTrailingNewlines(REMOTE_PICK_PORT_SCRIPT),
@@ -1480,6 +1522,7 @@ export function buildRemoteLaunchScript(input?: RemoteT3RunnerOptions): string {
 function buildRemotePairingScript(stateKey: string, input?: RemoteT3RunnerOptions): string {
   return applyScriptPlaceholders(REMOTE_PAIRING_SCRIPT, {
     T3_STATE_KEY: stateKey,
+    T3_CLI_CHECK_SCRIPT: buildRemoteCliCheckScript(input),
     T3_ENSURE_T3_HOME_SCRIPT: REMOTE_ENSURE_T3_HOME_SCRIPT,
     T3_RUNNER_SCRIPT: stripTrailingNewlines(buildRemoteT3RunnerScript(input)),
   });

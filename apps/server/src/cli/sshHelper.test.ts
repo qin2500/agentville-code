@@ -1,10 +1,17 @@
 // oxlint-disable effecttsgo/node-builtin-import -- the probe under test speaks raw node:http, so the test serves a real truncated response.
+import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeSqlite from "node:sqlite";
 
-import { assert, it } from "@effect/vitest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it, vi } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { Command } from "effect/cli";
 
-import { keepsRunningServer, probe } from "./sshHelper.ts";
+import { keepsRunningServer, probe, sshHelperCommand } from "./sshHelper.ts";
 
 const runtime = (fields: Record<string, unknown>) =>
   JSON.stringify({ version: 1, pid: 42, port: 3773, ...fields });
@@ -37,3 +44,45 @@ it("treats a response cut off mid-body as not ready", async () => {
     server.close();
   }
 });
+
+// T3 Code prefers the same port, so it can hold the one a crashed server of ours recorded.
+it.effect("takes a record for a running server only while its owner holds the home", () =>
+  Effect.gen(function* () {
+    const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "ssh-helper-record-"));
+    const written: string[] = [];
+    const write = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+    try {
+      const userdata = NodePath.join(home, "userdata");
+      NodeFS.mkdirSync(userdata);
+      const record = NodePath.join(userdata, "server-runtime.json");
+      NodeFS.writeFileSync(
+        record,
+        JSON.stringify({
+          pid: process.pid,
+          port: 3773,
+          origin: "http://127.0.0.1:3773",
+          ownerId: "crashed",
+        }),
+      );
+      const runtimePort = Command.runWith(sshHelperCommand, { version: "0.0.0" })([
+        "runtime-port",
+        record,
+      ]).pipe(Effect.provide(NodeServices.layer));
+      yield* runtimePort;
+      assert.deepEqual(written, []);
+      assert.strictEqual(process.exitCode, 1);
+      process.exitCode = 0;
+      using lock = new NodeSqlite.DatabaseSync(NodePath.join(userdata, "server-owner.sqlite"));
+      lock.exec("BEGIN EXCLUSIVE;");
+      yield* runtimePort;
+      assert.deepEqual(written, [`${process.pid} 3773 127.0.0.1`]);
+    } finally {
+      process.exitCode = 0;
+      write.mockRestore();
+      NodeFS.rmSync(home, { recursive: true, force: true });
+    }
+  }),
+);

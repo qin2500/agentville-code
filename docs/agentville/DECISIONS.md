@@ -42,6 +42,17 @@ These amend PLAN.md. Where they disagree, this file wins.
 - In v1, what stops agents from acting on sessions that are not theirs is the engine's ownership
   registry (Keystone change 2), not this header and not the proxy.
 
+## SSH hosts: our own install only (2026-12-23)
+
+On a machine it reaches over SSH, Agentville Code uses `~/.agentville-code` and `avcode`, never T3 Code's
+`~/.t3`, `t3` command or servers. Upstream's launcher ran T3 Code's own program on T3 Code's data there.
+
+- **Known limit:** the host needs an `avcode` of the app's exact version, installed by hand (DEV.md, "SSH
+  hosts"). SSH connections that worked only because the host had T3 Code no longer do.
+- **Lift it** when this fork publishes its own builds: set `AGENTVILLE_CODE_RELEASE_REPO` and the launcher
+  downloads them into `~/.agentville-code/runtime`.
+- An `ssh-launch` folder that an earlier build left in `~/.t3` stays there. We don't clean up in T3 Code's folder.
+
 ## Proposed: engine terminal renderer (TERM-A spike, 2026-12-22)
 
 Proposal, for the owner to accept. PLAN 1.8 asked whether T3's Ghostty surface can draw the engine's
