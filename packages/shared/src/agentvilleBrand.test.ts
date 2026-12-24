@@ -6,6 +6,8 @@ import { afterAll, describe, expect, it } from "vite-plus/test";
 import {
   AGENTVILLE_BRAND_RULES,
   AGENTVILLE_BRAND_TRANSLATION_RULES,
+  AGENTVILLE_CLI_BRAND_RULES,
+  brandCopy,
   brandMessageValue,
   brandText,
   brandTranslatedText,
@@ -21,6 +23,15 @@ const readCatalog = (app: "web" | "desktop", locale: string): GtCatalog =>
   );
 
 const LOCALES = ["de", "es", "fr", "ja", "ko", "pl", "pt-BR", "ru", "sv", "zh"];
+
+/** `t3` as a word of its own, so not `@t3tools`, `t3.chat` or `t3/add-search`. */
+const T3_WORD = /(?<![\w./@:$-])t3(?![\w./:@-])/;
+/** English texts whose `t3` is a branch prefix or a search word. */
+const NOT_THE_CLI = [
+  "For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.",
+  "report bug problem t3 team send feedback agents tools automatic when i ask",
+  "managed tunnel cloud other devices remote tunnels limit t3 chat",
+];
 
 function strings(value: unknown): string[] {
   if (typeof value === "string") return [value];
@@ -47,6 +58,18 @@ describe("brandText", () => {
     ["Send this report to the T3 team?", "Send this report to the upstream team?"],
     ["T3", "Agentville Code"],
     ["\n  T3\n", "\n  Agentville Code\n"],
+    ["Run `t3 connect status` there.", "Run `avcode connect status` there."],
+    ["t3 update --channel stable", "avcode update --channel stable"],
+    [
+      "Run T3 Code's CLI as `t3` from any terminal.",
+      "Run Agentville Code's CLI as `avcode` from any terminal.",
+    ],
+    ["as \\`t3\\` in WSL", "as \\`avcode\\` in WSL"],
+    ["Failed to load the t3 command state.", "Failed to load the avcode command state."],
+    ["Could not add t3 to PATH", "Could not add avcode to PATH"],
+    ["Another t3 at ", "Another avcode at "],
+    ["Stop t3 on ", "Stop avcode on "],
+    ["installed the t3 command on first launch", "installed the avcode command on first launch"],
   ])("brands %j", (input, expected) => {
     expect(brandText(input)).toBe(expected);
   });
@@ -62,8 +85,14 @@ describe("brandText", () => {
     "x-t3code-desktop-frontend",
     "[!T3-INSIGHT-",
     "T3Wordmark",
-    "t3 update",
     "isT3Storage",
+    // `t3` as a value, a branch prefix, a path or part of a script for another computer.
+    "t3",
+    "For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.",
+    "npx t3@latest",
+    "~/.local/bin/t3",
+    'T3_SYSTEM_EXECUTABLE="$(command -v t3 2>/dev/null || true)"',
+    '[ "$T3_SYSTEM_VERSION" = "t3 v$T3_ARCHIVE_VERSION" ]',
     // Upstream profile folder names.
     "T3 Code (Alpha)",
     "T3 Code (Dev)",
@@ -74,14 +103,31 @@ describe("brandText", () => {
     expect(brandText(input)).toBe(input);
   });
 
+  it("brands a lone t3 only where all text is copy", () => {
+    expect(brandText("t3")).toBe("t3");
+    expect(brandCopy("t3")).toBe("avcode");
+    expect(brandCopy("\n  t3\n")).toBe("\n  avcode\n");
+    expect(brandCopy("Start a T3 thread")).toBe("Start an Agentville Code thread");
+  });
+
   it("is idempotent", () => {
-    for (const text of ["Start a T3 thread", "T3 Code", "Sign in to T3 Connect", "T3"]) {
+    for (const text of [
+      "Start a T3 thread",
+      "T3 Code",
+      "Sign in to T3 Connect",
+      "T3",
+      "t3 serve",
+    ]) {
       expect(brandText(brandText(text))).toBe(brandText(text));
     }
   });
 
   it("explains every rule", () => {
-    for (const rule of [...AGENTVILLE_BRAND_RULES, ...AGENTVILLE_BRAND_TRANSLATION_RULES]) {
+    for (const rule of [
+      ...AGENTVILLE_BRAND_RULES,
+      ...AGENTVILLE_CLI_BRAND_RULES,
+      ...AGENTVILLE_BRAND_TRANSLATION_RULES,
+    ]) {
       expect(rule.why.length).toBeGreaterThan(0);
     }
   });
@@ -90,10 +136,19 @@ describe("brandText", () => {
     for (const app of ["web", "desktop"] as const) {
       const left = Object.values(readCatalog(app, "en"))
         .flatMap(strings)
-        .map(brandText)
+        .map(brandCopy)
         .filter((text) => /\bT3\b/.test(text) && !/\bT3 Tools\b/.test(text));
       expect(left).toEqual([]);
     }
+  });
+
+  it("leaves no t3 command in the English catalogs", () => {
+    // A new upstream sentence that names the CLI in a way no rule knows shows up here.
+    const left = Object.values(readCatalog("web", "en"))
+      .flatMap(strings)
+      .map(brandCopy)
+      .filter((text) => T3_WORD.test(text));
+    expect(left).toEqual(NOT_THE_CLI);
   });
 });
 
@@ -108,6 +163,13 @@ describe("brandTranslatedText", () => {
     ["T3 Connect에 로그인", "Connect에 로그인"],
     ["T3 Code를 다시 시작", "Agentville Code를 다시 시작"],
     ["Die Haftung von T3 Tools ist beschränkt.", "Die Haftung von T3 Tools ist beschränkt."],
+    ["t3 konnte nicht installiert werden", "avcode konnte nicht installiert werden"],
+    ["Ein anderes t3 unter ", "Ein anderes avcode unter "],
+    ["Führe `t3 connect link` auf dem Host aus", "Führe `avcode connect link` auf dem Host aus"],
+    [
+      "Zum Beispiel ergibt t3 oder t3/ den Namen t3/add-search.",
+      "Zum Beispiel ergibt t3 oder t3/ den Namen t3/add-search.",
+    ],
   ])("brands %j", (input, expected) => {
     expect(brandTranslatedText(input)).toBe(expected);
   });
@@ -122,6 +184,17 @@ describe("brandTranslatedText", () => {
         expect({ app, locale, left }).toEqual({ app, locale, left: [] });
       }
     }
+  });
+});
+
+describe("the CLI's name in translations", () => {
+  it.each(LOCALES)("has no t3 command left in %s", (locale) => {
+    const left = Object.values(readCatalog("web", locale))
+      .flatMap(strings)
+      .map(brandTranslatedText)
+      .filter((text) => T3_WORD.test(text) && !text.includes("t3/add-search"))
+      .filter((text) => !/\bt3 (?:chat|team)\b/.test(text));
+    expect(left).toEqual([]);
   });
 });
 
