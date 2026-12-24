@@ -7,7 +7,7 @@ import { icon } from "../../../../../packages/agentville-engine/upstream/web/src
 import { observeResize } from "../../lib/observeResize";
 import { DockSheet } from "../dock/DockSheet";
 import { activateAgent, switchOpenTerminal } from "../menu/activate";
-import { openedAgent, takeArrival } from "../panel/useAgentHash";
+import { endArrival, isArriving, openedAgent } from "../panel/useAgentHash";
 import { OPEN_DIALOG, OWNS_KEYS } from "../panel/usePanelKeys";
 import { onAgentHash, readAgentHash, selectAgent } from "../address";
 import { openAgentMenu } from "../menu/events";
@@ -68,6 +68,8 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     return id !== null && id !== panel?.getState().selectedId;
   });
   const flight = useRef(linked);
+  // The page was opened to show an agent. Kept here, so it is forgotten with the page.
+  const arrived = useRef(!peek && isArriving());
   const [zen, setZen] = useState(false);
   const { open: column, setOpen: setColumn } = usePeekStore();
   const [empty, setEmpty] = useState(false);
@@ -80,6 +82,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Own the imperative canvas, renderer subscriptions and visibility observers until unmount.
   useEffect(() => {
+    if (!peek) endArrival();
     if (!town || !root || !ready) return;
     const canvas = root.querySelector("canvas")!;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -188,7 +191,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       update();
     }
     function reveal() {
-      takeArrival();
+      arrived.current = false;
       const id = readAgentHash();
       const { snapshot } = villageStore.getState();
       selected = !snapshot || snapshot.agents.some((item) => item.id === id) ? id : null;
@@ -263,7 +266,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     const unsubscribe = villageStore.subscribe(update);
     const unsubscribeNotices = useNoticeStore.subscribe(update);
     update();
-    if (!peek && takeArrival()) reveal();
+    if (arrived.current) reveal();
     // `describe()` is read-only; browser tests and acceptance runs use it.
     if (import.meta.env.DEV) {
       const { describe, debug } = village as typeof village & { debug?: () => unknown };

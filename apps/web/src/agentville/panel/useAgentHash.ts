@@ -46,11 +46,10 @@ export function useAgentHash(
 
 let arriving = false;
 
-/** Whether `goToAgent` opened this village. Its event comes before a village that still loads. */
-export function takeArrival() {
-  const arrived = arriving;
+/** Whether `goToAgent` is opening the page. Its event comes before a village that still loads. */
+export const isArriving = () => arriving;
+export function endArrival() {
   arriving = false;
-  return arrived;
 }
 
 /** Opens the village on an agent, from any page. From the village itself, Back still leaves it. */
@@ -59,6 +58,8 @@ export async function goToAgent(navigate: ReturnType<typeof useNavigate>, id: st
   const hash = `agent=${encodeURIComponent(id)}`;
   arriving = !onVillage();
   await navigate({ to: "/village", hash, replace: onVillage() });
+  // Someone was faster and went elsewhere.
+  if (!onVillage()) endArrival();
   // The router changes the address silently; an open village follows this event.
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
