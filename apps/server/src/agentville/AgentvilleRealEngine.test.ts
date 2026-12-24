@@ -9,9 +9,10 @@ import {
   ENGINE_BRIDGE_TOKEN_FILE,
   SpendReport,
 } from "@t3tools/agentville-contracts";
-import { ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { AuthOrchestrationReadScope, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
@@ -356,13 +357,19 @@ const rawRequest = (
 ) =>
   Effect.promise(
     () =>
-      new Promise<{ readonly status: number; readonly body: string }>((resolve, reject) => {
+      new Promise<{
+        readonly status: number;
+        readonly headers: NodeHttp.IncomingHttpHeaders;
+        readonly body: string;
+      }>((resolve, reject) => {
         const request = NodeHttp.request(
           { host: "127.0.0.1", port: engine.port, path, method, headers },
           (response) => {
             let text = "";
             response.on("data", (chunk) => (text += String(chunk)));
-            response.on("end", () => resolve({ status: response.statusCode!, body: text }));
+            response.on("end", () =>
+              resolve({ status: response.statusCode!, headers: response.headers, body: text }),
+            );
           },
         );
         request.once("error", reject);
@@ -416,6 +423,121 @@ it.live("[parity:J3] the engine listens on loopback and refuses other hosts and 
       rawRequest(engine, "/api/usage-pause", headers, "POST", '{"enabled":false}');
     expect((yield* write(json)).status, "a write needs an Origin").toBe(403);
     expect((yield* write({ ...json, origin: `http://${host}` })).status).toBe(200);
+  }),
+);
+
+it.live("the key in an artifact's address, for the engine's own page, opens nothing here", () =>
+  Effect.gen(function* () {
+    const id = "11111111-2222-4333-8444-555555555555";
+    const { engine, call, proxy } = yield* makeFork({
+      home: (dir) => {
+        const env = home.makeHome(dir);
+        const file = NodePath.join(dir, "page.html");
+        NodeFS.writeFileSync(file, "<h1>saved</h1>");
+        const project = NodePath.join(env.AGENTVILLE_CLAUDE_HOME!, "projects/-work-artifact");
+        NodeFS.mkdirSync(project, { recursive: true });
+        const use = { type: "tool_use", id: "t-1", name: "Artifact", input: { file_path: file } };
+        NodeFS.writeFileSync(
+          NodePath.join(project, "session.jsonl"),
+          jsonl([
+            { type: "assistant", message: { content: [use] } },
+            {
+              type: "user",
+              timestamp: "2030-01-01T00:00:00.000Z",
+              message: { content: [{ type: "tool_result", tool_use_id: "t-1" }] },
+              toolUseResult: {
+                url: "https://claude.ai/artifact/a",
+                path: file,
+                artifact_id: id,
+                title: "Saved",
+              },
+            },
+          ]),
+        );
+        return env;
+      },
+    });
+    const { artifacts } = JSON.parse((yield* call("/artifacts")).body) as {
+      readonly artifacts: ReadonlyArray<{
+        readonly id: string;
+        readonly viewUrl: string;
+        readonly frameUrl: string;
+      }>;
+    };
+    const { viewUrl, frameUrl } = artifacts.find((artifact) => artifact.id === id)!;
+    expect(viewUrl).toBe(`/artifact-view/${id}/index.html`);
+    expect(frameUrl).toMatch(new RegExp(`^/artifact-view/${id}/~[0-9a-f]{64}/index\\.html$`));
+
+    // How a page in a sandbox asks for its own files. The engine answers it because of the key.
+    const opaque = {
+      origin: "null",
+      "sec-fetch-site": "cross-site",
+      "sec-fetch-mode": "cors",
+    };
+    const host = `127.0.0.1:${engine.port}`;
+    const direct = yield* rawRequest(engine, frameUrl, { host, ...opaque });
+    expect([direct.status, direct.body]).toEqual([200, "<h1>saved</h1>"]);
+    expect(direct.headers["access-control-allow-origin"]).toBe("null");
+
+    // Here the key counts for nothing: the same refusals as without it. A page in a sandbox stays
+    // out even in a signed-in browser, which sends the cookie along.
+    const session = yield* proxy.issue(ALL_SCOPES);
+    const browser = yield* proxy.issueBrowser([AuthOrchestrationReadScope]);
+    const cookie = proxy.cookie(browser.token);
+    const { ticket } = yield* proxy.auth.issueWebSocketTicket(session, { use: "media" });
+    const ticketed = `?wsTicket=${encodeURIComponent(Redacted.value(ticket))}`;
+    const refused = [
+      { path: frameUrl, status: 401 },
+      { path: frameUrl, headers: opaque, status: 401 },
+      { path: frameUrl, headers: { ...opaque, cookie }, status: 401 },
+      { path: frameUrl + ticketed, status: 401 },
+      { path: frameUrl + ticketed, headers: opaque, status: 401 },
+      { path: frameUrl + ticketed, token: session.token, status: 401 },
+      { path: frameUrl, method: "POST", token: session.token, status: 405 },
+    ];
+    for (const { path, status, ...init } of refused) {
+      const response = yield* proxy.send(path, init);
+      expect(response.status, JSON.stringify(Object.keys(init))).toBe(status);
+      expect(response.body).not.toContain("saved");
+      // At most the desktop page's own name (apiCors.ts), which an artifact page does not have.
+      expect(String(response.headers["access-control-allow-origin"])).not.toMatch(/null|\*/);
+    }
+    // Signed in it is a page like any other: in the sandbox, and unreadable to another origin.
+    expect((yield* proxy.send(frameUrl, { headers: { cookie } })).status).toBe(200);
+    const signedIn = yield* proxy.send(frameUrl, { headers: opaque, token: session.token });
+    expect([signedIn.status, signedIn.body]).toEqual([200, "<h1>saved</h1>"]);
+    expect(signedIn.headers["access-control-allow-origin"]).toBeUndefined();
+    expect(signedIn.headers["content-security-policy"]).toBe("sandbox allow-scripts");
+  }),
+);
+
+it.live("the Account button's notice names each part that opening the menu clears", () =>
+  Effect.gen(function* () {
+    const { engine, call } = yield* makeFork({
+      home: (dir) => {
+        const data = NodePath.join(dir, "data");
+        NodeFS.mkdirSync(data, { recursive: true });
+        const told = (title: string, at: number) => ({ title, message: `${title}.`, at, count: 1 });
+        NodeFS.writeFileSync(
+          NodePath.join(data, "notifications.json"),
+          JSON.stringify({
+            "agentville:free-reset": told("Reset", 1),
+            "agentville:sign-in:a-1": told("Sign-in", 2),
+          }),
+        );
+        return home.makeHome(dir);
+      },
+    });
+    const { accountNotice } = yield* decodeSnapshot(JSON.parse((yield* call("/agents")).body));
+    const ids = accountNotice?.ids ?? [];
+    expect(ids).toEqual(["agentville:sign-in:a-1", "agentville:free-reset"]);
+    expect(accountNotice).toMatchObject({ message: "Sign-in. Reset.", at: 2 });
+    for (const id of ids) {
+      expect((yield* call("/notify/clear", { body: { id } })).status).toBe(200);
+    }
+    yield* Effect.promise(() =>
+      engine.until<{ accountNotice: unknown }>("/agents", (body) => body.accountNotice === null),
+    );
   }),
 );
 

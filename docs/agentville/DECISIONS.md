@@ -49,6 +49,9 @@ These amend PLAN.md. Where they disagree, this file wins.
   request as before.
 - An artifact is read signed in, never with a `wsTicket`: the page would know the ticket from its own
   address, and could read every other artifact with it.
+- Never frame the engine's `frameUrl` (`/artifact-view/<id>/~<key>/…`). Its key lets the engine's own page do
+  without a sign-in, because the engine has none. Here an artifact is opened by its `viewUrl` and the
+  proxy checks the sign-in, with or without a key.
 
 ## SSH hosts: our own install only (2026-12-23)
 
@@ -159,13 +162,13 @@ text left in English. For the owner to decide: change that rule to "translate in
 - The first answer a window gets may already hold a message. That window then can't tell whether it is
   news, so it shows the card, notifies nobody and marks nothing: a window that was there before the
   message raises the notification.
-- **Open, for the owner:** the engine starts the countdown when the agent asks, not when the card
-  has been seen. A hidden page asks for the whole list every 15 s, but every 3 s which messages wait,
+- **Open, for the owner:** the engine starts the countdown when the agent asks (after a restart, a
+  changed setting or a sleep it starts again with the full time), not when the card has been seen. A hidden page asks for the whole list every 15 s, but every 3 s which messages wait,
   and fetches the list at once when one is new (`agentsStore.ts`). The notification then comes within
   about 6 s, since a hidden page's timers run on whole seconds; Chromium didn't slow them further in 13
   minutes. A short countdown can still end before anyone could answer. A countdown that
   starts on sight needs a change in the engine: `autoAt` in `server/auto-send.mjs` counts from
-  `createdAt`, and would count from a new "seen" time that the page reports. The page would report it
+  `createdAt` or the restart, and would count from a new "seen" time that the page reports. The page would report it
   in `GatewayHost`, where a new message arrives, once the card is drawn in a visible window.
 
 ## The Browser panel (2026-12-24)

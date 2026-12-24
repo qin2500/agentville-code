@@ -32,4 +32,7 @@ it("[parity:E10] searches local snapshots by title or project and rejects foreig
   expect(snapshotPath(item)).toBe(item.viewUrl);
   expect(snapshotPath({ ...item, viewUrl: "https://example.org/" })).toBeNull();
   expect(snapshotPath({ ...item, viewable: false })).toBeNull();
+  // The engine's own page frames an address with a key in it. This page never does (DECISIONS.md).
+  const frameUrl = `/artifact-view/${id}/~${"0".repeat(64)}/index.html`;
+  expect(snapshotPath({ ...item, viewUrl: frameUrl })).toBeNull();
 });
