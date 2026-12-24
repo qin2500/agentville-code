@@ -148,6 +148,12 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
   - Turning off "Provider update checks" stops the download. Our own copy would need someone to keep it
     current, so for now we use theirs.
 
+## A notice is read where its agent is (2026-12-24)
+
+A notice for the agent in whose terminal the keyboard is counts as read: the title and the row lose
+it, and the row keeps its text while the terminal is open. Agentville leaves it until the agent is
+opened again. A terminal that is only on screen, or in a window without the focus, doesn't count.
+
 ## Before anyone outside gets a build
 
 - **Terms and liability.** The custom frontend window links to T3 Tools' terms of service and their limit of

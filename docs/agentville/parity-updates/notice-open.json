@@ -1,0 +1,12 @@
+{
+  "E4": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/notify/notify.engine.test.ts",
+      "apps/web/src/agentville/notify/AgentvilleNotifications.browser.test.tsx",
+      "apps/web/src/agentville/notify/alerts.test.ts",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ],
+    "note": "notify.mjs and agentville notify against the real engine. A notice for the agent in whose terminal the keyboard is counts as read."
+  }
+}

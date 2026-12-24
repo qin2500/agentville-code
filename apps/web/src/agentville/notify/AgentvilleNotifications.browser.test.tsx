@@ -10,8 +10,18 @@ import { expect, it, vi } from "vite-plus/test";
 import { render, stubGlobal } from "../../../test/render";
 import { ToastProvider } from "../../components/ui/toast";
 import { getClientSettings, updateClientSettings } from "../../hooks/useSettings";
-import { closeAgentTerminal, focusPane, openAgentTerminal, splitPane } from "../mux/store";
+import { MuxStage } from "../mux/MuxStage";
+import {
+  closeAgentTerminal,
+  focusPane,
+  openAgentTerminal,
+  resetMux,
+  splitPane,
+} from "../mux/store";
+import { AgentvillePanel } from "../panel/AgentvillePanel";
 import { usePanelStore } from "../panel/panelStore";
+import { configureTerminals, resetTerminals } from "../terminal/registry";
+import { createFakeEngine } from "../terminal/testing/fakeEngine";
 import { replaySnapshot } from "../village/replay.fixture";
 import { AgentvilleNotifications } from "./AgentvilleNotifications";
 import { openAgentNotice, useNoticeStore } from "./noticeStore";
@@ -181,6 +191,98 @@ it("clears a split pane's notice when its terminal opens or its pane gets focus"
   focusPane(second.id);
   await vi.waitFor(() => expect(clears).toEqual([{ id: first.id }, { id: second.id }]));
   closeAgentTerminal();
+});
+
+it("[parity:E4] finding M115: a notice for the agent in whose terminal somebody types counts as read", async () => {
+  const payload = replaySnapshot();
+  const base = { ...payload.agents[0]!, harness: "claude-code", owner: undefined };
+  const names = ["claude-code:typed", "claude-code:beside"] as const;
+  const [typed, beside] = names;
+  const notices: Record<string, number | undefined> = {};
+  const clears: string[] = [];
+  const agents = () =>
+    names.map((id) => {
+      const at = notices[id];
+      const notice = at ? { message: `Ready ${at}`, title: "Ready", at, count: 1 } : null;
+      return { ...base, id, notice };
+    }) as unknown as typeof payload.agents;
+  const original = window.fetch.bind(window);
+  using _fetch = vi.spyOn(window, "fetch").mockImplementation((url, options) => {
+    if (String(url) === "/api/agentville/agents")
+      return Promise.resolve(Response.json({ ...payload, agents: agents() }));
+    if (String(url) === "/api/agentville/notify/clear") {
+      const { id } = JSON.parse(String(options?.body));
+      clears.push(id);
+      delete notices[id];
+      return Promise.resolve(Response.json({ ok: true }));
+    }
+    return original(url, options);
+  });
+  configureTerminals({ transport: createFakeEngine().transport });
+  using _terminals = {
+    [Symbol.dispose]: () => {
+      resetMux();
+      resetTerminals();
+    },
+  };
+  let atWindow = true;
+  using _focus = vi.spyOn(document, "hasFocus").mockImplementation(() => atWindow);
+  const root = createRootRoute({
+    component: () => (
+      <div style={{ display: "flex", flexDirection: "column", width: 900, height: 500 }}>
+        <AgentvilleNotifications />
+        <input aria-label="Elsewhere" />
+        <MuxStage />
+        <AgentvillePanel />
+      </div>
+    ),
+  });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory() });
+  await router.load();
+  await using screen = await render(<RouterProvider router={router} />, { router: false });
+  const told = (count: number) =>
+    vi.waitFor(
+      () => expect(/^\(\u2709 (\d)\) /.exec(document.title)?.[1] ?? "0").toBe(String(count)),
+      { timeout: 5000 },
+    );
+  const keyboardIn = () => document.activeElement?.closest("[data-mux-pane]");
+  openAgentTerminal(beside);
+  expect(splitPane(typed, beside, "right")).toBe(true);
+  await vi.waitFor(() => expect(keyboardIn()?.getAttribute("data-mux-pane")).toBe(typed), {
+    timeout: 5000,
+  });
+  const terminal = document.activeElement as HTMLElement;
+
+  // The one beside it is on screen too, but nobody is in it.
+  notices[beside] = 1;
+  await told(1);
+  expect(clears).toEqual([]);
+  notices[typed] = 2;
+  await vi.waitFor(() => expect(clears).toEqual([typed]), { timeout: 5000 });
+  await told(1);
+  // Nobody chose its row, but it says what was read, while the terminal is open.
+  const row = document.querySelector(`[data-av-row]:has(+ [data-agent-menu="${typed}"])`);
+  await vi.waitFor(() => expect(row?.textContent).toContain("Notice: Ready 2"));
+
+  // Open, with the keyboard elsewhere on the page: it is news until somebody comes back to it.
+  await screen.getByRole("textbox", { name: "Elsewhere" }).click();
+  notices[typed] = 3;
+  await told(2);
+  expect(clears).toEqual([typed]);
+  terminal.focus();
+  await vi.waitFor(() => expect(clears).toEqual([typed, typed]));
+  await told(1);
+
+  // And with the keyboard there, but in another window.
+  atWindow = false;
+  notices[typed] = 4;
+  await told(2);
+  expect(clears).toEqual([typed, typed]);
+  atWindow = true;
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(() => expect(clears).toEqual([typed, typed, typed]));
+  await told(1);
+  expect(notices[beside]).toBe(1);
 });
 
 it("[parity:E5] hiding an agent offers Undo, which shows it again", async () => {
