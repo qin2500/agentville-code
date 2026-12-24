@@ -102,6 +102,17 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
   its name tag, as it does from the docked panel. A later resize, and the first fit when nobody
   asked for an agent, work as in Agentville.
 
+## When a village counts as in view (2026-12-24)
+
+- `village/visibility.ts` watches with two thresholds, 0 and just above it. A village laid out before
+  it has room, or right at the window's edge, is reported as touching with none of it in view, and
+  with one threshold the browser says nothing more when it then comes into view.
+- That is all it cures. A window that was hidden, covered or minimised while the page loaded was never
+  a cause of an empty village: in a really hidden window it drew in 24 of 24 cases without this change
+  as well as with it.
+- The other way to an empty village, pictures that were asked for once and never came, ended with
+  switchboard-city 0.1.14: they come in the same file as the village.
+
 ## Messages reach the person on every page (2026-12-23)
 
 - `AgentvilleHost` stands beside the router's pages in `AppRoot`. It draws the gateway's pop-up once
