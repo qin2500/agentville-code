@@ -122,6 +122,22 @@ describe("agentsStore", () => {
     expect(String(store.getState().error)).toContain("None of the engine's agents could be read");
   });
 
+  it("asks at once when told to, but not beside a running request or without a subscriber", async () => {
+    const { store, get } = setup();
+    store.refresh();
+    await advance(0);
+    expect(get).not.toHaveBeenCalled();
+    const stop = store.subscribe(() => {});
+    store.refresh();
+    await advance(0);
+    expect(get).toHaveBeenCalledTimes(1);
+    store.refresh();
+    await advance(0);
+    expect(get).toHaveBeenCalledTimes(2);
+    await expectNextPollAfter(get, 2_000);
+    stop();
+  });
+
   it("stops when the last subscriber leaves, and starts again", async () => {
     const { store, get, watching } = setup();
     const listener = () => {};

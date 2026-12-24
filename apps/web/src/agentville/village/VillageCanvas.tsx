@@ -8,6 +8,7 @@ import { observeResize } from "../../lib/observeResize";
 import { DockSheet } from "../dock/DockSheet";
 import { activateAgent, switchOpenTerminal } from "../menu/activate";
 import { openedAgent } from "../panel/useAgentHash";
+import { useEngineProblem } from "../notices/engineProblem";
 import { OPEN_DIALOG, OWNS_KEYS } from "../panel/usePanelKeys";
 import { onAgentHash, readAgentHash, selectAgent } from "../address";
 import { openAgentMenu } from "../menu/events";
@@ -58,6 +59,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
   // State, not a ref: moving into or out of the portal mounts a new node, which needs a new village.
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const problem = useEngineProblem(unavailable);
   const controls = useRef<ReturnType<typeof createVillage> | null>(null);
   // A link to an agent or "Show in village" asks for a flight, and the camera has not left yet. A
   // ref: from the full panel the ask comes to a village that a new one, laid out in the room made
@@ -407,7 +409,13 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
         )}
         {unavailable && (
           <p role="status" className="absolute bottom-3 left-3 rounded bg-background p-2">
-            <T>Village unavailable. Retrying…</T>
+            {problem ? (
+              <>
+                {problem.title} {problem.step}
+              </>
+            ) : (
+              <T>Village unavailable. Retrying…</T>
+            )}
           </p>
         )}
       </div>

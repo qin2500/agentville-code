@@ -17,6 +17,7 @@ import { useSwitchAnnouncement } from "../usage/announce";
 import { banner } from "../usage/display";
 import { useReading } from "../usage/engine";
 import { villageStore } from "../village/store";
+import { useEngineProblem } from "./engineProblem";
 
 /** Failed polls in a row, about half a minute: an engine that restarts is back before that. */
 const DOWN_AFTER = 4;
@@ -58,20 +59,21 @@ function Standing({ notice, hidden }: { notice: Notice; hidden: boolean }) {
   return null;
 }
 
-/** Whether an engine that has answered before stopped answering. */
+/** How often in a row the engine did not answer, and whether it had answered before. */
 function useEngineDown() {
   const [failed, setFailed] = useState(0);
+  const [answered, setAnswered] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- counts the failed polls of the engine store
   useEffect(
     () =>
       villageStore.subscribe(() => {
         const { error, snapshot } = villageStore.getState();
-        // Without a first answer there is nothing to miss: the village says how to set it up.
-        setFailed((count) => (error === null || !snapshot ? 0 : count + 1));
+        setFailed((count) => (error === null ? 0 : count + 1));
+        setAnswered(snapshot !== null);
       }),
     [],
   );
-  return failed >= DOWN_AFTER;
+  return { failed, answered };
 }
 
 export function EngineNotices() {
@@ -80,7 +82,8 @@ export function EngineNotices() {
   const navigate = useNavigate();
   // The village's own top bar and panel show the same.
   const hidden = useLocation({ select: ({ pathname }) => pathname.startsWith("/village") });
-  const down = useEngineDown();
+  const { failed, answered } = useEngineDown();
+  const problem = useEngineProblem(failed > 0);
   const nudge = useFleetNudge();
   const paused = banner(useReading("usage-pause", UsagePause, 30_000).data);
   const autoSwitch = useReading("spend?minutes=60", SpendReport, 15_000).data?.autoSwitch;
@@ -94,20 +97,26 @@ export function EngineNotices() {
   useSwitchAnnouncement(autoSwitch?.last);
   useAccountNoticeToast(accounts);
 
-  if (down)
+  // Without a first answer there is nothing to miss, unless an engine itself says why it waits:
+  // the village says how to set one up.
+  if (failed >= DOWN_AFTER && (answered || problem?.fromEngine)) {
+    const id = `down:${problem?.id ?? ""}`;
     // The rest is as old as its last answer.
     return (
       <Standing
+        key={id}
         hidden={hidden}
         notice={{
-          id: "down",
-          title: gt`Can't reach the Agentville engine. Retrying…`,
-          detail: gt`Agents, messages and accounts are out of date until it answers.`,
+          id,
+          title: problem?.title ?? gt`Can't reach the Agentville engine. Retrying…`,
+          detail:
+            problem?.step ?? gt`Agents, messages and accounts are out of date until it answers.`,
           action: gt`Village`,
           run: village,
         }}
       />
     );
+  }
   const notices: Notice[] = [];
   if (paused) notices.push({ id: "paused", title: paused, action: gt`Village`, run: village });
   if (nudge) notices.push({ id: nudge.id, title: nudge.text, action: gt`Village`, run: village });

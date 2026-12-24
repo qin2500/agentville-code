@@ -89,6 +89,7 @@ export function createMockAgentsStore(initial: AgentsState): MockAgentsStore {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    refresh: () => {},
     push(next) {
       state = next;
       for (const listener of listeners) listener();

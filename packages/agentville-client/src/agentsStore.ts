@@ -31,6 +31,8 @@ export interface PollVisibility {
 export interface AgentsStore {
   readonly getState: () => AgentsState;
   readonly subscribe: (listener: () => void) => () => void;
+  /** Asks now instead of after the current wait, for someone who knows the engine is back. */
+  readonly refresh: () => void;
 }
 
 export interface AgentsStoreOptions {
@@ -118,6 +120,9 @@ export function createAgentsStore({
 
   return {
     getState: () => state,
+    refresh: () => {
+      if (listeners.size > 0 && !inFlight) void poll();
+    },
     subscribe: (listener) => {
       // Wrapped so that the same function subscribed twice counts twice.
       const entry = () => listener();

@@ -15,13 +15,16 @@ function engine() {
   localStorage.removeItem("agentville.fleet.nudge");
   const state = {
     down: false,
+    /** What our server says while the engine is `down`. */
+    status: { engine: null, health: "down" } as object,
     pause: { enabled: true, state: "idle", until: null as number | null, agents: [] as object[] },
     autoSwitch: { enabled: true, last: null as object | null, blocked: null as object | null },
     snapshot: {} as object,
   };
   const request = vi.spyOn(window, "fetch").mockImplementation(async (url) => {
-    if (state.down) return Response.json({ error: "Not running" }, { status: 503 });
     const path = String(url).replace("/api/agentville/", "");
+    if (path === "_status") return Response.json(state.status);
+    if (state.down) return Response.json({ error: "Not running" }, { status: 503 });
     if (path === "agents") return Response.json({ ...replaySnapshot(), ...state.snapshot });
     if (path === "usage-pause") return Response.json(state.pause);
     if (path === "spend?minutes=60") {
@@ -136,6 +139,71 @@ it("an engine that stops answering is reported once, and not for a short restart
   state.down = false;
   await later(60);
   await expect.element(warning).not.toBeInTheDocument();
+});
+
+const refusedBy = (code: string, holder?: object) => ({
+  health: "refused",
+  engine: {
+    engine: "agentville",
+    state: "refused",
+    version: "1.0.0",
+    apiVersion: 1,
+    owner: "agentville",
+    pid: 7,
+    port: 5275,
+    startedAt: START,
+    features: [],
+    refusal: { code, message: "The engine's own words", ...(holder && { holder }) },
+  },
+});
+
+it("says why the engine doesn't run, comes back for another reason and goes when it answers", async () => {
+  using state = engine();
+  await using _screen = await open();
+  await later(3);
+  state.down = true;
+  state.status = {
+    engine: null,
+    health: "refused",
+    portHolder: { port: 5275, name: "python3", pid: 42 },
+  };
+  await later(35);
+  const taken = page.getByText("Another program has port 5275, which the Agentville engine needs.");
+  await expect.element(taken).toBeVisible();
+  await expect
+    .element(page.getByText("Quit python3 (process 42). The engine then starts by itself."))
+    .toBeVisible();
+  await page.getByRole("button", { name: /close|dismiss/i }).click();
+  await later(35);
+  await expect.element(taken).not.toBeInTheDocument();
+  state.status = refusedBy("newer-data");
+  await later(6);
+  const newer = page.getByText("A newer version of Agentville wrote this data.");
+  await expect.element(newer).toBeVisible();
+  state.down = false;
+  state.status = { engine: null, health: "ok" };
+  // Far less than the minute that the list would wait after so many failures.
+  await later(6);
+  await expect.element(newer).not.toBeInTheDocument();
+});
+
+it("an engine that waits says so before its first answer, another program on its port doesn't", async () => {
+  using state = engine();
+  state.down = true;
+  state.status = {
+    engine: null,
+    health: "refused",
+    portHolder: { port: 5275, name: "python3", pid: 42 },
+  };
+  await using _screen = await open();
+  await later(60);
+  expect(page.getByText("Another program has port 5275", { exact: false }).elements()).toEqual([]);
+  state.status = refusedBy("locked", { pid: 99, owner: "agentville" });
+  await later(6);
+  await expect
+    .element(page.getByText("Another Agentville engine is already running (process 99)."))
+    .toBeVisible();
+  expect(page.getByText("The engine's own words", { exact: false }).elements()).toEqual([]);
 });
 
 it("[parity:F16] the account notice is told once on another page and leads to the accounts", async () => {
