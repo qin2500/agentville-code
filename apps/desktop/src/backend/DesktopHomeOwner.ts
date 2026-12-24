@@ -33,6 +33,22 @@ export type HomeOwner = typeof HomeOwnerRuntimeState.Type;
 
 const isOwnRecord = (owner: HomeOwner) => owner.app === AGENTVILLE_CODE_RUNTIME_RECORD_APP;
 
+const FOREIGN_APP_NAME_LENGTH = 40;
+
+/**
+ * The name in another app's record, as text for a message. Somebody else wrote that file, so it may
+ * hold anything: line breaks, control and direction characters go, and it is cut. Null without a
+ * letter or digit.
+ */
+const foreignAppName = ({ app = "" }: HomeOwner): string | null => {
+  const text = app.replace(/[\p{C}\p{Z}]+/gu, " ").trim();
+  if (!/[\p{L}\p{N}]/u.test(text)) return null;
+  const characters = Array.from(text);
+  return characters.length > FOREIGN_APP_NAME_LENGTH
+    ? `${characters.slice(0, FOREIGN_APP_NAME_LENGTH).join("").trimEnd()}…`
+    : text;
+};
+
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 
 const decodeHomeOwner = Schema.decodeUnknownOption(Schema.fromJsonString(HomeOwnerRuntimeState));
@@ -270,6 +286,16 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: strin
         port: String(owner.port),
         version: owner.serverVersion ?? "",
       };
+      const foreignApp = isOwnRecord(owner) ? null : foreignAppName(owner);
+      if (foreignApp !== null) {
+        return owner.serviceManaged
+          ? m(
+              msg`The background service of an app named "${{ app: foreignApp }}" is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with that app's own command, and reopen T3 Code. To keep both apps, set AGENTVILLE_CODE_HOME to another folder for this one.`,
+            )
+          : m(
+              msg`An app named "${{ app: foreignApp }}" is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). This app doesn't stop it. If an app on another machine started it over SSH, remove or disconnect that SSH environment there. Then quit the app or stop the server it belongs to, and reopen T3 Code. To keep both apps, set AGENTVILLE_CODE_HOME to another folder for this one.`,
+            );
+      }
       if (owner.serviceManaged && !isOwnRecord(owner)) {
         const upstreamCommand = `${UPSTREAM_CLI_NAME} service uninstall --base-dir "${baseDir}"`;
         return m(
