@@ -636,6 +636,7 @@ describe("AgentvillePanel and TopbarCounters", () => {
   );
 
   it("finding T122: a row's cut-off name shows whole on hover, and every click stays the row's", async () => {
+    await page.viewport(800, 600);
     const whole = "Billing Lead of the night shift, who also answers for refunds";
     const onSelect = vi.fn();
     const onActivate = vi.fn();

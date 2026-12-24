@@ -215,6 +215,7 @@ it("[parity:B4] a fork names its job and shows it once it is in the list", async
 });
 
 it("[parity:B4] Show it brings the new agent into view in the list, past a filter that hides it", async () => {
+  await page.viewport(1100, 780);
   using engine = engineRunning("feedface");
   resetPanelState("docked");
   const panel = usePanelStore.getState;

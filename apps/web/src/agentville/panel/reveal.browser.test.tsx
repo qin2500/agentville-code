@@ -37,7 +37,8 @@ function teams(): Agent[] {
 
 /** The panel beside something else that has the keyboard, before the agents have come. */
 async function open(view: PanelView, mode: PanelMode, width: number) {
-  await page.viewport(1440, 500);
+  // The full view sets its cards in columns: with only two, the last ones are out of view.
+  await page.viewport(mode === "full" ? 800 : 1440, 500);
   resetPanelState(mode);
   state().setPanelWidth(width);
   state().setView(view);
@@ -136,14 +137,19 @@ it.each([
     state().setQuery("failed");
     await vi.waitFor(() => expect(screen.row("failed-0")).toBeTruthy());
     const list = screen.list();
-    list.scrollTop = 70;
     const lower = () => list.getBoundingClientRect().top + list.clientHeight;
     const cut = () =>
       [...list.querySelectorAll<HTMLElement>("[data-agent-id]")].find((el) => {
         const { top, bottom } = el.getBoundingClientRect();
         return top < lower() - 4 && bottom > lower() + 4;
       });
-    await vi.waitFor(() => expect(cut()).toBeTruthy());
+    // Rows may end exactly at the edge, so go on until one lies across it.
+    await vi.waitFor(() => {
+      list.scrollTop += 7;
+      expect(cut()).toBeTruthy();
+    });
+    const at = list.scrollTop;
+    expect(at).toBeGreaterThan(0);
     const row = cut()!;
     const box = row.getBoundingClientRect();
     clickAt({ x: box.left + 60, y: (box.top + lower()) / 2 });
@@ -151,7 +157,7 @@ it.each([
     await vi.waitFor(() =>
       expect(row.getAttribute(view === "tree" ? "aria-selected" : "aria-current")).toBe("true"),
     );
-    expect(list.scrollTop).toBe(70);
+    expect(list.scrollTop).toBe(at);
     expect(state().filters.bucket).toBe("error");
     expect(state().query).toBe("failed");
   },
