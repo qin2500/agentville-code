@@ -411,6 +411,8 @@ describe("AgentvilleDesktopEngine", () => {
             for (let probe = 0; probe < 12; probe++) {
               yield* engine.checkHealthTransition;
               after.push(harness.dialogs.length);
+              // Once more, from the menu: the same program still has the port, which is known.
+              if (input.dialogResponse === 0 && probe === 5) yield* engine.restartEngine;
             }
             // The first dialog offers the restart.
             const reasons = harness.dialogs.slice(1);
