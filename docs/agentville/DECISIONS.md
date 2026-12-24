@@ -84,6 +84,9 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
 - `EngineNotices` does the same for what else the top bar tells: an automatic account switch and the
   account notice, once each, and, away from the village, a notice that stays while the engine is
   gone, agents are paused or were lost in a restart, or accounts can't be switched.
+- The first answer a window gets may already hold a message. That window then can't tell whether it is
+  news, so it shows the card, notifies nobody and marks nothing: a window that was there before the
+  message raises the notification.
 - **Open, for the owner:** the engine starts the countdown when the agent asks, not when the card
   has been seen. A hidden page asks every 15 s (`agentsStore.ts`), and Chromium slows it further
   after five minutes, so a short countdown can end before anyone could answer. A countdown that

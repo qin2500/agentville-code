@@ -76,9 +76,9 @@ export function GatewayHost() {
         const id = idOf(item);
         if (before?.has(id)) continue;
         usePopup.setState({ collapsed: false, settings: false });
-        const known = seen.has(id);
-        seen.add(id);
-        if (!before || known || typeof Notification === "undefined") continue;
+        // Told by this window or another. A window that opens onto a message tells nothing, and
+        // leaves it to one that was there before: that one may be the only one out of sight.
+        if (!before || seen.has(id) || typeof Notification === "undefined") continue;
         try {
           if (Notification.permission === "default" && !requested.current) {
             requested.current = true;
@@ -97,6 +97,7 @@ export function GatewayHost() {
                 : title(item, m),
               { body: `${item.subject ?? ""} · ${detail}`, tag: "va-gw:" + id },
             );
+            seen.add(id);
             alert.onclick = () => {
               window.focus();
               void window.desktopBridge?.revealWindow().catch(() => undefined);

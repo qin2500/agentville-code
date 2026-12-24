@@ -1,9 +1,10 @@
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import { render } from "../../../test/render";
+import { render, stubGlobal } from "../../../test/render";
 import Gateway from "./Gateway";
 import { GatewayHost } from "./GatewayHost";
 import { mockEngine, outgoing, START } from "./mockEngine.fixture";
+import { villageStore } from "../village/store";
 
 const view = (
   <main>
@@ -92,6 +93,61 @@ it.each([403, 404])("[parity:H4] a refused pause (%i) keeps the real countdown",
     expect(now.seconds).toBeLessThanOrEqual(before - 4);
   });
   await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+});
+
+it("[parity:H4] a window that opens onto a waiting message leaves the notification to the others", async () => {
+  localStorage.removeItem("va.gwSeen");
+  const told: string[] = [];
+  using _notification = stubGlobal(
+    "Notification",
+    class {
+      static permission = "granted";
+      constructor(_title: string, options: { tag: string }) {
+        told.push(options.tag);
+      }
+    },
+  );
+  using engine = mockEngine({ outbox: [outgoing("early", 600)] });
+  const card = page.getByRole("dialog").filter({ hasText: "Body of early" });
+  /** One window after another, on the storage they share. */
+  const open = () => render(<GatewayHost />);
+
+  // The store outlives a test's page. A new window has heard nothing before the message.
+  const heard = villageStore.subscribe(() => undefined);
+  await vi.waitFor(() =>
+    expect(JSON.stringify(villageStore.getState().snapshot)).toContain("Body of early"),
+  );
+  heard();
+  // Its first answer already has the message, so this window doesn't know that it is news.
+  await using opened = await open();
+  await expect.element(card).toBeVisible();
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(told).toEqual([]);
+  await opened[Symbol.asyncDispose]();
+
+  // To this one it is: it was there before the message.
+  engine.state.outbox = [];
+  await using other = await open();
+  await vi.advanceTimersByTimeAsync(4_000);
+  await expect.element(card).not.toBeInTheDocument();
+  engine.state.outbox = [outgoing("early", 600)];
+  await vi.advanceTimersByTimeAsync(4_000);
+  await expect.element(card).toBeVisible();
+  expect(told).toEqual(["va-gw:out:early"]);
+  await other[Symbol.asyncDispose]();
+
+  // Neither a reload nor a window that only hears of it later tells it again.
+  await using reloaded = await open();
+  await expect.element(card).toBeVisible();
+  await reloaded[Symbol.asyncDispose]();
+  engine.state.outbox = [];
+  await using _late = await open();
+  await vi.advanceTimersByTimeAsync(4_000);
+  await expect.element(card).not.toBeInTheDocument();
+  engine.state.outbox = [outgoing("early", 600)];
+  await vi.advanceTimersByTimeAsync(4_000);
+  await expect.element(card).toBeVisible();
+  expect(told).toEqual(["va-gw:out:early"]);
 });
 
 it("[parity:H4] a pop-up that goes away under the pointer ends its pause", async () => {

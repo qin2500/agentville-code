@@ -282,6 +282,49 @@ test("[parity:H4] two windows on other pages share one notification, and a decis
   expect(sent(engine)).toEqual([]);
 });
 
+test("[parity:H4] a window that opens just after a message came leaves its notification to the one that was there", async ({
+  page,
+  context,
+  engine,
+}) => {
+  const AGENTS = "**/api/agentville/agents";
+  const opening = await context.newPage();
+  await recordNotifications(page);
+  await recordNotifications(opening);
+  await page.goto("/settings/general");
+  await page.waitForResponse(AGENTS, { timeout: 90_000 });
+  // This window hears of the message only once the other one has shown it.
+  const asks: (() => void)[] = [];
+  let shown = false;
+  await page.route(AGENTS, async (route) => {
+    if (!shown) await new Promise<void>((resolve) => asks.push(resolve));
+    await route.continue();
+  });
+  await waiting(engine);
+  await expect.poll(async () => (await outbox(engine)).length).toBe(1);
+  await opening.goto("/settings/agentville");
+  await expect(card(opening)).toHaveCount(1, { timeout: 15_000 });
+  await expect(card(page)).toHaveCount(0);
+  shown = true;
+  for (const answer of asks) answer();
+  await expect(card(page)).toHaveCount(1, { timeout: 15_000 });
+  await expect.poll(() => told(page)).toEqual(["Lead wants to send"]);
+  expect(await told(opening)).toEqual([]);
+
+  // A reload shows the card again, and tells nothing again.
+  await card(page).getByRole("button", { name: "Hold" }).click();
+  await expect(card(page)).toContainText("Held: waits for you");
+  for (const window of [page, opening]) {
+    await window.reload();
+    await expect(card(window)).toHaveCount(1, { timeout: 15_000 });
+    const next = () => window.waitForResponse(AGENTS, { timeout: 30_000 });
+    await next();
+    await next();
+    expect(await told(window)).toEqual([]);
+  }
+  expect(sent(engine)).toEqual([]);
+});
+
 test("[parity:H4] finding D24: moving between pages keeps the card and its time, and Hold works after the move", async ({
   page,
   engine,
