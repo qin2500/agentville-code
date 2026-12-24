@@ -75,7 +75,7 @@ const outbox = async (engine: SandboxEngine) =>
   (
     await engine.json<{
       gateway: {
-        outbox: { id: string; paused: boolean; held: boolean; createdAt: number }[];
+        outbox: { id: string; paused: boolean; held: boolean }[];
       } | null;
     }>("/agents")
   ).gateway?.outbox ?? [];
@@ -96,9 +96,13 @@ const recordNotifications = (page: Page) =>
     Object.assign(window, { told, Notification: Recorded });
   });
 
-/** Puts messages in the outbox and starts the engine on them, so their countdown begins now. */
+/**
+ * Puts messages in the outbox and starts the engine on them, so their countdown begins now.
+ * Returns that moment.
+ */
 async function waiting(engine: SandboxEngine, subjects = ["Late invoices"]) {
   await engine.stop();
+  const createdAt = Date.now();
   NodeFS.writeFileSync(
     NodePath.join(engine.dataDir, "gateway-outbox.json"),
     JSON.stringify(
@@ -112,13 +116,14 @@ async function waiting(engine: SandboxEngine, subjects = ["Late invoices"]) {
         subject,
         body: "Which invoices are late?",
         tier: "fyi",
-        createdAt: Date.now(),
+        createdAt,
         status: "pending",
       })),
     ),
   );
   await engine.start();
   await engine.json("/gateway/status");
+  return createdAt;
 }
 
 test("[parity:H4] a message waits while the pointer is on it, past its deadline, and sends once after", async ({
@@ -126,12 +131,11 @@ test("[parity:H4] a message waits while the pointer is on it, past its deadline,
   engine,
 }) => {
   await openVillage(page);
-  await waiting(engine);
+  const createdAt = await waiting(engine);
   await expect(card(page)).toContainText("Sends by itself in", { timeout: 15_000 });
   await card(page).locator("pre").hover();
   await expect(card(page)).toContainText("Paused while you're here");
   await expect.poll(async () => (await outbox(engine))[0]?.paused).toBe(true);
-  const { createdAt } = (await outbox(engine))[0]!;
   await expect
     .poll(() => Date.now() - createdAt, { timeout: 60_000 })
     .toBeGreaterThan((SECONDS + 6) * 1000);
@@ -150,12 +154,11 @@ test("[parity:H4] finding M7: a slow double click on Approve sends that message,
   engine,
 }) => {
   await openVillage(page);
-  await waiting(engine, ["Late invoices", "New prices"]);
+  const createdAt = await waiting(engine, ["Late invoices", "New prices"]);
   await expect(card(page)).toHaveCount(2, { timeout: 15_000 });
   // Pointed at, neither goes out by itself.
   await card(page).last().hover();
   await expect(card(page).last()).toContainText("Paused while you're here");
-  const { createdAt } = (await outbox(engine))[0]!;
   await expect.poll(() => Date.now() - createdAt).toBeGreaterThan(3_000);
   const approve = card(page).getByRole("button", { name: "Approve and send" });
   const place = await approve.last().boundingBox();
@@ -244,8 +247,7 @@ for (const [name, open] of elsewhere) {
     await open(page, engine);
     // The engine's first answer, so that the message below is a new one.
     await page.waitForResponse("**/api/agentville/agents", { timeout: 90_000 });
-    await waiting(engine);
-    const { createdAt } = (await outbox(engine))[0]!;
+    const createdAt = await waiting(engine);
     // Long before it goes, so this fails while the message can still be stopped.
     await expect(card(page)).toContainText("Sends by itself in", {
       timeout: createdAt + 15_000 - Date.now(),
@@ -383,8 +385,7 @@ test.describe("signed out", () => {
     await page.goto("/settings/general");
     const code = page.getByRole("textbox");
     await expect(code).toBeVisible({ timeout: 90_000 });
-    await waiting(engine);
-    const { createdAt } = (await outbox(engine))[0]!;
+    const createdAt = await waiting(engine);
     await expect(card(page)).toHaveCount(0);
     const file = NodeFS.readFileSync(signInFile(process.env.AVC_E2E_WEB_PORT!), "utf8");
     await code.fill(NodeFS.readFileSync(file, "utf8").trim());
