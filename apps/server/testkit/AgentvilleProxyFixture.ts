@@ -123,6 +123,8 @@ export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
               host: "127.0.0.1",
               port,
               path,
+              // The server closes a connection that asked to upgrade, so none is reused.
+              agent: false,
               method: init.method ?? "GET",
               headers: {
                 ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
