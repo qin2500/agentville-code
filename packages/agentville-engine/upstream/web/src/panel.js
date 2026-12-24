@@ -311,8 +311,8 @@ export function createPanel(app) {
       nodes.push(kul);
     } else if (hasKids) {
       // A folded team still shows its Important members, and any member waiting on a click from you
-      // (permission, question, plan), pinned under it with "↳ parent". Once answered it folds away again.
-      const pins = descendants(a).filter(d => (pinned(d) || (isPrompt(d) && !d.hidden)) && sets.keep.has(d.id) && !seen.has(d.id));
+      // (permission, question, plan) or with an unread notice, pinned under it with "↳ parent". Once answered it folds away again.
+      const pins = descendants(a).filter(d => (pinned(d) || ((isPrompt(d) || d.notice) && !d.hidden)) && sets.keep.has(d.id) && !seen.has(d.id));
       if (pins.length) {
         pins.forEach(d => seen.add(d.id));
         const pul = keyed(`tpins:${a.id}`, () => h('ul', { class: 'kids pinned' }));
@@ -641,11 +641,11 @@ export function createPanel(app) {
   // ---------- events ----------
   async function hide(a, hidden) {
     try {
-      await app.patch(a.id, { hidden: hidden ? true : null });
+      await app.patch(a.id, { hidden });
       if (hidden) {
         if (S.selected === a.id && !S.filters.showHidden) app.select(null);
         const n = (S.data?.agents || []).filter(x => x.hidden).length;
-        app.toast(`${a.name} hidden. Find it under “${n} hidden” at the top of the list.`, { label: 'Undo', run: () => app.patch(a.id, { hidden: null }).catch(e => app.toast(`Couldn't unhide — ${e.message}`)) }, 8000);
+        app.toast(`${a.name} hidden. Find it under “${n} hidden” at the top of the list.`, { label: 'Undo', run: () => app.patch(a.id, { hidden: false }).catch(e => app.toast(`Couldn't unhide — ${e.message}`)) }, 8000);
       } else app.say(`${a.name} is shown again`);
     } catch (e) {
       app.toast(saveError(e));

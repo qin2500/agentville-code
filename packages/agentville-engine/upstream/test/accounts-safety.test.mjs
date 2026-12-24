@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { spendReset } from '../server/free-reset.mjs'
 import { createAccounts, keychainStore, usageReader, ACTIVE_BACKOFF_CAP_MS, withOauth, KEYCHAIN_MAX_BYTES } from '../server/accounts.mjs'
 
 process.env.AGENTVILLE_TEST = '1'
@@ -396,4 +397,49 @@ test("writeOauthAccount holds Claude Code's ~/.claude.json.lock: waits for it, t
     assert.equal(uuidNow(), UUID.A)
     assert.ok(fs.existsSync(lock), "Claude's lock is never removed while fresh")
   } finally { t.done() }
+})
+
+test('activeUsage: `unreachable` marks an error that says nothing about the login; a refusal and an expired token are not that', async () => {
+  const now = Date.now(), live = (exp) => ({ live: JSON.stringify({ claudeAiOauth: oauth('A', 1, exp) }), slots: { A: JSON.stringify({ claudeAiOauth: oauth('A', 1, exp) }) } })
+  const read = async (exp, fetchOpts) => { const t = setup({ ...live(exp), fetchOpts }); try { return await t.accounts.activeUsage() } finally { t.done() } }
+  const ok = now + 3600e3
+  assert.equal((await read(ok, { mode: 'down' })).unreachable, true)
+  for (const status of [500, 503, 429, 404]) assert.equal((await read(ok, { usage: () => reply(status, {}) })).unreachable, true, `HTTP ${status}`)
+  assert.equal((await read(ok, { usage: () => ({ ...reply(200), json: async () => { throw new SyntaxError('<html>') } }) })).unreachable, true, 'a sign-in page')
+  for (const status of [401, 403]) assert.equal((await read(ok, { usage: () => reply(status, {}) })).unreachable, undefined, `HTTP ${status}`)
+  const expired = await read(now - 1, { mode: 'down' })
+  assert.deepEqual([expired.unreachable, expired.tokenExpiresAt], [undefined, now - 1], 'nothing was sent, so nothing is known about the network')
+  assert.equal((await read(ok, {})).unreachable, undefined)
+})
+
+test('reachable: Anthropic refusing a call without a login (401), never a regional or VPN block, a firewall, a sign-in page or an error page; no token is sent', async () => {
+  const html = (status) => ({ ...reply(status), json: async () => { throw new SyntaxError('<html>') } })
+  for (const [want, answer] of [[true, reply(401, { error: { type: 'authentication_error' } })], [true, html(401)], [false, reply(403, { type: 'error' })], [false, reply(200, {})],
+    [false, html(403)], [false, html(200)], [false, html(302)], [false, reply(503, { type: 'error' })], [false, null]]) {
+    const seen = []
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'village-reach-'))
+    try {
+      const accounts = createAccounts({ dataDir: root, claudeHome: () => root, exclusive: (fn) => fn(), poolState: async () => ({ active: false, available: false }), store: { read: async () => JSON.stringify({ claudeAiOauth: oauth('A', 1, 9e15) }), write: async () => {} },
+        fetch: async (url, opts) => { seen.push({ url: String(url), headers: opts.headers }); if (!answer) throw new TypeError('fetch failed'); return answer } })
+      assert.equal(await accounts.reachable(), want, JSON.stringify(answer))
+      assert.equal(seen.length, 1)
+      assert.ok(!JSON.stringify(seen).includes(MARK))
+    } finally { fs.rmSync(root, { recursive: true, force: true }) }
+  }
+})
+
+test('a free reset on a saved account whose login is about to expire, or on the one in use whose login Claude Code has renewed: Claude Code gets the login as it is after the check of its resets', async () => {
+  const now = Date.now(), file = (o) => JSON.stringify({ claudeAiOauth: o })
+  const window = (used) => ({ utilization: used, resets_at: new Date(now + 3600e3).toISOString() })
+  const usage = () => reply(200, { five_hour: window(100), seven_day: window(20), cedar_ember: { eligible: true, at_limit: true, grants: [{ id: 'g1', type: 'full', label: 'full', resets_total: 1, resets_left: 1, ends_at: new Date(now + 86400e3).toISOString(), clears: ['five_hour', 'seven_day'], usable_now: true }] } })
+  for (const [key, n, slotB, live] of [['B', 'new', oauth('B', 1, now + 30e3), oauth('A', 1, now + 3600e3)], ['A', 2, oauth('B', 1, now + 3600e3), oauth('A', 2, now + 3600e3)]]) {
+    const t = setup({ live: file(live), slots: { A: file(oauth('A', 1, now + 1800e3)), B: file(slotB) }, fetchOpts: { usage } })
+    try {
+      const got = []
+      const r = await spendReset({ id: UUID[key], accounts: t.accounts, bin: async () => '/bin/claude', use: async (o) => { got.push(o.oauth.refreshToken); return { outcome: 'unavailable', message: 'none', oauth: null } } })
+      assert.equal(r.outcome, 'unavailable')
+      assert.deepEqual(got, [`${MARK}rt-${key}-${n}`], 'the login from before was spent when it was renewed')
+      assert.equal(t.slot(key).claudeAiOauth.refreshToken, got[0], 'and it is the saved one')
+    } finally { t.done() }
+  }
 })

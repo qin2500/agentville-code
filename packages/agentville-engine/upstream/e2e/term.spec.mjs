@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { test, expect } from './fixtures.mjs'
-import { clearStorage, HOME, IDS, claudeId, row, clearOverrides, openMenu, prepareHome, startServer, nextPort, tmpDir, teamView } from './helpers.mjs'
+import { clearStorage, HOME, IDS, claudeId, row, clearOverrides, openMenu, prepareHome, startServer, nextPort, tmpDir, teamView, clickActing, villagerPoint } from './helpers.mjs'
 
 const ID = claudeId('leadBlocked') // "DB Lead", a background job → `claude attach <short>`
 const OTHER = claudeId('leadCi') // "CI Lead", also a job
@@ -125,11 +125,7 @@ test('double-clicking a villager opens it in the built-in terminal', async ({ pa
   test.skip(testInfo.project.name === 'mobile', 'desktop layout')
   await page.locator('#cv').focus()
   for (let i = 0; i < 3 && (await page.evaluate(() => window.villageDebug().zoom)) < 2; i++) await page.keyboard.press('+')
-  // Screen position of the agent's sprite, from the debug view (world px -> canvas CSS px).
-  const pt = await page.evaluate((id) => {
-    const d = window.villageDebug(), h = d.hits.find((x) => x.id === id), v = d.view, cv = document.getElementById('cv').getBoundingClientRect()
-    return h && { x: cv.left + (h.x + h.w / 2 - v.vx) * v.k * v.px, y: cv.top + (h.y + h.h / 2 - v.vy) * v.k * v.px }
-  }, ID)
+  const pt = await villagerPoint(page, ID) // waits until the new zoom is drawn: a click measured on the picture before it misses
   expect(pt, 'the agent is on screen').toBeTruthy()
   await page.mouse.dblclick(pt.x, pt.y)
   await expect(page.locator('#stage')).toBeVisible()
@@ -188,7 +184,7 @@ test('Pop out ends the embedded attach first, then opens the same command; the v
   await openMenu(page, ID)
   await enter(page)
   const before = windows().length
-  await page.locator('#stage [data-tact="popout"]').click()
+  await clickActing(page.locator('#stage [data-tact="popout"]'))
   await expect(page.locator('#toast')).toContainText('Opened DB Lead in Kitty')
   await expect(page.locator('#stage')).toBeHidden()
   const opened = windows().slice(before)
@@ -291,7 +287,7 @@ test('Shift+Enter types a new line (ESC CR, as Claude Code expects); Enter still
     ws.onMessage((m) => { if (typeof m === 'string') { try { const j = JSON.parse(m); if (j.type === 'input') sent.push(j.data) } catch {} } server.send(m) })
     server.onMessage((m) => ws.send(m))
   })
-  await inspect(page, ID)
+  await openMenu(page, ID)
   await enter(page)
   sent.length = 0
   await page.keyboard.type('one')
@@ -346,7 +342,7 @@ test('a process that exits shows Start again; coming back does not restart it, t
   // Start again still works too.
   await typeLine(page, 'exit')
   await expect(status(page)).toHaveText('Process exited (code 7) — Start again')
-  await page.locator('#stage [data-tact="reconnect"]').click()
+  await clickActing(page.locator('#stage [data-tact="reconnect"]'))
   await expect(status(page)).toHaveText('Attached')
   await expect.poll(starts).toBe(n + 2)
   expect(await termFocused(page)).toBe(true) // the button gives the keyboard back

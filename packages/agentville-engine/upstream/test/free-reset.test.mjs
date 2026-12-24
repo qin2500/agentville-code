@@ -54,6 +54,23 @@ test('pickReset: a 5-hour-only reset is no use to a weekly-out account', () => {
   assert.equal(pickReset({ accounts: [acct('f', 100, 40, [five])], now: NOW }).id, 'f')
 })
 
+test('pickReset: where every model in use is out, only a grant that names their windows, and every other one that is out', () => {
+  const g = (...clears) => [grant({ clears })], pick = (a) => pickReset({ accounts: [a], now: NOW })?.id
+  const opus = { modelsOut: ['opus'] }
+  assert.equal(pick(acct('a', 10, 40, g('five_hour', 'seven_day', 'seven_day_opus'), opus)), 'a')
+  assert.equal(pick(acct('a', 10, 40, g('seven_day_opus'), opus)), 'a')
+  assert.equal(pick(acct('a', 10, 40, g('five_hour', 'seven_day'), opus)), undefined)
+  assert.equal(pick(acct('a', 10, 40, g(), opus)), undefined, 'it says nothing')
+  assert.equal(pick(acct('a', 10, 99, g('seven_day_opus'), opus)), undefined, 'the week is out too')
+  assert.equal(pick(acct('a', 10, 99, g('five_hour', 'seven_day'), opus)), undefined, 'the week alone lets nobody work')
+  assert.equal(pick(acct('a', 10, 40, g('seven_day_opus'), { modelsOut: ['opus', 'sonnet'] })), undefined)
+  assert.equal(pick(acct('a', 10, 40, g('seven_day_overage_included'), { modelsOut: ['fable'] })), 'a')
+  // As the real ones read: one full reset and one for a model.
+  const full = g('seven_day', 'seven_day_overage_included', 'seven_day_oauth_apps', 'seven_day_cowork')
+  assert.deepEqual([['fable'], ['opus'], ['sonnet'], ['fable', 'opus']].map((modelsOut) => pick(acct('a', 10, 40, full, { modelsOut }))), ['a', undefined, undefined, undefined])
+  assert.deepEqual([pick(acct('a', 10, 99, full)), pick(acct('a', 100, 40, full)), pick(acct('a', 10, 99, g('seven_day_overage_included')))], ['a', undefined, undefined])
+})
+
 test('pickReset: same deadline, the account furthest from freeing up by itself goes first', () => {
   const a = acct('five-out', 100, 50), b = acct('week-out', 10, 99)
   assert.equal(pickReset({ accounts: [a, b], now: NOW }).id, 'week-out')
@@ -111,12 +128,29 @@ test('spendReset: Claude Code says used but Anthropic does not show it yet -> un
   const accounts = fakeAccounts({ readings: [acct('a', 10, 99), acct('a', 10, 99)] })
   const r = await spendReset({ id: 'a', accounts, use: async () => ({ outcome: 'used', message: 'Reset used', oauth: null }), bin: async () => '/bin/claude' })
   assert.equal(r.outcome, 'unconfirmed')
+  assert.match(r.message, /ran the reset/)
+})
+
+test('spendReset: nobody knows whether it was used -> unconfirmed, and no word that it ran', async () => {
+  const use = async () => ({ outcome: 'unconfirmed', message: 'It may have been used', oauth: null })
+  const r = await spendReset({ id: 'a', accounts: fakeAccounts({ readings: [acct('a', 10, 99), acct('a', 10, 99)] }), use, bin: async () => '/bin/claude' })
+  assert.deepEqual([r.outcome, r.message], ['unconfirmed', 'It may have been used'])
+  const seen = await spendReset({ id: 'a', accounts: fakeAccounts({ readings: [acct('a', 10, 99), acct('a', 0, 0, null)] }), use, bin: async () => '/bin/claude' })
+  assert.equal(seen.outcome, 'used', 'the usage shows it')
 })
 
 test('spendReset: nothing used is reported in Claude Code\'s words', async () => {
   const accounts = fakeAccounts({ readings: [acct('a', 10, 99), acct('a', 10, 99)] })
   const r = await spendReset({ id: 'a', accounts, use: async () => ({ outcome: 'unavailable', message: 'Claude Code says no reset is available right now', oauth: null }), bin: async () => '/bin/claude' })
   assert.deepEqual([r.outcome, r.message], ['unavailable', 'Claude Code says no reset is available right now'])
+})
+
+test('spendReset: the check of its resets renews the login: Claude Code gets the new one', async () => {
+  const accounts = fakeAccounts({ readings: [acct('a', 10, 99), acct('a', 0, 0, null)] }), read = accounts.readingFor, given = []
+  let login = { accessToken: 'old', refreshToken: 'spent' }
+  Object.assign(accounts, { slotLogin: async () => login, readingFor: async () => { login = { accessToken: 'new', refreshToken: 'good' }; return read() } })
+  await spendReset({ id: 'a', accounts, use: async (o) => { given.push(o.oauth); return { outcome: 'used', message: '', oauth: null } }, bin: async () => '/bin/claude' })
+  assert.deepEqual(given, [{ accessToken: 'new', refreshToken: 'good' }])
 })
 
 test('spendReset: no grant, no login, unknown account or no claude: nothing is run', async () => {
