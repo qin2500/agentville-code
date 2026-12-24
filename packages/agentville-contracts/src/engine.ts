@@ -49,9 +49,19 @@ export const EngineInfo = Schema.Struct({
 });
 export type EngineInfo = typeof EngineInfo.Type;
 
+/** What has the engine's port when no engine answers there; `name` and `pid` as far as known. */
+export const EnginePortHolder = Schema.Struct({
+  port: Schema.Number,
+  name: Schema.NullOr(Schema.String),
+  pid: Schema.NullOr(Schema.Number),
+});
+export type EnginePortHolder = typeof EnginePortHolder.Type;
+
 /** `GET /api/agentville/_status`, served by the Agentville Code server rather than the engine. */
 export const EngineStatus = Schema.Struct({
   engine: Schema.NullOr(EngineInfo),
   health: Schema.Literals(["ok", "refused", "down"]),
+  /** Only without an `engine`: always while `refused`, and while `down` if something listens. */
+  portHolder: Schema.optionalKey(EnginePortHolder),
 });
 export type EngineStatus = typeof EngineStatus.Type;

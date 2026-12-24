@@ -1372,6 +1372,16 @@ it.live(
         );
         expect(body.health, JSON.stringify(options)).toBe("refused");
         expect(body.engine === null, JSON.stringify(options)).toBe(!engine);
+        // Only another program is named: an engine says itself why it doesn't run.
+        expect(body.portHolder, JSON.stringify(options)).toEqual(
+          engine
+            ? undefined
+            : {
+                port: Number(new URL(fixture.engine.origin).port),
+                name: expect.any(String),
+                pid: process.pid,
+              },
+        );
       }
     }),
 );
@@ -1389,6 +1399,29 @@ it.live("reports down and answers 503 when nothing listens, and never starts an 
     expect(proxied.status).toBe(503);
     expect(JSON.parse(proxied.body).health).toBe("down");
     expect(yield* Effect.promise(() => isListening(port))).toBe(false);
+  }),
+);
+
+it.live("names a program that has the port and never answers", () =>
+  Effect.gen(function* () {
+    const silent = yield* Effect.acquireRelease(
+      Effect.promise(
+        () =>
+          new Promise<NodeNet.Server>((resolve) => {
+            const server = NodeNet.createServer().listen(0, "127.0.0.1", () => resolve(server));
+          }),
+      ),
+      (server) => Effect.sync(() => server.close()),
+    );
+    const { port } = silent.address() as NodeNet.AddressInfo;
+    const { issue, send } = yield* makeFixture({ engineUrl: `http://127.0.0.1:${port}` });
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    const status = yield* send("/api/agentville/_status", { token: session.token });
+    expect(JSON.parse(status.body)).toEqual({
+      engine: null,
+      health: "down",
+      portHolder: { port, name: expect.any(String), pid: process.pid },
+    });
   }),
 );
 

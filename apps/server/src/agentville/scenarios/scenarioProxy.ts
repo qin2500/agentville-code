@@ -26,6 +26,7 @@ import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
+import * as PortHolder from "../../process/portHolder.ts";
 import * as AgentvilleEngine from "../AgentvilleEngine.ts";
 import * as AgentvilleProxy from "../AgentvilleProxy.ts";
 import { type Call, type Scenario, type ScenarioOptions, startScenario } from "./engineHarness.ts";
@@ -66,6 +67,7 @@ const proxyCall = Effect.fn("proxyCall")(function* (engineUrl: string) {
       Layer.provideMerge(
         AgentvilleEngine.layerWithBaseUrl(engineUrl).pipe(Layer.provide(FetchHttpClient.layer)),
       ),
+      Layer.provide(PortHolder.layer.pipe(Layer.provide(NodeServices.layer))),
       Layer.provideMerge(layerAuth),
       Layer.provide(layerConfig),
       Layer.provideMerge(FetchHttpClient.layer),

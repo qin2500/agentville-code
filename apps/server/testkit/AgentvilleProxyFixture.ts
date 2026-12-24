@@ -30,6 +30,7 @@ import * as ServerEnvironment from "../src/environment/ServerEnvironment.ts";
 import * as ServerHttp from "../src/http.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 import * as ManagedPolicy from "../src/policy/ManagedPolicy.ts";
+import * as PortHolder from "../src/process/portHolder.ts";
 
 export const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
   AuthOrchestrationOperateScope,
@@ -74,6 +75,7 @@ export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
       Layer.provideMerge(
         AgentvilleEngine.layerWithBaseUrl(engineUrl).pipe(Layer.provide(FetchHttpClient.layer)),
       ),
+      Layer.provide(PortHolder.layer.pipe(Layer.provide(NodeServices.layer))),
       Layer.provideMerge(layerAuth),
       Layer.provide(
         Layer.effect(

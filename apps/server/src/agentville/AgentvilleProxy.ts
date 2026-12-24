@@ -13,6 +13,7 @@ import {
   AuthTerminalReadScope,
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
+import type { EngineStatus } from "@t3tools/agentville-contracts";
 import type { ServerAuthSessionMethod } from "@t3tools/contracts";
 import { AGENTVILLE_API_PREFIX } from "@t3tools/shared/agentvilleHumanActions";
 import * as Mac from "effect/crypto/Mac";
@@ -44,6 +45,7 @@ import { deriveAuthClientMetadata } from "../auth/utils.ts";
 import { upstreamWebSocketConstructor } from "../device/DeviceHubProxy.ts";
 import * as ServerConfig from "../config.ts";
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
+import * as PortHolder from "../process/portHolder.ts";
 import { requestUrl } from "../requestUrl.ts";
 import * as AgentvilleEngine from "./AgentvilleEngine.ts";
 import { AGENTVILLE_VIA, AGENTVILLE_VIA_HEADER, ARTIFACT_VIEW_PREFIX } from "./config.ts";
@@ -594,6 +596,17 @@ const makeProxyHandler = (
   });
 };
 
+/** An engine can't say that its port is taken, because it would say so on that port. */
+const withPortHolder = Effect.fnUntraced(function* (status: EngineStatus, baseUrl: string) {
+  const port = Number(new URL(baseUrl).port || 80);
+  const holder = yield* (yield* PortHolder.PortHolders).find(port);
+  if (holder === null && status.health === "down") return status;
+  return {
+    ...status,
+    portHolder: { port, name: holder?.name ?? null, pid: holder?.pid ?? null },
+  } satisfies EngineStatus;
+});
+
 const statusHandler = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   if (!isLocalClientRequest(request)) return refuseRemote();
@@ -601,7 +614,10 @@ const statusHandler = Effect.gen(function* () {
   if (Option.isNone(session)) return refuseRemote();
   const engine = yield* AgentvilleEngine.AgentvilleEngine;
   const status = yield* engine.status;
-  return HttpServerResponse.jsonUnsafe(status, { headers: { "cache-control": "no-store" } });
+  return HttpServerResponse.jsonUnsafe(
+    status.engine === null ? yield* withPortHolder(status, engine.baseUrl) : status,
+    { headers: { "cache-control": "no-store" } },
+  );
 });
 
 const artifactHandler = Effect.gen(function* () {
@@ -637,8 +653,13 @@ export const routesLayer = Layer.unwrap(
     const engine = yield* AgentvilleEngine.AgentvilleEngine;
     const { desktopHumanSecretHash } = yield* ServerConfig.ServerConfig;
     const withEngine = Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine);
+    const portHolders = yield* PortHolder.PortHolders;
     return Layer.mergeAll(
-      HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler)),
+      HttpRouter.add(
+        "GET",
+        AGENTVILLE_STATUS_PATH,
+        withEngine(statusHandler).pipe(Effect.provideService(PortHolder.PortHolders, portHolders)),
+      ),
       HttpRouter.add(
         "*",
         `${AGENTVILLE_ROUTE_PREFIX}/*`,
