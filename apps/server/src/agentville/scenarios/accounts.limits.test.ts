@@ -124,28 +124,29 @@ describe.skipIf(isWindows)("running out of usage, through the proxy", () => {
         "the pause",
         async () => {
           const info = await s.call("GET", "/usage-pause");
-          return info.state === "paused" && texts(s, TWO).length > 0 && info;
+          return info.state === "paused" && texts(s, ONE).length > 0 && info;
         },
         { within: 10 * MINUTE },
       );
       expect(paused.agents).toHaveLength(2);
       expect(Math.abs(paused.until - s.accounts.B!.fiveResetsAt)).toBeLessThan(MINUTE);
-      for (const id of [ONE, TWO])
-        expect(texts(s, id)[0]).toMatch(/^Agentville: usage is out on every Claude account\./);
+      expect(texts(s, ONE)[0]).toMatch(/^Agentville: usage is out on every Claude account\./);
       const acted = await s.call("GET", "/acted-stops");
       expect(
         acted.entries.filter((entry: { action: string }) => entry.action === "checkpoint"),
-      ).toHaveLength(2);
+      ).toEqual([expect.objectContaining({ jobId: ONE })]);
 
       await letRun(s, 30 * MINUTE);
       expect(texts(s, ONE)).toHaveLength(1); // told once, not every minute
+      expect(texts(s, TWO)).toEqual([]); // it stands still already, and could only be refused again
 
       await s.until(
         "the resume",
         async () => (await s.call("GET", "/usage-pause")).state === "running",
         { within: HOUR },
       );
-      for (const id of [ONE, TWO]) expect(texts(s, id).slice(1)).toEqual([RESUME]);
+      expect(texts(s, ONE).slice(1)).toEqual([RESUME]);
+      expect(texts(s, TWO)).toEqual([RESUME]);
       const [first, second] = [ONE, TWO]
         .map((id) => s.job(id).messages.at(-1)!.at)
         .sort((a, b) => a - b);

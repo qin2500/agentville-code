@@ -209,7 +209,13 @@ NodeChildProcess.execFile[NodeUtil.promisify.custom] = (file, args = [], options
       error ? reject(Object.assign(error, { stdout, stderr })) : resolve({ stdout, stderr }),
     ),
   );
-for (const name of ["spawn", "spawnSync", "execFileSync"])
+NodeChildProcess.spawnSync = (file, args = [], options = {}) => {
+  if (inside(file)) return originals.spawnSync(file, args, options);
+  const input = String(options.input ?? "");
+  const { code, stdout } = runTool(NodePath.basename(String(file)), args.map(String), input);
+  return { status: code, signal: null, stdout, stderr: "" };
+};
+for (const name of ["spawn", "execFileSync"])
   NodeChildProcess[name] = (file, ...rest) => {
     if (inside(file)) return originals[name](file, ...rest);
     throw refuse(name, file);
