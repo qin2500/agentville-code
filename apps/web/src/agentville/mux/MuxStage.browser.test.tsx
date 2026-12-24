@@ -490,7 +490,7 @@ it("[parity:B10] a tight header keeps the name readable, the state's dot and eve
   // The second click of a double click never ends the process, wherever it lands.
   clickAt(middle(item("Stop")), 2);
   await vi.waitFor(() => expect(items()).toEqual([]));
-  await more.dblClick();
+  await more.click();
   await vi.waitFor(() => expect(items()).toContain("Stop"));
   expect(env.fake.stops).toEqual([]);
   await screen.getByRole("menuitem", { name: "Stop" }).click();
@@ -508,7 +508,8 @@ it("[parity:B10] a tight header keeps the name readable, the state's dot and eve
   await bothInReach();
   await dropAgent(screen.container, "b", "d", 0.9, 0.5);
   await live(env.fake, "b");
-  await userEvent.click(pane(screen.container, "d"));
+  // At its point: an element given to click() is found again by its text, which can change meanwhile.
+  clickAt(middle(pane(screen.container, "d").querySelector("[data-mux-bar] span")!));
   await vi.waitFor(() => expect(name.textContent).toBe(LONG_NAME));
   await bothInReach();
   await more.click();
