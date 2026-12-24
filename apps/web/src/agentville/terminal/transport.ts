@@ -55,7 +55,7 @@ export interface HttpTerminalTransportOptions {
   readonly httpBase: string;
   /** The same for sockets: `ws://…/api/agentville`. */
   readonly wsBase: string | (() => Promise<string> | string);
-  readonly fetch?: Fetch;
+  readonly fetch: Fetch;
   /** Extra socket query parameters (a T3 media ticket), fetched for every connect. */
   readonly socketQuery?: () => Promise<Record<string, string>>;
   readonly createSocket?: (url: string) => TerminalSocket;
@@ -74,7 +74,7 @@ export function createHttpTerminalTransport(
   options: HttpTerminalTransportOptions,
 ): TerminalTransport {
   const base = options.httpBase.replace(/\/+$/, "");
-  const send: Fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const send = options.fetch;
   const path = (agentId: string, rest = "") => `${base}/term/${encodeURIComponent(agentId)}${rest}`;
 
   const request = async (url: string, init: RequestInit) => {
@@ -149,6 +149,7 @@ export function pageTerminalTransport(): TerminalTransport {
   if (!isElectron) {
     return createHttpTerminalTransport({
       httpBase: ENGINE_PATH,
+      fetch: engineFetch,
       wsBase: () =>
         `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${ENGINE_PATH}`,
     });

@@ -22,7 +22,12 @@ export function engine() {
     return original(url, init);
   });
   // A store of its own, so no test starts from the previous test's snapshot.
-  const store = createAgentsStore({ client: createEngineClient({ baseUrl: "/api/agentville" }) });
+  const store = createAgentsStore({
+    client: createEngineClient({
+      baseUrl: "/api/agentville",
+      fetch: (path, init) => window.fetch(path, init),
+    }),
+  });
   const id = (name: string) => payload.agents.agents.find((a) => a.name === name)!.id;
   return { payload, polls, store, id, [Symbol.dispose]: () => request.mockRestore() };
 }

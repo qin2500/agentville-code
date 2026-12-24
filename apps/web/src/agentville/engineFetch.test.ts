@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 // Compiled here, before any test's time limit starts: the first import is slow on a busy machine.
+import "./accounts/api";
 import "./engineFetch";
 import "./panel/api";
 import "./terminal/transport";
@@ -103,6 +104,19 @@ describe("engineFetch", () => {
       ]);
     },
   );
+
+  it.each(["app", "browser"] as const)("reaches the accounts from the %s", async (where) => {
+    const { addresses, asked } = await load(where);
+    const { accountsApi } = await import("./accounts/api");
+    await accountsApi.getUsage(true);
+    await accountsApi.patchAccount("acct-1", { label: "Work" });
+    const server = "http://127.0.0.1:3773/api/agentville/accounts";
+    const usage = server + "/usage?fresh=1";
+    expect(addresses).toEqual(where === "app" ? [usage] : [usage, server + "/acct-1"]);
+    expect(asked.map(({ method, path }) => method + path)).toEqual(
+      where === "app" ? ["PATCH/accounts/acct-1"] : [],
+    );
+  });
 
   it("never sends a person's decision as an ordinary request because of a query", async () => {
     const { engineFetch, fetched, asked } = await load("app");

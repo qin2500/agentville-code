@@ -479,6 +479,15 @@ try {
   await search("a+b & c?");
   await read("/search", { q: "a+b & c?" });
   await search("");
+  const accountsButton = `document.querySelector("[data-acct-trigger]")`;
+  await village.evaluate(`${accountsButton}.click()`);
+  // The menu shows this group once it has the engine's list, and a message until then.
+  await until("the account list", () =>
+    village.evaluate(
+      `document.querySelector("[data-acct-menu-pop] [data-provider=claude]") !== null || undefined`,
+    ),
+  );
+  await village.evaluate(`${accountsButton}.click()`);
   const nextTab = await attach(await target("webview", `${siteUrl}/next`));
   await until(
     "the second tab's page",
