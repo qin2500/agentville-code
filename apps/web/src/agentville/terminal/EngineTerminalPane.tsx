@@ -11,6 +11,7 @@ import type { TerminalFindMatch } from "@t3tools/terminal-ghostty/surface";
 
 import { Button } from "../../components/ui/button";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { isEditableFocused } from "../../lib/editableFocus";
 import { cn } from "../../lib/utils";
 import type { TerminalHandle } from "./handle";
 import { acquireTerminal, releaseTerminal } from "./registry";
@@ -22,6 +23,8 @@ export interface EngineTerminalPaneProps {
   readonly name: string;
   /** Give the terminal the keyboard whenever this turns true. */
   readonly focused?: boolean;
+  /** A new one gives it the keyboard again; not `asked`, only if no text field or dialog has it. */
+  readonly turn?: { readonly asked: boolean };
   /** Shift+Esc. The session keeps running. */
   readonly onClose?: () => void;
   /** A click or the keyboard landed in this pane. */
@@ -39,10 +42,18 @@ interface FindState {
   readonly active: number;
 }
 
+/** A text field or a dialog has the keyboard. A terminal's own field is not one. */
+function keyboardTaken() {
+  const active = document.activeElement;
+  if (!active || active.closest("[data-agentville-terminal]")) return false;
+  return isEditableFocused(active) || active.closest('[role$="dialog"], dialog') !== null;
+}
+
 export function EngineTerminalPane({
   agentId,
   name,
   focused = false,
+  turn,
   onClose,
   onFocus,
   onKey,
@@ -86,13 +97,13 @@ export function EngineTerminalPane({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the keyboard to the imperative Ghostty surface when the pane becomes focused
   useEffect(() => {
     if (!handle || !focused) return;
-    handle.focus();
+    if (!turn || turn.asked || !keyboardTaken()) handle.focus();
     // A (re-)attach gives the keyboard back unless something else in the page took it.
     return handle.session.on("attached", () => {
       const active = document.activeElement;
       if (!active || active === document.body || handle.element.contains(active)) handle.focus();
     });
-  }, [handle, focused]);
+  }, [handle, focused, turn]);
 
   const runFind = (query: string, direction: 1 | -1, incremental: boolean) => {
     const terminal = handle?.terminal;
