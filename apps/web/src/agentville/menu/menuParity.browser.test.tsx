@@ -133,7 +133,7 @@ describe("agent menu", () => {
       openAgentMenu("prs", { x: 10, y: 10 });
       await vi.waitFor(() => expect(menu()?.querySelectorAll("[data-av-pr]")).toHaveLength(4));
       for (const chip of menu().querySelectorAll("[data-av-pr]")) {
-        const { ratio, text } = lowestContrast(chip);
+        const { ratio, text } = await lowestContrast(chip);
         expect(ratio, text!).toBeGreaterThan(4.5);
       }
     },

@@ -304,6 +304,7 @@ export function AgentTree({
                   data-av-tnode=""
                   data-bucket={a?.bucket}
                   data-severity={severity}
+                  data-has-color={color ? "true" : undefined}
                   draggable={terminalOpen && !!a}
                   onDragStart={(e) => a && setAgentDragData(e.dataTransfer, a.id)}
                   aria-level={row.level}

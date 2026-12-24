@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import TopbarCounters from "../topbar/counters";
+import { AgentRow } from "./AgentRow";
 import { AgentvillePanel } from "./AgentvillePanel";
 import { inTheme, lowestContrast } from "./contrast.fixture";
 import {
@@ -14,6 +15,7 @@ import {
   resetPanelState,
   type MockAgentsStore,
 } from "./fixtures";
+import { AGENT_COLOR } from "./model";
 import { AgentsStoreContext, usePanelStore } from "./panelStore";
 import "../../index.css";
 
@@ -497,26 +499,58 @@ describe("AgentvillePanel and TopbarCounters", () => {
   });
 
   it.each(["light", "dark"] as const)(
-    "keeps every word on a row in trouble readable in the %s theme",
+    "keeps every word readable on a row of any state and colour, with a notice or without, in the %s theme",
     async (theme) => {
-      resetPanelState("docked");
       using _theme = inTheme(theme);
-      const store = createMockAgentsStore({
-        snapshot: makeSnapshot(buildFleetAgents()),
-        error: null,
-        updatedAt: FIXTURE_NOW,
-      });
-      await using screen = await render(<TestShell store={store} />, { router: false }); // Contrast test needs no router.
-      const rows = [
-        ...screen.container.querySelectorAll('#list [data-av-row][data-bucket="stalled"]'),
-      ];
-      expect(rows.map((row) => row.getAttribute("data-severity"))).toEqual(
-        expect.arrayContaining(["error", "prompt"]),
+      await page.viewport(1600, 1000);
+      const states: Record<string, Partial<Agent>> = {
+        error: { bucket: "stalled", severity: "error" },
+        prompt: { bucket: "stalled", severity: "attention", prompt: "permission" },
+        stalled: { bucket: "stalled", severity: "attention" },
+        waiting: { bucket: "waiting" },
+        building: { bucket: "building" },
+        resting: { bucket: "resting" },
+      };
+      const notice = { title: "Ready to review", message: "Ready to review", at: 1, count: 2 };
+      const rows = [notice, null].flatMap((given) =>
+        ["", ...Object.keys(AGENT_COLOR)].flatMap((color) =>
+          Object.entries(states).map(([state, agent]) =>
+            makeAgent({
+              ...agent,
+              id: `${state} ${color}${given ? " with a notice" : ""}`,
+              color: color || null,
+              notice: given,
+              since: FIXTURE_NOW - 60 * MIN_MS,
+              changes: { added: 1, removed: 1, files: 1 },
+            }),
+          ),
+        ),
       );
-      for (const row of rows) {
-        const { ratio, text } = lowestContrast(row);
-        expect(ratio, text!).toBeGreaterThan(4.5);
-      }
+      await using screen = await render(
+        <div data-av-panel="" className="grid w-screen grid-cols-6 bg-card">
+          {rows.map((agent) => (
+            <div key={agent.id} className="relative">
+              <AgentRow
+                agent={agent}
+                parent={null}
+                serverTime={FIXTURE_NOW}
+                dup="a1b2"
+                selected={false}
+                compact={false}
+                wide
+                showChips
+                onSelect={vi.fn()}
+              />
+            </div>
+          ))}
+        </div>,
+        { router: false }, // Contrast test needs no router.
+      );
+      const { ratio, text, element } = await lowestContrast(
+        screen.container.querySelector("[data-av-panel]")!,
+      );
+      const row = element.closest("[data-av-row]")?.getAttribute("data-agent-id");
+      expect(ratio, `${row}: ${text}`).toBeGreaterThan(4.5);
     },
   );
 

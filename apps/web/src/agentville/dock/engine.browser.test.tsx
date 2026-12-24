@@ -195,7 +195,7 @@ it("[parity:C13] a tagged ship opens its own PR in the live dock sheet", async (
   expect(dialog.textContent).toContain("Checks failing");
   for (const theme of ["light", "dark"] as const) {
     using _theme = inTheme(theme);
-    const { ratio, text } = lowestContrast(dialog);
+    const { ratio, text } = await lowestContrast(dialog);
     expect(ratio, `${theme}: ${text}`).toBeGreaterThan(4.5);
   }
 });

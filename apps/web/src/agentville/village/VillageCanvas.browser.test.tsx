@@ -73,7 +73,7 @@ it("[parity:C14] [parity:C15] renders visible Replay agents on /village, pauses 
   });
   for (const theme of ["light", "dark"] as const) {
     using _theme = inTheme(theme);
-    expect(lowestContrast(tag).ratio, theme).toBeGreaterThan(4.5);
+    expect((await lowestContrast(tag)).ratio, theme).toBeGreaterThan(4.5);
   }
   usePanelStore.getState().selectAgent(null);
   const labels = canvas.parentElement!.querySelector("button[aria-pressed]")!;

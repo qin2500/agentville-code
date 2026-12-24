@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { inTheme, lowestContrast } from "../panel/contrast.fixture";
 import { AgentTree } from "./AgentTree";
@@ -72,13 +73,18 @@ it("draws the chart: boss over leads, orthogonal connectors, Solo last, age on c
 });
 
 it("shows each card's state by icon, edge and words, and tints the ones in trouble", async () => {
+  await page.viewport(1600, 900);
   await using t = await open(1600);
   t.fake.payload.agents.agents.push({
     ...t.fake.payload.agents.agents.find((a) => a.name === "DB Lead")!,
     id: "asks",
     name: "Asks",
     prompt: "permission",
+    color: "red",
   } as never);
+  // An agent's own colour tints its card at the right, where a long age ends.
+  for (const agent of t.fake.payload.agents.agents)
+    if (/^(CI|API|Docs) Lead$/.test(agent.name)) Object.assign(agent, { color: "red", since: 0 });
   await vi.waitFor(() => expect(t.card("Asks")).not.toBeNull(), wait);
   t.card("Big Boss")!.querySelector<HTMLElement>("button[aria-expanded]")!.click();
   await vi.waitFor(() => expect(t.card("Docs Lead")).not.toBeNull());
@@ -122,7 +128,7 @@ it("shows each card's state by icon, edge and words, and tints the ones in troub
   for (const theme of ["light", "dark"] as const) {
     using _theme = inTheme(theme);
     for (const name of names) {
-      const { ratio, text } = lowestContrast(t.card(name)!);
+      const { ratio, text } = await lowestContrast(t.card(name)!);
       expect(ratio, `${name}, ${theme}: ${text}`).toBeGreaterThan(4.5);
     }
   }

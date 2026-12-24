@@ -131,10 +131,15 @@
 [data-av-row][data-notice="true"] {
   background: var(--av-notice-bg);
   border-left-color: var(--av-notice);
+  /* The row is dark in every theme, so its quiet text and chips can't follow the theme. */
+  --contrast-muted-foreground: #a9cccb;
+  --muted: rgb(255 255 255 / 0.1);
 }
 
-/* The app's muted text is as low as 4:1 on these tints in the light theme. */
-:is([data-av-row], [data-av-tnode])[data-bucket="stalled"]:not([data-notice="true"]) {
+/* The app's muted text is as low as 3.7:1 on these tints in the light theme. */
+:is([data-av-row], [data-av-tnode]):is([data-bucket="stalled"], [data-has-color="true"]):not(
+    [data-notice="true"]
+  ) {
   --contrast-muted-foreground: var(--av-tint-muted);
 }
 
@@ -143,15 +148,15 @@
   box-shadow: inset 0 0 0 1px var(--agent-color, var(--av-focus));
 }
 
-[data-av-row][data-has-color="true"][data-bucket="stalled"] {
+[data-av-row][data-has-color="true"][data-bucket="stalled"]:not([data-notice="true"]) {
   background: linear-gradient(to right, var(--av-stalled-bg) 35%, transparent 55%);
 }
 
-[data-av-row][data-has-color="true"][data-severity="error"] {
+[data-av-row][data-has-color="true"][data-severity="error"]:not([data-notice="true"]) {
   background: linear-gradient(to right, var(--av-error-bg) 35%, transparent 55%);
 }
 
-[data-av-row][data-has-color="true"][data-severity="prompt"] {
+[data-av-row][data-has-color="true"][data-severity="prompt"]:not([data-notice="true"]) {
   background: linear-gradient(to right, var(--av-prompt-bg) 35%, transparent 55%);
 }
 
