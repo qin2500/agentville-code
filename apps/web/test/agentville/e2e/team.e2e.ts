@@ -12,6 +12,7 @@ import {
   expect,
   IDS,
   openVillage,
+  reload,
   row,
   test,
   upstreamModule,
@@ -123,7 +124,7 @@ test("docked Team starts folded under Crowns; carets open a level and survive a 
     Math.round((await row(page, id).locator('[data-av-px="role"]').boundingBox())!.x);
   expect(await x(lead)).toBe(await x(claudeId("leadBlocked")));
 
-  await page.reload();
+  await reload(page);
   await expect(row(page, sub("worker"))).toBeVisible();
   await page.locator('[data-act="collapseall"]').click();
   await expect(row(page, lead)).toHaveCount(0);
@@ -150,7 +151,7 @@ test("opens full on Team the first time; panel mode and view per mode stick acro
   await expect(panel(page)).toHaveAttribute("data-av-panel", "collapsed");
   await page.locator("#btn-expand").click();
   await expect(panel(page)).toHaveAttribute("data-av-panel", "docked");
-  await page.reload();
+  await reload(page);
   await expect(panel(page)).toHaveAttribute("data-av-panel", "docked");
   await body.press("f");
   await expect(panel(page)).toHaveAttribute("data-av-panel", "full");
@@ -158,7 +159,7 @@ test("opens full on Team the first time; panel mode and view per mode stick acro
   await pressed(page, "tree");
   await body.press("v");
   await pressed(page, "models");
-  await page.reload();
+  await reload(page);
   await expect(panel(page)).toHaveAttribute("data-av-panel", "full");
   await pressed(page, "models");
   await body.press("Escape");

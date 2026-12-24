@@ -11,6 +11,7 @@ import {
   expect,
   IDS,
   openVillage,
+  reload,
   row,
   SECRET,
   test,
@@ -46,7 +47,7 @@ test("Tree draws the engine's hierarchy, folds resting reports and is remembered
   await expect(item(page, claudeId("soloOld"))).toBeVisible();
   await page.getByRole("button", { name: "Collapse to live" }).click();
   await expect(item(page, claudeId("soloOld"))).toHaveCount(0);
-  await page.reload();
+  await reload(page);
   await expect(item(page, claudeId("boss"))).toBeVisible();
   await expect(page.locator("#view-tree")).toHaveAttribute("aria-pressed", "true");
 });
