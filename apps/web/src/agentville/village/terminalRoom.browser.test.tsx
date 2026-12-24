@@ -73,7 +73,12 @@ async function open(view: PanelView, panel: number, width: number, height: numbe
     inView,
     /** The last of them once the list is scrolled down a little. */
     async low() {
+      // The menu closes when it hears of a scrolling outside it, so not of this one.
+      const heard = new Promise((resolve) =>
+        port().addEventListener("scroll", resolve, { once: true }),
+      );
       port().scrollTop = 200;
+      await heard;
       return vi.waitFor(() => {
         expect(port().scrollTop).toBe(200);
         const last = inView().at(-1)!;
