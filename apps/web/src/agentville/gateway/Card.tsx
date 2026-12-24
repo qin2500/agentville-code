@@ -255,7 +255,7 @@ export function Card({
                 type="button"
                 data-hold=""
                 className={cn(
-                  "grid *:[grid-area:1/1]",
+                  "relative",
                   onHold
                     ? "cursor-default text-muted-foreground"
                     : !holdable && "invisible in-data-folded:hidden",
@@ -266,8 +266,9 @@ export function Card({
                 <span className={onHold ? "invisible" : undefined}>
                   <T>Hold</T>
                 </span>
+                {/* Over Hold, taking no space: which word is wider depends on the font. */}
                 {/* oxlint-disable-next-line t3code/no-untranslated-copy -- English for now */}
-                {onHold && <span>Held</span>}
+                {onHold && <span className="absolute inset-0 text-center">Held</span>}
               </button>
             </Deliberate>
           )}

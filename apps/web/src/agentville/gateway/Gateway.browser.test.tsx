@@ -63,6 +63,22 @@ it("[parity:H3] says Held only of a message that had a countdown", async () => {
   await screen.rerender(show({ autoAt: null }));
   await expect.element(held).not.toBeInTheDocument();
 });
+it.each(["Hold", "Held"] as const)(
+  "[parity:H3] Reject keeps its place where %s is the wider word",
+  async (wider) => {
+    using _request = vi.spyOn(window, "fetch").mockResolvedValue(Response.json({ held: true }));
+    await using screen = await render(<Card item={item} agents={[]} active onDone={vi.fn()} />);
+    const style = document.createElement("style");
+    const word = { Hold: "span:first-child", Held: "span + span" }[wider];
+    style.textContent = `[data-hold] ${word} { padding-right: 20px }`;
+    screen.container.append(style);
+    const reject = screen.getByRole("button", { name: "Reject" });
+    const place = reject.element().getBoundingClientRect().x;
+    await screen.getByRole("button", { name: "Hold" }).click();
+    await expect.element(screen.getByRole("button", { name: "Held", exact: true })).toBeVisible();
+    expect(reject.element().getBoundingClientRect().x).toBe(place);
+  },
+);
 it("[parity:H4] expiry displays sending without sending a browser decision", async () => {
   using request = vi.spyOn(window, "fetch").mockRejectedValue(new Error("Unexpected request"));
   await using screen = await render(
