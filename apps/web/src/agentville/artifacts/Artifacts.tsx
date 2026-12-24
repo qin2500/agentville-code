@@ -1,6 +1,8 @@
 import { T, useGT } from "gt-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { isElectron } from "../../env";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { client, localFetch } from "../browser/transport";
 import { ArtifactFrame } from "./ArtifactFrame";
 import { inlineSnapshot } from "./inline";
@@ -10,13 +12,26 @@ function published(item: Artifact) {
   return /^https:\/\/claude\.ai\/(code\/)?artifact\//.test(item.url);
 }
 
+const ESCAPE = "agentville:escape";
+/**
+ * With the keyboard inside the page, its keys never reach this window: the page passes Escape on,
+ * unless it used the key itself or has a dialog of its own to close.
+ */
+const PASS_ESCAPE_ON = `<script>addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector(":modal"))
+    parent.postMessage("${ESCAPE}", "*");
+});</script>`;
+
 /** The saved copy as one document, or null when its file is gone. */
 async function readSnapshot(path: string, signal: AbortSignal) {
   const response = await localFetch(path, { signal });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Snapshot unavailable");
   // Never expose a bearer token or media ticket to scripts in the snapshot.
-  return inlineSnapshot(await response.text(), path, (file) => localFetch(file, { signal }));
+  const page = await inlineSnapshot(await response.text(), path, (file) =>
+    localFetch(file, { signal }),
+  );
+  return page + PASS_ESCAPE_ON;
 }
 
 export function Artifacts({
@@ -71,6 +86,40 @@ export function Artifacts({
     pending.current?.abort();
     view(null);
   }
+  /** From an artifact to the list, on the row it was opened from. */
+  function back() {
+    const id = viewer?.item.id;
+    flushSync(leave);
+    if (id)
+      dialog.current?.querySelector<HTMLElement>(`[data-artifact="${CSS.escape(id)}"]`)?.focus();
+  }
+  const goBack = useStableCallback(back);
+  const viewing = viewer !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Escape closes the artifact before the dialog or anything behind it sees the key.
+  useEffect(() => {
+    if (!viewing) return;
+    const listening = new AbortController();
+    const { signal } = listening;
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        goBack();
+      },
+      { capture: true, signal },
+    );
+    window.addEventListener(
+      "message",
+      (event) => {
+        const page = dialog.current?.querySelector("iframe")?.contentWindow;
+        if (event.data === ESCAPE && page && event.source === page) goBack();
+      },
+      { signal },
+    );
+    return () => listening.abort();
+  }, [viewing, goBack]);
 
   return (
     <>
@@ -96,7 +145,8 @@ export function Artifacts({
         >
           <div className="flex items-center gap-3 border-b p-3">
             {viewer && (
-              <button onClick={leave}>
+              // The row that had the focus is gone.
+              <button autoFocus data-artifact-viewer="" onClick={back}>
                 ← <T>Artifacts</T>
               </button>
             )}
@@ -177,7 +227,12 @@ export function Artifacts({
                 );
                 const style = "block w-full rounded p-2 text-left hover:bg-muted";
                 return path ? (
-                  <button key={item.id} className={style} onClick={() => void open(item, path)}>
+                  <button
+                    key={item.id}
+                    data-artifact={item.id}
+                    className={style}
+                    onClick={() => void open(item, path)}
+                  >
                     {label}
                   </button>
                 ) : (

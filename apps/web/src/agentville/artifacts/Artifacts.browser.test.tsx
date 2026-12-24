@@ -105,7 +105,8 @@ it("[parity:E10] in a web page claude.ai opens in a new tab, because it refuses 
   expect(view.outside).toEqual([local]);
   expect(view.page()).toBeUndefined();
   expect(view.dialog().open).toBe(true);
-  await userEvent.keyboard("{Escape}");
+  // Once for the artifact, once for the list.
+  await userEvent.keyboard("{Escape}{Escape}");
   await vi.waitFor(() => expect(view.dialog().open).toBe(false));
 });
 
@@ -129,6 +130,52 @@ it("[parity:E10] finding M118: an artifact whose file is gone says so, and hides
   expect(view.dialog().querySelector("[role=alert]")).toBeNull();
   await view.screen.getByRole("button", { name: /Saved/ }).click();
   await vi.waitFor(() => expect(view.dialog().querySelector("iframe")).toBeTruthy());
+});
+
+it("[parity:E10] finding M47: Escape goes from an artifact back to its row, then closes the list", async () => {
+  await using view = await mount(false);
+  const row = () => view.screen.getByRole("button", { name: /Saved/ });
+  await view.screen.getByRole("searchbox", { name: "Search artifacts" }).fill("e");
+  await row().click();
+  // Twice, the second time from the keyboard; from the saved copy and from one that is gone.
+  for (const opened of [row, row, () => view.screen.getByRole("button", { name: /Deleted/ })]) {
+    if (!view.dialog().querySelector("[data-artifact-viewer]")) {
+      (opened().element() as HTMLElement).focus();
+      await userEvent.keyboard("{Enter}");
+    }
+    await vi.waitFor(() =>
+      expect(view.dialog().querySelector("iframe, [role=alert]")).toBeTruthy(),
+    );
+    await userEvent.keyboard("{Escape}");
+    await expect.element(opened()).toHaveFocus();
+    expect(view.dialog().open).toBe(true);
+  }
+  await expect
+    .element(view.screen.getByRole("searchbox", { name: "Search artifacts" }))
+    .toHaveValue("e");
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(view.dialog().open).toBe(false));
+});
+
+it("[parity:E10] finding M47: Escape works from inside the artifact's page, after the page's own use of it", async () => {
+  const html = `<style>button { position: fixed; inset: 0; }</style>
+    <button onclick="document.querySelector('dialog').showModal()">Open</button>
+    <dialog><input /></dialog>`;
+  await using view = await mount(false, () => new Response(html));
+  await view.screen.getByRole("button", { name: /Saved/ }).click();
+  const frame = await vi.waitFor(() => {
+    const node = view.dialog().querySelector("iframe");
+    if (!node) throw new Error("Waiting for the page");
+    return node;
+  });
+  await userEvent.click(frame);
+  await vi.waitFor(() => expect(document.activeElement).toBe(frame));
+  // The page has a dialog of its own open: the first Escape is for that one.
+  await userEvent.keyboard("{Escape}");
+  expect(view.dialog().querySelector("iframe")).toBe(frame);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(view.screen.getByRole("button", { name: /Saved/ })).toHaveFocus();
+  expect(view.dialog().open).toBe(true);
 });
 
 it("[parity:E10] a saved copy that cannot be read keeps its viewer and can be tried again", async () => {
