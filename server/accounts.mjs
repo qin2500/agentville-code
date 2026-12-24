@@ -27,6 +27,7 @@ import { usageWindows } from './research.mjs'
 import { renameRetry } from './fsutil.mjs'
 import { createAccountRegistry } from './account-registry.mjs'
 import { windowsActionsOff } from './actions.mjs'
+import { signInOf, renewedEnd } from './login-ends.mjs'
 import { ACCOUNT_ID_RE, seatOf, isSeat, orgKindOf, backfillSeat, uuidOf } from './account-seat.mjs'
 
 export const KEYCHAIN_SERVICE = 'Claude Code-credentials'
@@ -88,6 +89,8 @@ export const hasLogin = (text) => { const o = text ? oauthOf(text) : null; retur
 /** The live item's text when it holds a usable login, else null (no tokens: nothing to match, nothing a refresh could spend). */
 const loginText = (text) => (hasLogin(text) ? text : null)
 const expiresOf = (o) => Number(o?.expiresAt) || 0
+/** For a reading: the earliest its login's sign-in can end (login-ends.mjs), when known. */
+const endField = (o) => { const s = signInOf(o); return s ? { signInBy: s.by } : {} }
 /** A slot's text: the Claude login and nothing else. */
 const slotText = (oauth) => JSON.stringify({ claudeAiOauth: oauth })
 /**
@@ -248,7 +251,10 @@ export function fileStore(claudeHome) {
 export const credentialStore = (claudeHome) =>
   testing() || process.platform !== 'darwin' || process.env.AGENTVILLE_CREDENTIALS === 'file' ? fileStore(claudeHome) : keychainStore()
 
-/** One Anthropic call. Throws `fixed` errors only: no reply body or header ever leaves here. */
+/**
+ * One Anthropic call. Throws `fixed` errors only: no reply body or header ever leaves here. `unreachable`: the error
+ * says nothing about the login or the account (no connection, a timeout, a 5xx, a rate limit, someone else's page).
+ */
 async function call(url, { token, body, tokenCall = false, fetchImpl, userAgent } = {}) {
   if (!fetchImpl && testing() && !(process.env.AGENTVILLE_ANTHROPIC_API && process.env.AGENTVILLE_OAUTH_TOKEN_URL)) throw Object.assign(fixed('Network is disabled in tests'), { network: true })
   let res
@@ -264,12 +270,12 @@ async function call(url, { token, body, tokenCall = false, fetchImpl, userAgent 
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
     })
-  } catch { throw Object.assign(fixed("Couldn't reach Anthropic"), { network: true }) }
+  } catch { throw Object.assign(fixed("Couldn't reach Anthropic"), { network: true, unreachable: true }) }
   // `httpStatus` and `tokenCall`: deadReply tells a dead login (401, a refused refresh) from a 403 block.
   if (res.status === 401 || res.status === 403 || (tokenCall && res.status === 400)) throw Object.assign(fixed('Login expired — sign in again'), { rejected: true, httpStatus: res.status, tokenCall })
-  if (res.status === 429) throw Object.assign(fixed('Anthropic is rate-limiting usage checks'), { rateLimited: true, retryAfterMs: (Number(res.headers?.get?.('retry-after')) || 0) * 1000 })
-  if (!res.ok) throw fixed(`Anthropic returned ${res.status}`)
-  try { return await res.json() } catch { throw fixed('Unexpected response from Anthropic') }
+  if (res.status === 429) throw Object.assign(fixed('Anthropic is rate-limiting usage checks'), { rateLimited: true, unreachable: true, retryAfterMs: (Number(res.headers?.get?.('retry-after')) || 0) * 1000 })
+  if (!res.ok) throw Object.assign(fixed(`Anthropic returned ${res.status}`), { unreachable: true })
+  try { return await res.json() } catch { throw Object.assign(fixed('Unexpected response from Anthropic'), { unreachable: true }) }
 }
 
 /**
@@ -306,7 +312,7 @@ export function usageReader(onReading, { fetchImpl, now: clock = Date.now } = {}
   const b = backoff.get(key)
   const fallback = (error) => {
     const g = lastGood.get(key)
-    if (!g) throw fixed(error)
+    if (!g) throw Object.assign(fixed(error), { unreachable: true }) // rate-limited, and nothing to hold over
     return { fiveHour: g.fiveHour, weekly: g.weekly, windows: g.windows, ...(g.extraUsage && { extraUsage: g.extraUsage }), ...(g.resets && { resets: g.resets }), stale: true, asOf: g.at, checkedAt: g.at, receivedAt: g.at, note: error }
   }
   // An account backed off while inactive may have just become the active one: the cap applies now.
@@ -692,9 +698,11 @@ export function createAccounts({ dataDir, claudeHome, exclusive, poolState, onRe
     const liveText = loginText(await live().read())
     const liveId = liveText ? await identify(liveText).catch(() => null) : null
     const accounts = await load()
+    /** When the sign-in ends, when known (login-ends.mjs): the live login's own date, else the saved copy's. */
+    const ends = async (a) => { const signIn = signInOf(oauthOf(a.id === liveId ? liveText : await readSlot(a.id).catch(() => null))); return signIn ? { signIn } : {} }
     return {
       active: pool.active ? 'pool' : liveId && accounts.some((a) => a.id === liveId) ? liveId : 'unknown',
-      accounts: accounts.map((a) => publicOf(a, liveId, pool.active)),
+      accounts: await Promise.all(accounts.map(async (a) => ({ ...publicOf(a, liveId, pool.active), ...await ends(a) }))),
       pool: { available: pool.active || pool.available },
       login: { present: Boolean(liveText), id: liveId },
       adding: fs.existsSync(pendingFile),
@@ -711,6 +719,8 @@ export function createAccounts({ dataDir, claudeHome, exclusive, poolState, onRe
     o.accessToken = r.access_token
     if (typeof r.refresh_token === 'string') o.refreshToken = r.refresh_token
     if (Number(r.expires_in) > 0) o.expiresAt = Date.now() + Number(r.expires_in) * 1000
+    const end = renewedEnd(o.refreshTokenExpiresAt, r.refresh_token_expires_in)
+    if (end !== o.refreshTokenExpiresAt) o.refreshTokenExpiresAt = end
     // The old refresh token is spent now: the rotated login is saved whatever the slot holds.
     await slotLock(() => writeSlot(id, o))
   }
@@ -790,7 +800,7 @@ export function createAccounts({ dataDir, claudeHome, exclusive, poolState, onRe
             orgTried.add(a.id)
             try { if (learnOrg(everyone, a, await profile(o.accessToken, fetchImpl))) learned = true } catch { orgTried.delete(a.id) }
           }
-          value = { id: a.id, ...(await usageReading(a.id, o.accessToken, a.id === liveId)) }
+          value = { id: a.id, ...(await usageReading(a.id, o.accessToken, a.id === liveId)), ...endField(o) }
           if (!value.stale) strikes.ok(a.id)
         } catch (e) { value = { id: a.id, fiveHour: null, weekly: null, error: e.fixed || "Couldn't check usage", ...(e.tokenExpired ? (strikes.dead(a.id) ? { loginExpired: true } : {}) : strikes.mark(a.id, e)) } }
         usageCache.set(a.id, { at: Date.now(), value })
@@ -854,16 +864,28 @@ export function createAccounts({ dataDir, claudeHome, exclusive, poolState, onRe
     try {
       if (!(o.expiresAt > Date.now())) throw Object.assign(fixed('Token expired — Claude Code refreshes it on its next request'), { tokenExpired: true })
       // The sampler's reading is the fresh one; it also fills the cache the menu reads from.
-      value = { id, ...(await usageReading(id || 'live', o.accessToken, true)) }
+      value = { id, ...(await usageReading(id || 'live', o.accessToken, true)), ...endField(o) }
       if (!value.stale) strikes.ok(id || 'live')
     } catch (e) {
       // Past its expiry the token is no longer sent: a confirmed dead login keeps its flag, and `tokenExpiresAt` lets
       // the sampler see a refresh Claude Code never managed (autoswitch.mjs TOKEN_DEAD_AFTER_MS).
       const dead = e.tokenExpired ? { tokenExpiresAt: o.expiresAt, ...(strikes.dead(id || 'live') && { loginExpired: true }) } : strikes.mark(id || 'live', e)
-      value = { id, fiveHour: null, weekly: null, error: e.fixed || "Couldn't check usage", ...dead }
+      value = { id, fiveHour: null, weekly: null, error: e.fixed || "Couldn't check usage", ...(e.unreachable && { unreachable: true }), ...dead }
     }
     if (saved) usageCache.set(id, { at: Date.now(), value })
     return { ...value, saved, orgKind }
+  }
+
+  /**
+   * Whether Anthropic answers right now: one call without any login, which it refuses with a 401. For the
+   * sampler while the live token is past its expiry, when nothing else on the active account would show a dead network.
+   */
+  async function reachable() {
+    if (!fetchImpl && testing() && !process.env.AGENTVILLE_ANTHROPIC_API) return false // as call(): no network in tests
+    try {
+      const res = await (fetchImpl || fetch)(`${apiBase()}/api/oauth/usage`, { headers: { accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(15_000) })
+      return res.status === 401 // not a 403: a regional, VPN or firewall block, which may answer in JSON too
+    } catch { return false }
   }
 
   /** 'personal' | 'company' | null for a live login (see activeUsage); a profile answer is memoised per login text. */
@@ -1102,7 +1124,7 @@ export function createAccounts({ dataDir, claudeHome, exclusive, poolState, onRe
   }
 
   return {
-    headroom, load, list, usage, cachedUsage, activeUsage, capture, addStart, addFinish, addCancel, rename, remove,
+    headroom, load, list, usage, cachedUsage, activeUsage, reachable, capture, addStart, addFinish, addCancel, rename, remove,
     readLive: () => live().read(), identify, syncSlot, activate, restoreLive, readOauthAccount, writeOauthAccount, checkActive, readingFor,
     /** A saved account's own login (its slot's claudeAiOauth), or null: for running Claude Code under it (free-reset.mjs). */
     slotLogin: async (id) => { guard(); return oauthOf(await readSlot(id)) },

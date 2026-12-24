@@ -14,7 +14,7 @@ import { isLocalRequest } from './local-request.mjs'
 import { defaultDataDir } from './datadir.mjs'
 import { createNotifications, parseNotify, resolveSession } from './notify.mjs'
 import { createWorldPlan, worldPlanRoute } from './world-plan.mjs'
-import { build, dropQuiet, QUIET_REMOVE_MS } from './classify.mjs'
+import { build, dropQuiet, QUIET_REMOVE_MS, REASONS } from './classify.mjs'
 import { createStore } from './overrides.mjs'
 import { createLoops } from './loops.mjs'
 import { createHelper } from './helper.mjs'
@@ -24,7 +24,7 @@ import { createObservers, observerPrompt, observerMessage, recentContext, search
 import { createGateway, TOOL as GATEWAY_TOOL } from './gateway.mjs'
 import { createGatewayKeeper, CHECK_MS as GATEWAY_KEEP_MS } from './gateway-keeper.mjs'
 import { approvalNote, APPROVAL_NOTE_ERROR } from './approval-note.mjs'
-import { autoSendSeconds as autoSendOf, autoAt, createPauses, dueNow, MAX_SECONDS as AUTO_SEND_MAX } from './auto-send.mjs'
+import { autoSendSeconds as autoSendOf, autoAt, createPauses, createWakeCheck, dueNow, MAX_SECONDS as AUTO_SEND_MAX } from './auto-send.mjs'
 import { createMailbox } from './gateway-mail.mjs'
 import { callTool } from './gateway-send.mjs'
 import { createRouter, decide } from './gateway-route.mjs'
@@ -42,7 +42,8 @@ import crypto from 'node:crypto'
 import { createProjectStore } from './projects.mjs'
 import { createAccount, claudeBin } from './account.mjs'
 import { spendReset } from './free-reset.mjs'
-import { createResetWeb, NOTICE_ID } from './free-reset-web.mjs'
+import { createResetWeb } from './free-reset-web.mjs'
+import { createSignInNotices, accountNotice } from './login-ends.mjs'
 import { useLimitReset } from './limit-reset.mjs'
 import { createPermSwitch } from './permmode.mjs'
 import { createRestore, restoreBlocked, MESSAGE as RESTORE_MESSAGE } from './restore.mjs'
@@ -54,9 +55,11 @@ import { buildModels, readDefaults } from './models.mjs'
 import { geminiModelFacts } from './gemini/models.mjs'
 import { agyDir as agyDirOf, defaultHome as agyHome } from './gemini/scan.mjs'
 import { createSampler, roomNow } from './autoswitch.mjs'
+import { onLoginFrom } from './login-evidence.mjs'
 import { createSubLimitNudger } from './sub-limit.mjs'
-import { createUsagePause, RESUME_TEXT } from './usage-pause.mjs'
-import { createLimitResume } from './limit-resume.mjs'
+import { createUsagePause, mayWait, RESUME_TEXT } from './usage-pause.mjs'
+import { createLimitResume, stoppedAgents } from './limit-resume.mjs'
+import { createLeftNotice } from './left-notice.mjs'
 import { loadActedStops } from './acted-stops.mjs'
 import { loadPoolPressure } from './pool-pressure.mjs'
 import { createSwitchCompact } from './switch-compact.mjs'
@@ -233,6 +236,12 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
   const routeSettings = () => { try { return JSON.parse(fs.readFileSync(routeSettingsFile, 'utf8')) || {} } catch { return {} } }
   /** Seconds an outgoing message waits for the owner before it sends by itself (auto-send.mjs); 0 = always wait. */
   const autoSendSeconds = () => autoSendOf(routeSettings())
+  // For outgoing and for incoming messages, the server's start, the last change of the setting or the computer's last wake.
+  // A waiting message has its full time again from there: one that came due while the server was off, while the setting was 0
+  // or while the computer slept must not go at once.
+  let sendSince = Date.now(), routeSince = Date.now()
+  /** When the judge's call on an incoming message is carried out (ms), or null: the owner decides. */
+  const deadlineOf = (st) => { const ms = autoMs(); return st?.deadline && ms ? Math.max(st.deadline, routeSince + ms) : null }
   const runHelper = (prompt, o) => helper.run(prompt, { ...o, force: true })
   const isLead = (a) => a.harness === 'claude-code' && !['subagent', 'teammate', 'thread'].includes(a.kind) && !a.hidden
   const oneLine = (t, n) => String(t || '').replace(/[\r\n\t]+/g, ' ').replace(/["`]/g, "'").slice(0, n)
@@ -317,10 +326,10 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       // Past the deadline: the judge's call is carried out (no deadline when the owner turned it off).
       if (autoMs() > 0) {
         for (const m of mailbox.list({}).filter((x) => ['message', 'reply'].includes(x.kind))) {
-          let st = router.state(m.key)
+          let st = router.state(m.key), deadline = deadlineOf(st)
           // A decision cut off by a restart (judging or sending for over 5 minutes) is decided again.
-          if (['judging', 'sending'].includes(st?.status) && Date.now() - st.at > 5 * 60_000) st = { ...st, status: 'awaiting' }
-          if (st?.status !== 'awaiting' || !st.deadline || Date.now() < st.deadline) continue
+          if (['judging', 'sending'].includes(st?.status) && Date.now() - st.at > 5 * 60_000) { deadline = st.deadline; st = { ...st, status: 'awaiting' } }
+          if (st?.status !== 'awaiting' || !deadline || Date.now() < deadline) continue
           if (st.decision === 'reject') {
             await router.mark(m.key, { ...st, status: 'auto-rejected', reason: st.reason || 'Looks like a troll or a scam' })
             await logFleet({ at: Date.now(), action: 'gateway-route-auto-rejected', results: [{ id: null, ref: m.key }] })
@@ -387,13 +396,13 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       if (!seconds) return
       const cfg = await gateway.load()
       if (!cfg) return
-      for (const { item, action, why } of dueNow(pendingOut(), seconds)) {
+      for (const { item, action, why } of dueNow(pendingOut(), seconds, Date.now(), sendSince)) {
         if (action === 'hold') {
           if (await mailbox.outbox.hold(item.id, why)) await afterDecision(item, { status: 'held', detail: why }, { auto: true })
           continue
         }
-        // An earlier send in this loop can take seconds; the owner may have reached for the pop-up since.
-        if (pendingOut().find((o) => o.id === item.id)?.paused) continue
+        // An earlier send in this loop can take seconds; the owner may have reached for the pop-up, held it or changed the time since.
+        if (!dueNow(pendingOut().filter((o) => o.id === item.id), autoSendSeconds(), Date.now(), sendSince).length) continue
         const rec = await mailbox.outbox.decide(item.id, 'approved', { auto: true })
         if (!rec) continue // the owner decided meanwhile
         await afterDecision(rec, await sendApproved(rec, cfg), { auto: true })
@@ -411,12 +420,12 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       if (st?.status !== 'awaiting') continue
       const full = mailbox.get(m.key)
       if (full) awaiting.push({ key: m.key, from: full.from, subject: full.subject, tier: full.tier, body: full.body.slice(0, 4000), receivedAt: m.receivedAt,
-        agentId: st.agentId || agents.find((a) => a.name === st.agentName && isLead(a))?.id || null, agentName: st.agentName || null, deadline: st.deadline,
+        agentId: st.agentId || agents.find((a) => a.name === st.agentName && isLead(a))?.id || null, agentName: st.agentName || null, deadline: deadlineOf(st),
         decision: st.decision || (st.agentName ? 'send' : 'keep'), reason: st.reason || null })
     }
     const sendSecs = autoSendSeconds()
     const outbox = pendingOut().map((o) => ({ id: o.id, kind: o.kind, agentName: o.agentName, to: o.to || null, key: o.key || null, subject: o.subject, body: o.body, createdAt: o.createdAt,
-      autoAt: autoAt(o, sendSecs), paused: Boolean(o.paused), held: Boolean(o.held), heldWhy: o.held && o.heldWhy !== 'owner' ? o.heldWhy : null }))
+      autoAt: autoAt(o, sendSecs, Date.now(), sendSince), paused: Boolean(o.paused), held: Boolean(o.held), heldWhy: o.held && o.heldWhy !== 'owner' ? o.heldWhy : null }))
     const recent = msgs.slice(0, 10).map((m) => {
       const st = router.state(m.key)
       return { key: m.key, from: m.from, subject: m.subject, receivedAt: m.receivedAt, routeStatus: st?.status || null,
@@ -484,6 +493,17 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     onLoginChanged: (info) => t3.noteSwitch(info),
     onSwitched: async (info) => t3.switchResults(await t3.accountSwitched(info)),
     t3Plan: () => t3.switchPlan(),
+    // Jobs a change to or from the pool can't restart: the user has them open in a terminal.
+    onTerminalJobs: async (shorts) => raiseNotice(lastAgents.filter((a) => a.jobId && shorts.includes(a.jobId)).map((a) => a.id), { title: 'Restart it in its terminal', message: 'Open in a terminal, so it could not be moved to the new login. Close it there and open it again.' }),
+    // A switch that was cut short and can't be settled for long: one notice, on a lead among its jobs if there is one.
+    onOpenSwitch: async (shorts) => {
+      const rank = (a) => ['solo', 'lead', 'boss'].indexOf(a.role)
+      for (const a of lastAgents.filter((x) => x.live && x.jobId && shorts.includes(x.jobId)).sort((x, y) => rank(y) - rank(x))) {
+        const ids = await raiseNotice([a.id], { title: 'An account switch is unfinished', message: 'Agentville stopped in the middle of an account switch and could not finish it since. Some agents may still run on the login from before. Switching to another account restarts them.' })
+        if (ids.length) return ids
+      }
+      return []
+    },
     // Switches refuse while a permission-mode switch runs; permSwitch is built just below, so ask it lazily.
     permBusy: () => typeof permSwitch?.isBusy === 'function' && permSwitch.isBusy(),
     permBusyJob: (short) => typeof permSwitch?.busyJob === 'function' && permSwitch.busyJob() === short,
@@ -514,18 +534,29 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
   }
   // Resets used on claude.ai (watched after the page opens it) and the notice before one ends (free-reset-web.mjs).
   const resetWeb = createResetWeb({ dataDir, accounts: account.accounts, notifications, onNotice: () => { cached = null } })
+  // The notices before a saved account's sign-in ends (login-ends.mjs).
+  const signInNotices = createSignInNotices({ dataDir, accounts: account.accounts, notifications, onNotice: () => { cached = null } })
+  async function raiseNotice(ids, input) {
+    const done = []
+    for (const id of ids) if (notifications.allow(id)) { await notifications.add(id, input); done.push(id) }
+    if (done.length) cached = null // the next poll shows them
+    return done
+  }
   const sampler = createSampler({ dataDir, account, network, freeReset: { spend: spendFreeReset },
     // The scan's agents plus, privately, when each job's scheduler record last said the harness limit (claude-code.mjs).
     agents: async () => agentsOf('claude'),
     // A stale-login nudge skips agents in a non-terminal handoff (§3.6).
-    nudge: (ids, opts) => nudgeAgents(ids.filter((id) => !handoffs?.inFlight(id)), opts), holding: () => usagePause.holding(),
-    // The agent notice (notify.mjs) on these agents, e.g. "Login for … expired; switched to …" (a dead login, autoswitch.mjs).
-    notice: async (ids, input) => {
-      const done = []
-      for (const id of ids) if (notifications.allow(id)) { await notifications.add(id, input); done.push(id) }
-      if (done.length) cached = null // the next poll shows them
-      return done
+    nudge: (ids, opts) => nudgeAgents(ids.filter((id) => !handoffs?.inFlight(id)), opts), holding: () => usagePause.holding(), paused: (id) => usagePause.has(id), lost: (a) => usagePause.lost(a), stranded: (a, settled) => limitResume.stranded(a, settled),
+    nobody: (agents) => tellLeft(agents, { nobody: true }),
+    // Nobody works who could show that requests work again: one agent is asked to go on, also during a pause.
+    probe: async (id) => {
+      if (sendingBlocked() || dryRun() || handoffs?.inFlight(id) || !(await limitResume.gate([id])).length) return false
+      const ok = await limitResume.noting(id, () => deliverText(id, 'continue', 'autoswitch'))
+      if (ok) await logFleet({ at: Date.now(), action: 'continue', source: 'autoswitch', probe: true, results: [{ id, status: 'sent' }] })
+      return ok
     },
+    // The agent notice (notify.mjs) on these agents, e.g. "Login for … expired; switched to …" (a dead login, autoswitch.mjs).
+    notice: raiseNotice,
     // Cleared once the account is signed in again: only where that notice is still the one shown.
     unnotice: async (ids, message) => {
       const all = await notifications.load()
@@ -533,7 +564,8 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       for (const id of ids) if (Object.hasOwn(all, id) && all[id]?.message === message && await notifications.clear(id)) n++
       if (n) cached = null
       return n
-    } })
+    },
+    waits: (agents) => stoppedAgents(agents, { told: limitResume.info().told }) })
   // ---- providers (docs/providers-design.md §2, §3, §5) ----
   const providerSettings = createProviderSettings({ dataDir }) // get() is synchronous
   const launches = createLaunches({ dataDir })
@@ -547,7 +579,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     const f = privateFacts.get(a.id) || {}
     return { ...a, limitStopAt: limitStops.get(a.id)?.at || 0, limitText: limitStops.get(a.id)?.text || '', authStopAt: authStops.get(a.id) || 0,
       ...(f.limitStop && !a.limitStop && { limitStop: f.limitStop }), ...(f.handoffId && { handoffId: f.handoffId }),
-      ...(f.runId && { runId: f.runId }), ...(f.sessionId && { sessionId: f.sessionId }), ...(f.transcriptFile && { transcriptFile: f.transcriptFile }), ...(f.liveSince && { liveSince: f.liveSince }) }
+      ...f.evidence, ...(f.runId && { runId: f.runId }), ...(f.sessionId && { sessionId: f.sessionId }), ...(f.transcriptFile && { transcriptFile: f.transcriptFile }), ...(f.liveSince && { liveSince: f.liveSince }), ...(f.mayWait && { mayWait: f.mayWait }), ...(f.ended && { ended: true }), ...(f.stoppedAt && { stoppedAt: f.stoppedAt }), ...(f.personAt && { personAt: f.personAt }) }
   }
   // ---- the browser panel: agents' own browsers (agent-browsers.mjs), their live view (browser-relay.mjs), and URLs agents open (browser-open.mjs) ----
   /** The agent a CLI session id belongs to, as the gateway resolves callers: its id, a fork's session, or its run/session id. */
@@ -682,8 +714,8 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
   const updater = createUpdater({ restart: canRestartSelf() ? () => { Promise.resolve(server.beforeExit?.()).catch(() => {}).finally(() => restartSelf(server)); return true } : null, ...update })
   // Sub-agents the API terminated: once requests work again, tell each parent (once) to resume them (sub-limit.mjs).
   const subLimit = createSubLimitNudger({ dataDir, selfId: selfId(),
-    agents: async ({ fresh } = {}) => { if (fresh) cached = null; return (await snapshot()).agents.filter((a) => !handoffs?.inFlight(a.id)) },
-    changedAt: () => account.lastChangeAt(),
+    agents: async ({ fresh } = {}) => { if (fresh) cached = null; return (await snapshot()).agents.filter((a) => !handoffs?.inFlight(a.id)).map(withPrivate) },
+    loginFrom: async () => { const login = await sampler.login(); return (parent) => onLoginFrom(parent, login) },
     canRequest: subLimitRoom,
     deliverTo: async (id, text) => {
       if (usagePause.holding() || sendingBlocked() || dryRun()) return false
@@ -695,27 +727,32 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       if (ok) await logFleet({ at: Date.now(), action: 'resume-subagents', source: 'sub-limit', results: [{ id, status: 'sent' }] })
       return ok
     } })
+  // These agents waited for usage and won't be told to continue: a notice on each, and one with their names on an agent that runs.
+  const tellLeft = createLeftNotice({ raise: raiseNotice, clear: (id) => notifications.clear(id), quiet: () => Boolean(sendingBlocked()) || dryRun(),
+    agents: async () => (await snapshot()).agents.map(withPrivate),
+    shownAt: async (id) => (await notifications.load())[id]?.at || 0,
+    crash: async (agents) => {
+      const live = new Set(agents.filter((a) => a.live).map((a) => a.id)), x = await restore.examine({ live: (id) => live.has(id) })
+      return x.crashBoot && !x.dismissed ? { boot: x.boot, lost: new Set(x.jobs.filter((j) => j.verdict === 'lost').map((j) => j.id)) } : null
+    } })
   // Every account out (auto-switch blocked): tell the top-level agents once to checkpoint and wait, hold every
   // automated nudger, and tell them once to continue when an account has room again (usage-pause.mjs).
   // Only agents the handoff flow left with no target are paused (§3.6: handoff.covers). The resume side sees every
   // agent and asks handoff.resumeOwner who resumes each one, so a handed-off agent is resumed by exactly one of the
   // two: the hand-back (Undo) when it was handed off and stopped, usage-pause otherwise.
   const usagePause = createUsagePause({ dataDir, selfId: selfId(),
-    agents: async () => (await snapshot()).agents,
+    agents: async () => (await snapshot()).agents.map(withPrivate),
+    toldAt: (id) => limitResume.info().told[id] || 0, early: (a) => sampler.early(a), namesLater: (a) => limitResume.namesLater(a),
     covered: (id) => Boolean(handoffs?.covers(id)),
     owner: (id, since) => (handoffs?.resumeOwner ? handoffs.resumeOwner(id, since) : 'pause'),
     blocked: async () => (await sampler.info()).blocked,
     canRequest: subLimitRoom,
     deliverTo: async (id, text) => {
       if (sendingBlocked() || dryRun()) return false
-      const intent = text === RESUME_TEXT ? 'continue' : 'deliver'
-      const owned = await ownedDelivery(id, text, { intent, source: 'usage-pause' })
-      const inbox = owned ? null : inboxes.get(id)
-      if (!owned && (!inbox || inboxProblem(inbox))) return false
-      const ok = owned ? owned.ok : (await deliver(inbox, text, { intent })).ok
-      if (ok && text === RESUME_TEXT) limitResume.noteSent([id]) // a "continue": limit-resume never repeats it
-      return ok
+      if (text !== RESUME_TEXT) return deliverText(id, text, 'usage-pause', 'deliver')
+      return limitResume.noting(id, () => deliverText(id, text, 'usage-pause')) // a "continue": limit-resume never repeats it
     },
+    onLeft: async (left) => { const heard = await tellLeft(left); await limitResume.noteLeft(heard); return heard },
     log: (entry) => logFleet(entry) })
   // The safety net (limit-resume.mjs): once usage is back, a live top-level Claude agent still stopped on the limit
   // gets one "continue", whether or not a switch or a pause noticed the outage (a reset on the same account).
@@ -723,20 +760,21 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
   const limitResume = createLimitResume({ dataDir, selfId: selfId(),
     agents: async ({ fresh } = {}) => { if (fresh) cached = null; return agentsOf('claude') },
     canRequest: subLimitRoom,
-    readingAt: () => sampler.reading()?.at || 0,
+    readingAt: () => sampler.reading()?.at || 0, unread: () => Boolean(sampler.reading()?.unread),
     changedAt: () => account.lastChangeAt(),
     blocked: async () => (await sampler.info()).blocked,
-    holding: () => usagePause.holding() || Boolean(sendingBlocked()) || dryRun(),
+    // Not in the middle of a switch either: its restarts would cut the answer short.
+    holding: () => usagePause.holding() || Boolean(sendingBlocked()) || dryRun() || account.isBusy(),
+    over: (a, told) => sampler.over(a, told), early: (a) => sampler.early(a), online: () => account.accounts.reachable(), pool: async () => (await account.profile()) === 'pool', auto: async () => (await sampler.info()).enabled,
+    onLimit: (id, { tries, retryAt }) => raiseNotice([id], { title: 'No answer', message: `Told to continue ${tries} times without an answer. It is not asked again before ${new Date(retryAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}; a message from you starts it sooner.` }),
+    onLeft: tellLeft, waits: (id) => usagePause.has(id),
     // A handoff in flight, done, or undone after the stop owns the agent: only the hand-back resumes it.
     owner: (id, since) => (handoffs?.inFlight(id) ? 'pending' : handoffs?.resumeOwner ? handoffs.resumeOwner(id, since) : 'pause'),
     deliverTo: async (id, text) => {
       if (usagePause.holding() || sendingBlocked() || dryRun()) return false
-      if (!limitStops.get(id)) return false // resumed since: its limit stop is gone from the fresh scan
-      const owned = await ownedDelivery(id, text, { intent: 'continue', source: 'limit-resume' })
-      if (owned) return owned.ok
-      const inbox = inboxes.get(id)
-      if (!inbox || inboxProblem(inbox)) return false
-      return (await deliver(inbox, text, { intent: 'continue' })).ok
+      const { tempStop, poolDownAt, netStopAt } = privateFacts.get(id)?.evidence || {}
+      if (!limitStops.get(id) && !tempStop && !poolDownAt && !netStopAt) return false // resumed since: its stop is gone from the fresh scan
+      return deliverText(id, text, 'limit-resume')
     },
     log: (entry) => logFleet(entry) })
   /** Requests on Claude's active login can work: the latest reading is of it (after the last change) and neither window is out. */
@@ -815,7 +853,12 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     limitStops = new Map(facts.filter((f) => f.limitStopAt).map((f) => [f.id, { at: f.limitStopAt, text: f.limitDetail || '' }]))
     authStops = new Map(facts.filter((f) => f.authStopAt).map((f) => [f.id, f.authStopAt]))
     privateFacts = new Map(facts.map((f) => [f.id, { limitStop: f.limitStop && f.limitStopAt ? f.limitStop : null, handoffId: f.handoffId || null,
-      runId: f.runId || null, sessionId: f.sessionId || null, transcriptFile: f.transcriptFile || null, liveSince: f.liveSince || 0 }]))
+      runId: f.runId || null, sessionId: f.sessionId || null, transcriptFile: f.transcriptFile || null, liveSince: f.liveSince || 0, mayWait: mayWait(f, now),
+      // A background job without a process that wasn't replaced: Claude Code ends an idle one after an hour (usage-pause.mjs `isEnded`).
+      ended: f.kind === 'job' && !f.live && !['replaced', 'superseded'].includes(f.lifecycle), stoppedAt: f.stoppedAt || 0,
+      personAt: f.personAt || 0,
+      // Its last reply and its refusals since, for judging a login (login-evidence.mjs). Absent where no transcript is read.
+      ...(f.replyAt !== undefined && { evidence: { replyAt: f.replyAt, replyModel: f.replyModel, refusals: f.refusals, refusedModel: f.refusedModel, refusedReset: f.refusedReset, tempStop: f.tempStop, poolDownAt: f.poolDownAt, netStopAt: f.netStopAt } }) }]))
     const keptIds = new Set(facts.map((f) => f.id))
     titles = results.flatMap((r) => (r.status === 'fulfilled' && r.value.titles) || []).filter((t) => !observers.isObserver(t.id))
       .filter((t) => keptIds.has(t.id) || (!removed.has(t.id) && now - (t.at || 0) <= QUIET_REMOVE_MS))
@@ -859,7 +902,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       const m = instructionSizes.get(a.cwd)
       if (m?.over) instructions[a.project] = m
     }
-    return { serverTime: now, build: await pageBuild(), counts, agents, sources, warnings, fleet, open, projects, instructions, dock: dockState, loops: await loops.load(), helper: { enabled: (await helper.status()).enabled }, gateway: gatewaySummary(agents), browsers: publicBrowsers(await browsersForSnapshot()), browserOpen: browserOpen.list(), accountNotice: Object.hasOwn(notices, NOTICE_ID) ? notices[NOTICE_ID] : null }
+    return { serverTime: now, build: await pageBuild(), counts, agents, sources, warnings, fleet, open, projects, instructions, dock: dockState, loops: await loops.load(), helper: { enabled: (await helper.status()).enabled }, gateway: gatewaySummary(agents), browsers: publicBrowsers(await browsersForSnapshot()), browserOpen: browserOpen.list(), accountNotice: accountNotice(notices) }
   }
 
   function messageProblem(a) {
@@ -884,10 +927,9 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     const fresh = new Set(restarted)
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, 5000))
-      cached = null
+      const may = await limitResume.gate(ids.filter((id) => !sent.has(id))) // on a new scan
       const snap = await snapshot()
-      for (const id of ids) {
-        if (sent.has(id)) continue
+      for (const id of may) {
         if (!limitStops.get(id) && !authStops.get(id) && !fresh.has(id)) continue // resumed since: its limit (or login) stop is gone from the fresh scan
         // An owned agent's send can take a while (the fork answers): limit-resume is told first, so a tick in between
         // never sends a second "continue". Put back when it didn't go out.
@@ -896,18 +938,25 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
         await limitResume.noteSent([id], noted)
         const owned = await ownedDelivery(id, 'continue', { intent: 'continue', source: 'autoswitch' })
         if (!owned?.ok) await limitResume.unnote(id, noted, prev) // not sent here (or not owned: delivered below)
-        if (owned) { if (owned.ok) sent.add(id); continue }
+        if (owned) { if (owned.ok) { sent.add(id); await limitResume.count(id, noted) } continue }
         const a = snap.agents.find((x) => x.id === id)
         const inbox = inboxes.get(id)
         if (!a?.live || !inbox || inboxProblem(inbox)) continue
-        if ((await deliver(inbox, 'continue', { intent: 'continue' })).ok) sent.add(id)
+        if ((await deliver(inbox, 'continue', { intent: 'continue' })).ok) { sent.add(id); await limitResume.noteSent([id], noted); await limitResume.count(id, noted) } // from before the send: a stop after it is a new one
       }
       if (sent.size === ids.length) break
     }
     if (sent.size) await logFleet({ at: Date.now(), action: 'continue', source: 'autoswitch', results: [...sent].map((id) => ({ id, status: 'sent' })) })
-    if (sent.size) await limitResume.noteSent([...sent]) // limit-resume never repeats a "continue" sent here
     cached = null
     return [...sent]
+  }
+  /** Send agent `id` a text: through the app that owns it, else to its own inbox. -> whether it was delivered. */
+  async function deliverText(id, text, source, intent = 'continue') {
+    const owned = await ownedDelivery(id, text, { intent, source })
+    if (owned) return owned.ok
+    const inbox = inboxes.get(id)
+    if (!inbox || inboxProblem(inbox)) return false
+    return (await deliver(inbox, text, { intent })).ok
   }
   /**
    * A message (or a "continue") for an agent another app owns (owner-registry.mjs): routed to the owner over the bridge
@@ -1005,17 +1054,28 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     fs.createReadStream(file).pipe(res)
   }
 
-  /** GET /artifact-view/<id>/<path>: a local copy of a published artifact, sandboxed to an opaque origin. */
+  /**
+   * GET /artifact-view/<id>/<path>: a local copy of a published artifact, sandboxed to an opaque origin.
+   * With `~<key>/` before the path (artifacts.frameUrl) that page may ask for its own files too.
+   */
   async function serveArtifact(req, res, url) {
-    if (!isLocalRequest(req)) return send(res, 403, { error: 'Local requests only' })
-    const m = /^\/artifact-view\/([^/]+)\/(.+)$/.exec(url.pathname)
+    const m = /^\/artifact-view\/([^/]+)\/(?:~([0-9a-f]{64})\/)?(.+)$/.exec(url.pathname)
+    const { host, origin } = req.headers
+    const keyed = !!m?.[2] && artifacts.keyFits(m[1], m[2])
+    // The key stands in for where the request comes from, and only for a page without an origin. Host and port still count.
+    const asks = keyed && (origin === undefined || origin === 'null') ? { method: req.method, socket: req.socket, headers: { host } } : req
+    if ((m?.[2] && !keyed) || !isLocalRequest(asks)) return send(res, 403, { error: 'Local requests only' })
     let rel = null
-    try { rel = m && decodeURIComponent(m[2]) } catch { /* bad escape */ }
+    try { rel = m && decodeURIComponent(m[3]) } catch { /* bad escape */ }
     const file = m && rel ? artifacts.resolveFile(m[1], rel) : null
     if (!file) return send(res, 404, { error: 'Not found' })
     res.writeHead(200, {
       'content-type': ARTIFACT_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
       'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+      ...(keyed ? { 'access-control-allow-origin': 'null' } : {}),
+      // Without allow-same-origin the page has no origin, and so no referrer either, whatever policy it sets itself: that
+      // is what keeps the key in its address from the sites it loads or opens.
       'content-security-policy': 'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads',
     })
     if (req.method === 'HEAD') return res.end()
@@ -1113,7 +1173,9 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
         const info = terms.info()
         // A plain terminal with an agent inside it: that agent counts as "in the built-in terminal" too.
         const plainList = await plain.status(terms, snap.agents)
-        return send(res, 200, { ...snap, browserOpen: browserOpen.list(), term: { ...info, plain: plainList, running: [...info.running, ...plainList.map((p) => p.agentId).filter(Boolean)] } })
+        // The scan may be the last one: what waits for the owner, and until when, is as of now.
+        await gateway.load().catch(() => null)
+        return send(res, 200, { ...snap, gateway: gatewaySummary(snap.agents), browserOpen: browserOpen.list(), term: { ...info, plain: plainList, running: [...info.running, ...plainList.map((p) => p.agentId).filter(Boolean)] } })
       }
       // The browser panel. Agents and the page may queue a URL; only the page acknowledges one.
       if (url.pathname === '/api/browsers' && req.method === 'GET') {
@@ -1319,7 +1381,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
         }
         if (verb === 'route/settings' && req.method === 'POST') {
           if (!ui) return send(res, 403, { error: 'Only the owner can change this, in the Agentville page' })
-          const next = { autoMinutes: autoMinutes(), autoSendSeconds: autoSendSeconds() }
+          const was = { autoMinutes: autoMinutes(), autoSendSeconds: autoSendSeconds() }, next = { ...was }
           if (body?.autoMinutes !== undefined) {
             const n = Number(body.autoMinutes)
             if (!Number.isInteger(n) || n < 0 || n > 1440) return send(res, 400, { error: 'autoMinutes must be a whole number from 0 to 1440' })
@@ -1331,6 +1393,8 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
             next.autoSendSeconds = n
           }
           fs.writeFileSync(routeSettingsFile, JSON.stringify(next), { mode: 0o600 })
+          if (next.autoMinutes !== was.autoMinutes) routeSince = Date.now()
+          if (next.autoSendSeconds !== was.autoSendSeconds) { sendSince = Date.now(); pauses.restart(sendSince) }
           return send(res, 200, next)
         }
         if (verb === 'outbox/hold' && req.method === 'POST') {
@@ -1406,7 +1470,9 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
         const snap = await snapshot()
         const a = snap.agents.find((x) => x.id === decodeURIComponent(tj[1]))
         const fresh = !since || (snap.serverTime || 0) > since + 1500
-        const state = !fresh ? 'pending' : !a ? 'gone' : a.live ? 'live' : a.lifecycle === 'stopped' ? 'stopped' : 'pending'
+        // The snapshot has no lifecycle, only what `classify` made of it.
+        const stopped = a?.bucket === 'resting' && a.reason === REASONS.stopped
+        const state = !fresh ? 'pending' : !a ? 'gone' : a.live ? 'live' : stopped ? 'stopped' : 'pending'
         return send(res, 200, { state })
       }
       const tm = /^\/api\/term\/([^/]+)(\/popout)?$/.exec(url.pathname)
@@ -1529,7 +1595,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
       if (['/api/account/switch', '/api/account/undo'].includes(url.pathname) && req.method === 'POST') {
         if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Expected application/json' })
         const body = await readBody(req)
-        const out = url.pathname.endsWith('/undo') ? await account.undo() : await account.switchTo(body, (await snapshot()).agents)
+        const out = url.pathname.endsWith('/undo') ? await account.undo() : await account.switchTo(body, await agentsOf('claude'))
         cached = null
         return send(res, 200, out)
       }
@@ -1631,7 +1697,7 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
           artifactsScanAt = Date.now()
           await artifacts.scan().catch(logSafely)
         }
-        return send(res, 200, { artifacts: artifacts.list().map((a) => ({ ...a, viewUrl: a.viewable ? `/artifact-view/${a.id}/index.html` : null })) })
+        return send(res, 200, { artifacts: artifacts.list().map((a) => ({ ...a, viewUrl: a.viewable ? `/artifact-view/${a.id}/index.html` : null, frameUrl: a.viewable ? artifacts.frameUrl(a.id) : null })) })
       }
       if (url.pathname === '/api/spend' && req.method === 'GET') {
         const minutes = [60, 300, 1440, 10080].find((m) => String(m) === url.searchParams.get('minutes')) || 60
@@ -2159,13 +2225,17 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     aEvery.unref()
     server.on('close', () => clearInterval(aEvery))
   }
-  server.autoSendOutbox = autoSendOutbox // for tests; the timer below calls it every 2 s
+  const checkWake = createWakeCheck((now) => { sendSince = routeSince = now; pauses.restart(now) })
+  // Both timers check: after a sleep either one can be the first to run.
+  const sendTick = () => { checkWake(); return autoSendOutbox() }
+  const routeTick = () => { checkWake(); return routeGatewayMail() }
+  Object.assign(server, { autoSendOutbox, routeGatewayMail, sendTick, routeTick }) // for tests; the timers below call the ticks every 2 s and 10 s
   // Gateway routing: new messages are synced and routed every 10 s (never under test unless a sampler interval is set).
   if (sampleMs) {
-    const gFirst = setTimeout(() => routeGatewayMail(), 8000)
-    const gEvery = setInterval(() => routeGatewayMail(), 10_000)
+    const gFirst = setTimeout(routeTick, 8000)
+    const gEvery = setInterval(routeTick, 10_000)
     // Outgoing requests nobody answered send by themselves after autoSendSeconds(); checked every 2 s.
-    const oEvery = setInterval(() => autoSendOutbox(), 2000)
+    const oEvery = setInterval(sendTick, 2000)
     gFirst.unref(); gEvery.unref(); oEvery.unref()
     server.on('close', () => { clearTimeout(gFirst); clearInterval(gEvery); clearInterval(oEvery) })
     // The gateway's session stays running while Agentville runs (gateway-keeper.mjs): checked once a minute.
@@ -2174,8 +2244,8 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
     const kEvery = setInterval(() => { gatewayKeeper.tick().catch(logSafely) }, GATEWAY_KEEP_MS)
     kFirst.unref(); kEvery.unref()
     server.on('close', () => { clearTimeout(kFirst); clearInterval(kEvery) })
-    // A free reset about to end unused (free-reset-web.mjs): checked every 10 minutes.
-    const expiryTick = () => { if (!accountsBlocked()) resetWeb.checkExpiry().catch(logSafely) }
+    // A free reset about to end unused (free-reset-web.mjs), a sign-in about to end (login-ends.mjs): checked every 10 minutes.
+    const expiryTick = () => { if (!accountsBlocked()) { resetWeb.checkExpiry().catch(logSafely); signInNotices.check().catch(logSafely) } }
     const xFirst = setTimeout(expiryTick, 20_000)
     const xEvery = setInterval(expiryTick, 10 * 60_000)
     xFirst.unref(); xEvery.unref()
@@ -2204,10 +2274,11 @@ export function createServer({ dataDir = defaultDataDir(), termIdleMs, termEndWa
   server.on('close', () => resetWeb.close())
   /**
    * Before the process exits (cli.mjs, on SIGINT/SIGTERM/SIGHUP): get Claude's login off a company seat, since nothing
-   * watches it while the server is down. Bounded by `ms` so a slow network never holds the exit; never throws.
+   * watches it while the server is down. First a switch under way gets to its line in the log (account.mjs), which the next
+   * start would have to work out otherwise. Bounded by `ms` so a slow network never holds the exit; never throws.
    */
   const beforeExit = (ms = 5000) => (accountsBlocked() ? Promise.resolve() : Promise.race([
-    Promise.resolve().then(() => sampler.park('shutdown')).catch(() => {}),
+    Promise.resolve().then(() => account.recorded()).then(() => sampler.park('shutdown')).catch(() => {}),
     new Promise((r) => setTimeout(r, ms).unref?.()),
   ]))
   Object.assign(server, { beforeExit, owners, t3, ownedDelivery, nudgeAgents, limitResumeAgents: async () => { cached = null; return agentsOf('claude') }, sampler, samplers, providerSwitch, handoffs, providerSettings, launches, spend, terms, updater, subLimit, usagePause, limitResume, prewarm: () => snapshot().catch(() => {}) })

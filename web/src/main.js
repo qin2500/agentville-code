@@ -1,6 +1,8 @@
 import { BUCKETS, icon, esc, clock, h, reducedMotionQuery, isPrompt, hasNotice, clearNotice, PROMPT_NAME, onStoreSet } from './ui.js';
 import { createPanel } from './panel.js';
 import { createVillage } from './village.js';
+import { guardDoubleClicks } from './double-click.js';
+import { guardClicks } from './meant-clicks.js';
 import { createFleet } from './fleet.js';
 import { createAccount } from './account.js';
 import { createUsagePause } from './usage-pause.js';
@@ -21,6 +23,8 @@ import { createBroadcast } from './broadcast.js';
 import { createDock } from './dock.js';
 import { createPeek } from './peek.js';
 import { createZen } from './zen.js';
+import { createPolling } from './polling.js';
+import { keepBarWhole } from './top-bar.js';
 import { createBubbles } from './bubbles.js';
 import { transitions } from './notify.js';
 import { viewsFrom, nextView } from './views.js';
@@ -116,7 +120,9 @@ const app = {
   showInVillage(id) {
     if (app.narrow()) setPanel('collapsed');
     else if (S.panel === 'full') setPanel('docked');
-    app.select(id);
+    app.select(id, { pan: false });
+    // The village gets its new size on the next frame and then shows the whole town again, so go to the agent after that.
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (S.selected === id) village.setSelected(id, { pan: true }); }));
   },
   async patch(id, body) {
     const res = await fetch(`/api/overrides/${encodeURIComponent(id)}`, {
@@ -170,7 +176,8 @@ const ENGINE2 = engineActive(location.search, store);
 // ?dockdemo=1 on the new engine: the demo PRs replace S.dock for the whole page (classic village.js does this itself).
 // parity: debug.dockdemo
 if (ENGINE2 && dockDemo()) Object.defineProperty(S, 'dock', { configurable: true, enumerable: true, get: () => demoDock(Date.now(), (S.agents || []).filter(a => a.bucket === 'resting' && !a.hidden)), set() {} });
-const village = (ENGINE2 ? (await import('./village-engine.js')).createEngine : createVillage)(app);
+const village = (ENGINE2 ? (await import('./village-engine.js')).createEngine : createVillage)(guardDoubleClicks(app, $('cv')));
+guardClicks();
 const fleet = createFleet(app);
 const account = createAccount(app, panel);
 createUsagePause();
@@ -310,11 +317,12 @@ app.clearNotice = id => {  // eslint: ui.js clearNotice(id) is the POST
   S.heldNotice.set(id, n);
   S.noticeGone.set(id, n.at);
   a.notice = null;
+  a.noticeOpen = true; // until it isn't the open one any more (ingest)
   clearNotice(id);
 };
 
 // ---------- account notice ----------
-// A free reset about to end (server/free-reset-web.mjs): the Account button is marked until its menu is opened.
+// A free reset or a sign-in about to end (server/free-reset-web.mjs, login-ends.mjs): the Account button is marked until its menu is opened.
 let accountNotice = null, accountNoticeAt = 0;
 function showAccountNotice(n) {
   accountNotice = n && n.at > accountNoticeAt ? n : null;
@@ -329,7 +337,7 @@ app.takeAccountNotice = () => {
   if (!n) return null;
   accountNoticeAt = n.at; accountNotice = null;
   $('btn-account').classList.remove('has-notice');
-  clearNotice('agentville:free-reset');
+  for (const id of n.ids) clearNotice(id);
   return n;
 };
 
@@ -371,6 +379,7 @@ function ingest(data) {
   for (const a of data.agents || []) { // a notice cleared here stays hidden until the server stops sending that one (a newer `at` shows)
     if (!a.notice) S.noticeGone.delete(a.id);
     else if (S.noticeGone.get(a.id) === a.notice.at) a.notice = null;
+    a.noticeOpen = S.selected === a.id && S.heldNotice.has(a.id);
   }
   S.agents = (data.agents || []).filter(a => S.filters.showHidden || !a.hidden);
   S.byId = new Map(S.agents.map(a => [a.id, a]));
@@ -393,18 +402,11 @@ function ingest(data) {
 }
 const visibleCount = (data, b) => data.counts?.[b] ?? (data.agents || []).filter(a => a.bucket === b && !a.hidden).length;
 
-let timer = 0, inflight = null;
-const BACKOFF = [2000, 5000, 10000, 30000];
-function schedule() {
-  clearTimeout(timer);
-  const delay = S.status === 'offline'
-    ? BACKOFF[Math.min(S.failures - 3, BACKOFF.length - 1)]
-    : document.hidden ? 15000 : 2000;
-  timer = setTimeout(poll, delay);
-}
+let inflight = null;
+const polling = createPolling({ poll, state: S });
 function poll() {
   if (inflight) return inflight;
-  clearTimeout(timer);
+  polling.stop();
   inflight = (async () => {
     try {
       // The Models view refreshes with every poll while it is showing (no button to press).
@@ -415,6 +417,7 @@ function poll() {
       if (!Array.isArray(data.agents)) throw new Error('Malformed response');
       ingest(data);
       await models;
+      if (S.failures && openPop === 'artifacts') artifacts.load(); // a restarted server has new addresses for them
       S.status = 'ok'; S.failures = 0; S.lastOk = Date.now();
     } catch {
       S.failures++;
@@ -422,12 +425,12 @@ function poll() {
     }
     inflight = null;
     render();
-    schedule();
+    polling.schedule();
   })();
   return inflight;
 }
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && S.status !== 'offline') poll(); else schedule();
+  if (!document.hidden && S.status !== 'offline') poll(); else polling.schedule();
   village.setActive();
 });
 
@@ -887,7 +890,8 @@ function hiddenHTML() {
 async function unhide(ids, btn) {
   btn.disabled = true; btn.textContent = 'Unhiding…';
   try {
-    for (const id of ids) await app.patch(id, { hidden: null });
+    // false, not null: an older copy that the server hid itself (server/copies.mjs) has nothing to clear.
+    for (const id of ids) await app.patch(id, { hidden: false });
     // Keep keyboard users in place: the next Unhide if any remain, else the search box.
     (openPop === 'hidden' && pops.hidden.querySelector('[data-unhide]')) ? pops.hidden.querySelector('[data-unhide]').focus() : $('q').focus();
   } catch (e) {
@@ -914,7 +918,7 @@ function toast(text, action, ms = 6000) {
 document.addEventListener('click', e => {
   const t = e.target;
   // A control a menu just re-rendered away is no longer in the page: that click was inside it.
-  if (openPop && t.isConnected && !t.closest('.pop') && !t.closest('.acctctx') && !t.closest(`#${popBtn[openPop].id}`)) closePops();
+  if (openPop && t.isConnected && !t.closest('.pop') && !t.closest('.acctctx, #gw-popup') && !t.closest(`#${popBtn[openPop].id}`)) closePops();
   const bucket = t.closest('[data-bucket]')?.dataset.bucket;
   if (bucket) {
     S.filters.bucket = S.filters.bucket === bucket ? null : bucket;
@@ -1033,6 +1037,7 @@ function escape(e, inField) {
 }
 
 // ---------- boot ----------
+keepBarWhole(document.querySelector('.top'));
 S.selected = readHash();
 render();
 village.setActive();

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createSampler, decide, parkTarget, loginExpiredNotice, deadLoginNotice, STUCK_NOTICE, STUCK_NOTICE_EVERY_MS, DEAD_SWEEP_MS, CRED_CACHE_MS, NUDGE_AFTER_SWITCH_MS, NO_TARGET_WHY, TOKEN_DEAD_AFTER_MS, STALE_LOGIN_MS } from '../server/autoswitch.mjs'
+import { createSampler, decide, parkTarget, loginExpiredNotice, deadLoginNotice, STUCK_NOTICE, STUCK_NOTICE_AGAIN_MS, DEAD_SWEEP_MS, CRED_CACHE_MS, NUDGE_AFTER_SWITCH_MS, NO_TARGET_WHY, TOKEN_DEAD_AFTER_MS, STALE_LOGIN_MS } from '../server/autoswitch.mjs'
 import { usageReader, deadReply, createLoginStrikes, LOGIN_DEAD_CONFIRM_MS } from '../server/accounts.mjs'
 import { isAuthFailure } from '../server/claude-code.mjs'
 
@@ -102,7 +102,8 @@ test('an expired login picked by hand is left too, inside the cooldown, and goes
     assert.equal(d.blocked?.why, 'all accounts low')
     assert.equal(n.calls.length, 0)
     // No switch notice; each dead login once, then the loud "nowhere to go" one.
-    assert.deepEqual(n.notices.map((x) => x.message), [deadLoginNotice('acct-a').message, deadLoginNotice('acct-b').message, STUCK_NOTICE.message])
+    assert.deepEqual(n.notices.map((x) => x.message), [deadLoginNotice('acct-a').message, deadLoginNotice('acct-b').message, n.notices.at(-1).message])
+    assert.ok(n.notices.at(-1).message.startsWith(`${STUCK_NOTICE.message} The next limit is reset on `))
   } finally { n.done() }
 })
 
@@ -153,16 +154,17 @@ test('review 1: one reply never decides; only 401s (or refused refreshes) a minu
   assert.deepEqual(k.mark('C', e401), {})
 })
 
-test('review 2: the live token long past its expiry while agents worked after it counts as dead', async () => {
+test('review 2: the live token long past its expiry while agents got replies after it counts as dead', async () => {
   const expiredFor = (ms) => ({ fiveHour: null, weekly: null, error: 'Token expired — Claude Code refreshes it on its next request', tokenExpiresAt: NOW - ms })
-  const r = rig({ reading: expiredFor(TOKEN_DEAD_AFTER_MS + MIN), agents: [job('lead-1', { lastActivityAt: NOW - 5 * MIN })] })
+  const r = rig({ reading: expiredFor(TOKEN_DEAD_AFTER_MS + MIN), agents: [job('lead-1', { replyAt: NOW - 5 * MIN })] })
   try {
     const d = await r.sampler.tick()
     assert.deepEqual([d.action, d.to, d.why], ['switch', 'B', 'login_expired'])
   } finally { r.done() }
   for (const [i, c] of [
-    { reading: expiredFor(TOKEN_DEAD_AFTER_MS - MIN), agents: [job('lead-1', { lastActivityAt: NOW - MIN })] }, // not long enough
-    { reading: expiredFor(TOKEN_DEAD_AFTER_MS + MIN), agents: [job('lead-1', { lastActivityAt: NOW - TOKEN_DEAD_AFTER_MS - 2 * MIN })] }, // nobody worked since
+    { reading: expiredFor(TOKEN_DEAD_AFTER_MS - MIN), agents: [job('lead-1', { replyAt: NOW - MIN })] }, // not long enough
+    { reading: expiredFor(TOKEN_DEAD_AFTER_MS + MIN), agents: [job('lead-1', { replyAt: NOW - TOKEN_DEAD_AFTER_MS - 2 * MIN })] }, // no reply since
+    { reading: expiredFor(TOKEN_DEAD_AFTER_MS + MIN), agents: [job('lead-1', { lastActivityAt: NOW - MIN, replyAt: 0 })] }, // active (a restart, a refused message), but no reply
   ].entries()) {
     const x = rig(c)
     try { assert.equal((await x.sampler.tick()).action, 'none', `case ${i}`) } finally { x.done() }
@@ -358,18 +360,41 @@ test('5. any saved account whose login dies, active or not, raises one notice pe
   } finally { q.done() }
 })
 
-test('6. every account out or dead and nowhere to move: a loud notice, repeated at most hourly while it lasts', async () => {
+test('5b. a notice that reached nobody doesn\'t count: it comes once somebody is there to show it, and then once', async () => {
+  const msg = deadLoginNotice('acct-b').message
+  const r = rig({ reading: good(), agents: [], usage: [['A', good()], ['B', { ...DEAD }], ['C', good(40, 60)]] })
+  try {
+    for (let i = 0; i < 3; i++) { await r.sampler.tick(); r.advance(MIN) }
+    assert.deepEqual(r.notices, [], 'nobody there')
+    r.env.agents = [job('boss-1', { role: 'boss', bucket: 'building' })]
+    const again = r.make() // also after a restart
+    for (let i = 0; i < 3; i++) { await again.tick(); r.advance(MIN) }
+    assert.deepEqual(r.notices, [{ ids: ['boss-1'], title: 'Login expired', message: msg }])
+  } finally { r.done() }
+  // The same for the active login: the switch away from it told nobody.
+  const q = rig({ agents: [] })
+  try {
+    assert.equal((await q.sampler.tick()).why, 'login_expired')
+    assert.deepEqual(q.notices, [])
+    q.env.agents = [job('boss-1', { role: 'boss', bucket: 'building' })]
+    for (let i = 0; i < 3; i++) { q.advance(MIN); await q.sampler.tick() }
+    assert.deepEqual(q.notices, [{ ids: ['boss-1'], title: 'Login expired', message: deadLoginNotice('acct-a').message }])
+  } finally { q.done() }
+})
+
+test('6. every account out or dead and nowhere to move: a loud notice with the next reset, for the same agents again after 12 hours', async () => {
   const out = { fiveHour: w(100, 4 * H), weekly: w(100, 2 * DAY) }
-  const r = rig({ reading: { fiveHour: w(100, 4 * H), weekly: w(40, 3 * DAY) }, agents: [job('boss-1', { role: 'boss' })], usage: [['A', { fiveHour: w(100, 4 * H), weekly: w(40, 3 * DAY) }], ['B', out], ['C', { ...DEAD }]] })
+  const week = { fiveHour: w(10, 4 * H), weekly: w(100, 3 * DAY) } // out for longer than this test runs
+  const r = rig({ reading: week, agents: [job('boss-1', { role: 'boss' })], usage: [['A', week], ['B', out], ['C', { ...DEAD }]] })
   try {
     let d = await r.sampler.tick()
     assert.equal(d.blocked?.why, 'all accounts low')
-    const loud = () => r.notices.filter((x) => x.message === STUCK_NOTICE.message).length
+    const loud = () => r.notices.filter((x) => x.message.startsWith(`${STUCK_NOTICE.message} The next limit is reset on `)).length
     assert.equal(loud(), 1)
-    for (let m = 0; m < 50; m += 10) { r.advance(10 * MIN); await r.sampler.tick() }
-    assert.equal(loud(), 1, 'not more than hourly')
-    r.advance(STUCK_NOTICE_EVERY_MS - 50 * MIN); await r.sampler.tick()
-    assert.equal(loud(), 2, 'again after an hour: never silent all night')
+    for (let m = 0; m < STUCK_NOTICE_AGAIN_MS / MIN - 10; m += 10) { r.advance(10 * MIN); await r.sampler.tick() }
+    assert.equal(loud(), 1, 'the same agents for the same reason: not every hour')
+    r.advance(10 * MIN); await r.sampler.tick()
+    assert.equal(loud(), 2, 'again after 12 hours')
     const log = fs.readFileSync(path.join(r.dataDir, 'account-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     assert.equal(log.filter((e) => e.action === 'autoswitch_stuck_notice').length, 2)
     // An account frees up: switched, the episode ends, no more loud notices.
@@ -386,7 +411,7 @@ test('6. every account out or dead and nowhere to move: a loud notice, repeated 
     p.advance(3 * MIN)
     const d = await p.sampler.tick()
     assert.equal(d.blocked?.account, 'pool')
-    assert.ok(p.notices.some((x) => x.message === STUCK_NOTICE.message))
+    assert.ok(p.notices.some((x) => x.message.startsWith(STUCK_NOTICE.message)))
   } finally { p.done() }
 })
 
