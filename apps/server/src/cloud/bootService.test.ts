@@ -1120,8 +1120,8 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         activeVersion: "1.2.3",
       });
       expect(commands.filter((command) => command.startsWith(`${SCHTASKS} `))).toEqual([
-        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN t3code-PC-theo /F`,
-        `${SCHTASKS} /Run /TN t3code-PC-theo`,
+        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN agentville-code-PC-theo /F`,
+        `${SCHTASKS} /Run /TN agentville-code-PC-theo`,
       ]);
       // No launcher holds the lock here.
       expect(yield* service.status).toMatchObject({
@@ -1131,7 +1131,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       });
 
       // A task that Task Scheduler refuses to delete stays installed, so a retry finds it.
-      control.failCommand = `${SCHTASKS} /Delete /TN t3code-PC-theo /F`;
+      control.failCommand = `${SCHTASKS} /Delete /TN agentville-code-PC-theo /F`;
       expect((yield* service.uninstall.pipe(Effect.flip))._tag).toBe("BootServiceCommandError");
       expect((yield* service.status).installed).toBe(true);
       control.failCommand = undefined;
@@ -1139,9 +1139,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       commands.length = 0;
       expect(yield* service.uninstall).toBe(true);
       expect(commands).toEqual([
-        `${SCHTASKS} /Change /TN t3code-PC-theo /DISABLE`,
-        `${SCHTASKS} /End /TN t3code-PC-theo`,
-        `${SCHTASKS} /Delete /TN t3code-PC-theo /F`,
+        `${SCHTASKS} /Change /TN agentville-code-PC-theo /DISABLE`,
+        `${SCHTASKS} /End /TN agentville-code-PC-theo`,
+        `${SCHTASKS} /Delete /TN agentville-code-PC-theo /F`,
       ]);
       expect(control.task).toBeUndefined();
       expect((yield* service.status).installed).toBe(false);
@@ -1150,6 +1150,32 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       yield* service.install();
       delete control.task;
       expect(yield* service.uninstall).toBe(true);
+    }),
+  );
+
+  it.effect("leaves T3 Code's own Windows task and files alone", () =>
+    Effect.gen(function* () {
+      const { service, fs, home, commands, makeService } = yield* makeHarness("win32");
+      const path = yield* Path.Path;
+      const upstreamDir = path.join(home, "AppData", "Local", "t3code");
+      const upstreamTask = path.join(upstreamDir, "t3code-task.xml");
+      yield* fs.makeDirectory(upstreamDir, { recursive: true });
+      yield* fs.writeFileString(upstreamTask, "<Task>T3 Code</Task>");
+
+      yield* service.install();
+      const newer = yield* makeService(undefined, "1.2.4");
+      yield* newer.install();
+      yield* newer.withStopped(Effect.void);
+      expect(yield* newer.uninstall).toBe(true);
+
+      // Every task command names a task, and it is never `t3code-<domain>-<user>`.
+      const tasks = commands
+        .filter((command) => command.startsWith(`${SCHTASKS} `))
+        .map((command) => / \/TN (\S+)/.exec(command)?.[1]);
+      expect(tasks.length).toBeGreaterThan(0);
+      expect([...new Set(tasks)]).toEqual(["agentville-code-PC-theo"]);
+      expect(yield* fs.readFileString(upstreamTask)).toBe("<Task>T3 Code</Task>");
+      expect(yield* fs.readDirectory(upstreamDir)).toEqual(["t3code-task.xml"]);
     }),
   );
 
@@ -1181,11 +1207,11 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       commands.length = 0;
       yield* service.withStopped(Effect.sync(() => commands.push("repair")));
       expect(commands.filter((command) => !command.includes("/Query"))).toEqual([
-        `${SCHTASKS} /Change /TN t3code-PC-theo /DISABLE`,
-        `${SCHTASKS} /End /TN t3code-PC-theo`,
+        `${SCHTASKS} /Change /TN agentville-code-PC-theo /DISABLE`,
+        `${SCHTASKS} /End /TN agentville-code-PC-theo`,
         "repair",
-        `${SCHTASKS} /Change /TN t3code-PC-theo /ENABLE`,
-        `${SCHTASKS} /Run /TN t3code-PC-theo`,
+        `${SCHTASKS} /Change /TN agentville-code-PC-theo /ENABLE`,
+        `${SCHTASKS} /Run /TN agentville-code-PC-theo`,
       ]);
     }),
   );
@@ -1266,7 +1292,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(repaired).toMatchObject({ _tag: "Success", value: "repaired" });
       expect(commands).toContain(`${TASKKILL} /PID 4242 /F`);
       expect(control.task).toMatchObject({ enabled: true });
-      expect(commands.at(-1)).toBe(`${SCHTASKS} /Run /TN t3code-PC-theo`);
+      expect(commands.at(-1)).toBe(`${SCHTASKS} /Run /TN agentville-code-PC-theo`);
     }),
   );
 
@@ -1286,9 +1312,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       const inside = yield* makeService(undefined, "1.2.4", undefined, true);
       const relayMarker = `${plan.baseDir}/runtime/${DESKTOP_UPDATE_RESTART_MARKER_FILE}`;
       const handoff = [
-        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN t3code-PC-theo /F`,
-        `${SCHTASKS} /End /TN t3code-PC-theo`,
-        `${SCHTASKS} /Run /TN t3code-PC-theo`,
+        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN agentville-code-PC-theo /F`,
+        `${SCHTASKS} /End /TN agentville-code-PC-theo`,
+        `${SCHTASKS} /Run /TN agentville-code-PC-theo`,
       ];
       commands.length = 0;
 
