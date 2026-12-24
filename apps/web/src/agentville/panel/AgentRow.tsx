@@ -95,13 +95,13 @@ function Row({
   const gt = useGT();
   const m = useMessages();
   // With the terminal open, a row drags onto a pane to split it; the pane says why it can't.
-  const draggable = useMux((s) => s.open);
+  const terminalOpen = useMux((s) => s.open);
 
   const elapsed = serverTime - (agent.since || 0);
   const error = isError(agent);
   const prompt = isPrompt(agent);
   const note = agent.notice ?? null;
-  const notice = noticeRow(agent, selected ? heldNotice : null);
+  const notice = noticeRow(agent, selected || terminalOpen ? heldNotice : null);
 
   const bucketName = m(BUCKET_LABEL[agent.bucket]);
   const roleName = m(ROLE_LABEL[agent.role]);
@@ -182,7 +182,7 @@ function Row({
       className={className}
       style={style}
       aria-current={selected ? "true" : undefined}
-      draggable={draggable}
+      draggable={terminalOpen}
       onDragStart={(event) => setAgentDragData(event.dataTransfer, agent.id)}
       onClick={(event) => {
         if (event.detail === 2) return;
