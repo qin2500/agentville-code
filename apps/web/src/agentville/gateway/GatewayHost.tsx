@@ -57,7 +57,7 @@ export function GatewayHost() {
       const mail = mailOf(snapshot);
       if (!mail || mail === "unreadable") {
         // An engine that has just started answers before it knows its gateway: what follows is new.
-        previous.current ??= new Set();
+        previous.current = previous.current ?? new Set();
         return;
       }
       const items = itemsOf(mail);

@@ -5,6 +5,7 @@ import core from "../registry/agentActions/core";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { settled, type Canvas } from "../village/testing/mountVillage";
 import { replaySnapshot } from "../village/replay.fixture";
 import { AgentMenu } from "./AgentMenu";
 import { openAgentSheet, readAgentHash, selectAgent } from "./events";
@@ -195,6 +196,8 @@ it("[parity:D13] selects the initial deep link, follows hash changes and opens t
     await vi.waitFor(() => expect(canvas.describe().agents[0]?.rect).toBeTruthy(), {
       timeout: 3000,
     });
+    // While its pictures load, a click can still go through the villager.
+    await settled(canvas as Canvas);
     const rect = canvas.describe().agents[0]!.rect!;
     const bounds = canvas.getBoundingClientRect();
     canvas.dispatchEvent(

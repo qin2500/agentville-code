@@ -1,5 +1,5 @@
 import * as S from "effect/Schema";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { T, useGT, useMessages } from "gt-react";
 import { toastManager } from "../../components/ui/toast";
@@ -36,8 +36,9 @@ function Clock({ item, active, left }: { item: Item; active: boolean; left?: num
   const [now, setNow] = useState(Date.now);
   const timed = "id" in item ? !item.held && item.autoAt : item.deadline;
   const paused = left !== undefined;
+  // Before the paint: a countdown that goes on would show the second before its pause for a moment.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps a one-second countdown timer in step with the page being visible
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active || !timed) return;
     let timer: number | undefined;
     function sync() {

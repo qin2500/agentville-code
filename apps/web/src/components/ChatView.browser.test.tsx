@@ -761,6 +761,10 @@ it("[parity:H4] finding D24: a waiting message follows the person into a thread'
 
   closeThreadPopout(threadRef);
   await expect.element(card).toMatchTextContent(/Held: waits for you/);
+
+  // Decided elsewhere, it goes; the engine's last answer outlives this test.
+  gateway.outbox = [];
+  await expect.element(card, { timeout: 5_000 }).not.toBeInTheDocument();
 });
 
 it("returns focus to the pop-out composer when one of its menus closes", async () => {

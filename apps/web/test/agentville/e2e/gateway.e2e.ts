@@ -70,12 +70,13 @@ const sent = (engine: SandboxEngine) => {
   return NodeFS.existsSync(file) ? NodeFS.readFileSync(file, "utf8").trim().split("\n") : [];
 };
 const card = (page: Page) => page.getByRole("dialog", { name: "Lead wants to send to robin" });
+// An engine that has just started answers once or twice before it knows its gateway.
 const outbox = async (engine: SandboxEngine) =>
   (
     await engine.json<{
-      gateway: { outbox: { paused: boolean; held: boolean; createdAt: number }[] };
+      gateway: { outbox: { paused: boolean; held: boolean; createdAt: number }[] } | null;
     }>("/agents")
-  ).gateway.outbox;
+  ).gateway?.outbox ?? [];
 
 /** The titles of the notifications the page showed, after `recordNotifications`. */
 const told = (page: Page) => page.evaluate(() => (window as unknown as { told: string[] }).told);
