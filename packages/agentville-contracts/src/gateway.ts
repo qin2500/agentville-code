@@ -22,3 +22,9 @@ export const GatewaySummary = Schema.Struct({
   agents: Schema.Array(Schema.Unknown),
 });
 export type GatewaySummary = typeof GatewaySummary.Type;
+
+/** Every outgoing message of the last weeks, also those that no longer wait (`gateway/outbox`). */
+export const GatewayOutbox = Schema.Struct({
+  items: Schema.Array(Schema.Struct({ id: Schema.String, status: Schema.String })),
+});
+export type GatewayOutbox = typeof GatewayOutbox.Type;

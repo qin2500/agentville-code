@@ -160,8 +160,10 @@ text left in English. For the owner to decide: change that rule to "translate in
   news, so it shows the card, notifies nobody and marks nothing: a window that was there before the
   message raises the notification.
 - **Open, for the owner:** the engine starts the countdown when the agent asks, not when the card
-  has been seen. A hidden page asks every 15 s (`agentsStore.ts`), and Chromium slows it further
-  after five minutes, so a short countdown can end before anyone could answer. A countdown that
+  has been seen. A hidden page asks for the whole list every 15 s, but every 3 s which messages wait,
+  and fetches the list at once when one is new (`agentsStore.ts`). The notification then comes within
+  about 6 s, since a hidden page's timers run on whole seconds; Chromium didn't slow them further in 13
+  minutes. A short countdown can still end before anyone could answer. A countdown that
   starts on sight needs a change in the engine: `autoAt` in `server/auto-send.mjs` counts from
   `createdAt`, and would count from a new "seen" time that the page reports. The page would report it
   in `GatewayHost`, where a new message arrives, once the card is drawn in a visible window.
