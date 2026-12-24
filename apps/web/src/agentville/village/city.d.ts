@@ -39,6 +39,10 @@ declare module "@matthxie/switchboard-city" {
     setActive(active: boolean): void;
     setFps(fps: number): void;
     setSelected(id: string | null, options?: { pan?: boolean }): void;
+    /** Where the camera is, or is flying to. */
+    camera(): { v: 2; x: number; y: number; z: number };
+    /** Goes there at once, and is kept like a zoom by hand. */
+    setCamera(camera: { v: 2; x: number; y: number; z: number }): void;
     update(snapshot: unknown): void;
     release(): void;
     destroy(): void;

@@ -92,17 +92,32 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     let pendingSelect = Boolean(selected);
     let showHidden = panel?.getState().filters.showHidden ?? false;
     let laidOut = false;
+    let flyingTo: ReturnType<typeof village.camera> | null = null;
     let hideQuiet = localStorage.getItem("va.hideQuiet") !== "false";
     const visible = () =>
       !paused &&
       !root.querySelector("dialog[open]") &&
       document.visibilityState === "visible" &&
       root.isConnected;
+    /**
+     * A flight to an agent counts like a zoom by hand once it has landed: another size of the
+     * village, such as beside a terminal, then keeps the agent in the middle.
+     */
+    function look(id: string | null, options?: { pan?: boolean }) {
+      const from = village.camera();
+      village.setSelected(id, options);
+      const to = village.camera();
+      if (to.x !== from.x || to.y !== from.y || to.z !== from.z) flyingTo = to;
+    }
+    function land() {
+      if (flyingTo) village.setCamera(flyingTo);
+      flyingTo = null;
+    }
     function select(id: string | null, options?: { pan?: boolean }) {
       pendingSelect = false;
       flight.current = false;
       selected = id;
-      village.setSelected(id, options);
+      look(id, options);
       if (peek) return;
       selectAgent(id);
       panel?.getState().selectAgent(id);
@@ -120,11 +135,18 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
         // After each frame. The village fits the whole island when it is built and whenever its size
         // changes, so a camera sent off before both is called back.
         render() {
+          if (flyingTo) {
+            const { x, y, z } = village.camera();
+            const { camera } = village.describe();
+            // The user has moved it elsewhere since.
+            if (x !== flyingTo.x || y !== flyingTo.y || z !== flyingTo.z) flyingTo = null;
+            else if (Math.hypot(camera.x - x, camera.y - y) < 0.1) queueMicrotask(land);
+          }
           if (!flight.current || !laidOut) return;
           if (!villageStore.getState().snapshot?.agents.some((item) => item.id === selected))
             return;
           flight.current = false;
-          queueMicrotask(() => village.setSelected(selected, { pan: true }));
+          queueMicrotask(() => look(selected, { pan: true }));
         },
         showQuiet() {
           localStorage.setItem("va.hideQuiet", "false");
@@ -157,6 +179,8 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     );
     const stopLayout = observeResize(root, () => {
       laidOut = true;
+      // It has just fitted the island.
+      land();
     });
     controls.current = village;
     village.setBubbles(localStorage.getItem("va.bubbles") !== "0");
@@ -261,7 +285,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
           selected = state.selectedId;
           showHidden = state.filters.showHidden;
           update();
-          village.setSelected(selected);
+          look(selected);
         });
     const unsubscribe = villageStore.subscribe(update);
     const unsubscribeNotices = useNoticeStore.subscribe(update);
