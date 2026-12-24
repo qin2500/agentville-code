@@ -30,6 +30,8 @@ async function gateway(mail: Parameters<typeof mockEngine>[0]) {
   const engine = mockEngine(mail);
   const screen = await render(<GatewayHost />);
   await expect.element(page.getByRole("dialog").first()).toBeVisible();
+  // They show once the browser has told that the text is in view.
+  await until(() => sends().length === cards());
   await passes(600);
   return {
     ...engine,
@@ -40,6 +42,8 @@ async function gateway(mail: Parameters<typeof mockEngine>[0]) {
   };
 }
 const cards = () => page.getByRole("dialog").elements().length;
+const sends = () =>
+  page.getByRole("button", { name: /^(Approve and send|Send to agent)$/ }).elements();
 /** The last message went out by itself: the next answer comes without it. */
 async function gone({ state }: ReturnType<typeof mockEngine>) {
   state.outbox = state.outbox.slice(0, 1);
