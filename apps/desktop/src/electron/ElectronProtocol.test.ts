@@ -370,6 +370,7 @@ describe("ElectronProtocol", () => {
         ["audio and video", "media-src", "data:"],
         ["a script", "script-src", "'unsafe-inline'"],
         ["a stylesheet", "style-src", "'unsafe-inline'"],
+        ["a stylesheet that another one imports", "style-src", "data:"],
       ] as const)
         assert.include(policy.get(directive) ?? [], source, file);
       // Scripts go in as text, so an address that carries a script stays refused.
