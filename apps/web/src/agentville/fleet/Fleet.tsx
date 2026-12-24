@@ -1,11 +1,13 @@
 import { useGT } from "gt-react";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { Dialog, DialogPopup, DialogTitle } from "../../components/ui/dialog";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { villageStore } from "../village/store";
 import { Messages } from "./Messages";
 import { useFleetNudge } from "./nudge";
 import { Prep, type Action } from "./Prep";
 import { Restore } from "./Restore";
+import { failureReason } from "../menu/events";
 import "./fleet.css";
 
 type View = "menu" | "one" | "many" | "restore" | Action;
@@ -16,6 +18,11 @@ export default function Fleet() {
   const [view, open] = useState<View>();
   const [error, setError] = useState("");
   const nudge = useFleetNudge();
+  /** What Escape does in a step that has one before it. */
+  const stepBack = useRef<(() => void) | null>(null);
+  const rememberBack = useStableCallback((back: (() => void) | null) => {
+    stepBack.current = back;
+  });
   const fleet = snapshot?.fleet;
   if (!fleet || !snapshot) return null;
   const { pending, restore, last } = fleet;
@@ -53,7 +60,7 @@ export default function Fleet() {
           <button onClick={() => open(nudge.kind)}>
             {nudge.kind === "resume" ? titles.resume : gt`Restore`}
           </button>
-          <button onClick={() => void nudge.dismiss().catch((e) => setError(String(e)))}>
+          <button onClick={() => void nudge.dismiss().catch((e) => setError(failureReason(e)))}>
             {nudge.kind === "resume" ? gt`Not now` : gt`Dismiss`}
           </button>
           {error && <span role="alert">{error}</span>}
@@ -61,8 +68,17 @@ export default function Fleet() {
       )}
       <Dialog
         open={!!view}
-        onOpenChange={(value) => {
-          if (!value) open(undefined);
+        // A click beside a message loses nothing that was typed.
+        disablePointerDismissal={view === "one" || view === "many"}
+        onOpenChange={(value, details) => {
+          if (value) return;
+          // Held down, it would go on from the review and close the dialog.
+          if (details.reason === "escape-key" && details.event.repeat) return details.cancel();
+          if (details.reason === "escape-key" && stepBack.current) {
+            details.cancel();
+            return stepBack.current();
+          }
+          open(undefined);
         }}
       >
         <DialogPopup className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
@@ -77,7 +93,7 @@ export default function Fleet() {
               }}
             >
               {view === "one" || view === "many" ? (
-                <Messages single={view === "one"} snapshot={snapshot} />
+                <Messages single={view === "one"} snapshot={snapshot} onStepBack={rememberBack} />
               ) : (
                 <>
                   <DialogTitle>{titles[view]}</DialogTitle>

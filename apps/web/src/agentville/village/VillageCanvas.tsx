@@ -8,7 +8,7 @@ import { observeResize } from "../../lib/observeResize";
 import { DockSheet } from "../dock/DockSheet";
 import { activateAgent, switchOpenTerminal } from "../menu/activate";
 import { useEngineProblem } from "../notices/engineProblem";
-import { openedAgent } from "../panel/useAgentHash";
+import { endArrival, isArriving, openedAgent } from "../panel/useAgentHash";
 import { OPEN_DIALOG, OWNS_KEYS } from "../panel/usePanelKeys";
 import { onAgentHash, readAgentHash, selectAgent } from "../address";
 import { openAgentMenu } from "../menu/events";
@@ -70,6 +70,8 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     return id !== null && id !== panel?.getState().selectedId;
   });
   const flight = useRef(linked);
+  // The page was opened to show an agent. Kept here, so it is forgotten with the page.
+  const arrived = useRef(!peek && isArriving());
   const [zen, setZen] = useState(false);
   const { open: column, setOpen: setColumn } = usePeekStore();
   const [empty, setEmpty] = useState(false);
@@ -82,6 +84,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Own the imperative canvas, renderer subscriptions and visibility observers until unmount.
   useEffect(() => {
+    if (!peek) endArrival();
     if (!town || !root || !ready) return;
     const canvas = root.querySelector("canvas")!;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -91,17 +94,35 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     let pendingSelect = Boolean(selected);
     let showHidden = panel?.getState().filters.showHidden ?? false;
     let laidOut = false;
+    let flyingTo: ReturnType<typeof village.camera> | null = null;
+    let landing = false;
     let hideQuiet = localStorage.getItem("va.hideQuiet") !== "false";
     const visible = () =>
       !paused &&
       !root.querySelector("dialog[open]") &&
       document.visibilityState === "visible" &&
       root.isConnected;
+    /**
+     * A flight to an agent counts like a zoom by hand once it has landed: another size of the
+     * village, such as beside a terminal, then keeps the agent in the middle.
+     */
+    function look(id: string | null, options?: { pan?: boolean }) {
+      const from = village.camera();
+      village.setSelected(id, options);
+      const to = village.camera();
+      if (to.x !== from.x || to.y !== from.y || to.z !== from.z) flyingTo = to;
+    }
+    function land() {
+      landing = true;
+      if (flyingTo) village.setCamera(flyingTo);
+      landing = false;
+      flyingTo = null;
+    }
     function select(id: string | null, options?: { pan?: boolean }) {
       pendingSelect = false;
       flight.current = false;
       selected = id;
-      village.setSelected(id, options);
+      look(id, options);
       if (peek) return;
       selectAgent(id);
       panel?.getState().selectAgent(id);
@@ -119,11 +140,18 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
         // After each frame. The village fits the whole island when it is built and whenever its size
         // changes, so a camera sent off before both is called back.
         render() {
+          if (flyingTo) {
+            const { x, y, z } = village.camera();
+            const { camera } = village.describe();
+            // The user has moved it elsewhere since.
+            if (x !== flyingTo.x || y !== flyingTo.y || z !== flyingTo.z) flyingTo = null;
+            else if (Math.hypot(camera.x - x, camera.y - y) < 0.1) queueMicrotask(land);
+          }
           if (!flight.current || !laidOut) return;
           if (!villageStore.getState().snapshot?.agents.some((item) => item.id === selected))
             return;
           flight.current = false;
-          queueMicrotask(() => village.setSelected(selected, { pan: true }));
+          queueMicrotask(() => look(selected, { pan: true }));
         },
         showQuiet() {
           localStorage.setItem("va.hideQuiet", "false");
@@ -146,7 +174,13 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
           labels: root.querySelector<HTMLElement>("[data-village-labels]")!,
           quietNote: root.querySelector<HTMLElement>("[data-village-quiet]")!,
         },
-        store: town.store,
+        store: {
+          ...town.store,
+          // `setCamera` saves the view, but only one set by hand is for the next visit.
+          set(key: string, value: unknown) {
+            if (!landing) town.store.set(key, value);
+          },
+        },
         world,
         icon,
         assetsBase: import.meta.env.BASE_URL + "village-art/",
@@ -156,6 +190,8 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     );
     const stopLayout = observeResize(root, () => {
       laidOut = true;
+      // It has just fitted the island.
+      land();
     });
     controls.current = village;
     village.setBubbles(localStorage.getItem("va.bubbles") !== "0");
@@ -190,6 +226,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       update();
     }
     function reveal() {
+      arrived.current = false;
       const id = readAgentHash();
       const { snapshot } = villageStore.getState();
       selected = !snapshot || snapshot.agents.some((item) => item.id === id) ? id : null;
@@ -259,11 +296,12 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
           selected = state.selectedId;
           showHidden = state.filters.showHidden;
           update();
-          village.setSelected(selected);
+          look(selected);
         });
     const unsubscribe = villageStore.subscribe(update);
     const unsubscribeNotices = useNoticeStore.subscribe(update);
     update();
+    if (arrived.current) reveal();
     // `describe()` is read-only; browser tests and acceptance runs use it.
     if (import.meta.env.DEV) {
       const { describe, debug } = village as typeof village & { debug?: () => unknown };

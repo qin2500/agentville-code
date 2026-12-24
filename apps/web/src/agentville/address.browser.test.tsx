@@ -11,9 +11,12 @@ import { openApp } from "../../test/openApp";
 import { clearWorldLink, readWorldLink } from "./address";
 import { usePanelStore } from "./panel/panelStore";
 import { goToAgent } from "./panel/useAgentHash";
-// Loaded with the file, so the first test does not wait for the route's code.
+// Loaded with the file, so the first test does not wait for the routes' code: 580 files with the
+// chat's, up to 10 s on a busy machine.
+import "../components/ThreadRouteView";
 import "./shell/VillagePage";
 import { paritySnapshot } from "./village/parity.fixture";
+import { settled, type Canvas } from "./village/testing/mountVillage";
 import "../index.css";
 
 const slow = { timeout: 8000 };
@@ -28,22 +31,24 @@ function engine() {
   const snapshot = paritySnapshot();
   const original = window.fetch.bind(window);
   const requests: string[] = [];
-  const spy = vi.spyOn(window, "fetch").mockImplementation((url, init) => {
+  const fake = { requests, hold: undefined as PromiseWithResolvers<void> | undefined };
+  const spy = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
     const path = String(url);
-    if (path === "/api/agentville/agents") return Promise.resolve(Response.json(snapshot));
+    if (path === "/api/agentville/agents") return Response.json(snapshot);
     requests.push(path);
-    if (path === "/api/agentville/world-plan")
-      return Promise.resolve(Response.json({ v: 1, keys: {} }));
-    if (path.startsWith("/api/agentville/")) return Promise.resolve(Response.json({ ok: true }));
+    if (path === "/api/agentville/world-plan") {
+      await fake.hold?.promise;
+      return Response.json({ v: 1, keys: {} });
+    }
+    if (path.startsWith("/api/agentville/")) return Response.json({ ok: true });
     return original(url, init);
   });
-  return {
-    requests,
+  return Object.assign(fake, {
     [Symbol.dispose]() {
       spy.mockRestore();
       environment[Symbol.dispose]();
     },
-  };
+  });
 }
 
 describe.each([
@@ -189,6 +194,51 @@ describe.each([
       await listed();
       expect(selected()).toBeUndefined();
     }
+  });
+
+  it.each(["first", "again", "full panel"])(
+    "[parity:D13] a notification or the palette on another page flies to its agent, %s",
+    async (visit) => {
+      localStorage.clear();
+      using _server = engine();
+      await using app = await open(at("/settings/general"));
+      if (visit === "full panel") usePanelStore.getState().setPanelMode("full");
+      if (visit === "again") {
+        await app.navigate({ to: "/village" });
+        await listed();
+        row("waiting").click();
+        await vi.waitFor(() => expect(selected()).toBe("waiting"));
+        await app.navigate({ to: "/settings/general" });
+        await vi.waitFor(() => expect(canvas()).toBeNull(), slow);
+      }
+      await goToAgent(app.navigate, "waiting");
+      await vi.waitFor(() => expect(selected()).toBe("waiting"), slow);
+      await vi.waitFor(() => {
+        const town = (canvas() as Canvas).describe();
+        expect(town.selected).toBe("waiting");
+        expect(town.camera.z).toBe(2);
+        expect(usePanelStore.getState().panelMode).toBe("docked");
+      }, slow);
+    },
+  );
+
+  it("[parity:D13] forgets the flight when the page is left before its village is drawn", async () => {
+    localStorage.clear();
+    using server = engine();
+    await using app = await open(at("/settings/general"));
+    server.hold = Promise.withResolvers<void>();
+    await goToAgent(app.navigate, "waiting");
+    await vi.waitFor(() => expect(selected()).toBe("waiting"), slow);
+    expect((canvas() as Canvas).describe).toBeUndefined();
+    await app.navigate({ to: "/settings/general" });
+    await vi.waitFor(() => expect(canvas()).toBeNull(), slow);
+    server.hold.resolve();
+    server.hold = undefined;
+
+    await app.navigate({ to: "/village" });
+    await vi.waitFor(() => expect((canvas() as Canvas).describe().selected).toBe("waiting"), slow);
+    await settled(canvas() as Canvas);
+    expect((canvas() as Canvas).describe().camera.z).toBeLessThan(1);
   });
 
   it("[parity:C18] a world link is read, and dropped without touching the rest", () => {

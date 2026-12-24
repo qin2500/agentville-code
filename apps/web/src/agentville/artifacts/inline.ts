@@ -1,8 +1,9 @@
+import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
+
 /**
- * A sandboxed snapshot has an opaque origin, so the browser sends no session cookie with its
- * requests (and in the desktop app relative URLs resolve against the app, not the engine). The app
- * fetches the snapshot's own files with its credentials and puts them into the document: scripts and
- * stylesheets as inline text (the desktop policy refuses data URLs for those), the rest as data URLs.
+ * A snapshot's opaque origin gets no session cookie, so the app fetches its own files and puts them
+ * into the page: scripts and stylesheets as text (the desktop policy refuses data URLs for scripts),
+ * the rest as data URLs, also a stylesheet that another one imports.
  */
 export type SnapshotFetch = (path: string) => Promise<Response>;
 
@@ -26,6 +27,17 @@ function dataUrl(blob: Blob) {
   });
 }
 
+/**
+ * The engine sends most sounds and some films as plain bytes. Chromium finds out what those are when
+ * they come from a server, but refuses them in a data URL.
+ */
+function typeOf(path: string, sent: string) {
+  if (sent !== "" && sent !== "application/octet-stream") return sent;
+  const type = hostPreviewMimeTypeFromExtension(path.slice(path.lastIndexOf("."))) ?? sent;
+  // In a data URL it plays a .mov only under the name of the format next to it.
+  return type === "video/quicktime" ? "video/mp4" : type;
+}
+
 export async function inlineSnapshot(html: string, path: string, fetchFile: SnapshotFetch) {
   const base = new URL(path, "http://snapshot.invalid");
   const folder = base.pathname.slice(0, base.pathname.lastIndexOf("/") + 1);
@@ -45,7 +57,7 @@ export async function inlineSnapshot(html: string, path: string, fetchFile: Snap
   async function embed(ref: string, from: URL, seen?: ReadonlySet<string>): Promise<string | null> {
     const file = await load(ref, from, seen);
     if (!file) return null;
-    let { blob } = file;
+    let blob = file.blob.slice(0, file.blob.size, typeOf(file.url.pathname, file.blob.type));
     if (blob.type.startsWith("text/css")) {
       const inside = new Set([...(seen ?? []), file.url.pathname]);
       blob = new Blob([await styles(await blob.text(), file.url, inside)], { type: blob.type });

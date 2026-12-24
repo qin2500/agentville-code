@@ -1,4 +1,4 @@
-import { T, mSource, msg } from "gt-react";
+import { T, mSource, msg, useGT } from "gt-react";
 import { VpnStatus } from "@t3tools/agentville-client";
 import { engine, useReading } from "../../usage/engine";
 
@@ -9,14 +9,37 @@ const tunnel: Record<string, string> = {
   down: msg("Disconnected"),
 };
 export default function Vpn() {
-  const { data: v, error, saving, save } = useReading("vpn", VpnStatus, pollSetup);
-  if (!v?.supported || !v.app) return null;
+  const gt = useGT();
+  const { data: v, error, unsaved, saving, save } = useReading("vpn", VpnStatus, pollSetup);
+  const failure = (unsaved || error) && (
+    <p role="alert" className="text-destructive-foreground">
+      {unsaved || error}
+    </p>
+  );
+  const heading = (
+    <h3 className="font-medium">
+      <T>NordVPN</T>
+    </h3>
+  );
+  if (!v)
+    return failure ? (
+      <section>
+        {heading}
+        {failure}
+      </section>
+    ) : null;
+  if (!v.supported || !v.app) return null;
   const state = v.setup.state;
   const setup = (
     <button
       className="underline"
       disabled={saving}
-      onClick={() => void save(() => engine.post("vpn/setup", {}, VpnStatus))}
+      onClick={() =>
+        void save(
+          () => engine.post("vpn/setup", {}, VpnStatus),
+          (reason) => gt`Couldn't set up NordVPN: ${{ reason }}`,
+        )
+      }
     >
       {state === "waiting-permission"
         ? mSource(msg("Open System Settings again"))
@@ -29,9 +52,7 @@ export default function Vpn() {
   );
   return (
     <section>
-      <h3 className="font-medium">
-        <T>NordVPN</T>
-      </h3>
+      {heading}
       <p>
         {v.enabled ? (
           <>
@@ -43,11 +64,7 @@ export default function Vpn() {
           <T>Turn NordVPN off automatically while on the pool</T>
         )}
       </p>
-      {error && (
-        <p role="alert" className="text-destructive-foreground">
-          {error}
-        </p>
-      )}
+      {failure}
       {state === "building" ? (
         <p role="status">
           <T>Setting up…</T>
@@ -94,7 +111,10 @@ export default function Vpn() {
               className="underline"
               disabled={saving}
               onClick={() =>
-                void save(() => engine.post("vpn/enabled", { enabled: !v.enabled }, VpnStatus))
+                void save(
+                  () => engine.post("vpn/enabled", { enabled: !v.enabled }, VpnStatus),
+                  (reason) => gt`Couldn't save NordVPN: ${{ reason }}`,
+                )
               }
             >
               {v.enabled ? mSource(msg("Turn off")) : mSource(msg("Turn on"))}

@@ -18,6 +18,22 @@ import { openAgentNotice, useNoticeStore, visibleSnapshot } from "./noticeStore"
 import { useNotifyPrefs } from "./prefs";
 import { setFaviconDot, setTitlePrefix } from "./windowBadge";
 
+/** The agent of a terminal pane. A plain pane stands for the agent running in it. */
+function agentOf(pane: string) {
+  const plain = villageStore.getState().snapshot?.term?.plain.find((item) => item.id === pane);
+  return plain?.agentId ?? pane;
+}
+
+/** What arrives for the agent in whose terminal the keyboard is has been seen. */
+function readInTerminal() {
+  if (!document.hasFocus()) return;
+  const pane = document.activeElement?.closest("[data-mux-pane]")?.getAttribute("data-mux-pane");
+  const { snapshot } = villageStore.getState();
+  if (!pane || !snapshot) return;
+  const agent = visibleSnapshot(snapshot).agents.find(({ id }) => id === agentOf(pane));
+  if (agent?.notice) openAgentNotice(agent.id);
+}
+
 export function AgentvilleNotifications() {
   const gt = useGT();
   const navigate = useNavigate();
@@ -81,17 +97,23 @@ export function AgentvilleNotifications() {
       void show(result.notify.filter((a) => a.kind === "checks" || !owned.has(a.id)));
     };
 
-    const stopSnapshots = villageStore.subscribe(update);
+    const stopSnapshots = villageStore.subscribe(() => {
+      update();
+      readInTerminal();
+    });
     const stopCleared = useNoticeStore.subscribe(update);
     // Opening an agent's terminal, or focusing its pane in a split, is opening the agent, as in
-    // legacy. A plain pane stands for the agent running in it.
+    // legacy. So is coming back to it, from elsewhere on the page or from another window.
     const stopTerminals = useMux.subscribe(({ open, focus }, previous) => {
       if (!open || !focus || (previous.open && previous.focus === focus)) return;
-      const plain = villageStore.getState().snapshot?.term?.plain.find((item) => item.id === focus);
-      openAgentNotice(plain?.agentId ?? focus);
+      openAgentNotice(agentOf(focus));
     });
+    const back = new AbortController();
+    document.addEventListener("focusin", readInTerminal, { signal: back.signal });
+    window.addEventListener("focus", readInTerminal, { signal: back.signal });
     update();
     return () => {
+      back.abort();
       stopSnapshots();
       stopCleared();
       stopTerminals();

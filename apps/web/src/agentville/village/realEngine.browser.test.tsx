@@ -6,7 +6,6 @@ import { usePanelStore } from "../panel/panelStore";
 import { paritySnapshot } from "./parity.fixture";
 import {
   type Canvas,
-  atRest,
   centre,
   labels,
   mount,
@@ -45,9 +44,9 @@ async function engineVillage(fleet: ReturnType<typeof paritySnapshot>, ours: Can
   history.replaceState(history.state, "", url);
   village.update();
   const canvas = Object.assign(page.querySelector("canvas")!, village) as unknown as Canvas;
-  await atRest(canvas);
+  await settled(canvas);
   while (canvas.describe().camera.z < ours.describe().camera.z) village.key("+");
-  await atRest(canvas);
+  await settled(canvas);
   expect(canvas.describe().camera).toEqual(ours.describe().camera);
   return {
     canvas,
@@ -71,23 +70,43 @@ it("[parity:C7] builds each project in its own architecture, as the engine does"
     expect(homes.length).toBeGreaterThan(0);
     return { name, homes: homes.map((home) => ({ home, drawn: pixelsOf(ours, home, 60).data })) };
   });
+  const share = (drawn: Uint8ClampedArray, other: Uint8ClampedArray) => {
+    let same = 0;
+    for (let i = 0; i < drawn.length; i += 4)
+      if (Math.abs(drawn[i]! - other[i]!) + Math.abs(drawn[i + 1]! - other[i + 1]!) < 9) same++;
+    return same / (drawn.length / 4);
+  };
   // The projects whose every home looks the same in the engine's drawing.
   const alike = (theirs: Canvas) =>
     projects.flatMap(({ name, homes }) =>
-      homes.every(({ home, drawn }) => {
-        const other = pixelsOf(theirs, home, 60).data;
-        let same = 0;
-        for (let i = 0; i < drawn.length; i += 4)
-          if (Math.abs(drawn[i]! - other[i]!) + Math.abs(drawn[i + 1]! - other[i + 1]!) < 9) same++;
-        // Animals may stand elsewhere in front of a home.
-        return same / (drawn.length / 4) > 0.9;
-      })
+      // Animals may stand elsewhere in front of a home.
+      homes.every(({ home, drawn }) => share(drawn, pixelsOf(theirs, home, 60).data) > 0.9)
         ? [name]
         : [],
     );
+  // For a failure, which was seen once and never again: what stood there in either drawing.
+  const looks = (data: Uint8ClampedArray) => {
+    const sum = [0, 0, 0, 0];
+    for (let i = 0; i < data.length; i++) sum[i % 4]! += data[i]!;
+    return `rgba(${sum.map((value) => Math.round((value * 4) / data.length))})`;
+  };
+  const compared = (theirs: Canvas) =>
+    projects
+      .flatMap(({ name, homes }) =>
+        homes.map(({ home, drawn }) => {
+          const other = pixelsOf(theirs, home, 60).data;
+          const percent = Math.round(share(drawn, other) * 100);
+          return `${name}: ${percent}% alike, ours ${looks(drawn)}, the engine's ${looks(other)}`;
+        }),
+      )
+      .join("\n");
   {
     using engine = await engineVillage(fleet, ours);
-    expect(alike(engine.canvas)).toEqual(["harbor-app", "docs-site", "tiny-tool"]);
+    expect(alike(engine.canvas), compared(engine.canvas)).toEqual([
+      "harbor-app",
+      "docs-site",
+      "tiny-tool",
+    ]);
   }
   // With one building family forced on every project, only the projects of that family still match.
   const families = ["timber", "mediterranean", "stone", "alpine", "canal", "thatch"];

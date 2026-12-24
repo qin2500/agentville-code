@@ -2,6 +2,7 @@ import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
 import { EngineRequestError } from "@t3tools/agentville-client";
 import { Deliberate } from "../deliberate";
+import { failureReason } from "../menu/events";
 import { api, type Recipient, type Result } from "./api";
 import { Copy, Outcome, toggle } from "./shared";
 
@@ -125,7 +126,7 @@ function Review() {
         }
       })
       .catch((e) => {
-        if (active) setError(String(e));
+        if (active) setError(failureReason(e));
       });
     return () => {
       active = false;
@@ -138,7 +139,7 @@ function Review() {
     try {
       setPreview(await api<Preview>("restore/preview", { ids: checked }));
     } catch (e) {
-      setError(String(e));
+      setError(failureReason(e));
     }
     setBusy(false);
   }
@@ -162,7 +163,7 @@ function Review() {
     } catch (e) {
       if (refused(e)) {
         pending = undefined;
-        setError(String(e));
+        setError(failureReason(e));
         setPreview(undefined);
       } else setUnconfirmed(true);
     }

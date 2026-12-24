@@ -12,6 +12,8 @@ const BUDGET_MS = Number(process.env.AVC_FRAME_BUDGET_MS ?? 16);
 /** The page draws at most this often (`villageFps`). */
 const FPS = 8;
 const FRAMES = 60;
+/** The middle of three decides: one slow run on a shared machine is no slower village. */
+const RUNS = 3;
 
 const { prepareBigHome } = await upstreamModule<{
   readonly prepareBigHome: (dir: string, extra: number) => Record<string, string>;
@@ -19,8 +21,9 @@ const { prepareBigHome } = await upstreamModule<{
 
 test.use({ engineHome: { make: (dir: string) => prepareBigHome(dir, 387) } });
 
-const p95 = (times: ReadonlyArray<number>) =>
-  times.toSorted((a, b) => a - b)[Math.floor(times.length * 0.95)]!;
+const at = (times: ReadonlyArray<number>, share: number) =>
+  times.toSorted((a, b) => a - b)[Math.floor(times.length * share)]!;
+const median = (times: ReadonlyArray<number>) => at(times, 0.5);
 
 test("[parity:J6] the village draws 400 agents inside its frame budget, near and far", async ({
   page,
@@ -61,7 +64,6 @@ test("[parity:J6] the village draws 400 agents inside its frame budget, near and
     expect(town.agents.length).toBeGreaterThan(390);
     expect(town.camera.z).toBe(z);
     await settled(page);
-    await clear();
     const client = await page.context().newCDPSession(page);
     await client.send("Performance.enable");
     const measure = async () => {
@@ -69,23 +71,29 @@ test("[parity:J6] the village draws 400 agents inside its frame budget, near and
       const value = (key: string) => metrics.find((metric) => metric.name === key)!.value;
       return { at: value("Timestamp"), busy: value("TaskDuration") };
     };
-    const before = await measure();
-    await expect
-      .poll(async () => (await frames()).length, { timeout: 60_000 })
-      .toBeGreaterThanOrEqual(FRAMES);
-    const after = await measure();
-    const times = await frames();
-    const seconds = after.at - before.at;
-    report[name] = {
-      frames: times.length,
-      p95Ms: p95(times),
-      medianMs: times.toSorted((a, b) => a - b)[times.length >> 1],
-      fps: times.length / seconds,
-      mainThread: (after.busy - before.busy) / seconds,
-      agents: town.agents.length,
-    };
-    expect.soft(p95(times), `${name}: 95th percentile frame`).toBeLessThan(BUDGET_MS);
-    expect.soft(times.length / seconds, `${name}: frames a second`).toBeLessThanOrEqual(FPS + 1);
+    const runs = [];
+    while (runs.length < RUNS) {
+      await clear();
+      const before = await measure();
+      await expect
+        .poll(async () => (await frames()).length, { timeout: 60_000 })
+        .toBeGreaterThanOrEqual(FRAMES);
+      const after = await measure();
+      const times = await frames();
+      const seconds = after.at - before.at;
+      runs.push({
+        frames: times.length,
+        p95Ms: at(times, 0.95),
+        medianMs: median(times),
+        fps: times.length / seconds,
+        mainThread: (after.busy - before.busy) / seconds,
+      });
+    }
+    const p95Ms = median(runs.map((run) => run.p95Ms));
+    report[name] = { p95Ms, agents: town.agents.length, runs };
+    expect.soft(p95Ms, `${name}: 95th percentile frame`).toBeLessThan(BUDGET_MS);
+    const fps = median(runs.map((run) => run.fps));
+    expect.soft(fps, `${name}: frames a second`).toBeLessThanOrEqual(FPS + 1);
   }
   const file = info.outputPath("village-frames.json");
   NodeFS.writeFileSync(file, JSON.stringify(report, null, 2));

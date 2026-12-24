@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { LOOKED, strayClick } from "../clicks.fixture";
 import { replaySnapshot } from "../village/replay.fixture";
@@ -164,6 +164,26 @@ it("[parity:B17] unticked and departed agents require review of the reduced set"
     text: "Example",
     confirm: "fixture",
   });
+});
+it("[parity:B17] Escape in the review goes back to the text, then closes; a held one only goes back", async () => {
+  using _engine = fixture();
+  await using _screen = await render(<Fleet />);
+  await menu("Message agents");
+  const text = page.getByRole("textbox");
+  const review = page.getByText("Send this to 3 agents?");
+  for (const back of ["{Escape}", "{Escape>3/}"]) {
+    await text.fill("Example");
+    await button("Review").click();
+    await expect.element(review).toBeVisible();
+    await userEvent.keyboard(back);
+    await expect.element(text).toHaveValue("Example");
+    await expect.element(text).toHaveFocus();
+  }
+  await button("Review").click();
+  await button("Back").click();
+  await expect.element(text).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(text).not.toBeInTheDocument();
 });
 it("[parity:B16] sends only the reviewed single-session token", async () => {
   using engine = fixture();

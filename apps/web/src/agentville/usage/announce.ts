@@ -4,6 +4,7 @@ import * as S from "effect/Schema";
 import { useEffect } from "react";
 import { toastManager } from "../../components/ui/toast";
 import { deliberateAction } from "../deliberate";
+import { failureReason } from "../menu/events";
 import { engine } from "./engine";
 
 const reasons: Record<string, string> = {
@@ -38,7 +39,7 @@ async function undo() {
     toastManager.add({
       type: "error",
       title: mSource(msg("Could not undo the switch")),
-      description: String(error),
+      description: failureReason(error),
     });
   }
 }

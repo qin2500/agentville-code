@@ -1,4 +1,5 @@
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 import { inlineSnapshot } from "./inline";
 
 it("[parity:E10] inlines a snapshot's own files and fetches nothing outside its folder", async () => {
@@ -28,4 +29,59 @@ it("[parity:E10] inlines a snapshot's own files and fetches nothing outside its 
     "https://example.org/x.png",
     "/api/secret",
   ]);
+});
+
+// Real files: 0.1 ms of silence, and two red frames of H.264.
+const media: Record<string, string> = {
+  "tone.wav": "UklGRiUAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQEAAACA",
+  "clip.mov":
+    "AAAAFGZ0eXBxdCAgAAACAHF0ICAAAAAId2lkZQAAAC1tZGF0AAAAFWWIhAA7//7jq/gU0a+hz3ekUTewQQAAAAhBmiFsQ3/+4AAAAudtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAyAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACc3RyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAyAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAEAAAABAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAAMgAAAAAAAEAAAAAAettZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAACgAAAAIAH//AAAAAAAtaGRscgAAAABtaGxydmlkZQAAAAAAAAAAAAAAAAxWaWRlb0hhbmRsZXIAAAGWbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAALGhkbHIAAAAAZGhscnVybCAAAAAAAAAAAAAAAAALRGF0YUhhbmRsZXIAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAEqc3RibAAAAKpzdHNkAAAAAAAAAAEAAACaYXZjMQAAAAAAAAABAAAAAEZGTVAAAAIAAAACAAAQABAASAAAAEgAAAAAAAAAAQxMYXZjIGxpYngyNjQAAAAAAAAAAAAAAAAAAAAAAAAAABj//wAAADRhdmNDAWQACv/hABdnZAAKrNlewEQAAAMABAAAAwBQPEiWWAEABmjr48siwP34+AAAAAAQcGFzcAAAAAEAAAABAAAAGHN0dHMAAAAAAAAAAQAAAAIAAAQAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAIAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAAAZAAAADAAAABRzdGNvAAAAAAAAAAEAAAAk",
+};
+
+it("[parity:E10] plays an artifact's own sound and film, which the engine sends without a type", async () => {
+  // Chromium plays sound only after a click in the page.
+  const html = await inlineSnapshot(
+    `<!doctype html><audio src="tone.wav"></audio><video muted src="clip.mov"></video>
+    <script>
+      onclick = () => {
+        for (const element of document.querySelectorAll("audio, video")) {
+          const tell = (result) => parent.postMessage([element.tagName, result], "*");
+          element.onended = () => tell("played");
+          element.play().catch((error) => tell(element.error?.message ?? error.name));
+        }
+      };
+    </script>`,
+    "/artifact-view/a/index.html",
+    async (path) => {
+      const bytes = await fetch(`data:;base64,${media[path.split("/").at(-1)!]!}`);
+      return new Response(await bytes.arrayBuffer(), {
+        headers: { "content-type": "application/octet-stream" },
+      });
+    },
+  );
+  const results: Record<string, string> = {};
+  const listening = new AbortController();
+  const frame = document.createElement("iframe");
+  window.addEventListener(
+    "message",
+    (event) => {
+      if (event.source !== frame.contentWindow) return;
+      const [element, result] = event.data as [string, string];
+      results[element] = result;
+    },
+    { signal: listening.signal },
+  );
+  frame.sandbox.add("allow-scripts");
+  frame.srcdoc = html;
+  const loaded = new Promise((resolve) => frame.addEventListener("load", resolve));
+  document.body.append(frame);
+  try {
+    await loaded;
+    await userEvent.click(frame);
+    await vi.waitFor(() => expect(Object.keys(results)).toHaveLength(2), { timeout: 10_000 });
+    expect(results).toEqual({ AUDIO: "played", VIDEO: "played" });
+  } finally {
+    listening.abort();
+    frame.remove();
+  }
 });

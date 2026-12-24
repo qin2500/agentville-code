@@ -17,6 +17,19 @@ import {
 
 const EMPTY_STATUSES = new Set([204, 205, 304]);
 
+/** Nothing answered. A class of its own, because a fault in our code is a TypeError too. */
+export class ServerUnreachableError extends TypeError {}
+
+async function send(address: string | URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(address, init);
+  } catch (cause) {
+    // An aborted request fails with its signal's reason, which stays what it is.
+    if (!(cause instanceof TypeError)) throw cause;
+    throw new ServerUnreachableError(cause.message, { cause });
+  }
+}
+
 const pathOf = (address: string) => address.split("?", 1)[0]!;
 
 async function sendHumanAction(
@@ -44,7 +57,7 @@ async function sendHumanAction(
 
 /** `path` starts at the server's root, such as `/api/agentville/agents`, and may have a query. */
 export async function engineFetch(path: string, init?: RequestInit): Promise<Response> {
-  if (!isElectron) return fetch(path, init);
+  if (!isElectron) return send(path, init);
   // The resolver takes a path only: it would escape the "?" of a query.
   const pathname = pathOf(path);
   const url = new URL(resolvePrimaryEnvironmentHttpUrl(pathname) + path.slice(pathname.length));
@@ -54,5 +67,5 @@ export async function engineFetch(path: string, init?: RequestInit): Promise<Res
   const token = await readDesktopPrimaryBearerToken();
   const headers = new Headers(init?.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetch(url, { ...init, headers, redirect: "error" });
+  return send(url, { ...init, headers, redirect: "error" });
 }

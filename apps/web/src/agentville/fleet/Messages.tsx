@@ -1,21 +1,38 @@
 import { EngineRequestError } from "@t3tools/agentville-client";
 import { useGT } from "gt-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { DialogTitle } from "../../components/ui/dialog";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { Deliberate } from "../deliberate";
 import { api, broadcast, type Recipient, type Result, type Snapshot } from "./api";
 import { Outcome, toggle } from "./shared";
+import { useKept } from "../kept";
+import { failureReason } from "../menu/events";
 
 type Preview = { confirm: string; text: string; sent: string; recipients: Recipient[] };
 const empty = { name: "", rank: [] as string[], status: [] as string[], project: [] as string[] };
 const ranks = ["boss", "lead", "sub", "solo"];
 
-export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boolean }) {
+export function Messages({
+  snapshot,
+  single,
+  onStepBack,
+}: {
+  snapshot: Snapshot;
+  single: boolean;
+  /** Gets the way back from the review, for Escape: it would close the dialog and lose the text. */
+  onStepBack: (back: (() => void) | null) => void;
+}) {
   const gt = useGT();
-  const [filters, setFilters] = useState(empty);
-  const [excluded, setExcluded] = useState<string[]>([]);
-  const [target, setTarget] = useState("");
-  const [text, setText] = useState("");
+  const message = useRef<HTMLTextAreaElement>(null);
+  // With the text goes who it was for: it must not come back addressed to more people, so a text
+  // for one agent stays out of the message to many.
+  const kept = single ? "message:one:" : "message:many:";
+  const [filters, setFilters] = useKept(kept + "filters", empty);
+  const [excluded, setExcluded] = useKept<string[]>(kept + "excluded", []);
+  const [target, setTarget] = useKept(kept + "target", "");
+  const [text, setText] = useKept(kept + "text", "");
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Record<string, Result>>();
@@ -91,7 +108,7 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
         setPreview({ ...p, recipients: [{ id: p.id, name: p.name }] });
       } else setPreview(await api<Preview>("broadcast/preview", { ids, text }));
     } catch (e) {
-      setError(String(e));
+      setError(failureReason(e));
     }
     setBusy(false);
   }
@@ -118,8 +135,12 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
           { confirm, ids: preview.recipients.map((r) => r.id), text: preview.text },
           update,
         );
+      setText("");
+      setFilters(empty);
+      setExcluded([]);
+      setTarget("");
     } catch (e) {
-      setError(String(e));
+      setError(failureReason(e));
       if (e instanceof EngineRequestError) {
         setResults(undefined);
         if (e.status === 409) setPreview(undefined);
@@ -127,6 +148,21 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
     }
     setBusy(false);
   }
+  function back() {
+    flushSync(() => {
+      setPreview(undefined);
+      setError("");
+    });
+    message.current?.focus();
+  }
+  const reviewing = !!preview && !results;
+  const goBack = useStableCallback(back);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the dialog is outside this component and asks it what Escape means
+  useLayoutEffect(() => {
+    if (!reviewing) return;
+    onStepBack(goBack);
+    return () => onStepBack(null);
+  }, [reviewing, goBack, onStepBack]);
   const n = ids.length;
   const delivered = Object.values(results ?? {}).filter((r) => r.status === "delivered").length;
   const count = preview?.recipients.length ?? 0;
@@ -184,12 +220,7 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
           </ul>
           {!results && (
             <>
-              <button
-                onClick={() => {
-                  setPreview(undefined);
-                  setError("");
-                }}
-              >{gt`Back`}</button>
+              <button onClick={back}>{gt`Back`}</button>
               {changed ? (
                 <>
                   <p role="alert">{gt`Recipients changed. Review the list again.`}</p>
@@ -277,6 +308,7 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
           <label>
             {gt`Message`}
             <textarea
+              ref={message}
               rows={5}
               maxLength={8000}
               value={text}

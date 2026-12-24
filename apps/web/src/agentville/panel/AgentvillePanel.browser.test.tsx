@@ -462,6 +462,31 @@ describe("AgentvillePanel and TopbarCounters", () => {
     });
   });
 
+  it("ends the filter list inside a low window, with its last row in reach", async () => {
+    resetPanelState("docked");
+    const agents = Array.from({ length: 7 }, (_, i) =>
+      makeAgent({ id: `solo-${i}`, name: `Solo ${i}`, project: `project-${i}` }),
+    );
+    const store = createMockAgentsStore({
+      snapshot: makeSnapshot(agents),
+      error: null,
+      updatedAt: FIXTURE_NOW,
+    });
+    await using screen = await render(<TestShell store={store} />, { router: false });
+    await userEvent.click(screen.container.querySelector<HTMLButtonElement>("#btn-filters")!);
+    const popover = screen.container.querySelector("#pop-filters")!;
+    const last = popover.querySelector<HTMLInputElement>('input[data-set="compact"]')!;
+    for (const height of [560, 460, 400]) {
+      await page.viewport(1100, height);
+      const list = screen.container.querySelector("#list")!.getBoundingClientRect();
+      expect(popover.getBoundingClientRect().bottom).toBeLessThan(list.bottom);
+      expect(list.bottom).toBeLessThanOrEqual(height);
+      last.scrollIntoView({ block: "nearest" });
+      const { x, y } = last.getBoundingClientRect();
+      expect(document.elementFromPoint(x + 4, y + 4)).toBe(last);
+    }
+  });
+
   it("fades a long filter list where it goes on, and keeps a long search text inside the panel", async () => {
     resetPanelState("docked");
     const agents = Array.from({ length: 40 }, (_, i) =>

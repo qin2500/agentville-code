@@ -208,6 +208,7 @@ it("[parity:F20] [parity:F21] turns sub-agent messages and switch compaction off
   const pause = {
     data: { enabled: true, state: "running", until: null, agents: [] },
     error: "",
+    unsaved: "",
     saving: false,
     save: async () => {},
   };

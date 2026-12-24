@@ -19,10 +19,15 @@ export function watchVisibility(
       timer ??= window.setTimeout(() => village.release(), 60_000);
     }
   }
-  const observer = new IntersectionObserver((entries) => {
-    intersects = (entries.at(-1)?.intersectionRatio ?? 0) > 0;
-    sync();
-  });
+  // The second threshold matters: a village laid out before it has room, or right at an edge, is
+  // reported as touching with none of it in view. With only 0, coming into view is no news after that.
+  const observer = new IntersectionObserver(
+    (entries) => {
+      intersects = (entries.at(-1)?.intersectionRatio ?? 0) > 0;
+      sync();
+    },
+    { threshold: [0, 1e-6] },
+  );
   observer.observe(root);
   const cover = new MutationObserver(sync);
   cover.observe(root, { childList: true });

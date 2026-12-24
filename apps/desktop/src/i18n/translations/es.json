@@ -59,6 +59,16 @@
     ["command"],
     "`. Después vuelve a abrir T3 Code. También puedes definir otro AGENTVILLE_CODE_HOME y emparejarte con el servidor en ejecución."
   ],
+  "3fc8561e1fc228b4": ["El servicio en segundo plano de una app llamada «", ["app"], "» está usando este directorio de T3 (PID ", ["pid"], ", puerto ", ["port"], "). Detenlo con el comando propio de esa app y vuelve a abrir T3 Code. Para conservar las dos apps, define AGENTVILLE_CODE_HOME con otra carpeta para esta."],
+  "818c27981f8791e3": [
+    "Una app llamada «",
+    ["app"],
+    "» está usando este directorio de T3 (PID ",
+    ["pid"],
+    ", puerto ",
+    ["port"],
+    "). Esta app no la detiene. Si la inició por SSH una app en otra máquina, quita o desconecta allí ese entorno SSH. Después cierra la app o detén el servidor al que pertenece, y vuelve a abrir T3 Code. Para conservar las dos apps, define AGENTVILLE_CODE_HOME con otra carpeta para esta."
+  ],
   "17fd82f12e03c8c4": [
     "El servicio en segundo plano de ",
     ["upstream"],

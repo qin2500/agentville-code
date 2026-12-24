@@ -3,12 +3,15 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { it as effectIt } from "@effect/vitest";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import { afterAll, assert, describe } from "vite-plus/test";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import { readWorkflowScript } from "./workflowScriptQuery.ts";
 
-const root = NodePath.join(NodeOS.homedir(), ".claude", "projects", "__wf_script_test__");
+// A home of its own: in the real one, a made-up project would show up beside the person's.
+const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3code-workflow-home-"));
+const root = NodePath.join(home, ".claude", "projects", "__wf_script_test__");
 NodeFS.mkdirSync(root, { recursive: true });
 const scriptPath = NodePath.join(root, "run.js");
 NodeFS.writeFileSync(scriptPath, "export const meta = {};\n");
@@ -24,7 +27,7 @@ if (symlinksSupported) {
 }
 
 afterAll(() => {
-  NodeFS.rmSync(root, { recursive: true, force: true });
+  NodeFS.rmSync(home, { recursive: true, force: true });
   NodeFS.rmSync(outside, { force: true });
 });
 
@@ -34,7 +37,7 @@ describe("workflow script containment", () => {
       const result = yield* readWorkflowScript({ scriptPath });
       assert.include(result.contents, "export const meta");
       assert.equal(result.truncated, false);
-    }),
+    }).pipe(Effect.provideService(HostProcess.HomeDirectory, home)),
   );
 
   effectIt.effect.skipIf(!symlinksSupported)(
@@ -53,6 +56,6 @@ describe("workflow script containment", () => {
         if (sneaky._tag === "Success") {
           assert.equal(sneaky.value, "outside-root");
         }
-      }),
+      }).pipe(Effect.provideService(HostProcess.HomeDirectory, home)),
   );
 });

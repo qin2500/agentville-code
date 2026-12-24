@@ -34,7 +34,7 @@ export function openSurface(selector: string, loadMs = LOAD_MS, drawMs = DRAW_MS
       if (done) return;
       if (find()) {
         stop();
-        // After the palette has closed and returned focus, or the surface would close at once.
+        // After the press that asked for it, or the surface would close at once.
         window.setTimeout(() => {
           const control = find();
           // A second press would close a surface that is already open.

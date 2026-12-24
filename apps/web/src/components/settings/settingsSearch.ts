@@ -14,6 +14,8 @@ import * as Schema from "effect/Schema";
 import { mSource, msg, useMessages, type Msg } from "gt-react";
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
+// The words on the page itself, kept the same by its test.
+import agentvilleLabels from "../../agentville/settings/labels.json";
 import type { MessageResolver } from "../../i18n/messages";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
@@ -565,31 +567,45 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "agentville-notifications",
     title: msg("Agent notifications"),
     to: "/settings/agentville",
-    searchTerms: [msg("agentville chime sound desktop notification stalled needs click checks")],
+    searchTerms: [
+      agentvilleLabels["agentville-notifications"],
+      msg("agentville chime sound desktop notification stalled needs click checks"),
+    ],
   },
   {
     id: "agentville-village",
     title: msg("Village"),
     to: "/settings/agentville",
-    searchTerms: [msg("agentville world city homes quiet projects still reduce motion town sync")],
+    searchTerms: [
+      agentvilleLabels["agentville-village"],
+      msg("agentville world city homes quiet projects still reduce motion town sync"),
+    ],
   },
   {
     id: "agentville-helper",
     title: msg("Helper (Haiku)"),
     to: "/settings/agentville",
-    searchTerms: [msg("agentville small model background jobs")],
+    searchTerms: [
+      agentvilleLabels["agentville-helper"],
+      msg("agentville small model background jobs"),
+    ],
   },
   {
     id: "agentville-providers",
     title: msg("Agent providers and handoff"),
     to: "/settings/agentville",
-    searchTerms: [msg("agentville default provider claude gemini codex order start agents limit")],
+    searchTerms: [
+      agentvilleLabels["agentville-providers"],
+      msg("agentville default provider claude gemini codex order start agents limit"),
+    ],
   },
   {
     id: "agentville-usage",
     title: msg("Accounts and usage"),
     to: "/settings/agentville",
     searchTerms: [
+      agentvilleLabels["agentville-usage"],
+      msg("free reset"),
       msg("agentville auto switch pool quarantine weekly reserve work wi-fi nordvpn vpn dns pause"),
     ],
   },
@@ -597,7 +613,10 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "agentville-gateway",
     title: msg("Gateway"),
     to: "/settings/agentville",
-    searchTerms: [msg("agentville messages routes judge mailbox approve seconds minutes")],
+    searchTerms: [
+      agentvilleLabels["agentville-gateway"],
+      msg("agentville messages routes judge mailbox approve seconds minutes"),
+    ],
   },
   {
     id: "working-shelf",
