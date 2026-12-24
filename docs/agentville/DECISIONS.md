@@ -103,6 +103,12 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
   copies (T3's rule) where legacy sent an interrupt; there is no "↓ Latest" button (the surface
   has its own scrollbar); and legacy's opt-in WebGL renderer has no counterpart (Canvas 2D only).
 
+## Proposed: translate Agentville's own texts (2026-12-24)
+
+AGENTS.md says to write them in English only and let the other languages fall back to it. In practice every branch
+since then translates its new texts into all 11 catalogs. `i18n:check` compares only the keys, so it does not notice a
+text left in English. For the owner to decide: change that rule to "translate into all 11 languages", or keep it.
+
 ## Deliberate differences from Agentville
 
 - **"Show in village" always flies to the agent** (C4, 2026-12-23). In Agentville the resize that
