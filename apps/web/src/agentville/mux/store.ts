@@ -22,6 +22,11 @@ interface MuxState {
   readonly layout: Mux.MuxTree;
   /** The pane with the keyboard; the header, Stop and pop-out act on it. */
   readonly focus: string | null;
+  /**
+   * New each time that pane is to get the keyboard, also when it was in focus already. `asked`:
+   * somebody opened that terminal. Any other change leaves a text field or a dialog its keyboard.
+   */
+  readonly turn: { readonly asked: boolean };
   /** Names panes opened with, until the agents snapshot has them. */
   readonly names: Readonly<Record<string, string>>;
 }
@@ -30,6 +35,7 @@ export const useMux = create<MuxState>(() => ({
   open: false,
   layout: null,
   focus: null,
+  turn: { asked: true },
   names: {},
 }));
 
@@ -58,7 +64,8 @@ export function openAgentTerminal(agentId: string, name?: string): void {
   } else if (!Mux.has(layout, id)) {
     layout = focus && Mux.has(layout, focus) ? Mux.replace(layout, focus, id) : Mux.leaf(id);
   }
-  useMux.setState({ open: true, layout, focus: id, names: withName(id, name) });
+  const turn = { asked: true };
+  useMux.setState({ open: true, layout, focus: id, turn, names: withName(id, name) });
 }
 
 /** Leave the view (Close, Shift+Esc): panes stay live, hidden; plain panes nobody can find end. */
@@ -93,7 +100,8 @@ export function splitPane(id: string, target: string, side: Mux.DropSide, name?:
   const pane = paneOfAgent(snapshot(), id) ?? id;
   const next = Mux.insert(layout, target, pane, side);
   if (next === layout) return false;
-  useMux.setState({ layout: next, focus: pane, names: withName(pane, name) });
+  const turn = { asked: false };
+  useMux.setState({ layout: next, focus: pane, turn, names: withName(pane, name) });
   return true;
 }
 
@@ -109,7 +117,7 @@ export function closePane(id: string): void {
     return;
   }
   const next = focus && focus !== id ? focus : Mux.sibling(layout, id);
-  useMux.setState({ layout: rest, focus: next });
+  useMux.setState({ layout: rest, focus: next, turn: { asked: false } });
 }
 
 export function movePaneFocus(id: string, direction: Mux.MuxDirection): void {
@@ -138,7 +146,7 @@ export function resizeSplit(path: string, ratio: number): void {
 export function swapPanes(a: string, b: string): void {
   const { layout } = useMux.getState();
   const next = Mux.swap(layout, a, b);
-  if (next !== layout) useMux.setState({ layout: next, focus: a });
+  if (next !== layout) useMux.setState({ layout: next, focus: a, turn: { asked: false } });
 }
 
 /** One pane went to the terminal app: alone it closes the view, one of several leaves the layout. */

@@ -32,6 +32,7 @@ import {
   resizeSplit,
   splitPane,
   swapPanes,
+  useMux,
 } from "./store";
 import { nameRoom, useTightBar } from "./useTightBar";
 
@@ -191,7 +192,8 @@ function Node(
   },
 ) {
   const { node, path } = props;
-  if (Mux.isLeaf(node)) return <Pane {...props} id={node.id} />;
+  // A pane is its terminal's: one that takes another's place must not act on the other's handle.
+  if (Mux.isLeaf(node)) return <Pane key={node.id} {...props} id={node.id} />;
   const row = node.dir === "row";
   return (
     <div className={cn("flex min-h-0 min-w-0 flex-1", row ? "flex-row" : "flex-col")}>
@@ -263,6 +265,7 @@ function Pane(
 ) {
   const { id, panes, focus } = props;
   const gt = useGT();
+  const turn = useMux((state) => state.turn);
   const [handle, setHandle] = useState<TerminalHandle | null>(null);
   const state = useTerminalState(handle);
   const name = props.nameOf(id);
@@ -353,7 +356,10 @@ function Pane(
             variant="ghost"
             aria-label={gt`Close the ${{ name }} pane`}
             title={gt`Close this pane. The session keeps running for 10 minutes.`}
-            onClick={() => closePane(id)}
+            onClick={() => {
+              focusPane(id); // as any click in a pane does; its sibling is next
+              closePane(id);
+            }}
           >
             <XIcon />
           </Button>
@@ -363,6 +369,7 @@ function Pane(
         agentId={id}
         name={name}
         focused={focus === id}
+        turn={turn}
         onFocus={() => paneFocused(id)}
         onClose={closeAgentTerminal}
         onKey={onKey}

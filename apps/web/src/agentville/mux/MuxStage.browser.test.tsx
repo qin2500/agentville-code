@@ -18,7 +18,7 @@ import { configureEngineActions, type EngineActions } from "./actions";
 import { setAgentDragData } from "./drag";
 import { leaves } from "./model";
 import { MuxStage } from "./MuxStage";
-import { openAgentTerminal, resetMux, useMux } from "./store";
+import { openAgentTerminal, panePoppedOut, resetMux, splitPane, swapPanes, useMux } from "./store";
 import "../../index.css";
 
 const mac = isMacPlatform(navigator.platform);
@@ -152,6 +152,47 @@ async function dropAgent(root: HTMLElement, id: string, target: string, fx: numb
   );
   await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toContain(id));
   return { accepted: over.defaultPrevented, ...shown };
+}
+
+/** Alpha on the left, Beta on the right with the keyboard. */
+async function openTwo(env: ReturnType<typeof stageFixture>, root: HTMLElement) {
+  openAgentTerminal("a", "Alpha");
+  await live(env.fake, "a");
+  await dropAgent(root, "b", "a", 0.9, 0.5);
+  await live(env.fake, "b");
+  await typesInto(env, root, "b");
+}
+
+/** The keyboard and the highlight are in that pane: a key arrives in its session and no other. */
+async function typesInto(env: ReturnType<typeof stageFixture>, root: HTMLElement, id: string) {
+  await vi.waitFor(() => expect(pane(root, id).contains(document.activeElement)).toBe(true));
+  const typed = () =>
+    Object.fromEntries(["a", "b", "c"].map((one) => [one, env.fake.socket(one)?.typed.join("")]));
+  const before = typed();
+  await userEvent.keyboard("x");
+  await vi.waitFor(() => expect(typed()).toEqual({ ...before, [id]: `${before[id]}x` }));
+  expect(useMux.getState().focus).toBe(id);
+  expect(pane(root, id).dataset.focused).toBe("");
+}
+
+/** Something outside the terminals that has the keyboard, as a pressed row of the list has. */
+function elsewhere(html: string) {
+  const box = document.body.appendChild(document.createElement("div"));
+  box.innerHTML = html;
+  const holder = box.querySelector<HTMLElement>("button, input")!;
+  holder.focus();
+  return { holder, [Symbol.dispose]: () => box.remove() };
+}
+
+/** A pane's bar dragged onto another pane with the real pointer. */
+async function dragBar(root: HTMLElement, from: string, to: string) {
+  const bar = pane(root, from).querySelector<HTMLElement>("[data-mux-bar]")!;
+  await userEvent.hover(bar, { position: { x: 30, y: 8 } });
+  await commands.pointerDown();
+  await userEvent.hover(pane(root, to));
+  await vi.waitFor(() =>
+    expect(root.querySelector<HTMLElement>("[data-mux-drop]")?.dataset.muxTarget).toBe(to),
+  );
 }
 
 it("dropping an agent on a pane splits it on the nearest edge; the first pane is not re-attached", async () => {
@@ -310,23 +351,128 @@ it("a divider drags and moves with the arrow keys", async () => {
 it("dragging a pane's bar onto another swaps them; both sessions stay attached", async () => {
   using env = stageFixture();
   await using screen = await renderStage();
-  openAgentTerminal("a", "Alpha");
-  await live(env.fake, "a");
-  await dropAgent(screen.container, "b", "a", 0.9, 0.5);
-  await live(env.fake, "b");
-  const bar = pane(screen.container, "a").querySelector<HTMLElement>("[data-mux-bar]")!;
-  await userEvent.hover(bar, { position: { x: 30, y: 8 } });
-  await commands.pointerDown();
-  await userEvent.hover(pane(screen.container, "b"));
-  await vi.waitFor(() =>
-    expect(screen.container.querySelector("[data-mux-drop]")?.textContent).toBe("Swap with Beta"),
-  );
+  await openTwo(env, screen.container);
+  await dragBar(screen.container, "a", "b");
+  expect(screen.container.querySelector("[data-mux-drop]")?.textContent).toBe("Swap with Beta");
   await commands.pointerUp();
   await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toEqual(["b", "a"]));
   expect(screen.container.querySelector("[data-mux-drop]")).toBeNull();
   expect(env.fake.opens.map((open) => open.agentId)).toEqual(["a", "b"]);
   expect(env.fake.socket("a")!.readyState).toBe(1);
 });
+
+it.each([
+  { dragged: "a", other: "b" },
+  { dragged: "b", other: "a" },
+])(
+  "finding T29: a swap by the bar of $dragged leaves the keyboard in $dragged",
+  async ({ dragged, other }) => {
+    using env = stageFixture();
+    await using screen = await renderStage();
+    await openTwo(env, screen.container);
+    await dragBar(screen.container, dragged, other);
+    await commands.pointerUp();
+    await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toEqual(["b", "a"]));
+    await typesInto(env, screen.container, dragged);
+    // A click into the other pane counts at once.
+    await userEvent.click(pane(screen.container, other));
+    await typesInto(env, screen.container, other);
+    expect(env.fake.opens.map((open) => open.agentId)).toEqual(["a", "b"]);
+  },
+);
+
+it.each([
+  { dragged: "b", target: "a", side: "left", x: 0.05, y: 0.5, order: ["b", "a"] },
+  { dragged: "b", target: "a", side: "top", x: 0.5, y: 0.05, order: ["b", "a"] },
+  { dragged: "b", target: "a", side: "bottom", x: 0.5, y: 0.95, order: ["a", "b"] },
+  { dragged: "b", target: "a", side: "right", x: 0.95, y: 0.5, order: ["a", "b"] },
+  // The pane without the keyboard.
+  { dragged: "a", target: "b", side: "right", x: 0.95, y: 0.5, order: ["b", "a"] },
+])(
+  "finding T108: the row of $dragged on the $side edge of $target moves the keyboard with it",
+  async ({ dragged, target, side, x, y, order }) => {
+    using env = stageFixture();
+    await using screen = await renderStage();
+    await openTwo(env, screen.container);
+    using _row = elsewhere("<button>A row of the list</button>");
+    expect((await dropAgent(screen.container, dragged, target, x, y)).side).toBe(side);
+    expect(leaves(useMux.getState().layout)).toEqual(order);
+    await typesInto(env, screen.container, dragged);
+    await userEvent.click(pane(screen.container, target));
+    await typesInto(env, screen.container, target);
+    expect(env.fake.opens.map((open) => open.agentId)).toEqual(["a", "b"]);
+  },
+);
+
+it("× on a pane without the keyboard gives it to that pane's sibling, up to the last one", async () => {
+  using env = stageFixture();
+  await using screen = await renderStage();
+  await openTwo(env, screen.container);
+  await dropAgent(screen.container, "c", "b", 0.5, 0.95);
+  await live(env.fake, "c");
+  await userEvent.click(pane(screen.container, "a"));
+  await typesInto(env, screen.container, "a");
+  const close = (name: string) =>
+    userEvent.click(
+      screen.container.querySelector(`[data-mux-bar] button[aria-label="Close the ${name} pane"]`)!,
+    );
+  await close("Beta");
+  await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toEqual(["a", "c"]));
+  await typesInto(env, screen.container, "c");
+  await close("Alpha");
+  await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toEqual(["c"]));
+  await typesInto(env, screen.container, "c");
+  expect(env.fake.opens.map((open) => open.agentId)).toEqual(["a", "b", "c"]);
+});
+
+it("resizing by key leaves the keyboard where it is", async () => {
+  using env = stageFixture();
+  await using screen = await renderStage();
+  await openTwo(env, screen.container);
+  await userEvent.keyboard(KEYS.nudgeRight);
+  await vi.waitFor(() => expect(useMux.getState().layout).toMatchObject({ ratio: 0.55 }));
+  await typesInto(env, screen.container, "b");
+  await userEvent.keyboard(KEYS.equalize);
+  await vi.waitFor(() => expect(useMux.getState().layout).toMatchObject({ ratio: 0.5 }));
+  await typesInto(env, screen.container, "b");
+});
+
+it.each([
+  { what: "a text field", html: "<input />" },
+  { what: "a dialog", html: '<div role="dialog"><button>OK</button></div>' },
+])(
+  "$what keeps the keyboard when the layout changes, until a terminal is opened",
+  async ({ html }) => {
+    using env = stageFixture();
+    await using screen = await renderStage();
+    openAgentTerminal("a", "Alpha");
+    await live(env.fake, "a");
+    await typesInto(env, screen.container, "a");
+    using outside = elsewhere(html);
+    const keeps = async (panes: readonly string[]) => {
+      await vi.waitFor(() =>
+        expect(
+          [...screen.container.querySelectorAll("[data-mux-pane] textarea")].map(
+            (one) => one.closest<HTMLElement>("[data-mux-pane]")!.dataset.muxPane,
+          ),
+        ).toEqual(panes),
+      );
+      await userEvent.keyboard("y");
+      expect(document.activeElement).toBe(outside.holder);
+      expect(env.fake.sockets.flatMap((socket) => socket.typed).join("")).toBe("x");
+    };
+    splitPane("b", "a", "right"); // an observer that took a while to start
+    await live(env.fake, "b");
+    await keeps(["a", "b"]);
+    swapPanes("b", "a");
+    await keeps(["b", "a"]);
+    panePoppedOut("b");
+    await keeps(["a"]);
+    openAgentTerminal("a");
+    await typesInto(env, screen.container, "a");
+    expect(env.fake.opens.map((open) => open.agentId)).toEqual(["a", "b"]);
+  },
+);
 
 it("pop out: one pane goes to the terminal app; a split layout goes whole to Ghostty", async () => {
   using env = stageFixture();
