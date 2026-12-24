@@ -18,20 +18,19 @@ const portHolder = { port: 5275, name: "python3", pid: 42 };
 it("goes on where it was before the reload, and waits again only after the engine answered", async () => {
   expect(sessionStorage.getItem("agentville.engine.outage")).toBeNull();
   using state = engine();
-  state.down = true;
+  state.down = "never writes";
   state.status = { engine: null, health: "down", portHolder };
   await using _screen = await open();
-  await later(3);
+  await later(8);
   const reason = page.getByText("The program on port 5275 doesn't answer: python3 (process 42).");
   await expect.element(reason).toBeVisible();
 
-  state.down = false;
-  state.status = { engine: null, health: "ok" };
+  state.recover();
   await later(8);
   await expect.element(reason).not.toBeInTheDocument();
-  state.down = true;
+  state.down = "never writes";
   state.status = { engine: null, health: "down", portHolder };
-  await later(25);
+  await later(30);
   expect(reason.elements()).toEqual([]);
   await later(15);
   await expect.element(reason).toBeVisible();

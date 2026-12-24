@@ -7,23 +7,60 @@ import { EngineNotices } from "../../src/agentville/notices/EngineNotices";
 
 export const START = Date.UTC(2030, 0, 1);
 
-/** An engine that answers with `state`, or not at all while `state.down`. */
+/** Another program on the engine's port: it answers with an error, never, or never to the end. */
+export type Down = "refuses" | "never writes" | "never ends";
+
+/** Requests that hang until the page gives them up, the program behind them quits, or an answer comes. */
+function holdRequests() {
+  const held = new Set<{
+    readonly fail: (reason: unknown) => void;
+    readonly answer?: () => void;
+  }>();
+  return {
+    hold(
+      down: Down,
+      signal: AbortSignal | null | undefined,
+      respond: () => Response,
+    ): Response | Promise<Response> {
+      if (down === "refuses") return Response.json({ error: "Not running" }, { status: 503 });
+      if (down === "never writes")
+        return new Promise((resolve, reject) => {
+          held.add({ fail: reject, answer: () => resolve(respond()) });
+          signal?.addEventListener("abort", () => reject(signal.reason));
+        });
+      const body = new ReadableStream({
+        start(stream) {
+          const fail = (reason: unknown) => stream.error(reason);
+          held.add({ fail });
+          signal?.addEventListener("abort", () => fail(signal.reason));
+        },
+      });
+      return new Response(body, { headers: { "content-type": "application/json" } });
+    },
+    end(how: "answer" | "fail") {
+      for (const { answer, fail } of held)
+        if (how === "answer" && answer) answer();
+        else fail(new TypeError("Failed to fetch"));
+      held.clear();
+    },
+  };
+}
+
+/** An engine that answers with `state`, or as `state.down` says. */
 export function engine() {
   const timers = fakeTimers({ now: START });
   localStorage.removeItem("va.autoswitch.seen");
   localStorage.removeItem("agentville.fleet.nudge");
   const state = {
-    down: false,
+    down: null as Down | null,
     /** What our server says while the engine is `down`. */
     status: { engine: null, health: "down" } as object,
     pause: { enabled: true, state: "idle", until: null as number | null, agents: [] as object[] },
     autoSwitch: { enabled: true, last: null as object | null, blocked: null as object | null },
     snapshot: {} as object,
   };
-  const request = vi.spyOn(window, "fetch").mockImplementation(async (url) => {
-    const path = String(url).replace("/api/agentville/", "");
-    if (path === "_status") return Response.json(state.status);
-    if (state.down) return Response.json({ error: "Not running" }, { status: 503 });
+  const requests = holdRequests();
+  const respond = (path: string) => {
     if (path === "agents") return Response.json({ ...replaySnapshot(), ...state.snapshot });
     if (path === "usage-pause") return Response.json(state.pause);
     if (path === "spend?minutes=60") {
@@ -44,8 +81,25 @@ export function engine() {
       return Response.json({ spend, projection: null, autoSwitch: state.autoSwitch });
     }
     throw new Error("Unexpected request " + path);
+  };
+  const request = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
+    const path = String(url).replace("/api/agentville/", "");
+    if (path === "_status") return Response.json(state.status);
+    if (state.down) return requests.hold(state.down, init?.signal, () => respond(path));
+    return respond(path);
   });
   return Object.assign(state, {
+    /** The program goes, and an engine answers from now on. */
+    recover() {
+      state.down = null;
+      state.status = { engine: null, health: "ok" };
+      requests.end("fail");
+    },
+    /** It was the engine all along: what still waits gets its answer now. */
+    answerLate() {
+      state.down = null;
+      requests.end("answer");
+    },
     [Symbol.dispose]() {
       request.mockRestore();
       timers[Symbol.dispose]();

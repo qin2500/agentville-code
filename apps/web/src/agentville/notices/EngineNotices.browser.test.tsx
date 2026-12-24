@@ -6,7 +6,7 @@ import { engine, later, open, refusedBy, START } from "../../../test/agentville/
 // First, because the store keeps the last answer: no engine has answered yet.
 it("an engine that waits says so before its first answer, another program on its port doesn't", async () => {
   using state = engine();
-  state.down = true;
+  state.down = "refuses";
   state.status = {
     engine: null,
     health: "refused",
@@ -87,12 +87,12 @@ it("an engine that stops answering is reported once, and not for a short restart
   await using _screen = await open();
   await later(3);
   const warning = page.getByText("Can't reach the Agentville engine. Retrying…");
-  state.down = true;
+  state.down = "refuses";
   await later(7);
   await expect.element(warning).not.toBeInTheDocument();
   await later(30);
   await expect.element(warning).toBeVisible();
-  state.down = false;
+  state.down = null;
   await later(60);
   await expect.element(warning).not.toBeInTheDocument();
 });
@@ -101,7 +101,7 @@ it("says why the engine doesn't run, comes back for another reason and goes when
   using state = engine();
   await using _screen = await open();
   await later(3);
-  state.down = true;
+  state.down = "refuses";
   state.status = {
     engine: null,
     health: "refused",
@@ -126,8 +126,7 @@ it("says why the engine doesn't run, comes back for another reason and goes when
   const seen = new Set<string>();
   const watch = new MutationObserver(() => seen.add(document.body.textContent ?? ""));
   watch.observe(document.body, { childList: true, characterData: true, subtree: true });
-  state.down = false;
-  state.status = { engine: null, health: "ok" };
+  state.recover();
   // Far less than the minute that the list would wait after so many failures.
   await later(6);
   await expect.element(newer).not.toBeInTheDocument();
@@ -137,26 +136,71 @@ it("says why the engine doesn't run, comes back for another reason and goes when
   );
 });
 
+/** What the page would take along through a reload now. */
+function leave() {
+  const KEY = "agentville.engine.outage";
+  window.dispatchEvent(new Event("pagehide"));
+  const kept = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
+  sessionStorage.removeItem(KEY);
+  return kept;
+}
+
+it.each(["never writes", "never ends"] as const)(
+  "names a program that takes the request and %s in time, until the engine answers",
+  async (down) => {
+    using state = engine();
+    await using _screen = await open();
+    await later(3);
+    state.down = down;
+    state.status = {
+      engine: null,
+      health: "down",
+      portHolder: { port: 5275, name: "python3", pid: 42 },
+    };
+    const reason = page.getByText("The program on port 5275 doesn't answer: python3 (process 42).");
+    await later(30);
+    expect(reason.elements()).toEqual([]);
+    await later(15);
+    await expect.element(reason).toBeVisible();
+    state.recover();
+    await later(10);
+    await expect.element(reason).not.toBeInTheDocument();
+    expect(leave()).toBeNull();
+  },
+);
+
+it("shows and keeps nothing while an engine takes its time, whatever our server could learn", async () => {
+  using state = engine();
+  await using _screen = await open();
+  await later(3);
+  const quiet = () => {
+    expect(document.body.textContent).not.toMatch(/engine|port 5275/i);
+    expect(leave()).toBeNull();
+  };
+  // Healthy; then so busy that it doesn't say so, and our server knows the process by its lock.
+  for (const health of ["ok", "down"]) {
+    state.down = "never writes";
+    state.status = { engine: null, health };
+    await later(28);
+    quiet();
+    state.answerLate();
+    await later(1);
+    quiet();
+  }
+});
+
 it("leaves behind what it knows of the outage when the page is reloaded, and nothing otherwise", async () => {
   using state = engine();
-  const KEY = "agentville.engine.outage";
-  const leave = () => {
-    window.dispatchEvent(new Event("pagehide"));
-    const kept = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
-    sessionStorage.removeItem(KEY);
-    return kept;
-  };
   await using _screen = await open();
   await later(3);
   expect(leave()).toBeNull();
-  state.down = true;
+  state.down = "refuses";
   await later(35);
   const kept = leave();
   expect(kept).toMatchObject({ answered: true, leftAt: vi.getMockedSystemTime()!.valueOf() });
   expect(kept.failed).toBeGreaterThanOrEqual(4);
   expect(kept.leftAt - kept.since).toBeGreaterThanOrEqual(30_000);
-  state.down = false;
-  state.status = { engine: null, health: "ok" };
+  state.recover();
   await later(6);
   expect(leave()).toBeNull();
 });

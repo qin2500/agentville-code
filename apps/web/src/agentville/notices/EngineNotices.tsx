@@ -107,9 +107,9 @@ export function EngineNotices() {
   useSwitchAnnouncement(autoSwitch?.last);
   useAccountNoticeToast(accounts);
 
-  // Without a first answer there is nothing to miss, unless an engine itself says why it waits:
-  // the village says how to set one up.
-  if (failed >= DOWN_AFTER && (answered || problem?.fromEngine)) {
+  // A reason has already waited its half minute. Without a first answer there is nothing to miss,
+  // unless an engine itself says why it waits: the village says how to set one up.
+  if ((problem || failed >= DOWN_AFTER) && (answered || problem?.fromEngine)) {
     const id = `down:${problem?.id ?? ""}`;
     // The rest is as old as its last answer.
     return (

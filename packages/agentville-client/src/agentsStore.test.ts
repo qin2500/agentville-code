@@ -188,4 +188,63 @@ describe("agentsStore", () => {
     expect(store.getState().error).toBeInstanceOf(Error);
     await expectNextPollAfter(get, 4_000);
   });
+
+  describe("a request without an answer", () => {
+    function hanging() {
+      const get = vi.fn<(...args: Array<any>) => Promise<any>>(
+        (_path, _schema, { signal }) =>
+          new Promise((_resolve, reject) =>
+            signal.addEventListener("abort", () => reject(signal.reason)),
+          ),
+      );
+      const takenByAnother = vi.fn<(signal: AbortSignal) => Promise<boolean>>(async () => false);
+      const store = createAgentsStore({
+        client: { get } as unknown as EngineClient,
+        visibility: { isVisible: () => true, subscribe: () => () => {} },
+        takenByAnother,
+      });
+      const listener = vi.fn();
+      store.subscribe(listener);
+      return { store, get, takenByAnother, listener };
+    }
+
+    it("is given up once another program is known to have taken it", async () => {
+      const { store, get, takenByAnother } = hanging();
+      takenByAnother.mockResolvedValue(true);
+      await advance(4_999);
+      expect(takenByAnother).not.toHaveBeenCalled();
+      await advance(1);
+      expect(store.getState().error).toBeInstanceOf(Error);
+      expect(takenByAnother).toHaveBeenCalledOnce();
+      await expectNextPollAfter(get, 4_000);
+    });
+
+    it("keeps its full time with a slow engine, and shows nothing until then", async () => {
+      const { takenByAnother, listener, store } = hanging();
+      takenByAnother.mockRejectedValueOnce(new Error("our server is busy too"));
+      await advance(29_999);
+      expect(takenByAnother.mock.calls.length).toBeGreaterThan(3);
+      expect(listener).not.toHaveBeenCalled();
+      await advance(1);
+      expect(store.getState().error).toBeInstanceOf(Error);
+    });
+
+    it("counts when it comes while the other question is still open", async () => {
+      const { store, get, takenByAnother } = hanging();
+      let answer: (value: unknown) => void = () => {};
+      get.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+      let taken: (value: boolean) => void = () => {};
+      takenByAnother.mockImplementation(() => new Promise((resolve) => (taken = resolve)));
+      // The first request hangs in the old way until its timeout.
+      await advance(30_000 + 4_000 + 5_000);
+      answer(snapshot);
+      await advance(0);
+      const asked = takenByAnother.mock.calls.length;
+      taken(false);
+      // The next poll starts after 2 s and is slow after 5 more.
+      await advance(6_999);
+      expect(store.getState()).toMatchObject({ snapshot, error: null });
+      expect(takenByAnother).toHaveBeenCalledTimes(asked);
+    });
+  });
 });

@@ -7,6 +7,7 @@ import * as NodePath from "node:path";
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { lsofPortHolderCommand } from "@t3tools/shared/portHolder";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -97,8 +98,8 @@ function makeTestHarness(options: {
   readonly dialogResponse?: number;
   readonly launchctlExitCode?: number;
   readonly launchctlStderr?: string;
-  /** What lsof prints about the port. */
-  readonly lsof?: string;
+  /** What lsof prints about the port, or null for this computer's own. */
+  readonly lsof?: string | null;
 }) {
   const spawned: SpawnedCall[] = [];
   const dialogs: Electron.MessageBoxOptions[] = [];
@@ -117,8 +118,7 @@ function makeTestHarness(options: {
     runningUnderArm64Translation: false,
   });
 
-  const spawnerLayer = Layer.succeed(
-    ChildProcessSpawner.ChildProcessSpawner,
+  const fakeSpawner = (real: ChildProcessSpawner.ChildProcessSpawner["Service"]) =>
     ChildProcessSpawner.make((command) => {
       if (command._tag !== "StandardCommand") {
         return Effect.die("expected StandardCommand");
@@ -127,6 +127,7 @@ function makeTestHarness(options: {
         command: command.command,
         args: command.args.map((arg) => String(arg)),
       });
+      if (command.command.endsWith("/lsof") && options.lsof === null) return real.spawn(command);
       const exitCode = options.launchctlExitCode ?? 0;
       const stderr = options.launchctlStderr ?? "";
       return Effect.succeed(
@@ -151,7 +152,10 @@ function makeTestHarness(options: {
           unref: Effect.succeed(Effect.void),
         }),
       );
-    }),
+    });
+  const spawnerLayer = Layer.effect(
+    ChildProcessSpawner.ChildProcessSpawner,
+    Effect.map(ChildProcessSpawner.ChildProcessSpawner, fakeSpawner),
   );
 
   const dialogLayer = Layer.succeed(ElectronDialog.ElectronDialog, {
@@ -376,6 +380,42 @@ describe("AgentvilleDesktopEngine", () => {
         assert.deepStrictEqual(
           harness.spawned.map(({ command }) => command),
           ["/usr/sbin/lsof"],
+        );
+      }),
+    ),
+  );
+
+  // Windows is not asked, and minimal Linux systems have no lsof: then there is no name to tell.
+  it.live("asks this computer's own system who has the port", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fake = yield* Effect.acquireRelease(
+          Effect.promise(() => startFakeEngineServer()),
+          (server) => Effect.promise(() => server.close()),
+        );
+        const homeDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "av-desk-real-"));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => NodeFS.rmSync(homeDir, { recursive: true, force: true })),
+        );
+        const platform = yield* HostProcess.Platform;
+        const harness = makeTestHarness({
+          baseUrl: fake.baseUrl,
+          homeDirectory: homeDir,
+          platform,
+          lsof: null,
+        });
+        fake.setMode("other-program");
+        yield* Effect.gen(function* () {
+          const engine = yield* AgentvilleDesktopEngine.AgentvilleDesktopEngine;
+          for (let probe = 0; probe < 3; probe++) yield* engine.checkHealthTransition;
+        }).pipe(Effect.provide(harness.fullLayer));
+        const canAsk =
+          platform !== "win32" && NodeFS.existsSync(lsofPortHolderCommand(platform, 1).command);
+        assert.match(
+          harness.dialogs.map(({ detail }) => detail).join(),
+          canAsk
+            ? new RegExp(`^Quit \\S.* \\(process ${String(process.pid)}\\)\\. The engine`)
+            : /^Quit that program\. The engine/,
         );
       }),
     ),

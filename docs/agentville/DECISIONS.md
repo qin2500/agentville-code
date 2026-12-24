@@ -213,6 +213,8 @@ text left in English. For the owner to decide: change that rule to "translate in
   program's name and process id, for a signed-in page on this computer. A command line can hold keys, so it is never read.
 - The engine's lock says which process it is. So a busy or starting engine is never shown as another program.
 - Nobody sees a reason in the first half minute, because the engine may still be starting.
+- A program can hold the list's request without ever answering. After 5 seconds without an answer the page asks our
+  server, and gives the request up only when that names another program. An engine that is only slow gets its full time.
 - Someone without an engine may use that port for something else. On other pages this reason shows only after an engine has
   answered once.
 - The desktop app tells each reason once, and again only after the engine has run in between.
