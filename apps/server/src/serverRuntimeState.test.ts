@@ -9,7 +9,13 @@ import * as Path from "effect/Path";
 import * as Runtime from "effect/Runtime";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { renderBootServicePlist, renderBootServiceUnit } from "./cloud/bootService.ts";
+import {
+  BOOT_SERVICE_LAUNCHD_LABEL,
+  BOOT_SERVICE_PLIST_FILE,
+  BOOT_SERVICE_UNIT_FILE,
+  renderBootServicePlist,
+  renderBootServiceUnit,
+} from "./cloud/bootService.ts";
 import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
 import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
@@ -24,6 +30,9 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   readonly platform: "darwin" | "linux";
   readonly outputs: Readonly<Record<string, { readonly code: number; readonly stdout?: string }>>;
   readonly unitServesOtherHome?: boolean;
+  /** T3 Code's own service, instead of this app's. */
+  readonly t3CodeService?: boolean;
+  readonly withoutServiceState?: boolean;
   readonly pendingUpdateProtocol?: SupportedLauncherProtocol;
   readonly activeVersion?: string;
   readonly environment?: NodeJS.ProcessEnv;
@@ -39,8 +48,9 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   }
   yield* fs.makeDirectory(path.join(serviceHome, "runtime"));
   const activeVersion = input.activeVersion ?? "0.0.42";
+  const statePath = path.join(serviceHome, "runtime", "service-state.json");
   yield* fs.writeFileString(
-    path.join(serviceHome, "runtime", "service-state.json"),
+    statePath,
     JSON.stringify({
       protocol: input.pendingUpdateProtocol ?? SERVICE_LAUNCHER_PROTOCOL,
       activeVersion,
@@ -56,17 +66,18 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
           : undefined,
     }),
   );
+  if (input.withoutServiceState) yield* fs.remove(statePath);
   const plan = { program: [], baseDir: serviceHome, logPath: "", unitPath: "" };
+  const names = input.t3CodeService
+    ? { plist: "com.t3tools.t3code.service.plist", unit: "t3code.service" }
+    : { plist: BOOT_SERVICE_PLIST_FILE, unit: BOOT_SERVICE_UNIT_FILE };
   const [unitPath, unit] =
     input.platform === "darwin"
       ? [
-          path.join(root, "Library", "LaunchAgents", "com.t3tools.t3code.service.plist"),
+          path.join(root, "Library", "LaunchAgents", names.plist),
           renderBootServicePlist(plan, { homeDir: root, environmentPath: "" }),
         ]
-      : [
-          path.join(root, ".config", "systemd", "user", "t3code.service"),
-          renderBootServiceUnit(plan),
-        ];
+      : [path.join(root, ".config", "systemd", "user", names.unit), renderBootServiceUnit(plan)];
   yield* fs.makeDirectory(path.dirname(unitPath), { recursive: true });
   yield* fs.writeFileString(unitPath, unit);
 
@@ -257,7 +268,7 @@ describe("server ownership", () => {
               "launchctl print": { code: 113 },
               "launchctl print-disabled": {
                 code: 0,
-                stdout: '"com.t3tools.t3code.service" => false',
+                stdout: `"${BOOT_SERVICE_LAUNCHD_LABEL}" => false`,
               },
             },
           },
@@ -288,8 +299,8 @@ describe("server ownership", () => {
           assert.equal(result.failure._tag, "OlderBootServiceError");
           assert.equal(Runtime.getErrorExitCode(result.failure), 78);
           assert.include(result.failure.message, t3Home);
-          assert.include(result.failure.message, "t3 update");
-          assert.include(result.failure.message, "t3 service restart");
+          assert.include(result.failure.message, "avcode update");
+          assert.include(result.failure.message, "avcode service restart");
           assert.include(result.failure.message, "No server was stopped");
         }
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
@@ -342,7 +353,7 @@ describe("server ownership", () => {
               "launchctl print": { code: 113 },
               "launchctl print-disabled": {
                 code: 0,
-                stdout: '"com.t3tools.t3code.service" => disabled',
+                stdout: `"${BOOT_SERVICE_LAUNCHD_LABEL}" => disabled`,
               },
             },
           },
@@ -358,6 +369,86 @@ describe("server ownership", () => {
           const { result } = yield* startBesideBootService(fixture);
           assert.equal(result._tag, "Success");
         }
+      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    );
+
+    // Both apps read T3CODE_HOME, so a value set for T3 Code points this server at its data.
+    it.effect.each([
+      { platform: "darwin", outputs: { "launchctl print": { code: 0 } } },
+      {
+        platform: "darwin",
+        outputs: {
+          "launchctl print": { code: 113 },
+          "launchctl print-disabled": { code: 0, stdout: "" },
+        },
+      },
+      {
+        platform: "linux",
+        outputs: { "systemctl is-active": { code: 3, stdout: "activating\n" } },
+      },
+      {
+        platform: "linux",
+        outputs: {
+          "systemctl is-active": { code: 3, stdout: "inactive\n" },
+          "systemctl is-enabled": { code: 0, stdout: "enabled\n" },
+        },
+      },
+      // A manager that does not answer proves nothing, and neither does a missing state file.
+      { platform: "darwin", outputs: {} },
+      { platform: "linux", outputs: {}, withoutServiceState: true },
+      // Started from a terminal inside T3 Code, which leaks its launcher's variables.
+      {
+        platform: "darwin",
+        outputs: { "launchctl print": { code: 0 } },
+        environment: { [SERVICE_LAUNCHER_CONTEXT_ENV]: "{}" },
+        connected: true,
+      },
+    ] as const)("refuses a home that T3 Code's own service serves (%#)", (fixture) =>
+      Effect.gen(function* () {
+        // 0.1.0 takes the ownership lock, 0.0.42 does not, and neither may share a home.
+        for (const activeVersion of ["0.0.42", "0.1.0"]) {
+          const { result, t3Home } = yield* startBesideBootService({
+            ...fixture,
+            activeVersion,
+            t3CodeService: true,
+          });
+          assert.equal(result._tag, "Failure");
+          if (result._tag !== "Failure") return;
+          assert.equal(result.failure._tag, "T3CodeBootServiceError");
+          assert.equal(Runtime.getErrorExitCode(result.failure), 78);
+          assert.include(result.failure.message, t3Home);
+          assert.include(result.failure.message, "without T3CODE_HOME");
+        }
+      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    );
+
+    it.effect.each([
+      {
+        platform: "darwin",
+        outputs: { "launchctl print": { code: 0 } },
+        unitServesOtherHome: true,
+      },
+      {
+        platform: "darwin",
+        outputs: {
+          "launchctl print": { code: 113 },
+          "launchctl print-disabled": {
+            code: 0,
+            stdout: '"com.t3tools.t3code.service" => disabled',
+          },
+        },
+      },
+      {
+        platform: "linux",
+        outputs: {
+          "systemctl is-active": { code: 3, stdout: "inactive\n" },
+          "systemctl is-enabled": { code: 1, stdout: "disabled\n" },
+        },
+      },
+    ] as const)("allows T3 Code's service when it is off or serves another home (%#)", (fixture) =>
+      Effect.gen(function* () {
+        const { result } = yield* startBesideBootService({ ...fixture, t3CodeService: true });
+        assert.equal(result._tag, "Success");
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
     );
   });

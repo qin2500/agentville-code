@@ -15,6 +15,9 @@ export const AGENTVILLE_CODE_LINUX_DESKTOP_ENTRY = `${AGENTVILLE_CODE_DESKTOP_AP
 export const AGENTVILLE_CODE_LINUX_DEV_DESKTOP_ENTRY = `${AGENTVILLE_CODE_DESKTOP_DEV_APP_ID}.desktop`;
 export const AGENTVILLE_CODE_BOOT_SERVICE_NAME = "agentville-code";
 export const AGENTVILLE_CODE_LAUNCHD_SERVICE_LABEL = `${AGENTVILLE_CODE_DESKTOP_APP_ID}.service`;
+/** T3 Code's own background service, which this fork never manages but must not share data with. */
+export const T3_CODE_BOOT_SERVICE_NAME = "t3code";
+export const T3_CODE_LAUNCHD_SERVICE_LABEL = "com.t3tools.t3code.service";
 export const AGENTVILLE_CODE_MANAGED_PREFERENCES_PATH = `/Library/Managed Preferences/${AGENTVILLE_CODE_DESKTOP_APP_ID}.plist`;
 export const AGENTVILLE_CODE_COMPILE_CACHE_DIR_NAME = "agentville-code";
 

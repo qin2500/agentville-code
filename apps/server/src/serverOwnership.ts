@@ -4,6 +4,10 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 
 import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@t3tools/contracts";
+import {
+  T3_CODE_BOOT_SERVICE_NAME,
+  T3_CODE_LAUNCHD_SERVICE_LABEL,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
@@ -76,6 +80,18 @@ export class BootServiceUpdatingError extends Schema.TaggedError<BootServiceUpda
   }
 }
 
+/** T3 Code and Agentville Code both read `T3CODE_HOME`, so one can be pointed at the other's data. */
+export class T3CodeBootServiceError extends Schema.TaggedError<T3CodeBootServiceError>()(
+  "T3CodeBootServiceError",
+  { baseDir: Schema.String },
+) {
+  override readonly [Runtime.errorExitCode] = SERVER_EXIT_CODE_STATE_DIR_OWNED;
+
+  override get message(): string {
+    return `T3 Code's background service is set up for ${this.baseDir}, and two servers on one data directory can lose threads. To keep both apps, start Agentville Code without T3CODE_HOME and \`--base-dir\`, or with a different directory. To use this directory here, first run \`t3 service uninstall --base-dir ${this.baseDir}\`. No server was stopped.`;
+  }
+}
+
 export class ServerOwnershipError extends Schema.TaggedError<ServerOwnershipError>()(
   "ServerOwnershipError",
   { stateDir: Schema.String, cause: Schema.Defect() },
@@ -113,11 +129,41 @@ const legacyOwnerIsLive = Effect.fn("legacyOwnerIsLive")(function* (
   );
 });
 
-// Unreadable configuration or an unavailable manager allows startup.
+interface BootServiceNames {
+  readonly ownApp: boolean;
+  readonly plistFile: string;
+  readonly launchdLabel: string;
+  readonly unitFile: string;
+}
+
+const BOOT_SERVICES: ReadonlyArray<BootServiceNames> = [
+  {
+    ownApp: true,
+    plistFile: BOOT_SERVICE_PLIST_FILE,
+    launchdLabel: BOOT_SERVICE_LAUNCHD_LABEL,
+    unitFile: BOOT_SERVICE_UNIT_FILE,
+  },
+  {
+    ownApp: false,
+    plistFile: `${T3_CODE_LAUNCHD_SERVICE_LABEL}.plist`,
+    launchdLabel: T3_CODE_LAUNCHD_SERVICE_LABEL,
+    unitFile: `${T3_CODE_BOOT_SERVICE_NAME}.service`,
+  },
+];
+
+interface InstalledBootService {
+  readonly ownApp: boolean;
+  readonly baseDir: string;
+  readonly loaded: boolean;
+}
+
+// An unavailable manager allows startup beside this app's own service, whose servers take the
+// ownership lock. T3 Code's counts as running unless its manager says that it is off.
 const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
-  function* (stateDir: string) {
+  function* (stateDir: string, names: BootServiceNames) {
     const env = yield* HostProcess.Environment;
     if (
+      names.ownApp &&
       (yield* ServiceLauncherHostProcess).connected &&
       env[SERVICE_LAUNCHER_CONTEXT_ENV] !== undefined
     ) {
@@ -132,8 +178,8 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
     const runner = yield* ProcessRunner.ProcessRunner;
     const unitPath =
       platform === "darwin"
-        ? NodePath.join(homeDir, "Library", "LaunchAgents", BOOT_SERVICE_PLIST_FILE)
-        : NodePath.join(homeDir, ".config", "systemd", "user", BOOT_SERVICE_UNIT_FILE);
+        ? NodePath.join(homeDir, "Library", "LaunchAgents", names.plistFile)
+        : NodePath.join(homeDir, ".config", "systemd", "user", names.unitFile);
     const baseDir = bootServiceBaseDirOf(yield* fs.readFileString(unitPath));
     if (baseDir === undefined) return undefined;
     const serviceDir = NodePath.join(baseDir, "userdata");
@@ -143,7 +189,10 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
     ) {
       return undefined;
     }
-    if (!(yield* fs.exists(NodePath.join(baseDir, "runtime", SERVICE_STATE_FILE)))) {
+    if (
+      names.ownApp &&
+      !(yield* fs.exists(NodePath.join(baseDir, "runtime", SERVICE_STATE_FILE)))
+    ) {
       return undefined;
     }
     // An SSH session without a login shell may not have the user bus in its environment.
@@ -155,47 +204,64 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
         ? { XDG_RUNTIME_DIR: `/run/user/${uid}` }
         : undefined;
     const run = (command: string, args: ReadonlyArray<string>) =>
-      runner.run({
-        command,
-        args,
-        env: userManagerEnv,
-        timeout: Duration.seconds(5),
-        maxOutputBytes: 65_536,
-      });
+      runner
+        .run({
+          command,
+          args,
+          env: userManagerEnv,
+          timeout: Duration.seconds(5),
+          maxOutputBytes: 65_536,
+        })
+        .pipe(
+          Effect.catch((error) =>
+            names.ownApp ? Effect.fail(error) : Effect.succeed({ code: undefined, stdout: "" }),
+          ),
+        );
     let loaded: boolean;
     if (platform === "darwin") {
-      loaded =
-        (yield* run("launchctl", ["print", `gui/${uid}/${BOOT_SERVICE_LAUNCHD_LABEL}`])).code === 0;
+      loaded = (yield* run("launchctl", ["print", `gui/${uid}/${names.launchdLabel}`])).code === 0;
       if (!loaded) {
         const disabled = yield* run("launchctl", ["print-disabled", `gui/${uid}`]);
         // Older macOS versions print `true` instead of `disabled`.
         if (
-          disabled.code !== 0 ||
-          disabled.stdout.includes(`"${BOOT_SERVICE_LAUNCHD_LABEL}" => disabled`) ||
-          disabled.stdout.includes(`"${BOOT_SERVICE_LAUNCHD_LABEL}" => true`)
+          (names.ownApp && disabled.code !== 0) ||
+          disabled.stdout.includes(`"${names.launchdLabel}" => disabled`) ||
+          disabled.stdout.includes(`"${names.launchdLabel}" => true`)
         )
           return undefined;
       }
     } else {
-      const active = yield* run("systemctl", ["--user", "is-active", BOOT_SERVICE_UNIT_FILE]);
+      const active = yield* run("systemctl", ["--user", "is-active", names.unitFile]);
       // A restarting unit is activating. A stopping launcher can still be finishing its backup.
       loaded =
         active.code === 0 ||
         (active.code === 3 && ["activating", "deactivating"].includes(active.stdout.trim()));
       if (!loaded) {
-        const enabled = yield* run("systemctl", ["--user", "is-enabled", BOOT_SERVICE_UNIT_FILE]);
-        if (enabled.code !== 0 || enabled.stdout.trim() !== "enabled") return undefined;
+        const enabled = yield* run("systemctl", ["--user", "is-enabled", names.unitFile]);
+        const setting = enabled.stdout.trim();
+        // An unreachable user manager prints nothing.
+        const off = names.ownApp
+          ? enabled.code !== 0 || setting !== "enabled"
+          : setting !== "" && !setting.startsWith("enabled");
+        if (off) return undefined;
       }
     }
-    return { baseDir, loaded };
+    return { ownApp: names.ownApp, baseDir, loaded };
   },
   Effect.orElseSucceed(() => undefined),
 );
 
+const bootServicesForStateDir = Effect.fn("bootServicesForStateDir")(function* (stateDir: string) {
+  const services = yield* Effect.forEach(BOOT_SERVICES, (names) =>
+    bootServiceForStateDir(stateDir, names),
+  );
+  return services.filter((service) => service !== undefined);
+});
+
 const checkBootService = Effect.fn("checkBootService")(
-  function* (service: { readonly baseDir: string; readonly loaded: boolean } | undefined) {
-    if (service === undefined) return;
-    const { baseDir, loaded } = service;
+  function* ({ ownApp, baseDir, loaded }: InstalledBootService) {
+    // Whatever its release: it starts again by itself, and an older one takes no ownership lock.
+    if (!ownApp) return yield* new T3CodeBootServiceError({ baseDir });
     const fs = yield* FileSystem.FileSystem;
     const runtimeDir = NodePath.join(baseDir, "runtime");
     const state = yield* fs.readFileString(NodePath.join(runtimeDir, SERVICE_STATE_FILE));
@@ -314,8 +380,8 @@ export const acquireServerOwnership = Effect.fn("acquireServerOwnership")(functi
     .pipe(Effect.mapError((cause) => new ServerOwnershipError({ stateDir, cause })));
   const lockPath = ownershipLockPath(stateDir);
   // A slow service-manager probe under the lock can make the launcher's own trial exit 78.
-  const service = yield* bootServiceForStateDir(stateDir);
-  yield* checkBootService(service);
+  const services = yield* bootServicesForStateDir(stateDir);
+  yield* Effect.forEach(services, checkBootService, { discard: true });
   const lock = yield* Effect.acquireRelease(openOwnershipLock(stateDir), ({ db }) =>
     readPersistedServerRuntimeState(statePath).pipe(
       Effect.flatMap((state) =>
@@ -339,7 +405,7 @@ export const acquireServerOwnership = Effect.fn("acquireServerOwnership")(functi
     return yield* new ServerAlreadyRunningError({ stateDir });
   }
   // Recheck under the lock. A launcher can mark an update pending while we wait for its child.
-  yield* checkBootService(service);
+  yield* Effect.forEach(services, checkBootService, { discard: true });
 
   yield* Effect.gen(function* () {
     let lost = lock.replacedDuringAcquire;
