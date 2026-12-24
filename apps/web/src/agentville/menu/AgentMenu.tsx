@@ -257,7 +257,8 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
         dismiss();
       }}
       onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
+        // A click beside the form loses nothing that was typed.
+        if (offer.edit || event.target !== event.currentTarget) return;
         const rect = event.currentTarget.getBoundingClientRect();
         if (
           event.clientX < rect.left ||

@@ -9,7 +9,7 @@ import { mockEngine, outgoing } from "./gateway/mockEngine.fixture";
 import { useLaunch } from "./launch/actions";
 import LaunchDialog from "./launch/LaunchDialog";
 import { AgentMenu } from "./menu/AgentMenu";
-import { openAgentMenu } from "./menu/events";
+import { openAgentMenu, openAgentSheet } from "./menu/events";
 import { snapshotFixture } from "./settings/snapshot.fixture";
 import { villageStore } from "./village/store";
 
@@ -18,6 +18,13 @@ const { fleet, agents } = snapshotFixture();
 const engine = () =>
   mockEngine({ outbox: [outgoing("Late invoices", 600)] }, 200, {
     agents: { fleet, agents },
+    "fleet/preview": {
+      targets: [],
+      relayed: [],
+      excluded: { hidden: 0, resting: 0 },
+      commands: [],
+      template: "Commit your work.",
+    },
     "act/options": {
       ...choices,
       projects: [],
@@ -68,6 +75,34 @@ it.each([
   await clickBeside();
   await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();
+});
+
+it.each(["Prep for internet loss", "Prep for laptop reboot", "Resume"])(
+  "%s stays open, like every dialog with a text to write",
+  async (name) => {
+    using _engine = engine();
+    await using _screen = await app();
+    await page.getByRole("button", { name: /^Fleet/ }).click();
+    await page.getByRole("button", { name: new RegExp("^" + name) }).click();
+    const field = page.getByRole("dialog", { name }).getByRole("textbox", { name: "Message" });
+    await field.fill("Half a sentence");
+    await clickBeside();
+    await expect.element(field).toHaveValue("Half a sentence");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(field).not.toBeInTheDocument();
+  },
+);
+
+it("Edit stays open", async () => {
+  using _engine = engine();
+  await using _screen = await app();
+  openAgentSheet(villageStore.getState().snapshot!.agents[0]!.id, true);
+  const field = page.getByRole("textbox", { name: "Name", exact: true });
+  await field.fill("Half a name");
+  await clickBeside();
+  await expect.element(field).toHaveValue("Half a name");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(field).not.toBeInTheDocument();
 });
 
 it("Fleet actions and an agent's menu close", async () => {

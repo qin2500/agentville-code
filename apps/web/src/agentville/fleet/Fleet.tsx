@@ -10,6 +10,8 @@ import { failureReason } from "../menu/events";
 import "./fleet.css";
 
 type View = "menu" | "one" | "many" | "restore" | Action;
+/** The views with a message to write. */
+const TYPED: readonly View[] = ["one", "many", "offline", "reboot", "resume"];
 
 export default function Fleet() {
   const gt = useGT();
@@ -63,7 +65,7 @@ export default function Fleet() {
       <Dialog
         open={!!view}
         // A click beside a message loses nothing that was typed.
-        disablePointerDismissal={view === "one" || view === "many"}
+        disablePointerDismissal={!!view && TYPED.includes(view)}
         onOpenChange={(value) => {
           if (!value) open(undefined);
         }}
