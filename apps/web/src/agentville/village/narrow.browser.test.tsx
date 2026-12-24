@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { usePanelStore } from "../panel/panelStore";
+import { paritySnapshot } from "./parity.fixture";
 import { mount, settled, setup, shot, slow } from "./testing/mountVillage";
 
 /** The windows to check, with what the app's own sidebar takes from each. */
@@ -162,3 +163,110 @@ it.each(windows)(
     usePanelStore.getState().setPanelWidth(null);
   },
 );
+
+const input = (selector: string) => document.querySelector<HTMLInputElement>(selector);
+/** The village at 900 or 1024 px, its list in use, and a page that an agent opens meanwhile. */
+async function listInUse(width: number) {
+  setup();
+  localStorage.removeItem("agentville.browser.expanded");
+  usePanelStore.getState().setQuery("");
+  let now: object = paritySnapshot();
+  const view = await mount({ panel: "docked", width, left: 256, snapshot: () => now });
+  await settled(await view.canvas());
+  await vi.waitFor(() => expect(list().width).toBeGreaterThanOrEqual(320), slow);
+  const toggle = view.screen.getByRole("button", { name: /^Browser/ });
+  return {
+    view,
+    toggle,
+    async agentOpens(id: string) {
+      const url = location.origin + "/favicon.ico?" + id;
+      now = { ...paritySnapshot(), browserOpen: [{ id, url, agentName: "lead", at: 1 }] };
+      await vi.waitFor(() => expect(toggle.element().textContent).toContain("(1)"), slow);
+    },
+    [Symbol.asyncDispose]: () => view[Symbol.asyncDispose](),
+  };
+}
+const listStays = () => {
+  expect(browser()).toBeNull();
+  expect(list().width).toBeGreaterThanOrEqual(320);
+};
+
+it.each([900, 1024])(
+  "[parity:E6] a page an agent opens waits while someone types in the search box at %i px",
+  async (width) => {
+    await using app = await listInUse(width);
+    const search = input("#q")!;
+    search.focus();
+    await userEvent.keyboard("lea");
+    await app.agentOpens("typing-" + width);
+    listStays();
+    expect(document.activeElement).toBe(search);
+    await userEvent.keyboard("d");
+    expect(search.value).toBe("lead");
+    await shot("typing-" + width);
+    // Elsewhere in the list is still the list.
+    await userEvent.tab();
+    expect(document.activeElement?.closest("#panel")).toBeTruthy();
+    await userEvent.tab({ shift: true });
+    expect(document.activeElement).toBe(search);
+    listStays();
+
+    // The keyboard leaves the list: the page opens, beside the list's rail.
+    (await app.view.canvas()).focus();
+    await vi.waitFor(() => {
+      expect(browser()).toBeTruthy();
+      sideBySide(256, width);
+    }, slow);
+    expect(list().width).toBeLessThan(60);
+    // The search is still there when the list comes back.
+    await app.view.screen.getByRole("button", { name: /^Open panel/ }).click();
+    await vi.waitFor(() => expect(input("#q")?.value).toBe("lead"), slow);
+    usePanelStore.getState().setQuery("");
+  },
+);
+
+it("[parity:E6] a page an agent opens waits while a row's menu or its edit form is in use", async () => {
+  await using app = await listInUse(1024);
+  const row = document.querySelector<HTMLElement>('#panel [data-av-row][data-id="errored"]')!;
+  row.focus();
+  await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+  const menu = () => document.querySelector("dialog[data-av-menu]");
+  await vi.waitFor(() => expect(menu()?.contains(document.activeElement)).toBe(true), slow);
+  await vi.waitFor(() => expect(menu()!.querySelector("[role=menuitem]")).toBeTruthy(), slow);
+  await app.agentOpens("menu");
+  listStays();
+  const edit = [...menu()!.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) =>
+    item.textContent?.startsWith("Edit"),
+  )!;
+  edit.click();
+  const name = await vi.waitFor(() => {
+    const field = input("dialog[data-av-menu] input[name=name]");
+    if (document.activeElement !== field || !field) throw new Error("Waiting for the edit form");
+    return field;
+  }, slow);
+  await userEvent.keyboard("x");
+  const typed = name.value;
+  listStays();
+  await userEvent.keyboard("y");
+  expect(name.value).toBe(typed + "y");
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(menu()).toBeNull(), slow);
+
+  // Pressing its button opens the waiting page, once.
+  input("#q")!.focus();
+  await app.toggle.click();
+  await vi.waitFor(() => expect(browser()).toBeTruthy(), slow);
+  await userEvent.tab();
+  expect(browser()).toBeTruthy();
+  expect(list().width).toBeLessThan(60);
+});
+
+it("[parity:E6] a page an agent opens shows at once when nobody uses the list", async () => {
+  await using app = await listInUse(1024);
+  (await app.view.canvas()).focus();
+  await app.agentOpens("at-once");
+  await vi.waitFor(() => {
+    expect(browser()).toBeTruthy();
+    sideBySide(256, 1024);
+  }, slow);
+});
