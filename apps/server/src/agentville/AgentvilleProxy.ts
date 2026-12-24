@@ -46,12 +46,11 @@ import * as ServerConfig from "../config.ts";
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
 import { requestUrl } from "../requestUrl.ts";
 import * as AgentvilleEngine from "./AgentvilleEngine.ts";
-import { AGENTVILLE_VIA, AGENTVILLE_VIA_HEADER } from "./config.ts";
+import { AGENTVILLE_VIA, AGENTVILLE_VIA_HEADER, ARTIFACT_VIEW_PREFIX } from "./config.ts";
 import { takeHumanSecretHash } from "./humanSecret.ts";
 
 const AGENTVILLE_ROUTE_PREFIX = AGENTVILLE_API_PREFIX;
 const AGENTVILLE_STATUS_PATH = `${AGENTVILLE_ROUTE_PREFIX}/_status`;
-const ARTIFACT_VIEW_PREFIX = "/artifact-view";
 
 export type EngineRouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "WS";
 

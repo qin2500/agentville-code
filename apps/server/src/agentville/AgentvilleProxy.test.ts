@@ -903,6 +903,9 @@ const preflight = (method: string, origin: string | undefined) => ({
 /** One route a page may call itself for each method, so a refusal is about the origin. */
 const PAGE_CALLS = [
   ["GET", "/api/agentville/agents"],
+  // The viewer reads an artifact's page and each of its files.
+  ["GET", "/artifact-view/a/index.html"],
+  ["GET", "/artifact-view/a/files/logo.png"],
   ["POST", "/api/agentville/term/a1"],
   ["PUT", "/api/agentville/world-plan"],
   // A thread's id is free text, so it can hold either kind of slash.
@@ -1048,6 +1051,10 @@ it.live("answers for the engine on every path below its prefix, and as before el
         "/api/agentville/%2e%2E/environment",
         "/api/agentville/.%2e/environment",
         "/api/agentville/..%2Fenvironment",
+        "/artifact-view",
+        "/artifact-view/a/index.html?v=2",
+        "/artifact-view/a/%2e%2E/b/index.html",
+        "/artifact-view/../api/environment",
       ]) {
         expect(yield* answer(path), `${path}, ${mode}`).toEqual({
           ...ENGINE_PREFLIGHT,
@@ -1070,7 +1077,10 @@ it.live("answers for the engine on every path below its prefix, and as before el
         "/api/agentville\\agents",
         "/api/x/../agentville/agents",
         "/api/environment?next=/api/agentville/agents",
-        "/artifact-view/a/index.html",
+        "/api/environment?next=/artifact-view/a/index.html",
+        "/artifact-viewX/a/index.html",
+        "/artifact-view%2Fa/index.html",
+        "//artifact-view/a/index.html",
         "/",
       ]) {
         expect(yield* answer(path), `${path}, ${mode}`).toEqual({

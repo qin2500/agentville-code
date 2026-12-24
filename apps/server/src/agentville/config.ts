@@ -7,6 +7,9 @@ import * as Config from "effect/Config";
 export const AGENTVILLE_ENGINE_URL_ENV = "AGENTVILLE_ENGINE_URL";
 export const DEFAULT_AGENTVILLE_ENGINE_URL = "http://127.0.0.1:5275";
 
+/** Local copies of the user's artifacts: pages that agents wrote. */
+export const ARTIFACT_VIEW_PREFIX = "/artifact-view";
+
 /** Marks every request this server sends the engine, so the engine can audit them later. */
 export const AGENTVILLE_VIA_HEADER = "x-agentville-via";
 export const AGENTVILLE_VIA = "agentville-code";
