@@ -39,8 +39,7 @@ test("right-click shows the header, PR link and grouped actions, from list and t
   await openVillage(page);
   const menu = await openMenu(page, LEAD, "API Lead");
   await expect(menu.getByRole("heading")).toContainText("API Lead");
-  await expect(menu).toContainText("building ·");
-  await expect(menu).toContainText("demo-app · lead · Claude Code");
+  await expect(menu).toContainText("Building · demo-app · Lead · Claude Code");
   const pr = menu.getByRole("link", { name: "#101" });
   await expect(pr).toHaveAttribute("href", "https://github.com/example/demo-app/pull/101");
   await expect(pr).toHaveAttribute("target", "_blank");
@@ -164,6 +163,9 @@ test("copy, important, edit, show and hide reach the engine [parity:B7] [parity:
   await page.locator("#btn-filters").click();
   await page.getByRole("checkbox", { name: "Show hidden agents" }).check();
   await page.keyboard.press("Escape");
+  // Hiding it also deselected it, and only the selection held its folded team open.
+  await expect(db).toHaveCount(0);
+  await page.getByRole("button", { name: "Expand Big Boss's team" }).click();
   await expect(db).toContainText("Hidden");
   await openMenu(page, DB, "Database Lead");
   await item(page, "Show in village again").click();

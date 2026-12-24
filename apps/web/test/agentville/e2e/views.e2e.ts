@@ -222,7 +222,9 @@ test("an agent can be found, renamed and re-roled with the keyboard alone [parit
   await expect(row(page, id)).toHaveAttribute("aria-current", "true");
   await row(page, id).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  // The first action that can run: this agent is already open in another terminal.
+  await expect(page.getByRole("menuitem").first()).toBeDisabled();
+  await expect(page.locator('[role="menuitem"]:not([aria-disabled="true"])').first()).toBeFocused();
   await page.keyboard.press("e");
   await expect(page.locator('[data-cm="edit"]')).toBeFocused();
   await page.keyboard.press("Enter");

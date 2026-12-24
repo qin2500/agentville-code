@@ -1152,7 +1152,7 @@
       "apps/web/test/agentville/e2e/village.e2e.ts",
       "packages/agentville-engine/testing/sandbox.ts"
     ],
-    "note": "Real vendored engine on fixture homes, real server and page, headless Chromium: `vp run test:agentville` in apps/web. README.md maps each legacy spec. One test is marked as an expected failure for a gap the village package owns: the town-sync choice stays up after \"Keep this town\" is saved."
+    "note": "Real vendored engine on fixture homes, real server and page, headless Chromium: `vp run test:agentville` in apps/web. README.md maps each legacy spec. No test is marked as an expected failure."
   },
   "J6": {
     "status": "done",
