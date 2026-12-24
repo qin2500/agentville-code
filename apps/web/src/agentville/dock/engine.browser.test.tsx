@@ -7,9 +7,11 @@ import city from "@matthxie/switchboard-city/fixtures/engine/city-cap.json";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
-import { initialWorld } from "../worlds/WorldPicker";
+import { initialWorld, WorldOptions } from "../worlds/WorldPicker";
+import { inTheme, lowestContrast } from "../panel/contrast.fixture";
 import { replaySnapshot } from "../village/replay.fixture";
 import { DockSheet } from "./DockSheet";
+import "../../index.css";
 
 type Box = { x: number; y: number; w: number; h: number };
 type Debug = {
@@ -162,7 +164,12 @@ it("[parity:C13] a tagged ship opens its own PR in the live dock sheet", async (
   const ship = { repo: "demo/dock", agentId: null, agentName: null };
   const summary = {
     ...medium.dock,
-    loading: medium.dock.loading.map((x) => ({ ...x, ...ship, id: x.href.split("/").at(-1) })),
+    loading: medium.dock.loading.map((x) => ({
+      ...x,
+      ...ship,
+      id: x.href.split("/").at(-1),
+      checks: { passed: 1, failed: 1, pending: 0 },
+    })),
     sailed: medium.dock.sailed.map((x) => ({ ...x, ...ship, id: x.href.split("/").at(-1) })),
   };
   const original = window.fetch.bind(window);
@@ -185,6 +192,12 @@ it("[parity:C13] a tagged ship opens its own PR in the live dock sheet", async (
     /^6 loading · \d+ delivered today · 126 delivered in all · Dock level 4$/,
   );
   expect(dialog.querySelectorAll("li")).toHaveLength(12);
+  expect(dialog.textContent).toContain("Checks failing");
+  for (const theme of ["light", "dark"] as const) {
+    using _theme = inTheme(theme);
+    const { ratio, text } = await lowestContrast(dialog);
+    expect(ratio, `${theme}: ${text}`).toBeGreaterThan(4.5);
+  }
 });
 
 it.each([
@@ -212,16 +225,30 @@ it.each([
   }
 });
 
-it("[parity:C18] offers the bundled worlds and falls back to fantasy", () => {
+it("[parity:C18] offers the bundled worlds but Dusk, unless it is the one in use", async () => {
+  const offered = [
+    "agentville.base",
+    "agentville.fantasy",
+    "agentville.frost",
+    "matthxie.cyberpunk",
+  ];
   expect(listWorlds().map((w) => w.id)).toEqual(
-    expect.arrayContaining([
-      "agentville.base",
-      "agentville.fantasy",
-      "agentville.dusk",
-      "agentville.frost",
-      "matthxie.cyberpunk",
-    ]),
+    expect.arrayContaining([...offered, "agentville.dusk"]),
   );
-  using _stored = vi.spyOn(Storage.prototype, "getItem").mockReturnValue('"missing"');
-  expect(initialWorld()).toBe("agentville.fantasy");
+  {
+    using _stored = vi.spyOn(Storage.prototype, "getItem").mockReturnValue('"missing"');
+    expect(initialWorld()).toBe("agentville.fantasy");
+  }
+  const options = async (world: string) => {
+    await using screen = await render(<WorldOptions world={world} change={vi.fn()} />);
+    const select = screen.container.querySelector("select")!;
+    expect(select.value).toBe(world);
+    return Array.from(select.options, (option) => option.value);
+  };
+  expect((await options("agentville.fantasy")).toSorted()).toEqual(offered);
+  using _chosen = vi
+    .spyOn(Storage.prototype, "getItem")
+    .mockImplementation((key) => (key === "va.world.mod" ? '"agentville.dusk"' : null));
+  expect(initialWorld()).toBe("agentville.dusk");
+  expect(await options("agentville.dusk")).toContain("agentville.dusk");
 });

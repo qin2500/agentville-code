@@ -345,6 +345,7 @@ it("[parity:C10] retires long-idle homes past the city cap set in the village me
     // villagers, so one is the cap that bites.
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "1");
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     expect(localStorage.getItem("va.cityCap")).toBe("1");
   }
   await using view = await mount();

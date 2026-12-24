@@ -253,7 +253,7 @@ function Row({
           aria-hidden="true"
         />
         <span
-          data-av-tone={isOldStalled ? (error ? "error" : "stalled") : undefined}
+          data-av-tone={isOldStalled && !note ? (error ? "error" : "stalled") : undefined}
           className="tabular-nums"
         >
           {ago(elapsed)}

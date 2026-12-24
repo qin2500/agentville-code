@@ -1,6 +1,7 @@
 import type { Agent } from "@t3tools/agentville-client";
 import { msg, Plural, T, useGT, useMessages, Var } from "gt-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { ScrollArea } from "../../components/ui/scroll-area";
 import { patchAgentOverride } from "./api";
 import { HARNESS_LABEL, ROLE_LABEL } from "./model";
 import { visibleTeamOf, type PanelFilters } from "./teamLayout";
@@ -20,6 +21,33 @@ const ROLE_OPTIONS: ReadonlyArray<{
   { value: "sub", label: ROLE_LABEL.sub },
   { value: "solo", label: ROLE_LABEL.solo },
 ];
+
+/** It fades at an edge that has more to scroll to: a Mac shows no scrollbar until one scrolls. */
+function Popover({
+  id,
+  label,
+  className,
+  children,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly className: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      id={id}
+      data-av-pop=""
+      role="dialog"
+      aria-label={label}
+      className={`absolute top-full z-20 mt-1.5 rounded-md border border-border bg-card text-xs shadow-lg ${className}`}
+    >
+      <ScrollArea scrollFade className="h-auto max-h-[min(32rem,70dvh)]">
+        <div className="grid gap-3 p-3">{children}</div>
+      </ScrollArea>
+    </div>
+  );
+}
 
 export function FiltersPopover({
   allAgents,
@@ -49,13 +77,7 @@ export function FiltersPopover({
   );
 
   return (
-    <div
-      id="pop-filters"
-      data-av-pop=""
-      role="dialog"
-      aria-label={gt`Filters`}
-      className="absolute top-full left-3 z-20 mt-1.5 grid max-h-96 w-72 gap-3 overflow-auto rounded-md border border-border bg-card p-3 text-xs shadow-lg"
-    >
+    <Popover id="pop-filters" label={gt`Filters`} className="left-3 w-72">
       <div>
         <h4 className="m-0 mb-1 text-2xs font-semibold tracking-wider uppercase text-muted-foreground">
           <T>Project</T>
@@ -144,7 +166,7 @@ export function FiltersPopover({
           </span>
         </label>
       </div>
-    </div>
+    </Popover>
   );
 }
 
@@ -166,7 +188,8 @@ export function HiddenAgentsPopover({
     setBusyId(key);
     setError(null);
     for (const id of ids) {
-      const result = await patchAgentOverride(id, { hidden: null });
+      // Not null, which leaves an older copy to the engine: it hides that one by itself.
+      const result = await patchAgentOverride(id, { hidden: false });
       if (!result.ok) {
         setBusyId(null);
         setError(
@@ -186,13 +209,7 @@ export function HiddenAgentsPopover({
   };
 
   return (
-    <div
-      id="pop-hidden"
-      data-av-pop=""
-      role="dialog"
-      aria-label={gt`Hidden agents`}
-      className="absolute top-full left-3 z-20 mt-1.5 grid max-h-96 w-80 gap-2 overflow-auto rounded-md border border-border bg-card p-3 text-xs shadow-lg"
-    >
+    <Popover id="pop-hidden" label={gt`Hidden agents`} className="left-3 w-80">
       <div>
         <h4 className="m-0 mb-1 text-2xs font-semibold tracking-wider uppercase text-muted-foreground">
           <T>
@@ -262,7 +279,7 @@ export function HiddenAgentsPopover({
           </p>
         )}
       </div>
-    </div>
+    </Popover>
   );
 }
 
@@ -270,13 +287,7 @@ export function WarningsPopover({ warnings }: { readonly warnings: ReadonlyArray
   const gt = useGT();
   const uniqueWarnings = Array.from(new Set(warnings));
   return (
-    <div
-      id="pop-warnings"
-      data-av-pop=""
-      role="dialog"
-      aria-label={gt`Server warnings`}
-      className="absolute top-full right-3 z-20 mt-1.5 grid max-h-96 w-72 gap-2 overflow-auto rounded-md border border-border bg-card p-3 text-xs shadow-lg"
-    >
+    <Popover id="pop-warnings" label={gt`Server warnings`} className="right-3 w-72">
       <div>
         <h4 className="m-0 mb-1 text-2xs font-semibold tracking-wider uppercase text-muted-foreground">
           <T>Server warnings</T>
@@ -287,6 +298,6 @@ export function WarningsPopover({ warnings }: { readonly warnings: ReadonlyArray
           ))}
         </ul>
       </div>
-    </div>
+    </Popover>
   );
 }

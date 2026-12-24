@@ -5,11 +5,15 @@ import { useGT, useMessages } from "gt-react";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { observeResize } from "../../lib/observeResize";
-import { agentColor, ROLE_LABEL } from "../panel/model";
+import { agentColor, bucketIcon, isError, isPrompt, ROLE_LABEL } from "../panel/model";
+import { PixelIcon } from "../panel/PixelIcon";
+import { Tally } from "../panel/Tally";
+import { computeTallies } from "../panel/teamLayout";
 import { useAgentStatus } from "../panel/useAgentStatus";
 import { flushSync } from "react-dom";
 import {
   ago,
+  awake,
   buildTree,
   family,
   layout,
@@ -18,6 +22,10 @@ import {
   useFleet,
   type PanelProps,
 } from "./hierarchy";
+
+const MIN_ZOOM = 0.15;
+const MAX_ZOOM = 2;
+const clampZoom = (value: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
 
 export function AgentTree({
   store,
@@ -49,7 +57,7 @@ export function AgentTree({
     const wheel = (event: WheelEvent) => {
       if (el.clientWidth < 640 || !(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
-      setZoom((value) => Math.min(2, Math.max(0.35, value * Math.exp(-event.deltaY * 0.01))));
+      setZoom((value) => clampZoom(value * Math.exp(-event.deltaY * 0.01)));
     };
     el.addEventListener("wheel", wheel, { passive: false });
     const unobserve = observeResize(el, update);
@@ -95,7 +103,7 @@ export function AgentTree({
     return [{ row, box, i }];
   });
   const current = visible.find((v) => v.row.id === focus) ?? visible[0];
-  const fit = () => setZoom(Math.max(0.35, Math.min(1, view.w / width, view.h / height)));
+  const fit = () => setZoom(clampZoom(Math.min(1, (view.w - 24) / width, (view.h - 24) / height)));
   function move(id: string | null | undefined, to = model) {
     if (!id) return;
     const index = to.rows.findIndex((r) => r.id === id);
@@ -161,14 +169,14 @@ export function AgentTree({
           <button
             type="button"
             aria-label={gt`Zoom out`}
-            onClick={() => setZoom((value) => Math.max(0.35, value / 1.25))}
+            onClick={() => setZoom((value) => clampZoom(value / 1.25))}
           >
             −
           </button>
           <button
             type="button"
             aria-label={gt`Zoom in`}
-            onClick={() => setZoom((value) => Math.min(2, value * 1.25))}
+            onClick={() => setZoom((value) => clampZoom(value * 1.25))}
           >
             +
           </button>
@@ -254,10 +262,10 @@ export function AgentTree({
               break;
             case "+":
             case "=":
-              setZoom((value) => Math.min(2, value * 1.25));
+              setZoom((value) => clampZoom(value * 1.25));
               break;
             case "-":
-              setZoom((value) => Math.max(0.35, value / 1.25));
+              setZoom((value) => clampZoom(value / 1.25));
               break;
             default:
               return;
@@ -286,6 +294,7 @@ export function AgentTree({
               const pill = node?.pill ?? group?.pill;
               const expandable = node && (node.collapsed || node.kids.length > 0);
               const color = agentColor(a);
+              const severity = a && (isError(a) ? "error" : isPrompt(a) ? "prompt" : undefined);
               return (
                 <div
                   role="treeitem"
@@ -293,6 +302,9 @@ export function AgentTree({
                   id={`${prefix}-${i}`}
                   data-agent-id={a?.id}
                   data-av-tnode=""
+                  data-bucket={a?.bucket}
+                  data-severity={severity}
+                  data-has-color={color ? "true" : undefined}
                   draggable={terminalOpen && !!a}
                   onDragStart={(e) => a && setAgentDragData(e.dataTransfer, a.id)}
                   aria-level={row.level}
@@ -300,7 +312,7 @@ export function AgentTree({
                   aria-setsize={row.setsize}
                   aria-expanded={expandable ? !node.collapsed : undefined}
                   aria-selected={a ? (selectedId ?? selected) === id : undefined}
-                  className={`absolute flex items-center gap-1 rounded-md px-2 aria-selected:bg-accent ${a ? "border bg-card" : "font-semibold"} ${node?.ctx ? "opacity-60" : ""} ${current?.i === i ? "ring-1 ring-ring" : ""}`}
+                  className={`absolute flex items-center gap-1 rounded-md px-2 ${a ? "border bg-card" : "font-semibold"} ${a?.bucket === "resting" ? "text-muted-foreground" : ""} ${node?.ctx ? "opacity-60" : ""} ${current?.i === i ? "ring-1 ring-ring" : ""}`}
                   style={
                     {
                       left: box.x,
@@ -342,19 +354,47 @@ export function AgentTree({
                   <SharedTooltipTrigger
                     label={a?.name ?? group?.project}
                     render={
-                      <div className="min-w-0 flex-1 truncate">
-                        {a?.role === "boss" && "♛ "}
-                        {a?.name ?? group?.project}
-                        {a?.important && (
-                          <span aria-label={gt`Important`} data-av-tone="waiting">
-                            {" "}
-                            ★
-                          </span>
-                        )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          {a && <PixelIcon name={a.role} roleIcon />}
+                          <span className="truncate">{a?.name ?? group?.project}</span>
+                          {a?.important && (
+                            <span aria-label={gt`Important`} data-av-tone="waiting">
+                              ★
+                            </span>
+                          )}
+                          {group && <Tally tally={computeTallies(awake(group.roots))} />}
+                          {a && (
+                            <i
+                              data-av-live={a.live ? "true" : "false"}
+                              className={`ms-auto size-1.5 shrink-0 rounded-full ${a.live ? "" : "ring-1 ring-inset ring-muted-foreground/60"}`}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </div>
                         {a && (
-                          <div className="truncate text-muted-foreground capitalize">
-                            {statusOf(a)} · {ago((snapshot?.serverTime ?? a.since) - a.since)} ·{" "}
-                            {m(ROLE_LABEL[a.role])}
+                          <div
+                            data-av-l2=""
+                            className="flex items-center gap-1.5 whitespace-nowrap text-muted-foreground"
+                          >
+                            <PixelIcon name={bucketIcon(a)} tone={severity ?? a.bucket} />
+                            <span
+                              data-av-tone={
+                                a.bucket === "stalled" ? (severity ?? "stalled") : undefined
+                              }
+                              className="truncate"
+                            >
+                              {statusOf(a)}
+                            </span>
+                            <span>
+                              {" · "}
+                              {ago((snapshot?.serverTime ?? a.since) - a.since)}
+                            </span>
+                            <span className="sr-only">
+                              {" · "}
+                              {m(ROLE_LABEL[a.role])}
+                              {!a.live && ` · ${gt`not running`}`}
+                            </span>
                           </div>
                         )}
                       </div>

@@ -215,7 +215,7 @@ export interface StatusTallies {
   readonly resting: number;
 }
 
-function computeTallies(agents: ReadonlyArray<Agent>): StatusTallies {
+export function computeTallies(agents: ReadonlyArray<Agent>): StatusTallies {
   let error = 0;
   let stalled = 0;
   let waiting = 0;

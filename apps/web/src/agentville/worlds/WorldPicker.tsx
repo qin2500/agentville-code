@@ -1,12 +1,14 @@
 import { listWorlds, registerWorlds, webStore } from "@matthxie/switchboard-city";
 import { T } from "gt-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import mods from "virtual:village-mods";
 import { clearWorldLink, readWorldLink } from "../address";
 
 registerWorlds(mods);
 const worlds = listWorlds();
 const worldKey = "va.world.mod";
+/** Not offered, as in Agentville. `?world=` and an earlier choice still open it. */
+const UNLISTED_WORLDS = new Set(["agentville.dusk"]);
 
 export function initialWorld() {
   const query = readWorldLink();
@@ -23,10 +25,50 @@ interface WorldProps {
   readonly change: (id: string) => void;
 }
 
+/** Saved on leaving the field or Enter, as a number is not final while someone types it. */
+function HomesPerCity() {
+  const store = webStore(localStorage);
+  const saved = () => Number(store.get("va.cityCap", 40));
+  const [cap] = useState(saved);
+  const [refused, setRefused] = useState(false);
+  const hint = useId();
+  const save = (input: HTMLInputElement) => {
+    const { validity, valueAsNumber } = input;
+    setRefused(!validity.valid);
+    if (validity.valid && valueAsNumber !== saved()) store.set("va.cityCap", valueAsNumber);
+  };
+  return (
+    <div>
+      <label>
+        <T>Homes per city (0 for unlimited)</T>
+        <input
+          type="number"
+          className="ml-2 w-14 border"
+          min={0}
+          max={500}
+          step={1}
+          required
+          defaultValue={Number.isInteger(cap) && cap >= 0 && cap <= 500 ? cap : 40}
+          aria-invalid={refused}
+          aria-describedby={refused ? hint : undefined}
+          onBlur={(event) => save(event.currentTarget)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") save(event.currentTarget);
+          }}
+        />
+      </label>
+      {refused && (
+        <p id={hint} role="alert" className="mt-1 text-destructive-foreground">
+          <T>Not saved. Use a whole number from 0 to 500.</T>
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** The village's options: the same fields in its own menu and on the settings page. */
 export function WorldOptions({ world, change }: WorldProps) {
   const store = webStore(localStorage);
-  const cap = Number(store.get("va.cityCap", 40));
   const [hideQuiet, setHideQuiet] = useState(() => store.get("va.hideQuiet", true) !== false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The village's "Show" link changes it too.
   useEffect(() => {
@@ -47,29 +89,16 @@ export function WorldOptions({ world, change }: WorldProps) {
             change(id);
           }}
         >
-          {worlds.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name || w.id}
-            </option>
-          ))}
+          {worlds
+            .filter((w) => w.id === world || !UNLISTED_WORLDS.has(w.id))
+            .map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name || w.id}
+              </option>
+            ))}
         </select>
       </label>
-      <label>
-        <T>Homes per city (0 for unlimited)</T>
-        <input
-          type="number"
-          className="ml-2 w-14 border"
-          min={0}
-          max={500}
-          step={1}
-          required
-          defaultValue={Number.isInteger(cap) && cap >= 0 && cap <= 500 ? cap : 40}
-          onChange={(event) => {
-            const input = event.target;
-            if (input.validity.valid) store.set("va.cityCap", input.valueAsNumber);
-          }}
-        />
-      </label>
+      <HomesPerCity />
       <label>
         <input
           type="checkbox"

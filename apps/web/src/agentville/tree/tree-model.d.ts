@@ -15,6 +15,7 @@ declare module "*/upstream/web/src/tree-model.js" {
   interface Group {
     key: string;
     project: string;
+    roots: Node[];
     pill: Pill | null;
   }
   interface Tree {

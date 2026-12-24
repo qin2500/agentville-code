@@ -170,7 +170,7 @@ test("copy, important, edit, show and hide reach the engine [parity:B7] [parity:
   await openMenu(page, DB, "Database Lead");
   await item(page, "Show in village again").click();
   await expect(db).not.toContainText("Hidden");
-  await expect.poll(overrides).toEqual({ name: "Database Lead" });
+  await expect.poll(overrides).toEqual({ name: "Database Lead", hidden: false });
 });
 
 test("open in external terminal attaches the job in one fake window [parity:B6]", async ({

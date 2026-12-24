@@ -1106,7 +1106,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
               <div className="grid gap-2 px-3 py-6 text-xs text-muted-foreground">
                 {query.trim() ? (
                   <>
-                    <b className="text-sm text-foreground">
+                    <b className="text-sm wrap-anywhere text-foreground">
                       <T>
                         No agents match “<Var>{query.trim()}</Var>”.
                       </T>
