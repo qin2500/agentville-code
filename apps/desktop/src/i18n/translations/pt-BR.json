@@ -63,6 +63,14 @@
   ],
   "af822707653302e9": ["O serviço em segundo plano do T3 Code está usando este T3 home (PID ", ["pid"], ", porta ", ["port"], ", versão ", ["version"], "). Pare-o com `", ["command"], "` e reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução."],
   "830df8cbf0a2a06c": ["O serviço em segundo plano do T3 Code está usando este T3 home (PID ", ["pid"], ", porta ", ["port"], "). Pare-o com `", ["command"], "` e reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução."],
+  "28e9c16a95ddef98": [
+    ["upstream"],
+    ", ou uma versão mais antiga do T3 Code, está usando este diretório do T3 (PID ",
+    ["pid"],
+    ", porta ",
+    ["port"],
+    "). Este app não o encerra. Se um app em outra máquina o iniciou por SSH, remova ou desconecte esse ambiente SSH lá. Depois, feche o app ou pare o servidor correspondente e abra o T3 Code novamente. Para manter os dois apps, defina AGENTVILLE_CODE_HOME com outra pasta para este."
+  ],
   "85d06925c0d681b4": [
     "Outro servidor do T3 Code (por exemplo, `avcode serve` ou um iniciado por SSH) está usando este T3 home (PID ",
     ["pid"],

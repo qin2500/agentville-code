@@ -73,6 +73,14 @@
     "`, puis rouvrez T3 Code. Vous pouvez aussi définir un AGENTVILLE_CODE_HOME distinct et vous appairer avec le serveur en cours d’exécution."
   ],
   "830df8cbf0a2a06c": ["Le service en arrière-plan de T3 Code utilise ce home T3 (PID ", ["pid"], ", port ", ["port"], "). Arrêtez-le avec `", ["command"], "`, puis rouvrez T3 Code. Vous pouvez aussi définir un AGENTVILLE_CODE_HOME distinct et vous appairer avec le serveur en cours d’exécution."],
+  "28e9c16a95ddef98": [
+    ["upstream"],
+    ", ou une version plus ancienne de T3 Code, utilise ce dossier T3 (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Cette application ne l’arrête pas. Si une application sur une autre machine l’a démarré via SSH, supprimez ou déconnectez-y cet environnement SSH. Quittez ensuite l’application ou arrêtez le serveur concerné, puis rouvrez T3 Code. Pour garder les deux applications, définissez AGENTVILLE_CODE_HOME sur un autre dossier pour celle-ci."
+  ],
   "85d06925c0d681b4": [
     "Un autre serveur T3 Code (par exemple `avcode serve`, ou un serveur démarré via SSH) utilise ce home T3 (PID ",
     ["pid"],

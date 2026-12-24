@@ -73,6 +73,14 @@
     "`, a następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne AGENTVILLE_CODE_HOME i sparować się z uruchomionym serwerem."
   ],
   "830df8cbf0a2a06c": ["Usługa w tle T3 Code korzysta z tego katalogu domowego T3 (PID ", ["pid"], ", port ", ["port"], "). Zatrzymaj ją poleceniem `", ["command"], "`, a następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne AGENTVILLE_CODE_HOME i sparować się z uruchomionym serwerem."],
+  "28e9c16a95ddef98": [
+    ["upstream"],
+    " lub starsza kompilacja T3 Code używa tego katalogu domowego T3 (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Ta aplikacja jej nie zatrzymuje. Jeśli serwer uruchomiła przez SSH aplikacja na innym komputerze, usuń lub rozłącz tam to środowisko SSH. Następnie zamknij tę aplikację lub zatrzymaj jej serwer i ponownie otwórz T3 Code. Aby zachować obie aplikacje, ustaw dla tej AGENTVILLE_CODE_HOME na inny folder."
+  ],
   "85d06925c0d681b4": [
     "Inny serwer T3 Code (na przykład `avcode serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego T3 (PID ",
     ["pid"],

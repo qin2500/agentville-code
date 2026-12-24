@@ -120,8 +120,9 @@ const isSshLaunchedServe = (pid: number) =>
   );
 
 /**
- * A server that a T3 Code app on another machine launched over SSH, recorded as `managed`
- * under `<home>/ssh-launch/<key>/`. A newer one may have migrated the database past this app.
+ * A server that this app, on another machine, launched over SSH, recorded as `managed` under
+ * `<home>/ssh-launch/<key>/`. A newer one may have migrated the database past this app. Upstream
+ * launches servers the same way and its folder can be this one, so the record has to name us.
  */
 const isYieldingSshServer = Effect.fn("DesktopHomeOwner.isYieldingSshServer")(function* (
   owner: HomeOwner,
@@ -130,6 +131,7 @@ const isYieldingSshServer = Effect.fn("DesktopHomeOwner.isYieldingSshServer")(fu
   const path = yield* Path.Path;
   const { baseDir, appVersion } = yield* DesktopEnvironment.DesktopEnvironment;
   if (
+    !isOwnRecord(owner) ||
     owner.serviceManaged === true ||
     owner.serverVersion === undefined ||
     compareSemverVersions(owner.serverVersion, appVersion) > 0
@@ -282,6 +284,11 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: strin
           : m(
               msg`The T3 Code background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.`,
             );
+      }
+      if (!isOwnRecord(owner)) {
+        return m(
+          msg`${{ upstream: UPSTREAM_PRODUCT_NAME }}, or an older build of T3 Code, is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). This app doesn't stop it. If an app on another machine started it over SSH, remove or disconnect that SSH environment there. Then quit the app or stop the server it belongs to, and reopen T3 Code. To keep both apps, set AGENTVILLE_CODE_HOME to another folder for this one.`,
+        );
       }
       return owner.serverVersion
         ? m(

@@ -63,6 +63,14 @@
   ],
   "af822707653302e9": ["Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ", ["pid"], ", Port ", ["port"], ", Version ", ["version"], "). Stoppe ihn mit `", ["command"], "` und öffne T3 Code dann erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln."],
   "830df8cbf0a2a06c": ["Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ", ["pid"], ", Port ", ["port"], "). Stoppe ihn mit `", ["command"], "` und öffne T3 Code dann erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln."],
+  "28e9c16a95ddef98": [
+    ["upstream"],
+    " oder ein älterer Build von T3 Code verwendet dieses T3-Home (PID ",
+    ["pid"],
+    ", Port ",
+    ["port"],
+    "). Diese App beendet ihn nicht. Falls eine App auf einem anderen Rechner ihn über SSH gestartet hat, entferne oder trenne dort diese SSH-Umgebung. Beende dann die App oder stoppe den Server, der dazugehört, und öffne T3 Code erneut. Wenn du beide Apps behalten willst, setze AGENTVILLE_CODE_HOME für diese App auf einen anderen Ordner."
+  ],
   "85d06925c0d681b4": [
     "Ein anderer T3-Code-Server (zum Beispiel `avcode serve` oder einer, der über SSH gestartet wurde) verwendet dieses T3-Home (PID ",
     ["pid"],

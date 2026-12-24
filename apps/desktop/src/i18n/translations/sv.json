@@ -63,6 +63,14 @@
   ],
   "af822707653302e9": ["T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stoppa den med `", ["command"], "` och öppna T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."],
   "830df8cbf0a2a06c": ["T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], "). Stoppa den med `", ["command"], "` och öppna T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."],
+  "28e9c16a95ddef98": [
+    ["upstream"],
+    ", eller ett äldre bygge av T3 Code, använder den här T3-hemkatalogen (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Den här appen stoppar den inte. Om en app på en annan dator startade servern över SSH tar du bort eller kopplar från SSH-miljön där. Avsluta sedan appen eller stoppa servern som hör till den, och öppna T3 Code igen. Om du vill behålla båda apparna anger du en annan mapp för den här i AGENTVILLE_CODE_HOME."
+  ],
   "85d06925c0d681b4": [
     "En annan T3 Code-server (till exempel `avcode serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
     ["pid"],

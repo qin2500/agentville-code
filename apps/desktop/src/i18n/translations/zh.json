@@ -51,6 +51,14 @@
   "17fd82f12e03c8c4": [["upstream"], " 的后台服务，或旧版 T3 Code 的后台服务，正在使用此 T3 主目录（PID ", ["pid"], "，端口 ", ["port"], "）。请用它所属应用的命令 `", ["upstreamCommand"], "` 或 `", ["command"], "` 停止它，然后重新打开 T3 Code。要保留两个应用，请将此应用的 AGENTVILLE_CODE_HOME 设为其他文件夹。"],
   "af822707653302e9": ["T3 Code 后台服务正在使用此 T3 主目录（PID ", ["pid"], "，端口 ", ["port"], "，版本 ", ["version"], "）。请使用 `", ["command"], "` 停止它，然后重新打开 T3 Code。你也可以设置单独的 AGENTVILLE_CODE_HOME 并与正在运行的服务器配对。"],
   "830df8cbf0a2a06c": ["T3 Code 后台服务正在使用此 T3 主目录（PID ", ["pid"], "，端口 ", ["port"], "）。请使用 `", ["command"], "` 停止它，然后重新打开 T3 Code。你也可以设置单独的 AGENTVILLE_CODE_HOME 并与正在运行的服务器配对。"],
+  "28e9c16a95ddef98": [
+    ["upstream"],
+    "，或旧版 T3 Code，正在使用此 T3 主目录（PID ",
+    ["pid"],
+    "，端口 ",
+    ["port"],
+    "）。本应用不会停止它。如果是另一台机器上的应用通过 SSH 启动的，请在那台机器上移除或断开该 SSH 环境。然后退出相应的应用或停止其服务器，再重新打开 T3 Code。要保留两个应用，请将此应用的 AGENTVILLE_CODE_HOME 设为其他文件夹。"
+  ],
   "85d06925c0d681b4": [
     "另一个 T3 Code 服务器（例如 `avcode serve`，或通过 SSH 启动的服务器）正在使用此 T3 主目录（PID ",
     ["pid"],
