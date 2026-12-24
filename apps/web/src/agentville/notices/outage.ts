@@ -48,12 +48,6 @@ let before: Outage = typeof window === "undefined" ? NONE : (takeKept() ?? NONE)
 let current = NONE;
 
 export const outageBefore = () => before;
-/** Once: the first answer after the reload either goes on from there or ends it. */
-export function takeSince() {
-  const { since } = before;
-  before = { ...before, since: null };
-  return since;
-}
 export const noteOutage = (known: Partial<Outage>) => void (current = { ...current, ...known });
 export const endOutage = () => void (before = current = NONE);
 
