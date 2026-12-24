@@ -69,7 +69,8 @@ test.describe("launching", () => {
     expect(startedArgs(engine)).toEqual([]);
 
     await dialog.getByRole("button", { name: "Start agent" }).click(LOOKED);
-    await expect(dialog).toBeHidden();
+    const done = page.getByRole("dialog", { name: "Started Release notes" });
+    await expect(done.getByRole("status")).toContainText("New background job");
     expect(startedArgs(engine)).toEqual([
       [
         "--bg",
@@ -85,6 +86,8 @@ test.describe("launching", () => {
     await engine.until<Agents>("/agents", ({ agents }) =>
       agents.some((agent) => agent.name === "Release notes"),
     );
+    await done.getByRole("button", { name: "Done" }).click(LOOKED);
+    await expect(done).toBeHidden();
     await page.getByRole("searchbox", { name: "Search agents" }).fill("Release notes");
     await expect(
       page.locator("[data-av-row]").filter({ hasText: "Release notes" }).first(),
@@ -100,7 +103,12 @@ test.describe("launching", () => {
     await expect(dialog.locator("pre")).toHaveText(`claude stop ${short("leadCi")}`);
     expect(startedArgs(engine)).toEqual([]);
     await dialog.getByRole("button", { name: "Stop job", exact: true }).click(LOOKED);
-    await expect(dialog).toBeHidden();
+    const done = page.getByRole("dialog", { name: "Stopped CI Lead" });
+    await expect(done.getByRole("status")).toHaveText(
+      `Its conversation is kept: claude attach ${short("leadCi")} opens it again.`,
+    );
+    await done.getByRole("button", { name: "Done" }).click(LOOKED);
+    await expect(done).toBeHidden();
     expect(startedArgs(engine)).toEqual([["stop", short("leadCi")]]);
     await engine.until<Agents>("/agents", ({ agents }) =>
       agents.some((agent) => agent.id === claudeId("leadCi") && !agent.live),
@@ -131,7 +139,10 @@ test.describe("launching", () => {
     );
     expect(startedArgs(engine)).toEqual([]);
     await dialog.getByRole("button", { name: "Fork agent" }).click(LOOKED);
-    await expect(dialog).toBeHidden();
+    const done = page.getByRole("dialog", { name: /^Forked / });
+    await expect(done.getByRole("status")).toContainText("New background job");
+    await done.getByRole("button", { name: "Done" }).click(LOOKED);
+    await expect(done).toBeHidden();
     expect(startedArgs(engine)).toEqual([
       ["--resume", IDS.soloTurn, "--fork-session", "--bg", "--name=Explain, take two"],
     ]);
