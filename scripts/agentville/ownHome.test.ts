@@ -10,6 +10,7 @@ const REPO = NodePath.join(import.meta.dirname, "../..");
 const ALLOWED = [
   // The setting's own description, and the notice that it is ignored.
   "docs/agentville/",
+  "README.md",
   "packages/shared/src/agentvilleCodeIdentity.ts",
   // Reads which folder an installed background service holds; T3 Code's unit names it so.
   "apps/server/src/cloud/serviceProtocol.ts",
