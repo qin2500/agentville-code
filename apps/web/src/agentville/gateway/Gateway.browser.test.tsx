@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
+import { LOOKED } from "../clicks.fixture";
 import { replaySnapshot } from "../village/replay.fixture";
 import { GatewaySettings } from "./Settings";
 import { Card } from "./Card";
@@ -30,7 +31,7 @@ it("[parity:H3] holds once, ignores a stale poll, then approves explicitly", asy
     expect.objectContaining({ method: "POST", body: JSON.stringify({ id: item.id }) }),
   );
   expect(onDone).not.toHaveBeenCalled();
-  await screen.getByRole("button", { name: "Approve and send" }).click();
+  await screen.getByRole("button", { name: "Approve and send" }).click(LOOKED);
   expect(request).toHaveBeenLastCalledWith(
     "/api/agentville/gateway/outbox/decide",
     expect.objectContaining({ body: JSON.stringify({ id: item.id, decision: "approve" }) }),
@@ -55,7 +56,7 @@ it("[parity:H3] failed hold leaves reject available and preserves the request", 
   await screen.getByRole("button", { name: "Hold" }).click();
   await expect.element(screen.getByRole("alert")).toHaveTextContent("Already decided");
   expect(done).not.toHaveBeenCalled();
-  await screen.getByRole("button", { name: "Reject" }).click();
+  await screen.getByRole("button", { name: "Reject" }).click(LOOKED);
   expect(request).toHaveBeenLastCalledWith(
     "/api/agentville/gateway/outbox/decide",
     expect.objectContaining({ body: JSON.stringify({ id: item.id, decision: "reject" }) }),
@@ -79,7 +80,7 @@ it("[parity:H6] sends an override with the selected agent and owner note", async
   await expect.element(send).toBeDisabled();
   await screen.getByRole("combobox").selectOptions(agent.id);
   await screen.getByRole("textbox").fill("Please review");
-  await send.click();
+  await send.click(LOOKED);
   expect(request).toHaveBeenCalledExactlyOnceWith(
     "/api/agentville/gateway/route/decide",
     expect.objectContaining({

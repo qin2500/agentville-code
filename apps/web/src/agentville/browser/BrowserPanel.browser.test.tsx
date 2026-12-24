@@ -1,5 +1,6 @@
 import "~/index.css";
 import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { render, stubGlobal } from "../../../test/render";
 import { replaySnapshot } from "../village/replay.fixture";
 import { openTerminalLink } from "../terminal/handle";
@@ -44,6 +45,7 @@ it("[parity:E6] [parity:E8] [parity:E9] opens queued, terminal and page URLs in 
 });
 
 it("[parity:E6] keeps its width and expanded state, and says why an address cannot open", async () => {
+  await page.viewport(1440, 900);
   localStorage.removeItem("agentville.browser.width");
   localStorage.removeItem("agentville.browser.expanded");
   using _fetch = vi
@@ -66,7 +68,8 @@ it("[parity:E6] keeps its width and expanded state, and says why an address cann
     await first.getByRole("button", { name: "Close browser" }).click();
     await first.getByRole("button", { name: "Browser" }).click();
   }
-  await first.getByRole("slider", { name: "Resize browser" }).fill("640");
+  first.getByRole("separator", { name: "Resize browser" }).element().focus();
+  await userEvent.keyboard("{ArrowLeft}");
   await first.getByRole("button", { name: "Expand browser" }).click();
   expect(panel()!.dataset.browserExpanded).toBe("true");
   await first.unmount();
@@ -74,7 +77,9 @@ it("[parity:E6] keeps its width and expanded state, and says why an address cann
   await again.getByRole("button", { name: "Browser" }).click();
   expect(panel()!.dataset.browserExpanded).toBe("true");
   await again.getByRole("button", { name: "Expand browser" }).click();
-  await expect.element(again.getByRole("slider", { name: "Resize browser" })).toHaveValue("640");
+  await expect
+    .element(again.getByRole("separator", { name: "Resize browser" }))
+    .toHaveAttribute("aria-valuenow", "536");
 });
 
 it("[parity:E9] a terminal link enters the panel in the desktop app only", async () => {

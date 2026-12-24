@@ -41,7 +41,7 @@ it("[parity:H2] finding D24: the card can be used over an app dialog, which stay
   await using screen = await render(view(false));
   await userEvent.fill(note, "Ask ");
   await screen.rerender(view(true));
-  await expect.element(page.getByRole("dialog", { name: "Rename" })).toBeVisible();
+  await expect.element(page.getByRole("textbox", { name: "Name" })).toHaveFocus();
   // Found by role, so a screen reader finds it too, and clicked, so nothing lies over it.
   await userEvent.click(note);
   await userEvent.type(note, "Atlas");

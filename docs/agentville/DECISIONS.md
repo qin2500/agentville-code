@@ -132,6 +132,9 @@ text left in English. For the owner to decide: change that rule to "translate in
 - `EngineNotices` does the same for what else the top bar tells: an automatic account switch and the
   account notice, once each, and, away from the village, a notice that stays while the engine is
   gone, agents are paused or were lost in a restart, or accounts can't be switched.
+- The first answer a window gets may already hold a message. That window then can't tell whether it is
+  news, so it shows the card, notifies nobody and marks nothing: a window that was there before the
+  message raises the notification.
 - **Open, for the owner:** the engine starts the countdown when the agent asks, not when the card
   has been seen. A hidden page asks every 15 s (`agentsStore.ts`), and Chromium slows it further
   after five minutes, so a short countdown can end before anyone could answer. A countdown that
@@ -166,6 +169,39 @@ text left in English. For the owner to decide: change that rule to "translate in
 - **Terms and liability.** The custom frontend window links to T3 Tools' terms of service and their limit of
   liability (`DesktopFrontendPages.ts`). Those terms don't cover this fork. We need our own text, or none,
   first.
+
+## The message card keeps clear of dialogs (2026-12-24)
+
+- It draws over dialogs, and at the app's start size "Approve and send" lay on the right part of
+  "Switch to …". So it takes the first corner where it covers no button or field of an open dialog:
+  lower right, lower left, upper right, upper left (`gateway/corners.ts`). A control further down a
+  list counts too, wherever scrolling can bring it.
+- With no such corner it folds: per message the title, the subject, two lines of text and the
+  countdown, with Hold, and one Show for all of them. It is 192 px wide then, which fits beside a
+  dialog in a window of 900 px, and its buttons are on the side of the window's edge. Where even that
+  covers something, it takes the corner that covers least, and no button of it lies over a control as
+  long as there is such a corner.
+- It moves when a dialog opens or closes or the window changes size. When the content of a dialog or
+  the card changes, it moves only if it covers a control now.
+- It never moves under the pointer, while a key is held down on it or while somebody types in it. A
+  move leaves the focus alone, and its buttons count as new, so the half second below applies.
+- Show opens all of it, whatever that covers, until a dialog opens or closes.
+- The settings page is a dialog too, although it doesn't look like one, so the card folds there as
+  well: Hold at once, everything else after Show. One rule for every dialog is easier to understand
+  than an exception.
+
+## A click only counts on the button it was meant for (2026-12-24)
+
+- A button that sends, decides, restarts, stops or removes something is wrapped in `Deliberate`
+  (`deliberate.tsx`). It exists because the next message slides up under the pointer when the first
+  one goes, and "Send" comes up exactly where "Review" was: one slow double click sent two messages.
+- A pointer click counts once the button has been under it for half a second. The second click of a
+  double click never counts on another button, and on the same one the two act once. The keyboard
+  works as ever, but a key held down acts once.
+- Nothing shows while a click doesn't count: no flicker and no disabled look.
+- A button that must work the moment it shows gets `atOnce`: Hold, because a countdown may be about to
+  run out, and the agent menu. There only the double-click rule holds.
+- A new button of that kind needs the wrapper too. One that only opens a review doesn't.
 
 ## Why the engine doesn't run (2026-12-24)
 

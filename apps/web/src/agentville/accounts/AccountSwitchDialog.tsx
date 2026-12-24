@@ -20,6 +20,7 @@ import {
 } from "~/components/ui/dialog";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { cn } from "~/lib/utils";
+import { Deliberate } from "../deliberate";
 import { LOGIN_CMD, RELOGIN_CMD } from "./logic";
 
 export type SwitchDialogView = "loading" | "error" | "confirm" | "busy" | "results";
@@ -513,27 +514,29 @@ export function AccountSwitchDialog({
             <Button onClick={onClose} variant="ghost">
               {busy ? <T>Hide</T> : <T>Cancel</T>}
             </Button>
-            <Button aria-busy={busy || undefined} disabled={busy} onClick={onSwitch}>
-              {busy ? (
-                <T>
-                  Switching… restarting{" "}
-                  <Plural
-                    n={jobs.length}
-                    one={
-                      <>
-                        <Var>{jobs.length}</Var> job
-                      </>
-                    }
-                  >
-                    <Var>{jobs.length}</Var> jobs
-                  </Plural>
-                </T>
-              ) : (
-                <T>
-                  Switch to <Var>{targetShortName}</Var>
-                </T>
-              )}
-            </Button>
+            <Deliberate act="switch">
+              <Button aria-busy={busy || undefined} disabled={busy} onClick={onSwitch}>
+                {busy ? (
+                  <T>
+                    Switching… restarting{" "}
+                    <Plural
+                      n={jobs.length}
+                      one={
+                        <>
+                          <Var>{jobs.length}</Var> job
+                        </>
+                      }
+                    >
+                      <Var>{jobs.length}</Var> jobs
+                    </Plural>
+                  </T>
+                ) : (
+                  <T>
+                    Switch to <Var>{targetShortName}</Var>
+                  </T>
+                )}
+              </Button>
+            </Deliberate>
           </DialogFooter>
         </>
       );
@@ -699,14 +702,16 @@ export function AccountSwitchDialog({
             </p>
           ) : null}
           {!result.restored && !state.undone ? (
-            <Button
-              aria-busy={state.undoBusy || undefined}
-              disabled={state.undoBusy}
-              onClick={onUndo}
-              variant="ghost"
-            >
-              {state.undoBusy ? <T>Undoing…</T> : <T>Undo</T>}
-            </Button>
+            <Deliberate act="undo">
+              <Button
+                aria-busy={state.undoBusy || undefined}
+                disabled={state.undoBusy}
+                onClick={onUndo}
+                variant="ghost"
+              >
+                {state.undoBusy ? <T>Undoing…</T> : <T>Undo</T>}
+              </Button>
+            </Deliberate>
           ) : null}
           <Button onClick={onClose}>
             <T>Done</T>

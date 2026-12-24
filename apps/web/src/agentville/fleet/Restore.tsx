@@ -1,6 +1,7 @@
 import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
 import { EngineRequestError } from "@t3tools/agentville-client";
+import { Deliberate } from "../deliberate";
 import { api, type Recipient, type Result } from "./api";
 import { Copy, Outcome, toggle } from "./shared";
 
@@ -277,9 +278,11 @@ function Review() {
             </>
           )}
           <button disabled={busy} onClick={() => setPreview(undefined)}>{gt`Back`}</button>
-          <button data-primary="" disabled={busy || !!preview.blocked} onClick={run}>
-            {busy ? gt`Restarting…` : gt`Restart`} ({preview.jobs.length})
-          </button>
+          <Deliberate act="restart">
+            <button data-primary="" disabled={busy || !!preview.blocked} onClick={run}>
+              {busy ? gt`Restarting…` : gt`Restart`} ({preview.jobs.length})
+            </button>
+          </Deliberate>
         </>
       )}
       {out && (

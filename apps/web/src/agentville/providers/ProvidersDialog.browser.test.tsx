@@ -1,6 +1,7 @@
 import { page } from "vite-plus/test/browser";
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
+import { LOOKED } from "../clicks.fixture";
 import { replaySnapshot } from "../village/replay.fixture";
 import ProvidersDialog from "./ProvidersDialog";
 
@@ -73,7 +74,7 @@ it("[parity:G1] [parity:G3] [parity:G4] [parity:G6] [parity:G9] shows accounts a
     expect(writes).toEqual([["accounts/add/start", "POST", { provider: "gemini" }]]),
   );
   document.querySelector("summary")!.click();
-  await page.getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("button", { name: "Approve" }).click(LOOKED);
   await vi.waitFor(() => expect(writes[1]).toEqual(["handoffs/" + id + "/approve", "POST", {}]));
   await page.getByRole("combobox", { name: "Default provider" }).selectOptions("gemini");
   await vi.waitFor(() =>

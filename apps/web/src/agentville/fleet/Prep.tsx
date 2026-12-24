@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useGT } from "gt-react";
 import { EngineRequestError } from "@t3tools/agentville-client";
+import { Deliberate } from "../deliberate";
 import { api, type Snapshot, type Recipient, type Result } from "./api";
 import { Copy, Outcome, toggle } from "./shared";
 
@@ -209,14 +210,16 @@ export function Prep({ kind, fleet }: { kind: Action; fleet: NonNullable<Snapsho
             );
           })}
           {!results && (
-            <button
-              data-primary=""
-              disabled={busy || !!blocked || !ids.length || !(text ?? plan.template).trim()}
-              onClick={send}
-            >
-              {busy ? gt`Sending…` : action === "continue" ? gt`Send “continue”` : gt`Send`} (
-              {ids.length})
-            </button>
+            <Deliberate act={action}>
+              <button
+                data-primary=""
+                disabled={busy || !!blocked || !ids.length || !(text ?? plan.template).trim()}
+                onClick={send}
+              >
+                {busy ? gt`Sending…` : action === "continue" ? gt`Send “continue”` : gt`Send`} (
+                {ids.length})
+              </button>
+            </Deliberate>
           )}
         </>
       )}

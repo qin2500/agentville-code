@@ -9,7 +9,8 @@ import * as NodePath from "node:path";
 import type { Locator, Page } from "playwright/test";
 
 import type { SandboxEngine } from "../../../../../packages/agentville-engine/testing/sandbox.ts";
-import { api, expect, test, upstreamModule } from "./fixtures.ts";
+import { api, expect, test, upstreamModule, LOOKED } from "./fixtures.ts";
+import { addGateway, card, sent, waiting } from "./gatewayHome.ts";
 
 interface Account {
   readonly email: string;
@@ -122,7 +123,7 @@ test.describe("the pool and the stored login", () => {
     expect(respawns(engine)).toBe(0);
     expect(NodeFS.readFileSync(settings, "utf8")).toContain(home.TOKEN);
 
-    await dialog(page).getByRole("button", { name: "Switch to Personal" }).click();
+    await dialog(page).getByRole("button", { name: "Switch to Personal" }).click(LOOKED);
     await expect(heading(page)).toHaveText("Now on your personal account", { timeout: 30_000 });
     await expect(dialog(page).locator('li[data-status="respawned"]')).toHaveCount(2);
     await expect(trigger(page)).toContainText("Personal");
@@ -130,12 +131,59 @@ test.describe("the pool and the stored login", () => {
     expect(NodeFS.readFileSync(settings, "utf8")).not.toContain(home.TOKEN);
     await noTokens(page, engine);
 
-    await dialog(page).getByRole("button", { name: "Undo" }).click();
+    await dialog(page).getByRole("button", { name: "Undo" }).click(LOOKED);
     await expect(heading(page)).toHaveText("Settings restored: Pool");
     await expect(trigger(page)).toContainText("Pool");
     expect(NodeFS.readFileSync(settings, "utf8")).toContain(home.TOKEN);
     await dialog(page).getByRole("button", { name: "Done" }).click();
     await expect(dialog(page)).toHaveCount(0);
+  });
+});
+
+test.describe("while a message waits", () => {
+  const accounts = accountsHome({ A: { email: "work@example.com", five: 12, week: 40 } });
+  test.use({
+    engineHome: {
+      make: async (dir: string) => {
+        const env = await accounts.make(dir);
+        addGateway(dir, 0);
+        return env;
+      },
+    },
+    engineEnv: { FAKE_REPLY: "ok" },
+    viewport: { width: 1100, height: 780 }, // the window the desktop app starts with
+  });
+
+  test("[parity:H2] [parity:F6] finding D30: a click on Switch switches the account and sends nothing", async ({
+    page,
+    engine,
+  }) => {
+    signIn(engine, anthropic.cred("A"));
+    await waiting(engine, ["First", "Second", "Third"]);
+    await open(page);
+    await expect(card(page)).toHaveCount(3, { timeout: 30_000 });
+    await trigger(page).click();
+    await switchFrom(
+      menu(page).locator('[data-row="personal"]'),
+      "Switch to your personal account",
+    );
+    await expect(dialog(page)).toContainText("2 background jobs restart with full context");
+    // The mouse itself, on the right part of the button: whatever lies on top takes the click.
+    const button = dialog(page).getByRole("button", { name: "Switch to Personal" });
+    let box = { x: 0, y: 0, width: 0, height: 0 };
+    const stands = async () => {
+      const before = box;
+      box = (await button.boundingBox())!;
+      return box.x === before.x && box.y === before.y;
+    };
+    await expect.poll(stands).toBe(true);
+    await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2, LOOKED);
+    await expect
+      .poll(async () => ({ title: await heading(page).textContent(), sent: sent(engine) }), {
+        timeout: 30_000,
+      })
+      .toEqual({ title: "Now on your personal account", sent: [] });
+    await expect(card(page)).toHaveCount(3);
   });
 });
 
@@ -186,7 +234,7 @@ test.describe("saved accounts", () => {
     await switchFrom(side, "Switch to Side job");
     await expect(heading(page)).toHaveText("Switch to Side job");
     await expect(dialog(page)).toContainText("Claude Code's login becomes Side job");
-    await dialog(page).getByRole("button", { name: "Switch to Side job" }).click();
+    await dialog(page).getByRole("button", { name: "Switch to Side job" }).click(LOOKED);
     await expect(heading(page)).toHaveText("Now on Side job", { timeout: 30_000 });
     await expect(trigger(page)).toContainText("Side job");
     expect(NodeFS.readFileSync(credFile(engine), "utf8")).toBe(b);
@@ -259,7 +307,7 @@ test.describe("automatic switching", () => {
     await auto.click();
     await expect(auto).not.toBeChecked();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByRole("button", { name: "Undo" }).click(LOOKED);
     await expect(page.getByText("Account settings restored")).toBeVisible();
     await expect.poll(() => NodeFS.readFileSync(credFile(engine), "utf8")).toBe(creds.A);
     await noTokens(page, engine);

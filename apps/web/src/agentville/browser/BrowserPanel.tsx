@@ -10,6 +10,7 @@ import { ensureLocalApi } from "../../localApi";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { usePanelStore } from "../panel/panelStore";
 import { MIN_BROWSER_W, MIN_LIST_W, MIN_VILLAGE_W } from "../shell/room";
+import { WidthGrip } from "../shell/WidthGrip";
 import { usePeekStore } from "../village/peekStore";
 import { villageStore } from "../village/store";
 import { AddressRefused } from "./AddressRefused";
@@ -401,7 +402,9 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
   const both = !tight && (mode === "docked" || (mode === "full" && peek));
   // Agentville's limits: at most 60%, and the village keeps 360 px where the window allows.
   const rest = both ? MIN_LIST_W + MIN_VILLAGE_W : 40 + 360;
-  const docked = Math.round(Math.max(MIN_BROWSER_W, Math.min(width, room * 0.6, room - rest)));
+  const widest = Math.round(Math.max(MIN_BROWSER_W, Math.min(room * 0.6, room - rest)));
+  const within = (to: number) => Math.round(Math.max(MIN_BROWSER_W, Math.min(to, widest)));
+  const docked = within(width);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The agent panel is another tree; it shows its rail while this holds.
   useLayoutEffect(() => {
     if (!showing || !tight) return;
@@ -441,17 +444,16 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
           }}
         >
           {!expanded && (
-            <input
-              type="range"
+            <WidthGrip
+              label={gt`Resize browser`}
+              width={docked}
               min={MIN_BROWSER_W}
-              max={1400}
-              value={width}
-              aria-label={gt`Resize browser`}
-              onChange={(e) => {
-                setWidth(e.target.valueAsNumber);
-                remember(WIDTH_KEY, e.target.value);
+              max={widest}
+              initial={DEFAULT_WIDTH}
+              resize={(to, persist) => {
+                setWidth(within(to));
+                if (persist) remember(WIDTH_KEY, String(within(to)));
               }}
-              className="h-1 w-full"
             />
           )}
           <div className="flex items-center gap-1 border-b p-1">

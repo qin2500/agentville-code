@@ -28,6 +28,7 @@ import {
 } from "~/components/ui/menu";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { cn } from "~/lib/utils";
+import { Deliberate } from "../deliberate";
 import {
   accountMenuItems,
   formatAgo,
@@ -755,14 +756,16 @@ export function AccountRow({
               limit; otherwise nothing is used.
             </T>
           </p>
-          <Button
-            ref={confirmButtonRef}
-            disabled={busy}
-            onClick={() => onFreeResetConfirm?.(id)}
-            size="xs"
-          >
-            <T>Use free reset</T>
-          </Button>
+          <Deliberate act="free-reset">
+            <Button
+              ref={confirmButtonRef}
+              disabled={busy}
+              onClick={() => onFreeResetConfirm?.(id)}
+              size="xs"
+            >
+              <T>Use free reset</T>
+            </Button>
+          </Deliberate>
           <Button onClick={() => onEditCancel?.(id)} size="xs" variant="ghost">
             <T>Cancel</T>
           </Button>
@@ -777,15 +780,17 @@ export function AccountRow({
               affected.
             </T>
           </p>
-          <Button
-            ref={confirmButtonRef}
-            disabled={busy}
-            onClick={() => onRemoveConfirm?.(id)}
-            size="xs"
-            variant="destructive"
-          >
-            <T>Remove</T>
-          </Button>
+          <Deliberate act="remove">
+            <Button
+              ref={confirmButtonRef}
+              disabled={busy}
+              onClick={() => onRemoveConfirm?.(id)}
+              size="xs"
+              variant="destructive"
+            >
+              <T>Remove</T>
+            </Button>
+          </Deliberate>
           <Button onClick={() => onEditCancel?.(id)} size="xs" variant="ghost">
             <T>Cancel</T>
           </Button>

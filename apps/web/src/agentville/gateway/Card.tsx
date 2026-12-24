@@ -3,6 +3,7 @@ import { useLayoutEffect, useState } from "react";
 
 import { T, useGT, useMessages } from "gt-react";
 import { toastManager } from "../../components/ui/toast";
+import { Deliberate } from "../deliberate";
 import { villageClient } from "../village/store";
 import { clock, errorText, title, verdict, type Item, type Agent } from "./mail";
 import { Picker } from "./Picker";
@@ -86,6 +87,9 @@ export function Card({
   const [held, setHeld] = useState(false);
   const agent = agents.find((a) => a.id === chosen);
   const current = "id" in item && held ? { ...item, held: true, autoAt: null } : item;
+  const holdable = "id" in current && !!current.autoAt && !current.held;
+  // A held message keeps the space of its Hold button: Reject doesn't slide under the pointer.
+  const [hadHold] = useState(holdable);
   function decide(decision: Decision) {
     if (busy) return;
     setBusy(decision);
@@ -118,10 +122,14 @@ export function Card({
     return incoming ? gt`Sent to ${{ agent: String(agent?.name) }}` : gt`Sent`;
   }
   return (
-    <article role="dialog" aria-label={title(item, m)} className="grid gap-2 border-t p-3">
+    <article
+      role="dialog"
+      aria-label={title(item, m)}
+      className="grid gap-2 border-t p-3 in-data-folded:gap-1 in-data-folded:py-2 in-data-folded:text-xs"
+    >
       <strong>{title(item, m)}</strong>
       {incoming && (
-        <div className="rounded bg-muted p-2">
+        <div className="rounded bg-muted p-2 in-data-folded:hidden">
           {verdict(incoming, m)}
           {incoming.reason && <p className="text-xs">{incoming.reason}</p>}
         </div>
@@ -129,13 +137,13 @@ export function Card({
       <div>{item.subject}</div>
       <pre
         tabIndex={0}
-        className="max-h-50 overflow-auto rounded border bg-background p-2 font-mono text-xs whitespace-pre-wrap"
+        className="max-h-50 overflow-auto rounded border bg-background p-2 font-mono text-xs whitespace-pre-wrap in-data-folded:max-h-10 in-data-folded:p-1"
       >
         {item.body}
       </pre>
       <fieldset disabled={!!busy} className="grid min-w-0 gap-2">
         {incoming && (
-          <>
+          <div className="grid gap-2 in-data-folded:hidden">
             <span>{agent ? gt`Going to ${{ agent: agent.name }}` : gt`No agent chosen yet`}</span>
             <Picker
               agents={agents}
@@ -151,7 +159,7 @@ export function Card({
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
-          </>
+          </div>
         )}
         <Clock item={current} active={active} left={left} />
         {error && (
@@ -164,31 +172,42 @@ export function Card({
             <T>Sending…</T>
           </span>
         )}
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            className="rounded bg-primary px-3 py-1 text-primary-foreground disabled:opacity-50"
-            disabled={!!incoming && !agent}
-            onClick={() => decide(incoming ? "send" : "approve")}
-          >
-            {incoming ? <T>Send to agent</T> : <T>Approve and send</T>}
-          </button>
-          {incoming ? (
-            <button type="button" onClick={() => decide("keep")}>
-              <T>Keep</T>
+        <div className="flex items-center gap-3 in-data-folded:justify-end in-data-left:justify-start! in-data-folded:[&>:not([data-hold])]:hidden">
+          <Deliberate act="send">
+            <button
+              type="button"
+              className="rounded bg-primary px-3 py-1 text-primary-foreground disabled:opacity-50"
+              disabled={!!incoming && !agent}
+              onClick={() => decide(incoming ? "send" : "approve")}
+            >
+              {incoming ? <T>Send to agent</T> : <T>Approve and send</T>}
             </button>
-          ) : (
-            "id" in current &&
-            !!current.autoAt &&
-            !current.held && (
-              <button type="button" onClick={() => decide("hold")}>
+          </Deliberate>
+          {incoming && (
+            <Deliberate act="keep">
+              <button type="button" onClick={() => decide("keep")}>
+                <T>Keep</T>
+              </button>
+            </Deliberate>
+          )}
+          {(holdable || hadHold) && (
+            // A countdown may be about to run out, so Hold doesn't wait.
+            <Deliberate act="hold" atOnce="article">
+              <button
+                type="button"
+                data-hold=""
+                className={holdable ? undefined : "invisible in-data-folded:hidden"}
+                onClick={() => decide("hold")}
+              >
                 <T>Hold</T>
               </button>
-            )
+            </Deliberate>
           )}
-          <button className="text-destructive" type="button" onClick={() => decide("reject")}>
-            <T>Reject</T>
-          </button>
+          <Deliberate act="reject">
+            <button className="text-destructive" type="button" onClick={() => decide("reject")}>
+              <T>Reject</T>
+            </button>
+          </Deliberate>
         </div>
       </fieldset>
     </article>

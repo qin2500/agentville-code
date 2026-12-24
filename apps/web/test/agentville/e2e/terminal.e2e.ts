@@ -9,7 +9,7 @@ import * as NodeFS from "node:fs";
 import type { Page } from "playwright/test";
 
 import type { SandboxEngine } from "../../../../../packages/agentville-engine/testing/sandbox.ts";
-import { api, claudeId, expect, IDS, openVillage, row, test } from "./fixtures.ts";
+import { api, claudeId, expect, IDS, openVillage, row, test, LOOKED, reload } from "./fixtures.ts";
 
 const DB = claudeId("leadBlocked"); // "DB Lead", a background job: `claude attach <short>`
 const CI = claudeId("leadCi");
@@ -109,7 +109,7 @@ test("[parity:B9] after a reload the terminal reattaches to the same process, sh
   await expect(screen(page, DB)).toContainText("echo: before reload");
   const painted = winches(engine).length;
 
-  await page.reload();
+  await reload(page);
   await row(page, DB).dblclick();
   await expect(screen(page, DB)).toContainText("echo: before reload");
   await expect.poll(() => winches(engine).length).toBeGreaterThan(painted);
@@ -129,7 +129,7 @@ test("[parity:B8] a process that exits says so and Start again attaches a new on
   await expect(header.getByRole("status").first()).toContainText("Process exited (code 7)");
   await expect.poll(() => running(page)).not.toContain(DB);
 
-  await header.getByRole("button", { name: "Start again" }).click();
+  await header.getByRole("button", { name: "Start again" }).click(LOOKED);
   await ready(page, DB, "DB Lead");
   expect(attaches(engine)).toBe(2);
 });
@@ -137,7 +137,7 @@ test("[parity:B8] a process that exits says so and Start again attaches a new on
 test("[parity:B22] Stop ends the PTY on the engine", async ({ page, engine }) => {
   await openVillage(page);
   await open(page);
-  await stage(page, "DB Lead").getByRole("button", { name: "Stop", exact: true }).click();
+  await stage(page, "DB Lead").getByRole("button", { name: "Stop", exact: true }).click(LOOKED);
   await expect.poll(() => running(page)).not.toContain(DB);
   await expect
     .poll(() =>
