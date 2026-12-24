@@ -44,6 +44,9 @@ export interface TerminalHandleOptions {
   readonly fontSize?: number;
 }
 
+/** What a scrolled-back view hides: the latest lines, or output that came in since. */
+export type TerminalBelow = "latest" | "new" | null;
+
 const DOUBLE_CLICK_MS = 500;
 const isWebLink = (text: string) => /^https?:\/\//i.test(text);
 /** In the desktop app a terminal link opens in the browser panel; in a web page, in a new tab. */
@@ -69,6 +72,8 @@ export class TerminalHandle {
   private started = false;
   private wantsFocus = false;
   private pendingLink: { text: string; at: number } | null = null;
+  private below: TerminalBelow = null;
+  private readonly belowListeners = new Set<() => void>();
   private readonly stopListening: Array<() => void> = [];
 
   constructor(options: TerminalHandleOptions) {
@@ -89,7 +94,10 @@ export class TerminalHandle {
     this.stopListening.push(() => this.element.removeEventListener("dblclick", onDoubleClick));
     this.session.bindSink({
       reset: (data, grid) => this.drawSnapshot(data, grid),
-      write: (data) => this.surface?.write(data),
+      write: (data) => {
+        this.surface?.write(data);
+        this.updateBelow(true);
+      },
     });
   }
 
@@ -104,6 +112,29 @@ export class TerminalHandle {
   /** The surface, once loaded (tests and find). */
   get terminal(): GhosttyTerminalSurface | null {
     return this.surface;
+  }
+
+  readonly getBelow = (): TerminalBelow => this.below;
+
+  readonly subscribeBelow = (listener: () => void): (() => void) => {
+    this.belowListeners.add(listener);
+    return () => this.belowListeners.delete(listener);
+  };
+
+  private updateBelow(output = false) {
+    const surface = this.surface;
+    const next =
+      !surface || surface.isAtBottom() ? null : output || this.below === "new" ? "new" : "latest";
+    if (next === this.below) return;
+    this.below = next;
+    for (const listener of this.belowListeners) listener();
+  }
+
+  /** Back to the latest line, with the keyboard. */
+  scrollToLatest(): void {
+    this.surface?.scrollToBottom();
+    this.updateBelow();
+    this.focus();
   }
 
   /** Show it in `container`. The first show loads the surface and starts the session. */
@@ -196,6 +227,10 @@ export class TerminalHandle {
           return null;
         }
         this.surface = surface;
+        // Its scrollbar is the only thing that says the view has moved.
+        const scrolled = new MutationObserver(() => this.updateBelow());
+        scrolled.observe(surface.scrollbar, { attributes: true });
+        this.stopListening.push(() => scrolled.disconnect());
         return surface;
       },
       () => null,
