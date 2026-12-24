@@ -7,7 +7,7 @@ import city from "@matthxie/switchboard-city/fixtures/engine/city-cap.json";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
-import { initialWorld } from "../worlds/WorldPicker";
+import { initialWorld, WorldOptions } from "../worlds/WorldPicker";
 import { inTheme, lowestContrast } from "../panel/contrast.fixture";
 import { replaySnapshot } from "../village/replay.fixture";
 import { DockSheet } from "./DockSheet";
@@ -225,16 +225,30 @@ it.each([
   }
 });
 
-it("[parity:C18] offers the bundled worlds and falls back to fantasy", () => {
+it("[parity:C18] offers the bundled worlds but Dusk, unless it is the one in use", async () => {
+  const offered = [
+    "agentville.base",
+    "agentville.fantasy",
+    "agentville.frost",
+    "matthxie.cyberpunk",
+  ];
   expect(listWorlds().map((w) => w.id)).toEqual(
-    expect.arrayContaining([
-      "agentville.base",
-      "agentville.fantasy",
-      "agentville.dusk",
-      "agentville.frost",
-      "matthxie.cyberpunk",
-    ]),
+    expect.arrayContaining([...offered, "agentville.dusk"]),
   );
-  using _stored = vi.spyOn(Storage.prototype, "getItem").mockReturnValue('"missing"');
-  expect(initialWorld()).toBe("agentville.fantasy");
+  {
+    using _stored = vi.spyOn(Storage.prototype, "getItem").mockReturnValue('"missing"');
+    expect(initialWorld()).toBe("agentville.fantasy");
+  }
+  const options = async (world: string) => {
+    await using screen = await render(<WorldOptions world={world} change={vi.fn()} />);
+    const select = screen.container.querySelector("select")!;
+    expect(select.value).toBe(world);
+    return Array.from(select.options, (option) => option.value);
+  };
+  expect((await options("agentville.fantasy")).toSorted()).toEqual(offered);
+  using _chosen = vi
+    .spyOn(Storage.prototype, "getItem")
+    .mockImplementation((key) => (key === "va.world.mod" ? '"agentville.dusk"' : null));
+  expect(initialWorld()).toBe("agentville.dusk");
+  expect(await options("agentville.dusk")).toContain("agentville.dusk");
 });

@@ -7,6 +7,8 @@ import { clearWorldLink, readWorldLink } from "../address";
 registerWorlds(mods);
 const worlds = listWorlds();
 const worldKey = "va.world.mod";
+/** Not offered, as in Agentville. `?world=` and an earlier choice still open it. */
+const UNLISTED_WORLDS = new Set(["agentville.dusk"]);
 
 export function initialWorld() {
   const query = readWorldLink();
@@ -47,11 +49,13 @@ export function WorldOptions({ world, change }: WorldProps) {
             change(id);
           }}
         >
-          {worlds.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name || w.id}
-            </option>
-          ))}
+          {worlds
+            .filter((w) => w.id === world || !UNLISTED_WORLDS.has(w.id))
+            .map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name || w.id}
+              </option>
+            ))}
         </select>
       </label>
       <label>
