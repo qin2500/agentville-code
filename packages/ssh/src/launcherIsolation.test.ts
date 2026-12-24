@@ -210,6 +210,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
               startedAt: "2026-12-23T00:00:00.000Z",
               ...record,
             },
+            // A minute's wait takes too long with real processes, so the clock skips most of it.
+            ...(within === undefined ? { clockJump: 59_500 } : {}),
             allowFailure: true,
           });
           assert.equal(run.status, 1);
