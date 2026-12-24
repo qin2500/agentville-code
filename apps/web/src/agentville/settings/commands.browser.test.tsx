@@ -33,6 +33,16 @@ function engine() {
     if (path === "gateway/routes") return Response.json({ routes: [] });
     if (path === "gateway/outbox") return Response.json({ items: [] });
     if (path === "artifacts") return Response.json({ artifacts: [] });
+    if (path === "accounts")
+      return Response.json({
+        active: "pool",
+        accounts: [],
+        pool: { available: true },
+        login: { present: true, id: null },
+        adding: false,
+        network: null,
+        autoSwitch: null,
+      });
     return Response.json({ error: "Not in this fixture" }, { status: 404 });
   });
 }
@@ -72,7 +82,8 @@ describe("Agentville command palette commands", () => {
     ["Gateway messages", () => page.getByRole("region", { name: "Gateway" })],
     ["Artifacts", () => dialog("Artifacts")],
     ["Browser", () => page.getByRole("complementary", { name: "Browser" })],
-    ["Accounts", () => page.elementLocator(document.body).getByRole("dialog")],
+    // The palette is a dialog too, and it is still closing.
+    ["Accounts", () => page.getByRole("heading", { name: "Accounts", exact: true })],
   ])("opens %s", async (title, surface) => {
     using _engine = engine();
     await using _screen = await village();
