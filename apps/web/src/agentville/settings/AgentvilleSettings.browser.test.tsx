@@ -398,6 +398,31 @@ describe("Agentville settings page", () => {
     localStorage.clear();
   });
 
+  // The settings search reads labels.json. After a new label: `vp test run -u` on this file.
+  it("keeps the words of the settings search the same as the labels on the page", async () => {
+    using fake = engine();
+    await using screen = await render(settings());
+    for (const loaded of ["Providers", "Turn on", "Remove"])
+      await expect.element(button(loaded)).toBeVisible();
+    for (const loaded of ["Low priority", /^Pause/, /^Tell parents/, /^Compact/])
+      await expect.element(box(loaded)).toBeVisible();
+    await expect.element(page.getByRole("switch", { name: "Auto-switch" })).toBeVisible();
+    const words = (label: Element) => {
+      const copy = label.cloneNode(true) as Element;
+      for (const choice of copy.querySelectorAll("option")) choice.remove();
+      return copy.textContent!.replace(/\s+/g, " ").trim();
+    };
+    const labels = Object.fromEntries(
+      [...screen.container.querySelectorAll('[id^="agentville-"]')].map((section) => [
+        section.id,
+        [...new Set([...section.querySelectorAll("h3, label, legend")].map(words))]
+          .filter((label) => label && label !== fake.state.account.label)
+          .join(" · "),
+      ]),
+    );
+    await expect(JSON.stringify(labels, null, 2) + "\n").toMatchFileSnapshot("labels.json");
+  });
+
   it("shows settings disabled, with the reason, when the session lacks the permission", async () => {
     using fake = engine();
     await using _screen = await render(settings({ settingsDenied: true, accountsDenied: true }));
