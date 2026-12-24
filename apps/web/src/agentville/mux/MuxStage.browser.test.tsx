@@ -508,8 +508,8 @@ it("[parity:B10] a tight header keeps the name readable, the state's dot and eve
   await bothInReach();
   await dropAgent(screen.container, "b", "d", 0.9, 0.5);
   await live(env.fake, "b");
-  // By its id: an element given to click() is found again by its text, which can change meanwhile.
-  await page.getByCss('[data-mux-pane="d"]').click();
+  // At its point: an element given to click() is found again by its text, which can change meanwhile.
+  clickAt(middle(pane(screen.container, "d").querySelector("[data-mux-bar] span")!));
   await vi.waitFor(() => expect(name.textContent).toBe(LONG_NAME));
   await bothInReach();
   await more.click();
