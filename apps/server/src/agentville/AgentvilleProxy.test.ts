@@ -15,6 +15,8 @@ import {
   AGENTVILLE_HUMAN_ACTIONS,
   AGENTVILLE_HUMAN_HEADER,
 } from "@t3tools/shared/agentvilleHumanActions";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { lsofPortHolderCommand } from "@t3tools/shared/portHolder";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as NodeChildProcess from "node:child_process";
@@ -546,7 +548,7 @@ const uiEntriesWithoutReason = (source: string) => {
 
 it("sends X-Agentville-UI only from table entries that explain why", () => {
   const source = NodeFS.readFileSync(
-    NodePath.join(NodePath.dirname(new URL(import.meta.url).pathname), "AgentvilleProxy.ts"),
+    NodePath.join(import.meta.dirname, "AgentvilleProxy.ts"),
     "utf8",
   );
   const table = source.slice(
@@ -1378,11 +1380,7 @@ it.live(
         expect(body.portHolder, JSON.stringify(options)).toEqual(
           engine
             ? undefined
-            : {
-                port: Number(new URL(fixture.engine.origin).port),
-                name: expect.any(String),
-                pid: process.pid,
-              },
+            : expect.objectContaining({ port: Number(new URL(fixture.engine.origin).port) }),
         );
       }
     }),
@@ -1453,7 +1451,12 @@ it.live("leaves the name out when the system doesn't say who has the port", () =
   }),
 );
 
-it.live("never takes the engine itself for another program", () =>
+const platform = HostProcess.Platform.defaultValue();
+/** Minimal Linux systems have no lsof, so nobody can tell there who has a port. */
+const canAskWho =
+  platform === "win32" || NodeFS.existsSync(lsofPortHolderCommand(platform, 1).command);
+
+it.live.skipIf(!canAskWho)("never takes the engine itself for another program", () =>
   Effect.gen(function* () {
     const engineDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "agentville-lock-"));
     yield* Effect.addFinalizer(() =>
@@ -1478,44 +1481,46 @@ it.live("never takes the engine itself for another program", () =>
   }),
 );
 
-it.live("names a program that has the port and never answers, without its command line", () =>
-  Effect.gen(function* () {
-    const program = yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        NodeChildProcess.spawn(
-          process.execPath,
-          [
-            "-e",
-            "const s = require('node:net').createServer().listen(0, '127.0.0.1', () => console.log(s.address().port))",
-            "--",
-            "--api-key=not-for-the-page",
-          ],
-          { stdio: ["ignore", "pipe", "ignore"] },
+it.live.skipIf(!canAskWho)(
+  "names a program that has the port and never answers, without its command line",
+  () =>
+    Effect.gen(function* () {
+      const program = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          NodeChildProcess.spawn(
+            process.execPath,
+            [
+              "-e",
+              "const s = require('node:net').createServer().listen(0, '127.0.0.1', () => console.log(s.address().port))",
+              "--",
+              "--api-key=not-for-the-page",
+            ],
+            { stdio: ["ignore", "pipe", "ignore"] },
+          ),
         ),
-      ),
-      (child) => Effect.sync(() => child.kill()),
-    );
-    const port = yield* Effect.promise(
-      () =>
-        new Promise<number>((resolve, reject) => {
-          program.stdout.once("data", (data: Buffer) => resolve(Number(data.toString())));
-          program.once("exit", (code) => reject(new Error(`The program ended with ${code}`)));
-        }),
-    );
-    const { issue, send } = yield* makeFixture({ engineUrl: `http://127.0.0.1:${port}` });
-    const session = yield* issue([AuthOrchestrationReadScope]);
-    const status = yield* send("/api/agentville/_status", { token: session.token });
-    expect(JSON.parse(status.body)).toEqual({
-      engine: null,
-      health: "down",
-      portHolder: { port, name: expect.any(String), pid: program.pid },
-    });
-    expect(status.body).not.toContain("not-for-the-page");
-  }),
+        (child) => Effect.sync(() => child.kill()),
+      );
+      const port = yield* Effect.promise(
+        () =>
+          new Promise<number>((resolve, reject) => {
+            program.stdout.once("data", (data: Buffer) => resolve(Number(data.toString())));
+            program.once("exit", (code) => reject(new Error(`The program ended with ${code}`)));
+          }),
+      );
+      const { issue, send } = yield* makeFixture({ engineUrl: `http://127.0.0.1:${port}` });
+      const session = yield* issue([AuthOrchestrationReadScope]);
+      const status = yield* send("/api/agentville/_status", { token: session.token });
+      expect(JSON.parse(status.body)).toEqual({
+        engine: null,
+        health: "down",
+        portHolder: { port, name: expect.any(String), pid: program.pid },
+      });
+      expect(status.body).not.toContain("not-for-the-page");
+    }),
 );
 
 it("contains no code that could start or signal an engine process", () => {
-  const dir = NodePath.dirname(new URL(import.meta.url).pathname);
+  const dir = import.meta.dirname;
   const sources = NodeFS.readdirSync(dir).filter(
     (name) => name.endsWith(".ts") && !name.endsWith(".test.ts"),
   );

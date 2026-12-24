@@ -7,6 +7,7 @@ it("reads the first process that lsof names, and none from an empty answer", () 
     pid: 812,
     name: "python3.14",
   });
+  expect(parseLsofPortHolder("p812\ncnode-MainThread\nf5\n")).toEqual({ pid: 812, name: "node" });
   expect(parseLsofPortHolder("p812\nc\nf5\n")).toEqual({ pid: 812, name: null });
   expect(parseLsofPortHolder("")).toBeNull();
   expect(parseLsofPortHolder("sh: lsof: not found\n")).toBeNull();

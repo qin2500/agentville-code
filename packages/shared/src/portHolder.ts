@@ -14,8 +14,11 @@ export const lsofPortHolderCommand = (platform: NodeJS.Platform, port: number) =
   args: ["-nP", "-w", `-iTCP:${port}`, "-sTCP:LISTEN", "-F", "pc"],
 });
 
-/** `lsof -F pc` prints a process as `p<pid>`, then `c<name>`. Null when it found none. */
+/**
+ * `lsof -F pc` prints a process as `p<pid>`, then `c<name>`. Null when it found none. On Linux the
+ * name is that of its main thread, which Node calls `node-MainThread`.
+ */
 export const parseLsofPortHolder = (output: string): PortHolder | null => {
-  const [, pid, name] = /^p(\d+)\nc(.*)$/mu.exec(output) ?? [];
+  const [, pid, name] = /^p(\d+)\nc(.*?)(?:-MainThread)?$/mu.exec(output) ?? [];
   return pid === undefined ? null : { pid: Number(pid), name: name!.trim() || null };
 };
