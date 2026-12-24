@@ -5,6 +5,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/toolt
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { observeResize } from "../../lib/observeResize";
 import { MIN_LIST_W, MIN_VILLAGE_W } from "../shell/room";
+import { WidthGrip } from "../shell/WidthGrip";
 
 // Agentville's village peek: a resizable column beside the full panel, a bottom sheet when narrow.
 const WIDTH_KEY = "va.peekW";
@@ -43,8 +44,6 @@ export function PeekColumn({
 }) {
   const gt = useGT();
   const column = useRef<HTMLElement>(null);
-  const dragging = useRef(false);
-  const latest = useRef(0);
   const [wanted, setWanted] = useState(() => Number(read(WIDTH_KEY)) || DEFAULT_W);
   // The row the column sits in: the window without the app's own sidebar.
   const [{ left, main }, setRow] = useState(() => ({ left: 0, main: window.innerWidth }));
@@ -63,7 +62,6 @@ export function PeekColumn({
 
   function resize(to: number, persist: boolean) {
     const next = peekWidth(to, main).width;
-    latest.current = next;
     setWanted(next);
     if (persist) write(WIDTH_KEY, next);
   }
@@ -111,52 +109,14 @@ export function PeekColumn({
         </Tooltip>
       </header>
       {children}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <div
-              role="separator"
-              tabIndex={0}
-              aria-orientation="vertical"
-              aria-label={gt`Resize village peek`}
-              aria-valuemin={MIN_VILLAGE_W}
-              aria-valuemax={max}
-              aria-valuenow={width}
-              aria-valuetext={gt`${{ width }} pixels wide`}
-              hidden={sheet}
-              className="absolute inset-y-0 -left-px z-10 w-2 cursor-col-resize touch-none focus-visible:bg-ring"
-              onPointerDown={(event) => {
-                if (event.button !== 0) return;
-                event.preventDefault();
-                event.currentTarget.setPointerCapture(event.pointerId);
-                dragging.current = true;
-                latest.current = 0;
-              }}
-              onPointerMove={(event) => {
-                if (!dragging.current) return;
-                resize(column.current!.getBoundingClientRect().right - event.clientX, false);
-              }}
-              // Fires however the drag ends: released, cancelled or taken over.
-              onLostPointerCapture={() => {
-                dragging.current = false;
-                // A press that never moved keeps the wider width a small window is holding back.
-                if (latest.current) write(WIDTH_KEY, latest.current);
-              }}
-              onKeyDown={(event) => {
-                const step = event.shiftKey ? 80 : 16;
-                if (event.key === "ArrowLeft") resize(width + step, true);
-                else if (event.key === "ArrowRight") resize(width - step, true);
-                else if (event.key === "Home") resize(MIN_VILLAGE_W, true);
-                else if (event.key === "End") resize(max, true);
-                else return;
-                event.preventDefault();
-                event.stopPropagation();
-              }}
-            />
-          }
-        />
-        <TooltipPopup side="left">{gt`Drag to resize`}</TooltipPopup>
-      </Tooltip>
+      <WidthGrip
+        label={gt`Resize village peek`}
+        width={width}
+        min={MIN_VILLAGE_W}
+        max={max}
+        hidden={sheet}
+        resize={resize}
+      />
     </section>
   );
 }

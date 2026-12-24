@@ -71,7 +71,8 @@ it.each(windows)(
     await shot("browser-" + width);
     if (width === 1440) {
       // Dragged as wide as it goes, it stops where the list and the village need their room.
-      await view.screen.getByRole("slider", { name: "Resize browser" }).fill("1400");
+      view.screen.getByRole("separator", { name: "Resize browser" }).element().focus();
+      await userEvent.keyboard("{End}");
       await vi.waitFor(() => {
         expect(browser()!.width).toBeGreaterThan(520);
         sideBySide(left, width);
