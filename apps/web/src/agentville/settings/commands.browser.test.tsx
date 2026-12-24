@@ -17,6 +17,17 @@ import { openSurface } from "./surfaces";
 // The palette and popovers are only clickable above their backdrops with the app styles.
 import "../../index.css";
 
+const artifact = {
+  id: "11111111-2222-4333-8444-555555555555",
+  title: "Harbour plan",
+  project: "/work/harbour",
+  url: "",
+  updatedAt: 1,
+  versions: 1,
+  viewable: true,
+  viewUrl: "/artifact-view/11111111-2222-4333-8444-555555555555/index.html",
+};
+
 // No passthrough: every engine request reaches this in-memory fixture.
 function engine() {
   const snapshot = snapshotFixture();
@@ -32,7 +43,8 @@ function engine() {
       });
     if (path === "gateway/routes") return Response.json({ routes: [] });
     if (path === "gateway/outbox") return Response.json({ items: [] });
-    if (path === "artifacts") return Response.json({ artifacts: [] });
+    if (path === "artifacts") return Response.json({ artifacts: [artifact] });
+    if (String(url).endsWith(artifact.viewUrl)) return new Response("<p>Saved copy</p>");
     if (path === "accounts")
       return Response.json({
         active: "pool",
@@ -72,6 +84,10 @@ async function run(title: string) {
     .click();
 }
 
+const palette = () => page.getByTestId("command-palette");
+/** The dialog or popover that has the keyboard. */
+const focusedSurface = () =>
+  document.activeElement?.closest('[role="dialog"]:not([data-command-palette])');
 const dialog = (name: string | RegExp) => page.getByRole("dialog", { name });
 
 describe("Agentville command palette commands", () => {
@@ -123,6 +139,62 @@ describe("Agentville command palette commands", () => {
     await expect.element(page.getByRole("complementary", { name: "Browser" })).toBeVisible();
     await run("Browser");
     await expect.element(page.getByRole("complementary", { name: "Browser" })).toBeVisible();
+  });
+
+  // The palette gives the keyboard back when its closing animation ends. It has one only once it
+  // has opened all the way, as it has by the time a person has typed.
+  it.each(
+    ["New agent", "Message agents", "Fleet actions", "Accounts"].flatMap((title) => [
+      [title, "the agent search"],
+      [title, "nothing"],
+    ]),
+  )("gives the keyboard to %s when it was in %s", async (title, from) => {
+    using _engine = engine();
+    // Room for the list and its search beside a browser panel left open.
+    await page.viewport(1400, 900);
+    usePanelStore.getState().setPanelMode("docked");
+    usePanelStore.getState().setView("tree");
+    await using _screen = await village();
+    const search = page.getByRole("searchbox", { name: "Search agents" });
+    await expect.element(search).toBeVisible();
+    const field = search.element() as HTMLInputElement;
+    field[from === "nothing" ? "blur" : "focus"]();
+    openCommandPalette({ query: title });
+    await expect
+      .element(page.getByRole("option", { name: new RegExp(`^${title}`) }).first())
+      .toBeVisible();
+    await vi.waitFor(() => expect(getComputedStyle(palette().element()).opacity).toBe("1"));
+    await userEvent.keyboard("{Enter}");
+    await expect.element(palette()).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(focusedSurface()).toBeTruthy());
+    await userEvent.keyboard("hello");
+    expect(focusedSurface()).toBeTruthy();
+    expect(field.value).toBe("");
+  });
+
+  it("opens over Artifacts, goes back to it, and leaves it for a command", async () => {
+    using _engine = engine();
+    await using _screen = await village();
+    await run("Artifacts");
+    const artifacts = dialog("Artifacts");
+    await expect.element(artifacts).toBeVisible();
+    await expect.element(palette()).not.toBeInTheDocument();
+    await artifacts.getByRole("button", { name: /Harbour plan/ }).click();
+    const back = artifacts.getByRole("button", { name: "← Artifacts" });
+    await expect.element(back).toHaveFocus();
+
+    openCommandPalette();
+    await userEvent.keyboard("new agent");
+    await expect.element(page.getByRole("combobox")).toHaveValue("new agent");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(palette()).not.toBeInTheDocument();
+    await expect.element(back).toHaveFocus();
+
+    // A real click, so anything over the palette would take it.
+    await run("New agent");
+    await expect.element(artifacts).not.toBeInTheDocument();
+    await expect.element(palette()).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(focusedSurface()).toBeTruthy());
   });
 
   it("says so when the surface is not there", async () => {

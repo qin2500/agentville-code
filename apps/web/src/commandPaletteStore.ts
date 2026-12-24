@@ -8,21 +8,28 @@ import {
 } from "./components/CommandPalette.logic";
 import { getWorkspaceFocusRequestVersion } from "./lib/workspaceFocus";
 
-const INITIAL_STATE: CommandPaletteUiState = {
+interface CommandPaletteStoreState extends CommandPaletteUiState {
+  /** The native modal the palette opened over. Outside it the palette would be under it, and inert. */
+  readonly host?: HTMLDialogElement | undefined;
+}
+
+const INITIAL_STATE: CommandPaletteStoreState = {
   open: false,
   mode: "command",
   openIntent: null,
   session: 0,
 };
 
-export const useCommandPaletteStore = create<CommandPaletteUiState>(() => INITIAL_STATE);
+export const useCommandPaletteStore = create<CommandPaletteStoreState>(() => INITIAL_STATE);
 
 let returnFocus: { element: HTMLElement | null; href: string; focusRequest: number } | null = null;
 
 export function dispatchCommandPalette(action: CommandPaletteUiAction): void {
   const state = useCommandPaletteStore.getState();
   const next = reduceCommandPaletteUiState(state, action);
+  let { host } = state;
   if (!state.open && next.open) {
+    host = document.querySelector<HTMLDialogElement>("dialog:modal") ?? undefined;
     // The workspace turns inert before the popup mounts, which blurs the opener.
     returnFocus = {
       element: document.activeElement instanceof HTMLElement ? document.activeElement : null,
@@ -30,7 +37,7 @@ export function dispatchCommandPalette(action: CommandPaletteUiAction): void {
       focusRequest: getWorkspaceFocusRequestVersion(),
     };
   }
-  useCommandPaletteStore.setState(next, true);
+  useCommandPaletteStore.setState({ ...next, host }, true);
 }
 
 /**
@@ -56,10 +63,17 @@ export function getCommandPaletteOpener(): HTMLElement | null {
 }
 
 let mountedPopups = 0;
+const awaitingClose = new Set<() => void>();
 
 /** True while the palette popup is on screen, including its closing animation. */
 export function isCommandPalettePopupMounted(): boolean {
   return mountedPopups > 0;
+}
+
+/** Settles once the palette is off the screen and has given the focus back. */
+export function commandPaletteClosed(): Promise<void> {
+  if (mountedPopups === 0) return Promise.resolve();
+  return new Promise((resolve) => awaitingClose.add(resolve));
 }
 
 /** Called from inside the popup, so it counts exactly while the popup element is in the DOM. */
@@ -71,6 +85,14 @@ export function useCommandPalettePopupMount(): void {
       mountedPopups -= 1;
     };
   }, []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The popup around this hook gives the focus back as it goes, and its cleanup runs before this one.
+  useEffect(
+    () => () => {
+      for (const resolve of awaitingClose) resolve();
+      awaitingClose.clear();
+    },
+    [],
+  );
 }
 
 // The palette is only mounted on app-shell routes (not /pair, sign-in or
