@@ -12,6 +12,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { useAccountNoticeToast } from "../accounts/accountNotice";
 import { blockedText } from "../accounts/logic";
 import { useFleetNudge } from "../fleet/nudge";
+import { useHandoffNotice } from "../handoffs/waiting";
 import { openSurface } from "../settings/surfaces";
 import { useSwitchAnnouncement } from "../usage/announce";
 import { banner } from "../usage/display";
@@ -93,6 +94,7 @@ export function EngineNotices() {
       .catch(() => undefined);
   useSwitchAnnouncement(autoSwitch?.last);
   useAccountNoticeToast(accounts);
+  useHandoffNotice();
 
   if (down)
     // The rest is as old as its last answer.

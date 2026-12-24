@@ -11,15 +11,23 @@ import {
 } from "../../components/ui/dialog";
 import { villageStore } from "../village/store";
 import { HandoffList } from "../handoffs/HandoffList";
-import { Handoffs } from "../handoffs/model";
+import { loadHandoffs, useHandoffs, useWaitingCount, useWaitingText } from "../handoffs/waiting";
 import { Accounts, AddResult, Providers, pinDefault } from "./model";
 import { request } from "./api";
 
 export default function ProvidersDialog({ variant = "ghost" }: { variant?: "ghost" | "outline" }) {
+  const gt = useGT();
+  const waiting = useWaitingCount();
+  const waitingText = useWaitingText();
   return (
     <Dialog>
-      <DialogTrigger render={<Button size="xs" variant={variant} />}>
+      <DialogTrigger
+        aria-label={waiting ? `${gt`Providers`} · ${waitingText}` : undefined}
+        data-agentville-open="providers"
+        render={<Button size="xs" variant={variant} />}
+      >
         <T>Providers</T>
+        {waiting > 0 && <b className="text-warning-foreground">{waiting}</b>}
       </DialogTrigger>
       <DialogPopup>
         <DialogHeader>
@@ -40,7 +48,9 @@ function Panel() {
   const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
   const [providers, setProviders] = useState<typeof Providers.Type>();
   const [accounts, setAccounts] = useState<typeof Accounts.Type>();
-  const [history, setHistory] = useState<typeof Handoffs.Type>();
+  const { records } = useHandoffs();
+  // What waits for an answer is what the dialog was opened for. It stays there while it is answered.
+  const [asked] = useState(useWaitingCount() > 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const adding = accounts?.byProvider.gemini?.adding;
@@ -50,7 +60,7 @@ function Panel() {
     }
     void request("providers", Providers, signal).then(setProviders, failed);
     void request("accounts", Accounts, signal).then(setAccounts, failed);
-    void request("handoffs", Handoffs, signal).then(setHistory, failed);
+    void loadHandoffs(signal).catch(failed);
   }
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reads the engine while the dialog is open and aborts on close.
   useEffect(() => {
@@ -72,6 +82,7 @@ function Panel() {
   }
   const save = (patch: object) => run("providers/settings", patch);
   const gemini = { provider: "gemini" };
+  const handoffs = records && <HandoffList records={records} run={run} />;
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">
       {error && (
@@ -89,6 +100,7 @@ function Panel() {
       >
         <T>Refresh</T>
       </Button>
+      {asked && handoffs}
       {providers?.providers.map((p) => {
         const group =
           p.id === "claude" || p.id === "gemini" ? accounts?.byProvider[p.id] : undefined;
@@ -270,7 +282,7 @@ function Panel() {
           </Button>
         </form>
       )}
-      {history && <HandoffList records={history.handoffs} run={run} />}
+      {!asked && handoffs}
     </fieldset>
   );
 }

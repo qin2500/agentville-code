@@ -13,16 +13,19 @@ function engine() {
   const timers = fakeTimers({ now: START });
   localStorage.removeItem("va.autoswitch.seen");
   localStorage.removeItem("agentville.fleet.nudge");
+  localStorage.removeItem("agentville.handoffs.told");
   const state = {
     down: false,
     pause: { enabled: true, state: "idle", until: null as number | null, agents: [] as object[] },
     autoSwitch: { enabled: true, last: null as object | null, blocked: null as object | null },
     snapshot: {} as object,
+    handoffs: [] as object[],
   };
   const request = vi.spyOn(window, "fetch").mockImplementation(async (url) => {
     if (state.down) return Response.json({ error: "Not running" }, { status: 503 });
     const path = String(url).replace("/api/agentville/", "");
     if (path === "agents") return Response.json({ ...replaySnapshot(), ...state.snapshot });
+    if (path === "handoffs") return Response.json({ handoffs: state.handoffs });
     if (path === "usage-pause") return Response.json(state.pause);
     if (path === "spend?minutes=60") {
       const none = { input: 0, output: 0, cacheRead: 0, tokens: 0 };
@@ -160,4 +163,48 @@ it("[parity:B18] agents paused before a restart are offered on another page unti
   };
   await later(3);
   await expect.element(page.getByText("Agents paused (2)")).not.toBeInTheDocument();
+});
+
+it("[parity:G8] handoffs that wait for an answer are told once for each time a provider runs out", async () => {
+  using state = engine();
+  const ask = (count: number, episode: string) => {
+    const [agent] = replaySnapshot().agents;
+    const ids = Array.from({ length: count }, (_, index) => String(index).padStart(16, "0"));
+    const handoff = { state: "planned", toProvider: "gemini", toAgentId: null, at: START };
+    state.snapshot = {
+      agents: ids.map((id) => ({ ...agent, id, handoff: { ...handoff, id: episode + id } })),
+    };
+    state.handoffs = ids.map((id) => ({
+      id,
+      episode,
+      state: "planned",
+      awaiting: "approval",
+      from: { provider: "claude" },
+      to: { provider: "gemini" },
+    }));
+  };
+  await using screen = await open();
+  ask(1, "claude-1");
+  await later(3);
+  await expect.element(page.getByText("1 handoff waits for your answer")).toBeVisible();
+  ask(17, "claude-1");
+  await later(3);
+  const notice = page.getByText("17 handoffs wait for your answer");
+  await expect.element(notice).toBeVisible();
+  expect(page.getByText(/your answer/).elements()).toHaveLength(1);
+
+  await page.getByRole("button", { name: /close|dismiss/i }).click();
+  await expect.element(notice).not.toBeInTheDocument();
+  ask(18, "claude-1");
+  await later(3);
+  await screen.go("/village");
+  await later(3);
+  await expect.element(page.getByText(/your answer/)).not.toBeInTheDocument();
+
+  ask(2, "claude-2");
+  await later(3);
+  await expect.element(page.getByText("2 handoffs wait for your answer")).toBeVisible();
+  ask(0, "claude-2");
+  await later(3);
+  await expect.element(page.getByText(/your answer/)).not.toBeInTheDocument();
 });

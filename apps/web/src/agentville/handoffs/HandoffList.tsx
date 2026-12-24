@@ -1,7 +1,8 @@
 import { T, useGT } from "gt-react";
+import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Deliberate } from "../deliberate";
-import { actions, type Handoffs } from "./model";
+import { actions, waitsForAnswer, type Handoffs } from "./model";
 
 export function HandoffList({
   records,
@@ -30,9 +31,17 @@ export function HandoffList({
     undone: gt`Undone`,
   };
   const rows = records.filter((h) => !h.dismissed);
+  const asks = rows.some(waitsForAnswer);
+  const [asked, setAsked] = useState(asks);
+  const [open, setOpen] = useState(asks);
+  // It opens by itself when the first question comes, and stays as the person leaves it.
+  if (asks !== asked) {
+    setAsked(asks);
+    if (asks) setOpen(true);
+  }
   if (!rows.length) return null;
   return (
-    <details>
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer font-medium">
         <T>Handoffs</T> · {rows.length}
       </summary>
@@ -43,7 +52,7 @@ export function HandoffList({
               {h.from.name || h.from.agentId} ({h.from.provider}) →{" "}
               {h.to.name || h.to.agentId || h.to.provider}
             </strong>
-            <p>{states[h.state] ?? h.state}</p>
+            <p>{waitsForAnswer(h) ? gt`Waits for your answer` : (states[h.state] ?? h.state)}</p>
             {h.noteUrl && /^https?:\/\//i.test(h.noteUrl) ? (
               <a className="underline" href={h.noteUrl} target="_blank" rel="noopener noreferrer">
                 <T>Note</T>

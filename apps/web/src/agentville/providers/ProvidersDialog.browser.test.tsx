@@ -1,11 +1,16 @@
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { expect, it, vi } from "vite-plus/test";
-import { render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
 import { LOOKED } from "../clicks.fixture";
+import { ToastProvider } from "../../components/ui/toast";
+import { EngineNotices } from "../notices/EngineNotices";
 import { replaySnapshot } from "../village/replay.fixture";
 import ProvidersDialog from "./ProvidersDialog";
 
-it("[parity:G1] [parity:G3] [parity:G4] [parity:G6] [parity:G9] shows accounts and waits for explicit actions", async () => {
+const id = "0123456789abcdef";
+
+/** An engine that keeps what it is asked to change, and answers with `fixtures`. */
+function engine() {
   const writes: unknown[] = [];
   const snapshot = replaySnapshot();
   Object.assign(snapshot.agents[0]!, {
@@ -13,7 +18,6 @@ it("[parity:G1] [parity:G3] [parity:G4] [parity:G6] [parity:G9] shows accounts a
     harness: "gemini-cli",
     name: "Hand-run",
   });
-  const id = "0123456789abcdef";
   const fixtures: Record<string, unknown> = {
     agents: snapshot,
     providers: {
@@ -46,7 +50,7 @@ it("[parity:G1] [parity:G3] [parity:G4] [parity:G6] [parity:G9] shows accounts a
       ],
     },
   };
-  using fetchSpy = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
+  const spy = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
     const path = String(url).replace("/api/agentville/", "");
     if (init?.body) {
       writes.push([path, init.method, JSON.parse(String(init.body))]);
@@ -55,8 +59,13 @@ it("[parity:G1] [parity:G3] [parity:G4] [parity:G6] [parity:G9] shows accounts a
     if (!(path in fixtures)) throw new Error(path);
     return Response.json(fixtures[path]);
   });
-  await using screen = await render(<ProvidersDialog />);
-  expect(screen.container).toBeTruthy();
+  return { fixtures, writes, [Symbol.dispose]: () => spy.mockRestore() };
+}
+
+it("[parity:G1] [parity:G3] [parity:G4] [parity:G6] [parity:G9] shows accounts and waits for explicit actions", async () => {
+  using state = engine();
+  const { writes } = state;
+  await using _screen = await render(<ProvidersDialog />);
   await page.getByRole("button", { name: "Providers" }).click();
   await vi.waitFor(() => {
     for (const name of [
@@ -84,5 +93,86 @@ it("[parity:G1] [parity:G3] [parity:G4] [parity:G6] [parity:G9] shows accounts a
       { defaultProvider: "gemini", providerOrder: ["gemini", "claude"] },
     ]),
   );
-  expect(fetchSpy).toHaveBeenCalled();
+});
+
+/** The first `done` of `total` have been approved. */
+function ask(state: ReturnType<typeof engine>, total: number, done = 0) {
+  const states = Array.from({ length: total }, (_, index) => ({
+    id: String(index).padStart(16, "0"),
+    ...(index < done ? { state: "started" } : { state: "planned", awaiting: "approval" }),
+  }));
+  const snapshot = replaySnapshot();
+  const [agent] = snapshot.agents;
+  state.fixtures.agents = {
+    ...snapshot,
+    agents: states.map((handoff, index) => ({
+      ...agent,
+      id: "agent-" + index,
+      handoff: { ...handoff, toProvider: "gemini", toAgentId: null, at: total + done },
+    })),
+  };
+  state.fixtures.handoffs = {
+    handoffs: states.map((handoff, index) => ({
+      ...handoff,
+      episode: "claude-1",
+      from: { name: "Builder " + index, provider: "claude" },
+      to: { provider: "gemini" },
+    })),
+  };
+}
+const poll = () => act(() => vi.advanceTimersByTimeAsync(2100));
+
+it("[parity:G9] handoffs that wait for an answer are counted, shown first and followed", async () => {
+  using _timers = fakeTimers();
+  using state = engine();
+  localStorage.removeItem("agentville.handoffs.told");
+  ask(state, 17);
+  await using _screen = await render(
+    <ToastProvider>
+      <EngineNotices />
+      <ProvidersDialog />
+    </ToastProvider>,
+  );
+  await poll();
+  const button = page.getByRole("button", { name: /^Providers/ });
+  await expect.element(button).toHaveAccessibleName("Providers · 17 handoffs wait for your answer");
+  await expect.element(button).toHaveTextContent("Providers17");
+
+  await page.getByRole("button", { name: "Show" }).click();
+  const dialog = page.getByRole("dialog", { name: "Providers and handoffs" });
+  const rows = dialog.getByRole("group").getByRole("listitem");
+  await expect.element(rows.nth(0)).toBeInViewport();
+  expect(rows.elements()).toHaveLength(17);
+  await expect.element(rows.nth(0)).toMatchTextContent("Waits for your answer");
+
+  ask(state, 18, 1);
+  await poll();
+  await expect.element(rows.nth(0)).toMatchTextContent("Running");
+  expect(rows.elements()).toHaveLength(18);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(button).toHaveAccessibleName("Providers · 17 handoffs wait for your answer");
+  ask(state, 18, 18);
+  await poll();
+  await expect.element(button).toHaveAccessibleName("Providers");
+});
+
+it("[parity:G9] the list unfolds when handoffs come while the dialog is open", async () => {
+  using _timers = fakeTimers();
+  using state = engine();
+  ask(state, 0);
+  await using _screen = await render(
+    <>
+      <EngineNotices />
+      <ProvidersDialog />
+    </>,
+  );
+  await page.getByRole("button", { name: "Providers" }).click();
+  await expect.element(page.getByRole("button", { name: "Save limits" })).toBeInTheDocument();
+  ask(state, 3);
+  await poll();
+  const rows = page
+    .getByRole("dialog", { name: "Providers and handoffs" })
+    .getByRole("group")
+    .getByRole("listitem");
+  await expect.element(rows.nth(0)).toBeVisible();
 });
