@@ -74,7 +74,9 @@ const card = (page: Page) => page.getByRole("dialog", { name: "Lead wants to sen
 const outbox = async (engine: SandboxEngine) =>
   (
     await engine.json<{
-      gateway: { outbox: { paused: boolean; held: boolean; createdAt: number }[] } | null;
+      gateway: {
+        outbox: { id: string; paused: boolean; held: boolean; createdAt: number }[];
+      } | null;
     }>("/agents")
   ).gateway?.outbox ?? [];
 
@@ -162,7 +164,7 @@ test("[parity:H4] finding M7: a slow double click on Approve sends that message,
   await expect.poll(() => sent(engine)).toEqual(["New prices"]);
   await expect(card(page)).toHaveCount(1);
   await expect(card(page)).toContainText("Late invoices");
-  expect(await outbox(engine)).toHaveLength(1);
+  await expect.poll(async () => (await outbox(engine)).map(({ id }) => id)).toEqual(["o-1"]);
   // The other one's button is where the pointer is.
   expect((await approve.boundingBox())!.y).toBeCloseTo(place!.y, 0);
 
