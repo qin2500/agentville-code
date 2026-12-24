@@ -17,6 +17,7 @@ import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
 import { AccountRow, type RowEditState } from "./AccountRow";
+import { MenuError, type MenuErrorState } from "./MenuError";
 import {
   accountTally,
   computeTrouble,
@@ -125,7 +126,7 @@ export interface AccountsMenuProps {
   readonly providers: ReadonlyArray<ProviderAvailability>;
   readonly working: string;
   readonly switchBusy: boolean;
-  readonly menuError: string;
+  readonly menuError: MenuErrorState | null;
   readonly liveMessage: string;
   readonly edit: RowEditState | null;
   readonly addSteps: AddSteps;
@@ -287,6 +288,27 @@ export function AccountsMenu({
       ? autoSwitch.headroom
       : null;
 
+  // Beside what was pressed; at the top once that is gone or folded away.
+  const rowIds = [
+    ...(claudeOpen
+      ? [showPoolRow && "pool", showPersonalRow && "personal", ...accounts.map(({ id }) => id)]
+      : []),
+    ...(geminiOpen ? geminiAccounts.map(({ id }) => id) : []),
+  ];
+  const pressed = menuError?.at ?? "";
+  const errorAt = pressed.startsWith("add:")
+    ? (pressed === "add:gemini" ? geminiAdding : claudeAdding)
+      ? pressed
+      : "add"
+    : rowIds.includes(pressed)
+      ? pressed
+      : "top";
+  const errorFor = (place: string) => (errorAt === place ? menuError?.text : undefined);
+  const showError = (place: string) => {
+    const text = errorFor(place);
+    return text ? <MenuError key={text} text={text} /> : null;
+  };
+
   if (!currentId && !open) {
     return null;
   }
@@ -391,6 +413,8 @@ export function AccountsMenu({
             ) : null}
           </div>
 
+          {showError("top")}
+
           {list?.network ? (
             <div
               className={cn(
@@ -492,6 +516,7 @@ export function AccountsMenu({
                         active={currentId === "pool"}
                         busy={busy}
                         canSwitch={currentId !== "pool" && list.pool.available}
+                        error={errorFor("pool")}
                         id="pool"
                         name={gt`Pool`}
                         now={timestamp}
@@ -505,6 +530,7 @@ export function AccountsMenu({
                         active={currentId === "personal"}
                         busy={busy}
                         canSwitch={currentId === "pool"}
+                        error={errorFor("personal")}
                         id="personal"
                         name={gt`Claude login`}
                         now={timestamp}
@@ -535,6 +561,7 @@ export function AccountsMenu({
                           canSwitch={currentId !== account.id && !banned}
                           company={Boolean(account.orgKind && account.orgKind !== "personal")}
                           edit={edit}
+                          error={errorFor(account.id)}
                           freeResetGrant={grantFor(account.id)}
                           hasMenu
                           id={account.id}
@@ -639,6 +666,7 @@ export function AccountsMenu({
                           adding={geminiAdding}
                           busy={busy}
                           edit={edit}
+                          error={errorFor(account.id)}
                           hasMenu
                           id={account.id}
                           lowPriority={Boolean(account.lowPriority)}
@@ -751,6 +779,7 @@ export function AccountsMenu({
                   value={addSteps.claude?.label ?? ""}
                 />
               ) : null}
+              {showError("add:claude")}
               <div className="flex flex-wrap gap-2">
                 <Button disabled={Boolean(working)} onClick={() => onAddFinish("claude")} size="xs">
                   {working === "finish" && addProvider === "claude" ? (
@@ -812,6 +841,7 @@ export function AccountsMenu({
                 placeholder={gt`Google account`}
                 value={addSteps.gemini?.label ?? ""}
               />
+              {showError("add:gemini")}
               <div className="flex flex-wrap gap-2">
                 <Button disabled={Boolean(working)} onClick={() => onAddFinish("gemini")} size="xs">
                   {working === "finish" && addProvider === "gemini" ? (
@@ -832,6 +862,7 @@ export function AccountsMenu({
             </div>
           ) : null}
 
+          {showError("add")}
           <div className="flex items-center gap-2 border-t border-border pt-2">
             <SharedTooltipTrigger
               label={gt`Sign in to another Claude account in a terminal. What's running doesn't change.`}
@@ -869,11 +900,6 @@ export function AccountsMenu({
             ) : null}
           </div>
 
-          {menuError ? (
-            <p className="text-xs text-destructive" role="alert">
-              {menuError}
-            </p>
-          ) : null}
           <p aria-live="polite" className="sr-only">
             {liveMessage}
           </p>

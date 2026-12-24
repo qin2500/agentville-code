@@ -29,6 +29,7 @@ import {
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { cn } from "~/lib/utils";
 import { Deliberate } from "../deliberate";
+import { MenuError } from "./MenuError";
 import {
   accountMenuItems,
   formatAgo,
@@ -79,6 +80,8 @@ export interface AccountRowProps {
   readonly freeResetGrant?: FreeResetGrant | undefined;
   readonly adding?: boolean;
   readonly edit?: RowEditState | null;
+  /** Why the last thing asked of this row didn't work. */
+  readonly error?: string | undefined;
   /** `resetWatch[id].state` from the account list. */
   readonly watchState?: string | undefined;
   readonly now: number;
@@ -194,6 +197,7 @@ export function AccountRow({
   freeResetGrant,
   adding = false,
   edit,
+  error,
   watchState,
   now,
   onSwitch,
@@ -794,6 +798,11 @@ export function AccountRow({
           <Button onClick={() => onEditCancel?.(id)} size="xs" variant="ghost">
             <T>Cancel</T>
           </Button>
+        </div>
+      ) : null}
+      {error ? (
+        <div className="pl-3.5">
+          <MenuError key={error} text={error} />
         </div>
       ) : null}
     </li>

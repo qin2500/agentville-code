@@ -36,6 +36,8 @@ interface MockBackendState {
   removed: Array<string>;
   /** Every POST to the claude.ai watch route. */
   watches: Array<{ path: string; method: string; body: Record<string, unknown> }>;
+  /** Everything that changes something, and a forced usage check, fails once this has resolved. */
+  failing: Promise<void> | undefined;
 }
 
 const FIXED_NOW = new Date(2026, 11, 22, 13, 5).getTime();
@@ -91,6 +93,7 @@ function createMockBackend(initial: Partial<MockBackendState> = {}): {
     freeResets: [],
     removed: [],
     watches: [],
+    failing: initial.failing,
   };
 
   const mockFetch: typeof globalThis.fetch = async (input, init) => {
@@ -99,6 +102,10 @@ function createMockBackend(initial: Partial<MockBackendState> = {}): {
     const body =
       typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
 
+    if (state.failing && (method !== "GET" || url.searchParams.has("fresh"))) {
+      await state.failing;
+      return Response.json({ error: "disk is full" }, { status: 500 });
+    }
     if (url.pathname === "/api/agentville/accounts" && method === "GET") {
       return Response.json(state.list);
     }
@@ -1114,6 +1121,126 @@ describe("adding accounts of two providers", () => {
     await menu.getByRole("button", { name: "Sign in again as g@example.com" }).click();
     await expect.element(steps.getByText(providers.gemini.step, { exact: true })).toBeVisible();
     expect(state.addStarts).toEqual([{ provider: "gemini" }]);
+  });
+});
+
+describe("an error of a menu taller than the window", () => {
+  const list: AccountsListResponse = {
+    active: "acct0",
+    pool: { available: false },
+    login: { present: true, id: "acct0" },
+    network: { current: { id: "gw:0a:0b:0c:0d:0e:0f", work: false }, work: [] },
+    autoSwitch: { enabled: true, blocked: null, headroom: null },
+    accounts: Array.from({ length: 18 }, (_, index) => ({
+      id: `acct${index}`,
+      label: `Account ${index}`,
+      email: `account${index}@example.com`,
+      signedIn: index === 0,
+    })),
+  };
+  const menu = page.getByCss("[data-acct-menu-pop]");
+  const last = menu.getByCss('[data-row="acct17"]');
+  const fromMenu = async (item: string) => {
+    await last.click({ button: "right" });
+    await page.getByCss("[data-acct-ctx]").getByRole("menuitem", { name: item }).click();
+  };
+
+  it.each<[string, boolean, () => Promise<void>, () => Locator, string]>([
+    [
+      "auto-switch",
+      false,
+      () => menu.getByRole("switch", { name: "Auto-switch" }).click(),
+      () => menu,
+      "Couldn't change auto-switch: disk is full",
+    ],
+    [
+      "a usage check",
+      false,
+      () => menu.getByRole("button", { name: "Refresh usage" }).click(),
+      () => menu,
+      "Couldn't check usage: disk is full",
+    ],
+    [
+      "the network",
+      false,
+      () => menu.getByRole("button", { name: "This is the work Wi-Fi" }).click(),
+      () => menu,
+      "Couldn't mark the network: disk is full",
+    ],
+    [
+      "quarantine",
+      false,
+      () => fromMenu("Quarantine"),
+      () => last,
+      "Couldn't update the account: disk is full",
+    ],
+    [
+      "a rename",
+      false,
+      async () => {
+        await fromMenu("Rename");
+        await last.getByRole("textbox").fill("Side");
+        await last.getByRole("button", { name: "Save" }).click();
+      },
+      () => last,
+      "Couldn't rename: disk is full",
+    ],
+    [
+      "a removal",
+      false,
+      async () => {
+        await fromMenu("Remove");
+        await last.getByRole("button", { name: "Remove" }).click(LOOKED);
+      },
+      () => last,
+      "Couldn't remove the account: disk is full",
+    ],
+    [
+      "a new sign-in",
+      false,
+      () => menu.getByRole("button", { name: "Add account (Claude)" }).click(),
+      () => menu,
+      "Couldn't start adding: disk is full",
+    ],
+    [
+      "a sign-in that did not happen",
+      true,
+      () => menu.getByRole("button", { name: "I've logged in" }).click(),
+      () => menu.getByCss("[data-acct-add]"),
+      "Couldn't finish adding: disk is full",
+    ],
+  ])(
+    "shows what went wrong with %s where the person is looking, and says it once [parity:F3]",
+    async (_name, adding, act, place, message) => {
+      await page.viewport(1000, 600);
+      const { api } = createMockBackend({
+        list: { ...list, adding },
+        failing: Promise.resolve(),
+      });
+      await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+      await page.getByCss("[data-acct-trigger]").click();
+      await act();
+      const error = place().getByRole("alert");
+      await expect.element(error).toHaveTextContent(message);
+      await expect.element(error).toBeInViewport({ ratio: 1 });
+      expect(page.getByText(message, { exact: true }).elements()).toHaveLength(1);
+    },
+  );
+
+  it("says it in a notice when the menu was closed meanwhile [parity:F3]", async () => {
+    const answer = Promise.withResolvers<void>();
+    const { api } = createMockBackend({ list, failing: answer.promise });
+    await using _screen = await render(
+      <ToastProvider>
+        <AccountsTopbarItem api={api} now={FIXED_NOW} />
+      </ToastProvider>,
+    );
+    await page.getByCss("[data-acct-trigger]").click();
+    await menu.getByRole("switch", { name: "Auto-switch" }).click();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(menu).not.toBeInTheDocument();
+    answer.resolve();
+    await expect.element(page.getByText("Couldn't change auto-switch: disk is full")).toBeVisible();
   });
 });
 
