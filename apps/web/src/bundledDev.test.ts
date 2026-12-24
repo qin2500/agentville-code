@@ -50,7 +50,13 @@ export const startup = Promise.resolve().then(() => globalThis.onStarted(Shared(
       publicDir: NodeURL.fileURLToPath(new URL("../public", import.meta.url)),
       logLevel: "silent",
       resolve: {
-        alias: { react: NodePath.dirname(NodeURL.fileURLToPath(import.meta.resolve("react"))) },
+        alias: {
+          react: NodePath.dirname(NodeURL.fileURLToPath(import.meta.resolve("react"))),
+          // bootError.ts has the fork's names from here; the copied app has no node_modules.
+          "@t3tools/shared/agentvilleCodeIdentity": NodeURL.fileURLToPath(
+            import.meta.resolve("@t3tools/shared/agentvilleCodeIdentity"),
+          ),
+        },
       },
       experimental: { bundledDev: true },
       plugins: [

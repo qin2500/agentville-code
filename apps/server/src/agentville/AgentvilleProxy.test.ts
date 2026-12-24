@@ -11,7 +11,10 @@ import {
   AuthTerminalReadScope,
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
-import { AGENTVILLE_HUMAN_ACTIONS } from "@t3tools/shared/agentvilleHumanActions";
+import {
+  AGENTVILLE_HUMAN_ACTIONS,
+  AGENTVILLE_HUMAN_HEADER,
+} from "@t3tools/shared/agentvilleHumanActions";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as NodeFS from "node:fs";
@@ -19,7 +22,12 @@ import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 
-import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
+import {
+  browserApiCorsAllowedHeaders,
+  browserApiCorsAllowedMethods,
+  browserApiCorsExposedHeaders,
+  DESKTOP_RENDERER_ORIGINS,
+} from "../httpCors.ts";
 import * as AgentvilleProxy from "./AgentvilleProxy.ts";
 import { parseEngineBaseUrl } from "./config.ts";
 import { ALL_SCOPES, makeProxyFixture } from "../../testkit/AgentvilleProxyFixture.ts";
@@ -155,10 +163,8 @@ const isListening = (port: number) =>
   });
 
 const makeFixture = Effect.fn("makeFixture")(function* (
-  options: FakeEngineOptions & {
-    readonly engineUrl?: string;
-    readonly humanSecret?: string;
-  } = {},
+  options: FakeEngineOptions &
+    NonNullable<Parameters<typeof makeProxyFixture>[1]> & { readonly engineUrl?: string } = {},
 ) {
   const engine = yield* startFakeEngine(options);
   return { engine, ...(yield* makeProxyFixture(options.engineUrl ?? engine.origin, options)) };
@@ -852,6 +858,184 @@ it.live("refuses the desktop secret from any other session, client, scope or ser
   }),
 );
 
+const DEV_ORIGIN = "http://localhost:5733";
+const EXTRA_DEV_ORIGIN = "http://studio.example:5733";
+const FOREIGN_ORIGINS = ["https://evil.example", "http://localhost:3000", "null"];
+/** The extra dev origins are set in both, since a packaged server must ignore them. */
+const CORS_MODES: ReadonlyArray<{
+  readonly mode: string;
+  readonly config: NonNullable<NonNullable<Parameters<typeof makeProxyFixture>[1]>["config"]>;
+  readonly pages: ReadonlyArray<string>;
+  readonly others: ReadonlyArray<string>;
+}> = [
+  {
+    mode: "packaged",
+    config: { devAllowedOrigins: [EXTRA_DEV_ORIGIN] },
+    pages: [...DESKTOP_RENDERER_ORIGINS],
+    others: [DEV_ORIGIN, EXTRA_DEV_ORIGIN, ...FOREIGN_ORIGINS],
+  },
+  {
+    mode: "dev",
+    config: { devUrl: new URL(DEV_ORIGIN), devAllowedOrigins: [EXTRA_DEV_ORIGIN] },
+    pages: [...DESKTOP_RENDERER_ORIGINS, DEV_ORIGIN, EXTRA_DEV_ORIGIN],
+    others: FOREIGN_ORIGINS,
+  },
+];
+const ENGINE_PREFLIGHT = {
+  "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE",
+  "access-control-allow-headers": "authorization,content-type",
+  "access-control-max-age": "600",
+};
+const corsHeaders = (response: { readonly headers: NodeHttp.IncomingHttpHeaders }) =>
+  Object.fromEntries(
+    Object.entries(response.headers).filter(([name]) => name.startsWith("access-control-")),
+  );
+const preflight = (method: string, origin: string | undefined) => ({
+  method: "OPTIONS",
+  headers: {
+    ...(origin === undefined ? {} : { origin }),
+    "access-control-request-method": method,
+    "access-control-request-headers": "authorization,content-type",
+  },
+});
+
+it.live("lets the app's own pages use every method across origins, and no other page", () =>
+  Effect.gen(function* () {
+    // One route a page may call itself for each method, so a refusal is about the origin.
+    const calls = [
+      ["GET", "/api/agentville/agents"],
+      ["POST", "/api/agentville/term/a1"],
+      ["PUT", "/api/agentville/world-plan"],
+      // A thread's id is free text, so it can hold either kind of slash.
+      ["PATCH", "/api/agentville/overrides/t3%3Alocal%3Aa%2Fb"],
+      ["DELETE", "/api/agentville/term/t3%3Alocal%3Aa%5Cb"],
+    ] as const;
+    for (const { mode, config, pages, others } of CORS_MODES) {
+      const { engine, issue, send } = yield* makeFixture({ config });
+      const { token } = yield* issue(ALL_SCOPES);
+      for (const origin of [...pages, ...others, undefined]) {
+        const granted =
+          origin !== undefined && pages.includes(origin)
+            ? { "access-control-allow-origin": origin }
+            : {};
+        // The proxy's own Origin check on writes knows the desktop pages, not the dev server's.
+        const refused =
+          origin !== undefined &&
+          !(DESKTOP_RENDERER_ORIGINS as ReadonlyArray<string>).includes(origin);
+        for (const [method, path] of calls) {
+          const who = `${method} from ${origin}, ${mode}`;
+          const asked = yield* send(path, preflight(method, origin));
+          expect(asked.status, who).toBe(204);
+          expect(corsHeaders(asked), who).toEqual({ ...ENGINE_PREFLIGHT, ...granted });
+          expect(asked.headers.vary, who).toBe("Origin");
+
+          const before = engine.seen.length;
+          const response = yield* send(path, {
+            method,
+            token,
+            headers: origin === undefined ? {} : { origin },
+          });
+          expect(response.status, who).toBe(refused && method !== "GET" ? 403 : 200);
+          expect(engine.seen.length - before, who).toBe(response.status === 200 ? 1 : 0);
+          expect(corsHeaders(response), who).toEqual(granted);
+          expect(response.headers.vary, who).toContain("Origin");
+        }
+      }
+    }
+  }),
+);
+
+it.live("keeps person-only decisions from the desktop page's own token", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture({ humanSecret: HUMAN_SECRET });
+    const { token } = yield* issue(ALL_SCOPES);
+    for (const origin of DESKTOP_RENDERER_ORIGINS) {
+      for (const { method, path } of AGENTVILLE_HUMAN_ACTIONS) {
+        const who = `${method} ${path} from ${origin}`;
+        const asked = yield* send(`/api/agentville${path}`, preflight(method, origin));
+        expect(asked.headers["access-control-allow-headers"], who).not.toContain(
+          AGENTVILLE_HUMAN_HEADER,
+        );
+        const response = yield* send(`/api/agentville${path}`, {
+          method,
+          token,
+          headers: { origin },
+        });
+        expect(response.status, who).toBe(403);
+        expect(response.body, who).toContain("Do this in a browser signed in");
+        expect(response.headers["access-control-allow-origin"], who).toBe(origin);
+      }
+    }
+    expect(engine.seen).toEqual([]);
+  }),
+);
+
+it.live("answers for the engine on every path below its prefix, and as before elsewhere", () =>
+  Effect.gen(function* () {
+    const [origin] = DESKTOP_RENDERER_ORIGINS;
+    const shared = {
+      "access-control-allow-methods": browserApiCorsAllowedMethods.join(", "),
+      "access-control-allow-headers": browserApiCorsAllowedHeaders.join(","),
+      "access-control-expose-headers": browserApiCorsExposedHeaders.join(","),
+      "access-control-max-age": "600",
+    };
+    for (const { mode, config } of CORS_MODES) {
+      const { send } = yield* makeFixture({ config });
+      const answer = (path: string) =>
+        Effect.map(send(path, preflight("PATCH", origin)), corsHeaders);
+      for (const path of [
+        "/api/agentville",
+        "/api/agentville/",
+        "/api/agentville/agents",
+        "/api/agentville?next=1",
+        "/api/agentville/agents?next=//x%2F..%2Fy",
+        "/api/agentville//agents",
+        "/api/agentville/..\\environment",
+        "/api/agentville/a%2Fb",
+        "/api/agentville/a%5cb",
+        "/api/agentville/..",
+        "/api/agentville/.",
+        "/api/agentville/../environment",
+        "/api/agentville/./agents",
+        "/api/agentville/%2e%2E/environment",
+        "/api/agentville/.%2e/environment",
+        "/api/agentville/..%2Fenvironment",
+      ]) {
+        expect(yield* answer(path), `${path}, ${mode}`).toEqual({
+          ...ENGINE_PREFLIGHT,
+          "access-control-allow-origin": origin,
+        });
+        // The proxy says why it refuses. A path that goes elsewhere gets the router's empty 404.
+        expect((yield* send(path)).body, path).not.toBe("");
+      }
+      for (const path of [
+        "/api/agentvilleX",
+        "/api/agentvilleX/agents",
+        "/api/agentville%2Fagents",
+        "/api/agentville%3Fx/agents",
+        "/api%2Fagentville/agents",
+        "/api/%61gentville/agents",
+        "/API/agentville/agents",
+        "/api/Agentville/agents",
+        "//api/agentville/agents",
+        "/api//agentville/agents",
+        "/api/agentville\\agents",
+        "/api/x/../agentville/agents",
+        "/api/environment?next=/api/agentville/agents",
+        "/artifact-view/a/index.html",
+        "/",
+      ]) {
+        expect(yield* answer(path), `${path}, ${mode}`).toEqual({
+          ...shared,
+          ...(mode === "dev"
+            ? { "access-control-allow-origin": origin, "access-control-allow-credentials": "true" }
+            : { "access-control-allow-origin": "*" }),
+        });
+      }
+    }
+  }),
+);
+
 it("lists each method and path once", () => {
   const entries = AgentvilleProxy.ENGINE_ROUTES.map((entry) => `${entry.method} ${entry.path}`);
   expect(entries.filter((entry, index) => entries.indexOf(entry) !== index)).toEqual([]);
@@ -1187,6 +1371,13 @@ it.live("serves artifacts with sandbox allow-scripts in place of the engine's po
         .status,
     ).toBe(405);
     expect((yield* send("/artifact-view/abc/index.html")).status).toBe(401);
+
+    // The page knows its own address, so it holds this ticket. Its opaque origin reads nothing.
+    const { ticket: held } = yield* auth.issueWebSocketTicket(session, { use: "media" });
+    const taken = `/api/agentville/agents?wsTicket=${encodeURIComponent(Redacted.value(held))}`;
+    const read = yield* send(taken, { headers: { origin: "null" } });
+    expect(read.status).toBe(200);
+    expect(corsHeaders(read)).toEqual({});
   }),
 );
 
