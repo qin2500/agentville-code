@@ -1,6 +1,8 @@
 import { T, useGT } from "gt-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { isElectron } from "../../env";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { client, localFetch } from "../browser/transport";
 import { ArtifactFrame } from "./ArtifactFrame";
 import { inlineSnapshot } from "./inline";
@@ -10,11 +12,26 @@ function published(item: Artifact) {
   return /^https:\/\/claude\.ai\/(code\/)?artifact\//.test(item.url);
 }
 
-// Never expose a bearer token or media ticket to scripts in the snapshot.
+const ESCAPE = "agentville:escape";
+/**
+ * With the keyboard inside the page, its keys never reach this window: the page passes Escape on,
+ * unless it used the key itself or has a dialog of its own to close.
+ */
+const PASS_ESCAPE_ON = `<script>addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector(":modal"))
+    parent.postMessage("${ESCAPE}", "*");
+});</script>`;
+
+/** The saved copy as one document, or null when its file is gone. */
 async function readSnapshot(path: string, signal: AbortSignal) {
   const response = await localFetch(path, { signal });
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error("Snapshot unavailable");
-  return inlineSnapshot(await response.text(), path, (file) => localFetch(file, { signal }));
+  // Never expose a bearer token or media ticket to scripts in the snapshot.
+  const page = await inlineSnapshot(await response.text(), path, (file) =>
+    localFetch(file, { signal }),
+  );
+  return page + PASS_ESCAPE_ON;
 }
 
 export function Artifacts({
@@ -34,32 +51,75 @@ export function Artifacts({
   const [error, setError] = useState(false);
   const [viewer, view] = useState<{
     item: Artifact;
-    source: { srcDoc: string };
+    page: { srcDoc: string } | "reading" | "gone" | "failed";
   } | null>(null);
   const pending = useRef<AbortController | null>(null);
   const rows = filterArtifacts(items ?? [], query);
-  async function load(item?: Artifact) {
+  function start() {
     pending.current?.abort();
-    const controller = new AbortController();
-    pending.current = controller;
-    const { signal } = controller;
+    pending.current = new AbortController();
+    return pending.current.signal;
+  }
+  async function load() {
+    const signal = start();
     setError(false);
+    dialog.current?.showModal();
+    onOpenChange(true);
     try {
-      if (!item) {
-        dialog.current?.showModal();
-        onOpenChange(true);
-        const result = await client.get("artifacts", ArtifactList, { signal });
-        if (!signal.aborted) setItems(result.artifacts);
-        return;
-      }
-      const path = snapshotPath(item);
-      if (!path) return;
-      const srcDoc = await readSnapshot(path, signal);
-      if (!signal.aborted) view({ item, source: { srcDoc } });
+      const result = await client.get("artifacts", ArtifactList, { signal });
+      if (!signal.aborted) setItems(result.artifacts);
     } catch {
       if (!signal.aborted) setError(true);
     }
   }
+  async function open(item: Artifact, path: string) {
+    const signal = start();
+    view({ item, page: "reading" });
+    try {
+      const srcDoc = await readSnapshot(path, signal);
+      if (!signal.aborted) view({ item, page: srcDoc === null ? "gone" : { srcDoc } });
+    } catch {
+      if (!signal.aborted) view({ item, page: "failed" });
+    }
+  }
+  function leave() {
+    pending.current?.abort();
+    view(null);
+  }
+  /** From an artifact to the list, on the row it was opened from. */
+  function back() {
+    const id = viewer?.item.id;
+    flushSync(leave);
+    if (id)
+      dialog.current?.querySelector<HTMLElement>(`[data-artifact="${CSS.escape(id)}"]`)?.focus();
+  }
+  const goBack = useStableCallback(back);
+  const viewing = viewer !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Escape closes the artifact before the dialog or anything behind it sees the key.
+  useEffect(() => {
+    if (!viewing) return;
+    const listening = new AbortController();
+    const { signal } = listening;
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        goBack();
+      },
+      { capture: true, signal },
+    );
+    window.addEventListener(
+      "message",
+      (event) => {
+        const page = dialog.current?.querySelector("iframe")?.contentWindow;
+        if (event.data === ESCAPE && page && event.source === page) goBack();
+      },
+      { signal },
+    );
+    return () => listening.abort();
+  }, [viewing, goBack]);
 
   return (
     <>
@@ -73,8 +133,7 @@ export function Artifacts({
         className="m-auto rounded-xl border bg-background text-foreground shadow-xl backdrop:bg-black/40"
         onClose={() => {
           onOpenChange(false);
-          pending.current?.abort();
-          view(null);
+          leave();
         }}
       >
         <div
@@ -86,7 +145,8 @@ export function Artifacts({
         >
           <div className="flex items-center gap-3 border-b p-3">
             {viewer && (
-              <button onClick={() => view(null)}>
+              // The row that had the focus is gone.
+              <button autoFocus data-artifact-viewer="" onClick={back}>
                 ← <T>Artifacts</T>
               </button>
             )}
@@ -108,7 +168,28 @@ export function Artifacts({
             </button>
           </div>
           {viewer ? (
-            <ArtifactFrame title={viewer.item.title || gt`Artifact`} source={viewer.source} />
+            typeof viewer.page === "object" ? (
+              <ArtifactFrame title={viewer.item.title || gt`Artifact`} source={viewer.page} />
+            ) : (
+              <div className="p-3" role={viewer.page === "reading" ? "status" : "alert"}>
+                {viewer.page === "reading" && <T>Reading this artifact…</T>}
+                {viewer.page === "gone" && <T>The saved copy of this artifact is gone.</T>}
+                {viewer.page === "failed" && (
+                  <>
+                    <T>Could not load this artifact.</T>{" "}
+                    <button
+                      className="underline"
+                      onClick={() => {
+                        const path = snapshotPath(viewer.item);
+                        if (path) void open(viewer.item, path);
+                      }}
+                    >
+                      <T>Try again</T>
+                    </button>
+                  </>
+                )}
+              </div>
+            )
           ) : (
             <div className="overflow-auto p-3">
               <input
@@ -146,7 +227,12 @@ export function Artifacts({
                 );
                 const style = "block w-full rounded p-2 text-left hover:bg-muted";
                 return path ? (
-                  <button key={item.id} className={style} onClick={() => void load(item)}>
+                  <button
+                    key={item.id}
+                    data-artifact={item.id}
+                    className={style}
+                    onClick={() => void open(item, path)}
+                  >
                     {label}
                   </button>
                 ) : (
