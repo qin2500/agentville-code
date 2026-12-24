@@ -8,10 +8,10 @@ import { msg, T, useGT, useMessages } from "gt-react";
 import { villageStore } from "../village/store";
 import { Card } from "./Card";
 import { useHoverPause } from "./hoverPause";
-import { destination, title, verdict, type Item } from "./mail";
+import { destination, title, verdict, type Item, type Mail } from "./mail";
 import { idOf, itemsOf, mailOf, useMail, usePopup, useWaiting } from "./popup";
 import { GatewaySettings } from "./Settings";
-import { leaveFullScreenMedia, TopLayer } from "./TopLayer";
+import { leaveFullScreenMedia, TopLayer, useUnfold } from "./TopLayer";
 
 const collapse = (collapsed: boolean) => usePopup.setState({ collapsed });
 
@@ -40,15 +40,12 @@ function Popup({
 }
 
 export function GatewayHost() {
-  const gt = useGT();
   const m = useMessages();
   const mail = useMail();
   const waiting = useWaiting(mail);
-  const { collapsed, settings } = usePopup();
+  const settings = usePopup((state) => state.settings);
   const previous = useRef<Set<string> | null>(null);
   const requested = useRef(false);
-  const pill = useRef<HTMLButtonElement>(null);
-  const minimise = useRef<HTMLButtonElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the engine store: a new message opens the pop-up and notifies
   useEffect(() => {
     function arrive() {
@@ -130,59 +127,83 @@ export function GatewayHost() {
       </TopLayer>
     );
   }
-  const count = waiting.length;
-  if (!mail || !(count || settings)) return null;
+  if (!mail || !(waiting.length || settings)) return null;
   return (
     <TopLayer>
-      <Popup label={gt`Gateway`} items={waiting}>
-        {(pause) => (
-          <>
-            {count > 0 && collapsed && (
+      <Mailbox mail={mail} waiting={waiting} />
+    </TopLayer>
+  );
+}
+
+function Mailbox({ mail, waiting }: { mail: typeof Mail.Type; waiting: readonly Item[] }) {
+  const gt = useGT();
+  const { collapsed, settings } = usePopup();
+  const unfold = useUnfold();
+  const pill = useRef<HTMLButtonElement>(null);
+  const minimise = useRef<HTMLButtonElement>(null);
+  const count = waiting.length;
+  /** All of it, also where that covers a dialog. */
+  function show() {
+    flushSync(() => collapse(false));
+    unfold();
+    minimise.current?.focus();
+  }
+  return (
+    <Popup label={gt`Gateway`} items={waiting}>
+      {(pause) => (
+        <>
+          {count > 0 && collapsed && (
+            <button ref={pill} type="button" data-minimised="" className="px-4 py-2" onClick={show}>
+              ✉ {gt`${{ count }} waiting`}
+            </button>
+          )}
+          <div hidden={!!count && collapsed} className="w-95 max-w-full in-data-folded:w-48">
+            {/* Folded, its buttons are on the side of the window's edge: that is where a dialog ends. */}
+            <header className="sticky top-0 flex justify-between gap-2 bg-muted px-3 py-2 in-data-folded:in-data-left:flex-row-reverse">
+              <strong>{mail.name}</strong>
               <button
-                ref={pill}
                 type="button"
-                data-minimised=""
-                className="px-4 py-2"
-                onClick={() => {
-                  flushSync(() => collapse(false));
-                  minimise.current?.focus();
+                data-unfold=""
+                className="hidden in-data-folded:block"
+                onClick={show}
+              >
+                <T>Show</T>
+              </button>
+              <button
+                ref={minimise}
+                type="button"
+                className="in-data-folded:hidden"
+                onClick={({ detail }) => {
+                  // The second click of a double click on "Show", which was here.
+                  if (detail > 1) return;
+                  if (!count) return usePopup.setState({ settings: false });
+                  flushSync(() => collapse(true));
+                  pill.current?.focus();
                 }}
               >
-                ✉ {gt`${{ count }} waiting`}
+                {count ? <T>Minimise</T> : <T>Close</T>}
               </button>
+            </header>
+            {waiting.map((item) => (
+              <Card
+                key={idOf(item)}
+                item={pause.shown(item)}
+                left={pause.left(item)}
+                agents={mail.agents}
+                active={!collapsed}
+                onDone={() =>
+                  usePopup.setState(({ decided }) => ({ decided: [...decided, idOf(item)] }))
+                }
+              />
+            ))}
+            {!count && settings && (
+              <div className="in-data-folded:hidden">
+                <GatewaySettings />
+              </div>
             )}
-            <div hidden={!!count && collapsed} className="w-95 max-w-full">
-              <header className="sticky top-0 flex justify-between bg-muted px-3 py-2">
-                <strong>{mail.name}</strong>
-                <button
-                  ref={minimise}
-                  type="button"
-                  onClick={() => {
-                    if (!count) return usePopup.setState({ settings: false });
-                    flushSync(() => collapse(true));
-                    pill.current?.focus();
-                  }}
-                >
-                  {count ? <T>Minimise</T> : <T>Close</T>}
-                </button>
-              </header>
-              {waiting.map((item) => (
-                <Card
-                  key={idOf(item)}
-                  item={pause.shown(item)}
-                  left={pause.left(item)}
-                  agents={mail.agents}
-                  active={!collapsed}
-                  onDone={() =>
-                    usePopup.setState(({ decided }) => ({ decided: [...decided, idOf(item)] }))
-                  }
-                />
-              ))}
-              {!count && settings && <GatewaySettings />}
-            </div>
-          </>
-        )}
-      </Popup>
-    </TopLayer>
+          </div>
+        </>
+      )}
+    </Popup>
   );
 }

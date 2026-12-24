@@ -122,10 +122,14 @@ export function Card({
     return incoming ? gt`Sent to ${{ agent: String(agent?.name) }}` : gt`Sent`;
   }
   return (
-    <article role="dialog" aria-label={title(item, m)} className="grid gap-2 border-t p-3">
+    <article
+      role="dialog"
+      aria-label={title(item, m)}
+      className="grid gap-2 border-t p-3 in-data-folded:gap-1 in-data-folded:py-2 in-data-folded:text-xs"
+    >
       <strong>{title(item, m)}</strong>
       {incoming && (
-        <div className="rounded bg-muted p-2">
+        <div className="rounded bg-muted p-2 in-data-folded:hidden">
           {verdict(incoming, m)}
           {incoming.reason && <p className="text-xs">{incoming.reason}</p>}
         </div>
@@ -133,13 +137,13 @@ export function Card({
       <div>{item.subject}</div>
       <pre
         tabIndex={0}
-        className="max-h-50 overflow-auto rounded border bg-background p-2 font-mono text-xs whitespace-pre-wrap"
+        className="max-h-50 overflow-auto rounded border bg-background p-2 font-mono text-xs whitespace-pre-wrap in-data-folded:max-h-10 in-data-folded:p-1"
       >
         {item.body}
       </pre>
       <fieldset disabled={!!busy} className="grid min-w-0 gap-2">
         {incoming && (
-          <>
+          <div className="grid gap-2 in-data-folded:hidden">
             <span>{agent ? gt`Going to ${{ agent: agent.name }}` : gt`No agent chosen yet`}</span>
             <Picker
               agents={agents}
@@ -155,7 +159,7 @@ export function Card({
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
-          </>
+          </div>
         )}
         <Clock item={current} active={active} left={left} />
         {error && (
@@ -168,7 +172,7 @@ export function Card({
             <T>Sending…</T>
           </span>
         )}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 in-data-folded:justify-end in-data-left:justify-start! in-data-folded:[&>:not([data-hold])]:hidden">
           <Deliberate act="send">
             <button
               type="button"
@@ -191,7 +195,8 @@ export function Card({
             <Deliberate act="hold" atOnce="article">
               <button
                 type="button"
-                className={holdable ? undefined : "invisible"}
+                data-hold=""
+                className={holdable ? undefined : "invisible in-data-folded:hidden"}
                 onClick={() => decide("hold")}
               >
                 <T>Hold</T>

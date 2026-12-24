@@ -145,6 +145,38 @@ test("[parity:H4] a message waits while the pointer is on it, past its deadline,
   expect(sent(engine)).toEqual(["Late invoices"]);
 });
 
+// The window the desktop app starts with.
+test("[parity:H2] finding D30: at the app's start size every control of a dialog can be used beside the card", async ({
+  page,
+  engine,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 780 });
+  await openVillage(page);
+  await waiting(engine);
+  await card(page).getByRole("button", { name: "Hold" }).click({ timeout: 15_000 });
+  await expect(card(page)).toContainText("Waiting for you");
+  await page.mouse.move(5, 5);
+  const usable = async (name: string) => {
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    await expect(dialog).toBeVisible();
+    const controls = await dialog.locator("button:enabled, input:visible, select, textarea").all();
+    expect(controls.length).toBeGreaterThan(2);
+    // A trial click fails when something else would take the click.
+    for (const control of controls) await control.click({ trial: true });
+    await expect(card(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  };
+  await page.getByRole("button", { name: "New agent", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Show", exact: true })).toBeVisible();
+  await usable("New agent");
+  await expect(card(page).getByRole("button", { name: "Approve and send" })).toBeVisible();
+  await page.goto("/settings/connections");
+  await page.getByRole("button", { name: "Add environment", exact: true }).click();
+  await usable("Add Environment");
+  expect(sent(engine)).toEqual([]);
+});
+
 test("[parity:H4] finding M7: a slow double click on Approve sends that message, not the one that slides under the pointer", async ({
   page,
   engine,
