@@ -1,0 +1,80 @@
+{
+  "B3": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/launch/menu.test.ts",
+      "apps/web/src/agentville/launch/LaunchFocus.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/actions.test.mjs",
+      "apps/web/src/agentville/launch/LaunchDialog.browser.test.tsx",
+      "apps/web/test/agentville/e2e/launch.e2e.ts"
+    ],
+    "note": "The menu offers it for every Claude agent and goes straight to the command, or says why it can't be stopped. It then says that the job stopped and which command opens its conversation again."
+  },
+  "B5": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/launch/menu.test.ts",
+      "packages/agentville-engine/upstream/test/permmode.test.mjs",
+      "apps/web/src/agentville/launch/LaunchFocus.browser.test.tsx",
+      "apps/server/src/agentville/AgentvilleProxy.test.ts"
+    ],
+    "note": "It asks in the app's own dialog and says that it waits for a busy agent's turn, which can take two minutes. The menu stays as it opened, whatever a poll brings."
+  },
+  "B6": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/launch/actions.test.ts",
+      "apps/web/src/agentville/launch/menu.test.ts"
+    ],
+    "note": "The menu names the app it opens and says why it can't, as legacy does."
+  },
+  "B11": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/terminal/EngineTerminalPane.browser.test.tsx",
+      "apps/web/src/agentville/terminal/keys.test.ts",
+      "apps/web/src/agentville/mux/keys.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ],
+    "note": "Typing while scrolled back jumps to the bottom; a button there leads back down and says when there is new output. The app's shortcuts stay quiet in an engine terminal. A selection can start in the first column. Nothing pressed with Cmd or the Windows key reaches the session unless it is a shortcut or a paste, at a prompt and in a full-screen app with the Kitty keyboard; Ctrl keys, Option letters, AltGr and accents still do."
+  },
+  "B12": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/mux/keys.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx",
+      "apps/web/src/agentville/panel/terminals.browser.test.tsx",
+      "apps/web/src/agentville/mux/model.test.ts",
+      "apps/web/src/agentville/mux/store.test.ts"
+    ],
+    "note": "The split keys work in the whole app on macOS, Windows and Linux key maps, and list rows and Tree nodes drag onto a pane while the terminal is open. A pane refuses an agent that can't open there and says why, as legacy does. The list and the address follow the pane that has the keyboard."
+  },
+  "B14": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/mux/actions.engine.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx",
+      "apps/web/src/agentville/mux/store.test.ts",
+      "apps/web/src/agentville/panel/terminals.browser.test.tsx"
+    ],
+    "note": "Both buttons are in the list's toolbar as well, so they work with no terminal open."
+  },
+  "D1": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/panel/teamLayout.test.ts",
+      "apps/web/src/agentville/panel/AgentvillePanel.browser.test.tsx",
+      "apps/web/src/agentville/panel/terminals.browser.test.tsx"
+    ],
+    "note": "A double click opens the agent under its first click, whatever moves in between, in Tree and Models too."
+  },
+  "D5": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/panel/terminals.browser.test.tsx",
+      "apps/web/src/agentville/menu/AgentMenu.browser.test.tsx",
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx"
+    ],
+    "note": "It opens above the pointer near the bottom and shows when it scrolls. It says how long the agent has been in its state and what it is doing, and gives the engine's own reason when something fails."
+  }
+}
