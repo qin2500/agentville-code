@@ -6,6 +6,9 @@ import * as Effect from "effect/Effect";
 import { HttpMiddleware, HttpServerRequest, type HttpServerResponse } from "effect/http";
 
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
+import { ARTIFACT_VIEW_PREFIX } from "./config.ts";
+
+const PREFIXES = [AGENTVILLE_API_PREFIX, ARTIFACT_VIEW_PREFIX];
 
 const corsFor = (allowedOrigins: ReadonlyArray<string>) =>
   HttpMiddleware.cors({
@@ -33,5 +36,5 @@ export const agentvilleApiCors = (devOrigins: ReadonlyArray<string>) => {
 };
 
 /** Of the path as sent: the router never resolves dots, so all of these reach the proxy. */
-export const isAgentvilleApiPath = (path: string | undefined) =>
-  path === AGENTVILLE_API_PREFIX || path?.startsWith(`${AGENTVILLE_API_PREFIX}/`) === true;
+export const isAgentvillePath = (path: string | undefined) =>
+  PREFIXES.some((prefix) => path === prefix || path?.startsWith(`${prefix}/`));

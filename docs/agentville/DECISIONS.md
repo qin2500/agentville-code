@@ -41,12 +41,14 @@ These amend PLAN.md. Where they disagree, this file wins.
   the engine's own.
 - In v1, what stops agents from acting on sessions that are not theirs is the engine's ownership
   registry (Keystone change 2), not this header and not the proxy.
-- The desktop page is on another origin than the server, so `/api/agentville` has its own CORS answer
-  (`agentville/apiCors.ts`): GET, POST, PUT, PATCH and DELETE, for the desktop page and, in dev, the
-  dev page. Every other origin gets no grant, `null` (artifact pages) included. The packaged app
-  removes its page's Origin (`RemoteRequestHeaders.ts`), so a request without one gets that page's
-  name, never `*`. The person-only header is never listed, and the proxy checks each request as
-  before.
+- The desktop page is on another origin than the server, so `/api/agentville` and `/artifact-view` have their
+  own CORS answer (`agentville/apiCors.ts`): GET, POST, PUT, PATCH and DELETE, for the desktop page
+  and, in dev, the dev page. Every other origin gets no grant, `null` (artifact pages) included. The
+  packaged app removes its page's Origin (`RemoteRequestHeaders.ts`), so a request without one gets
+  that page's name, never `*`. The person-only header is never listed, and the proxy checks each
+  request as before.
+- An artifact is read signed in, never with a `wsTicket`: the page would know the ticket from its own
+  address, and could read every other artifact with it.
 
 ## SSH hosts: our own install only (2026-12-23)
 
