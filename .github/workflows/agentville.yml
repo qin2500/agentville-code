@@ -59,6 +59,29 @@ jobs:
         working-directory: packages/agentville-engine
         run: vp run test:engine
 
+  # `check` runs only the tests beside changed files, and ci.yml is off in this fork, so a change
+  # in a shared package can break desktop tests without a failed run. This runs all of them.
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: "false"
+      - name: Install the libraries the browser secret helper's test compiles against
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsecret-1-dev pkg-config
+      - name: Test the desktop app
+        working-directory: apps/desktop
+        run: vp test run
+
   # Windows support (parity I12): the vendored engine's own Windows tests, the fork's launcher and
   # desktop tests, and an engine that boots on the real ConPTY module.
   windows:
