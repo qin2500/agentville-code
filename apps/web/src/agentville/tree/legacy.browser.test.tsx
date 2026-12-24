@@ -3,6 +3,7 @@ import { render } from "../../../test/render";
 import { AgentTree } from "./AgentTree";
 import { engine, key } from "./legacy.fixture";
 import "../../index.css";
+import "../panel/panel.css";
 
 const wait = { timeout: 8_000 };
 
@@ -10,7 +11,7 @@ async function open(width: number, props: Partial<Parameters<typeof AgentTree>[0
   localStorage.removeItem("agentville.rank");
   const fake = engine();
   const host = (more: typeof props = {}) => (
-    <div style={{ width, height: 700 }}>
+    <div data-av-panel="" style={{ width, height: 700 }}>
       <AgentTree store={fake.store} {...props} {...more} />
     </div>
   );
@@ -57,16 +58,71 @@ it("draws the chart: boss over leads, orthogonal connectors, Solo last, age on c
     t.card("Big Boss")!.getBoundingClientRect().bottom,
   );
   for (const segment of t.root
-    .querySelector("svg path")!
+    .querySelector("path[stroke]")!
     .getAttribute("d")!
     .match(/M[^M]+/g)!) {
     const [x1, y1, x2, y2] = segment.match(/-?[\d.]+/g)!.map(Number);
     expect(x1 === x2 || y1 === y2).toBe(true);
   }
   const heads = t.items().filter((el) => !el.dataset.agentId);
-  expect(heads.map((el) => el.textContent!.replace(/\+\d+ resting/, ""))).toContain("demo-app");
+  expect(heads.some((el) => el.textContent!.startsWith("demo-app"))).toBe(true);
   expect(heads.at(-1)!.textContent).toContain("Solo");
   expect(t.card("Big Boss")!.textContent).toMatch(/waiting · (<1m|\d+[mhd]) · boss/i);
+});
+
+it("shows each card's state by icon, edge and words, and tints the ones in trouble", async () => {
+  await using t = await open(1600);
+  t.fake.payload.agents.agents.push({
+    ...t.fake.payload.agents.agents.find((a) => a.name === "DB Lead")!,
+    id: "asks",
+    name: "Asks",
+    prompt: "permission",
+  } as never);
+  await vi.waitFor(() => expect(t.card("Asks")).not.toBeNull(), wait);
+  t.card("Big Boss")!.querySelector<HTMLElement>("button[aria-expanded]")!.click();
+  await vi.waitFor(() => expect(t.card("Docs Lead")).not.toBeNull());
+
+  const state = (name: string) => {
+    const card = t.card(name)!;
+    const { borderLeftColor, backgroundColor } = getComputedStyle(card);
+    const status = card.querySelector<HTMLElement>("[data-av-l2]")!;
+    // Written as the panel writes them: "Needs you", not "Needs You".
+    expect(getComputedStyle(status).textTransform).toBe("none");
+    return {
+      icon: card.querySelector('[data-av-px="icon"]')!.getAttribute("data-av-tone"),
+      words: status.textContent!.split(" · ")[0],
+      edge: borderLeftColor,
+      background: backgroundColor,
+    };
+  };
+  const names = ["Fix lint", "Asks", "DB Lead", "CI Lead", "API Lead", "Docs Lead"];
+  const states = names.map(state);
+  expect(states.map((s) => s.icon)).toEqual([
+    "error",
+    "prompt",
+    "stalled",
+    "waiting",
+    "building",
+    "resting",
+  ]);
+  expect(states.map((s) => s.words)).toEqual([
+    "Error",
+    "Needs a click",
+    "Needs you",
+    "Waiting",
+    "Building",
+    "Resting",
+  ]);
+  expect(new Set(states.map((s) => s.edge)).size).toBe(6);
+  // Three tints of their own, and one plain card colour for the rest.
+  expect(new Set(states.map((s) => s.background)).size).toBe(4);
+  expect(states[3]!.background).toBe(states[5]!.background);
+
+  // Selecting one keeps its tint; the project's heading counts who is awake.
+  await t.click("DB Lead");
+  await vi.waitFor(() => expect(t.card("DB Lead")!.getAttribute("aria-selected")).toBe("true"));
+  expect(state("DB Lead")).toEqual(states[2]);
+  expect(t.head("demo-app").querySelector('[data-av-tt="stalled"]')!.textContent).toContain("2");
 });
 
 it("folds resting reports into pills and teams on request", async () => {
@@ -175,7 +231,7 @@ it("search keeps the chain of command with dimmed ancestors", async () => {
 
 it("gives a narrow screen an indented outline that the arrows walk", async () => {
   await using t = await open(390);
-  expect(t.root.querySelector("svg")).toBeNull();
+  expect(t.root.querySelector("path[stroke]")).toBeNull();
   const x = (name: string) => t.card(name)!.getBoundingClientRect().left;
   expect(t.card("test-engineer")!.getAttribute("aria-level")).toBe("4");
   expect(x("API Lead")).toBeGreaterThan(x("Big Boss"));
@@ -216,6 +272,18 @@ it("zooms with the buttons, keys and ctrl+wheel, fits, and pans by dragging", as
   await zoomed((value) => expect(value).toBeLessThanOrEqual(1));
   for (let i = 0; i < 8; i++) key(t.tree, "+");
   await zoomed((value) => expect(value).toBe(2));
+  // A big team still fits, down to 15 %.
+  const { agents } = t.fake.payload.agents;
+  const lead = agents.find((a) => a.name === "CI Lead")!;
+  for (let i = 0; i < 20; i++) agents.push({ ...lead, id: `more-${i}`, name: `More ${i}` });
+  await vi.waitFor(() => expect(t.tree.scrollWidth).toBeGreaterThan(8_000), wait);
+  await t.button("Fit").click();
+  await zoomed((value) => expect(value).toBeLessThan(0.35));
+  expect(t.tree.scrollWidth).toBeLessThanOrEqual(t.tree.clientWidth);
+  for (let i = 0; i < 4; i++) key(t.tree, "-");
+  await zoomed((value) => expect(value).toBe(0.15));
+  for (let i = 0; i < 14; i++) key(t.tree, "+");
+  await zoomed((value) => expect(value).toBe(2));
   t.tree.scrollTo(0, 0);
   // A synthetic pointer can't be captured, so the capture call is stubbed.
   t.tree.setPointerCapture = () => {};
@@ -237,7 +305,9 @@ it("measures without resizing its own observed box", async () => {
     const host = t.root.firstElementChild as HTMLElement;
     for (const width of [360, 960, 300, 700]) {
       host.style.width = `${width}px`;
-      await vi.waitFor(() => expect(t.root.querySelector("svg") === null).toBe(width < 640));
+      await vi.waitFor(() =>
+        expect(t.root.querySelector("path[stroke]") === null).toBe(width < 640),
+      );
     }
     expect(errors).toEqual([]);
   } finally {

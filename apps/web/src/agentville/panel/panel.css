@@ -159,6 +159,34 @@
   border-left-color: var(--agent-color, var(--av-focus));
 }
 
+/* A card in the tree: its edge shows the state, and trouble tints it whole. */
+[data-av-tnode][data-bucket] {
+  border-left: 3px solid var(--av-resting);
+}
+[data-av-tnode][aria-selected="true"] {
+  border-color: var(--agent-color, var(--av-focus));
+  outline: 1px solid var(--agent-color, var(--av-focus));
+  outline-offset: -2px;
+}
+[data-av-tnode][data-bucket="building"] {
+  border-left-color: var(--av-building);
+}
+[data-av-tnode][data-bucket="waiting"] {
+  border-left-color: var(--av-waiting);
+}
+[data-av-tnode][data-bucket="stalled"] {
+  background: var(--av-stalled-bg);
+  border-left-color: var(--av-stalled);
+}
+[data-av-tnode][data-severity="error"] {
+  background: var(--av-error-bg);
+  border-left-color: var(--av-error);
+}
+[data-av-tnode][data-severity="prompt"] {
+  background: var(--av-prompt-bg);
+  border-left-color: var(--av-prompt);
+}
+
 [data-av-splitter]::after {
   content: "";
   position: absolute;

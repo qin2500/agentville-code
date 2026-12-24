@@ -89,7 +89,7 @@ it("virtualizes 1,000 reports in the chart and outline within the scroll frame b
   }
   port.scrollTop = 0;
   port.parentElement!.parentElement!.style.width = "360px";
-  await vi.waitFor(() => expect(port.querySelector("svg")).toBeNull());
+  await vi.waitFor(() => expect(port.querySelector("path[stroke]")).toBeNull());
   expect(count()).toBeLessThan(120);
   expect(port.scrollWidth).toBe(port.clientWidth);
   await screen.getByRole("button", { name: "Collapse to live" }).click();
