@@ -336,4 +336,44 @@ describe("ElectronProtocol", () => {
       assert.deepEqual(unhandleMock.mock.calls, [["t3code-dev"]]);
     }).pipe(Effect.provide(layerProtocol)),
   );
+
+  // A saved artifact is shown in a frame that takes over the app's policy. The viewer puts the
+  // artifact's own files into its page (apps/web/src/agentville/artifacts/inline.ts).
+  it.effect("lets an artifact's page use every file the viewer puts into it", () =>
+    Effect.gen(function* () {
+      let handler: ((request: Request) => Promise<Response>) | undefined;
+      handleMock.mockImplementation((_scheme, nextHandler) => {
+        handler = nextHandler;
+      });
+      netFetchMock.mockResolvedValue(new Response("ok"));
+      const response = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const protocol = yield* ElectronProtocol.ElectronProtocol;
+          yield* protocol.registerDesktopProtocol({
+            scheme: "t3code-dev",
+            custom: () => undefined,
+            targetOrigin: new URL("http://127.0.0.1:3773/"),
+            clerkFrontendApiHostname: undefined,
+          });
+          return yield* Effect.promise(() => handler!(new Request("t3code-dev://app/")));
+        }),
+      );
+      const policy = new Map(
+        (response.headers.get("content-security-policy") ?? "").split("; ").map((directive) => {
+          const [name, ...sources] = directive.split(" ");
+          return [name!, sources] as const;
+        }),
+      );
+      for (const [file, directive, source] of [
+        ["an image or a video's poster", "img-src", "data:"],
+        ["a font", "font-src", "data:"],
+        ["audio and video", "media-src", "data:"],
+        ["a script", "script-src", "'unsafe-inline'"],
+        ["a stylesheet", "style-src", "'unsafe-inline'"],
+      ] as const)
+        assert.include(policy.get(directive) ?? [], source, file);
+      // Scripts go in as text, so an address that carries a script stays refused.
+      assert.notInclude(policy.get("script-src") ?? [], "data:");
+    }).pipe(Effect.provide(layerProtocol)),
+  );
 });
