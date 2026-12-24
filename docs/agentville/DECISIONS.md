@@ -119,6 +119,11 @@ text left in English. For the owner to decide: change that rule to "translate in
   camera leaves after the new size is fitted, from every way in, and stops at 2x on the agent with
   its name tag, as it does from the docked panel. A later resize, and the first fit when nobody
   asked for an agent, work as in Agentville.
+- **An older copy leads to the current one** (D5, 2026-12-24). A relaunched job leaves its old, stopped copy behind,
+  hidden by the engine. Its menu names the current copy and starts with "Go to the current copy". If that one is hidden
+  or no longer listed, the line says so and the entry is left out. "Switch account…" and "Switch to bypass
+  permissions…" are not offered there: both could start the old session again beside the current one. "Open in
+  terminal" stays, because it asks first. The list of hidden agents marks such a copy, because nobody hid it by hand.
 
 ## When a village counts as in view (2026-12-24)
 

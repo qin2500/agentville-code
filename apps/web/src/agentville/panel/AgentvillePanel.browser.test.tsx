@@ -462,6 +462,28 @@ describe("AgentvillePanel and TopbarCounters", () => {
     });
   });
 
+  it("says which hidden agents are older copies, which nobody hid by hand", async () => {
+    resetPanelState("docked");
+    const hidden = { name: "DB Lead", role: "lead", project: "alpha-app", hidden: true } as const;
+    const store = createMockAgentsStore({
+      snapshot: makeSnapshot([
+        makeAgent({ id: "current", name: "DB Lead" }),
+        makeAgent({ ...hidden, id: "older", live: false, replacedBy: "current" }),
+        makeAgent({ ...hidden, id: "by-hand" }),
+      ]),
+      error: null,
+      updatedAt: FIXTURE_NOW,
+    });
+    await using screen = await render(<TestShell store={store} />, { router: false });
+    await userEvent.click(screen.container.querySelector<HTMLButtonElement>("#btn-hidden")!);
+    const line = (id: string) =>
+      screen.container.querySelector(`#pop-hidden [data-unhide="${id}"]`)!.parentElement!
+        .textContent;
+    expect(line("older")).toContain("Lead · alpha-app · older copy");
+    expect(line("by-hand")).toContain("Lead · alpha-app");
+    expect(line("by-hand")).not.toContain("older copy");
+  });
+
   it("ends the filter list inside a low window, with its last row in reach", async () => {
     resetPanelState("docked");
     const agents = Array.from({ length: 7 }, (_, i) =>

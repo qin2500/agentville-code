@@ -16,8 +16,11 @@ import {
   AGENT_COLOR,
   BUCKET_LABEL,
   COLOR_LABEL,
+  currentCopy,
   HARNESS_LABEL,
+  isOlderCopy,
   ROLE_LABEL,
+  shortId,
   stoppedWhy,
 } from "../panel/model";
 import { Deliberate } from "../deliberate";
@@ -40,10 +43,9 @@ async function loadActions() {
       async (load) => (await load()) as { default?: readonly MenuAction[] },
     ),
   );
-  // "Open in terminal" leads the menu; the sort is stable for everything else.
-  return modules
-    .flatMap((module) => module.default ?? [])
-    .toSorted((a, b) => Number(b.id === "term") - Number(a.id === "term"));
+  // These two lead the menu; the sort is stable for everything else.
+  const lead = (action: MenuAction) => ["term", "current"].indexOf(action.id);
+  return modules.flatMap((module) => module.default ?? []).toSorted((a, b) => lead(b) - lead(a));
 }
 
 /** In a window too short for the menu, a shade at the bottom edge until its end is in view. */
@@ -185,7 +187,12 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   // The agent as it was when this opened. A poll would change which items there are, and put
   // "Stop job…" where another item was, under the pointer.
   const [agent, setAgent] = useState(now);
-  if (!agent && now) setAgent(now);
+  const replacement = now && currentCopy(now, snapshot?.agents);
+  const [newer, setNewer] = useState(replacement);
+  if (!agent && now) {
+    setAgent(now);
+    setNewer(replacement);
+  }
   const [actions, setActions] = useState<MenuAction[]>([]);
   const [error, setError] = useState("");
   // The action it waits for, or "edit".
@@ -242,7 +249,11 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
     close();
   }
   if (!agent || !now || !snapshot) return null;
-  const context: AgentActionContext = { agent, surface: at ? "menu" : "sheet" };
+  const context: AgentActionContext = {
+    agent,
+    surface: at ? "menu" : "sheet",
+    currentCopy: newer?.hidden ? undefined : newer,
+  };
   async function run(id: string, action: () => void | Promise<void>) {
     if (busy) return;
     setBusy(id);
@@ -263,6 +274,14 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   const color = AGENT_COLOR[current];
   const stopped = stoppedWhy(agent);
   const agentId = agent.id;
+  function olderCopyLine(copy: Agent | undefined) {
+    if (!copy) return gt`Older copy. The current one isn't there any more.`;
+    const { name } = copy;
+    const id = shortId(copy.id);
+    return copy.hidden
+      ? gt`Older copy. The current one, ${{ name }} (${{ id }}), is hidden.`
+      : gt`Older copy. The current one is ${{ name }} (${{ id }}).`;
+  }
   async function pickColor(name: string) {
     if (name === current) return;
     setPicked(name);
@@ -327,6 +346,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
           </span>{" "}
           <span className="text-muted-foreground">{agent.reason}</span>
         </p>
+        {isOlderCopy(agent) && <p className="break-words">{olderCopyLine(newer)}</p>}
         <p className="text-xs text-muted-foreground">
           {[
             agent.project || gt`No project`,

@@ -3,6 +3,7 @@ import { getMessages, msg, type Msg } from "gt-react";
 import { ensureLocalApi } from "../../localApi";
 import { selectAgent } from "../address";
 import { useMux } from "../mux/store";
+import { currentCopy } from "../panel/model";
 import { openAgentTerminal } from "../terminal/store";
 import { villageClient, villageStore } from "../village/store";
 import { failureReason, openAgentMenu } from "./events";
@@ -67,9 +68,21 @@ function openTerminal(agent: Agent) {
 /** The copy that replaced a relaunched job, unless this one still runs or sits in a plain pane. */
 function replacement(agent: Agent) {
   const snapshot = villageStore.getState().snapshot;
-  if (!agent.replacedBy || agent.live) return undefined;
   if (snapshot?.term?.plain.some((pane) => pane.agentId === agent.id)) return undefined;
-  return snapshot?.agents.find((item) => item.id === agent.replacedBy);
+  return currentCopy(agent, snapshot?.agents);
+}
+
+/** Goes from an older copy's menu to the current one, as a link to it does. */
+export function goToCurrentCopy(id: string) {
+  selectAgent(id);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  // The closing menu gives the keyboard back to the older copy's row, which can fold away with the
+  // selection. Either way it belongs on the current copy's row.
+  window.setTimeout(() => {
+    const active = document.activeElement;
+    if (active === document.body || active?.closest("[data-av-row]"))
+      document.querySelector<HTMLElement>(`[data-av-row][data-id="${CSS.escape(id)}"]`)?.focus();
+  });
 }
 
 /** Opening an older copy would restart it, so ask first. Cancel opens nothing. */

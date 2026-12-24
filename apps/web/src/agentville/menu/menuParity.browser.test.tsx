@@ -319,6 +319,79 @@ describe("the row's own menu button [parity:D5]", () => {
   });
 });
 
+describe("an older, stopped copy of a relaunched job", () => {
+  const current = makeAgent({
+    id: "claude-code:aaaaaaa3",
+    jobId: "aaaaaaa3",
+    name: "DB Lead",
+    permissionMode: "",
+    olderCopies: 1,
+  });
+  // Shown because somebody asked for it: the engine hides it otherwise.
+  const older = makeAgent({
+    ...current,
+    id: "claude-code:f00000bb",
+    jobId: "f00000bb",
+    live: false,
+    bucket: "resting",
+    olderCopies: 0,
+    replacedBy: current.id,
+  });
+  const items = () =>
+    [...menu().querySelectorAll<HTMLElement>("[data-cm]")].map((item) => item.dataset.cm);
+
+  it("leads to the current copy, by keyboard too, and offers nothing that starts it again", async () => {
+    resetPanelState("docked");
+    usePanelStore.getState().selectAgent(older.id);
+    await using screen = await renderPanel([current, older]);
+    await vi.waitFor(() => expect(row(screen.container, older.id)).toBeTruthy());
+    row(screen.container, older.id)!.focus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await vi.waitFor(() =>
+      expect(document.activeElement?.textContent).toBe("Go to the current copy"),
+    );
+    expect(menu().textContent).toContain("Older copy. The current one is DB Lead (aaaaaaa3).");
+    expect(items().slice(0, 2)).toEqual(["current", "term"]);
+    expect(items()).toContain("hide");
+    expect(items()).not.toContain("bypass");
+    expect(items()).not.toContain("account.switch");
+
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(menu()).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(row(screen.container, current.id)));
+    expect(usePanelStore.getState().selectedId).toBe(current.id);
+    expect(location.hash).toBe(`#agent=${encodeURIComponent(current.id)}`);
+
+    // The current copy itself has both, and no line about copies.
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await vi.waitFor(() => expect(items()).toContain("bypass"));
+    expect(items()).toContain("account.switch");
+    expect(items()[0]).toBe("term");
+    expect(menu().textContent).not.toContain("Older copy");
+  });
+
+  it.each([
+    {
+      where: "is hidden",
+      agents: [{ ...current, hidden: true }, older],
+      line: "Older copy. The current one, DB Lead (aaaaaaa3), is hidden.",
+    },
+    {
+      where: "is gone",
+      agents: [older],
+      line: "Older copy. The current one isn't there any more.",
+    },
+  ])("says that the current copy $where, and doesn't offer to go there", async (test) => {
+    resetPanelState("docked");
+    await using _screen = await renderPanel(test.agents);
+    openAgentMenu(older.id, { x: 10, y: 10 });
+    await vi.waitFor(() => expect(menu()?.querySelector('[data-cm="hide"]')).toBeTruthy());
+    expect(menu().textContent).toContain(test.line);
+    expect(items()[0]).toBe("term");
+    for (const id of ["current", "bypass", "account.switch"]) expect(items()).not.toContain(id);
+  });
+});
+
 describe("keyboard and deep links [parity:D13]", () => {
   it("opens the focused or selected agent in the terminal app with O, never from a field or a terminal", async () => {
     resetPanelState("docked");

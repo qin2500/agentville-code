@@ -1,6 +1,6 @@
 import { msg, type Msg } from "gt-react";
 import { selectAgent } from "../../address";
-import { openInTerminal, terminalBlock } from "../../menu/activate";
+import { goToCurrentCopy, openInTerminal, terminalBlock } from "../../menu/activate";
 import { openAgentSheet, patchAgent } from "../../menu/events";
 import { useMux } from "../../mux/store";
 import { hideAgent } from "../../notify/hideUndo";
@@ -12,7 +12,17 @@ const always = () => true;
 
 export default [
   {
-    // Listed first in the menu (AgentMenu), as legacy does.
+    // Before everything else (AgentMenu): what somebody wants who comes upon an older copy.
+    id: "current",
+    group: "open",
+    label: msg({ context: "Agent menu" })`Go to the current copy` as Msg,
+    when: ({ currentCopy }) => Boolean(currentCopy),
+    run: ({ currentCopy }) => {
+      if (currentCopy) goToCurrentCopy(currentCopy.id);
+    },
+  },
+  {
+    // Otherwise first in the menu, as legacy does.
     id: "term",
     group: "open",
     label: ({ agent }) => {
