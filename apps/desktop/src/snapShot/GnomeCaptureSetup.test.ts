@@ -58,6 +58,14 @@ it("installs exactly the bundled payload offline and leaves other extensions alo
   const other = NodePath.join(dataHome, "gnome-shell/extensions/other@example");
   await NodeFSP.mkdir(other, { recursive: true });
   await NodeFSP.writeFile(NodePath.join(other, "keep.txt"), "keep");
+  // T3 Code's own extension and backups, for someone who runs both apps.
+  const theirs = ["gnome-shell/extensions/snap-shot@t3.codes", "t3code/extension-backups"].map(
+    (folder) => NodePath.join(dataHome, folder, "metadata.json"),
+  );
+  for (const file of theirs) {
+    await NodeFSP.mkdir(NodePath.dirname(file), { recursive: true });
+    await NodeFSP.writeFile(file, "T3 Code");
+  }
   await installGnomeCaptureBundle({ bundle, dataHome });
   expect((await NodeFSP.readdir(installedPath())).sort()).toEqual([...GNOME_CAPTURE_FILES].sort());
   for (const file of GNOME_CAPTURE_FILES) {
@@ -66,6 +74,16 @@ it("installs exactly the bundled payload offline and leaves other extensions alo
     );
   }
   expect(await NodeFSP.readFile(NodePath.join(other, "keep.txt"), "utf8")).toBe("keep");
+
+  // An update moves the installed copy to our backups.
+  await installGnomeCaptureBundle({ bundle, dataHome });
+  expect(
+    await NodeFSP.readdir(NodePath.join(dataHome, "agentville-code/extension-backups")),
+  ).toEqual([expect.stringMatching(/^capture-/)]);
+  for (const file of theirs) {
+    expect(await NodeFSP.readFile(file, "utf8")).toBe("T3 Code");
+    expect(await NodeFSP.readdir(NodePath.dirname(file))).toEqual(["metadata.json"]);
+  }
 });
 
 it.each([

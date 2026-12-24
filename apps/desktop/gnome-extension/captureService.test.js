@@ -1,3 +1,7 @@
+import {
+  AGENTVILLE_CODE_DESKTOP_APP_ID,
+  AGENTVILLE_CODE_DESKTOP_DEV_APP_ID,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import { expect, it } from "vite-plus/test";
 import { CaptureService, CLIENT_NAMES } from "./captureService.js";
 
@@ -15,9 +19,16 @@ function fixture(overrides = {}) {
   return { service: new CaptureService(options), snapshots: () => snapshots };
 }
 
+it("answers the names our app takes on the bus, and not T3 Code's", async () => {
+  expect(CLIENT_NAMES).toEqual([
+    `${AGENTVILLE_CODE_DESKTOP_APP_ID}.SnapShot`,
+    `${AGENTVILLE_CODE_DESKTOP_DEV_APP_ID}.SnapShot`,
+  ]);
+});
+
 it("rejects other clients before looking at the active window", async () => {
   const { service, snapshots } = fixture();
-  await expect(service.capture(":1.99")).rejects.toThrow("Only T3 Code");
+  await expect(service.capture(":1.99")).rejects.toThrow("Only Agentville Code");
   expect(snapshots()).toBe(0);
   expect(await service.capture(":1.23")).toBe("pixels");
 });

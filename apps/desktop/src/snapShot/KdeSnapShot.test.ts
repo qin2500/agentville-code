@@ -91,6 +91,25 @@ it("detects a bundled update, updates explicitly, and removes only capture's reg
   expect(await NodeFSP.readFile(unrelated, "utf8")).toBe("keep me");
 });
 
+it("installs, updates and removes our helper next to T3 Code's", async () => {
+  const theirs = [
+    "t3code/kde-capture/t3-kde-snap-shot",
+    "applications/com.t3tools.T3Code.KdeCapture.desktop",
+  ].map((file) => NodePath.join(paths.dataHome, file));
+  for (const file of theirs) {
+    await NodeFSP.mkdir(NodePath.dirname(file), { recursive: true });
+    await NodeFSP.writeFile(file, "X-T3Code-Capture-Helper=true");
+  }
+  expect((await setup.state()).status).toBe("not-installed");
+  await setup.perform("install-kde-helper");
+  await NodeFSP.writeFile(paths.bundle, "updated helper");
+  await setup.perform("install-kde-helper");
+  await setup.perform("remove-kde-helper");
+  for (const file of theirs) {
+    expect(await NodeFSP.readFile(file, "utf8")).toBe("X-T3Code-Capture-Helper=true");
+  }
+});
+
 it("captures with verified identity, cleans private files, and activates only the owning T3 PID/title", async () => {
   await setup.perform("install-kde-helper");
   const capture = await captureKdeWindow(paths);

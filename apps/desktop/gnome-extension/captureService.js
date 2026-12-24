@@ -1,7 +1,5 @@
-export const CLIENT_NAMES = [
-  "com.t3tools.T3Code.SnapShot",
-  "com.t3tools.T3Code.Development.SnapShot",
-];
+/** The app's Linux ID, then its development build's, as `AGENTVILLE_CODE_DESKTOP_APP_ID` has them. */
+export const CLIENT_NAMES = ["dev.agentville.code.SnapShot", "dev.agentville.code.dev.SnapShot"];
 
 export function isWaylandSession(meta) {
   // GNOME 50 removed the X11 compositor and this API. GNOME 45–49 still need the check.
@@ -42,7 +40,7 @@ export class CaptureService {
           break;
         }
       }
-      if (!allowed) throw new Error("Only T3 Code may request a snapshot.");
+      if (!allowed) throw new Error("Only Agentville Code may request a snapshot.");
       const pid = options ? await this._getProcessId(sender) : undefined;
       this._checkSession();
       const snapshot = await this._takeSnapshot(options?.animate ?? false);

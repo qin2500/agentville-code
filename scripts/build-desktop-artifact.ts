@@ -3208,10 +3208,12 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       };
     }
     buildConfig.deb = {
-      // FPM runs outside the staged app directory, so source paths must be absolute.
+      // FPM runs outside the staged app directory, so source paths must be absolute. dpkg refuses
+      // a package with a file that another one owns, so no path here may be T3 Code's.
       fpm: [
-        `${path.join(repoRoot, "apps/desktop/resources/linux/com.t3tools.t3code.metainfo.xml")}=/usr/share/metainfo/com.t3tools.t3code.metainfo.xml`,
-        `${path.join(repoRoot, "LICENSE")}=/usr/share/doc/t3code/copyright`,
+        `${path.join(repoRoot, `apps/desktop/resources/linux/${DESKTOP_APP_ID}.metainfo.xml`)}=/usr/share/metainfo/${DESKTOP_APP_ID}.metainfo.xml`,
+        // T3 Tools' copyright and licence, which cover most of this package.
+        `${path.join(repoRoot, "LICENSE")}=/usr/share/doc/agentville-code/copyright`,
       ],
       // Debian 13 and Ubuntu 24.04 use 64-bit-time names; retain old-name fallbacks.
       depends: [

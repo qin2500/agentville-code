@@ -400,6 +400,41 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     }),
   );
 
+  // dpkg refuses a package with a file that another package owns, so a path of T3 Code's here
+  // would keep a person from having both apps installed.
+  it.effect("puts nothing in the deb where T3 Code's package has a file", () =>
+    Effect.gen(function* () {
+      const config = yield* createBuildConfig(
+        "linux",
+        "AppImage",
+        "0.0.37",
+        false,
+        false,
+        undefined,
+        undefined,
+      );
+      const fs = yield* FileSystem.FileSystem;
+      const files = (config.deb as { fpm: ReadonlyArray<string> }).fpm.map((entry) =>
+        entry.split("="),
+      );
+      assert.deepEqual(
+        files.map(([, target]) => target),
+        [
+          "/usr/share/metainfo/dev.agentville.code.metainfo.xml",
+          "/usr/share/doc/agentville-code/copyright",
+        ],
+      );
+      const [metainfo, copyright] = yield* Effect.forEach(files, ([source]) =>
+        fs.readFileString(source!),
+      );
+      assert.notMatch(metainfo!, /com\.t3tools|pingdotgg|t3\.codes|>t3code/);
+      assert.include(metainfo!, "based on the T3 Code source code");
+      // Their notice has to come with the package.
+      assert.include(copyright!, "Copyright (c) 2026 T3 Tools Inc.");
+      assert.include(copyright!, "Permission is hereby granted, free of charge");
+    }),
+  );
+
   it.effect("names updatable AppImages without a version and apart per channel", () =>
     Effect.gen(function* () {
       const appImageName = (version: string) =>
