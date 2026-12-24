@@ -6,6 +6,7 @@ import { page } from "vite-plus/test/browser";
 import { telemetryHasAddressAtom } from "~/lib/telemetryFleet";
 import { render } from "../../../test/render";
 import { GeneralSettingsPanel } from "./SettingsPanels";
+import { SettingsScopeProvider } from "./SettingsScopeContext";
 
 it.each([false, true])(
   "shows the telemetry level only with an address to send to (%s)",
@@ -13,7 +14,9 @@ it.each([false, true])(
     const registry = AtomRegistry.make({ initialValues: [[telemetryHasAddressAtom, hasAddress]] });
     await using _screen = await render(
       <RegistryContext.Provider value={registry}>
-        <GeneralSettingsPanel />
+        <SettingsScopeProvider search={{}} onChange={() => {}}>
+          <GeneralSettingsPanel />
+        </SettingsScopeProvider>
       </RegistryContext.Provider>,
       { router: "/settings/general" },
     );
