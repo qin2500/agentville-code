@@ -1,6 +1,6 @@
 import type { Agent } from "@t3tools/agentville-client";
 import { T, useGT, useMessages, Var, type Msg } from "gt-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Spinner } from "../../components/ui/spinner";
 import { agentActions } from "../registry";
 import type { AgentAction, AgentActionContext } from "../registry/agentActions/types";
@@ -34,6 +34,24 @@ async function loadActions() {
   return modules
     .flatMap((module) => module.default ?? [])
     .toSorted((a, b) => Number(b.id === "term") - Number(a.id === "term"));
+}
+
+/** In a window too short for the menu, a shade at the bottom edge until its end is in view. */
+const SCROLL_HINT = [
+  "linear-gradient(transparent, var(--popover)) bottom / 100% 3rem no-repeat local",
+  "linear-gradient(transparent, color-mix(in srgb, var(--foreground) 20%, transparent)) bottom / 100% 1rem no-repeat",
+  "var(--popover)",
+].join(", ");
+
+/** At the pointer, above it when there is no room below, and always inside the window. */
+function placeMenu(node: HTMLElement, at: { x: number; y: number }, mayFlip = true) {
+  const margin = 8;
+  const { offsetWidth: width, offsetHeight: height } = node;
+  const bottom = window.innerHeight - margin;
+  const above = mayFlip && at.y + height > bottom && at.y - height >= margin;
+  const top = above ? at.y - height : at.y;
+  node.style.left = `${Math.max(margin, Math.min(at.x, window.innerWidth - margin - width))}px`;
+  node.style.top = `${Math.max(margin, Math.min(top, bottom - height))}px`;
 }
 
 export function AgentMenu() {
@@ -177,6 +195,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
     const node = dialog.current;
     if (!node || !agent?.id) return;
     node.showModal();
+    if (at) placeMenu(node, at);
     node.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
     const outside = (event: Event) => {
       if (event.target instanceof Node && !node.contains(event.target)) close();
@@ -187,6 +206,16 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       node.close();
     };
   }, [at, close, agent?.id]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The menu's height is known once the lazy action buttons exist.
+  useLayoutEffect(() => {
+    if (at && actions.length && dialog.current?.open) placeMenu(dialog.current, at);
+  }, [at, actions]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- An error makes the menu higher: move up only as far as it needs.
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (at && error && node?.open)
+      placeMenu(node, { x: node.offsetLeft, y: node.offsetTop }, false);
+  }, [at, error]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move focus once lazy action buttons exist.
   useEffect(() => {
     if (agent?.id && actions.length)
@@ -238,17 +267,11 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       ref={dialog}
       data-av-menu=""
       aria-label={agent.name}
-      className="fixed m-auto max-h-[calc(100dvh-1rem)] w-96 max-w-[calc(100vw-1rem)] overflow-auto rounded-xl border bg-popover p-3 text-sm text-popover-foreground shadow-xl backdrop:bg-black/20"
+      className="fixed m-auto max-h-[calc(100dvh-1rem)] w-96 max-w-[calc(100vw-1rem)] overflow-auto rounded-xl border p-3 text-sm text-popover-foreground shadow-xl backdrop:bg-black/20"
       style={{
-        ...(at && {
-          margin: 0,
-          inset: "auto",
-          left: Math.max(8, Math.min(at.x, window.innerWidth - 336)),
-          top: Math.max(8, Math.min(at.y, window.innerHeight - 520)),
-          width: 320,
-          maxHeight: "min(512px, calc(100dvh - 16px))",
-        }),
+        ...(at && { margin: 0, right: "auto", bottom: "auto", width: 320 }),
         borderColor: color,
+        background: SCROLL_HINT,
       }}
       onContextMenu={(event) => {
         // The key that opened the menu can fire this too, now on the menu itself.

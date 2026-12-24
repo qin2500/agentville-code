@@ -102,6 +102,27 @@ describe("agent menu", () => {
     expect(new Set([colorOf(0), colorOf(1), colorOf(2)]).size).toBe(3);
   });
 
+  it("[parity:D5] opens above a pointer near the bottom, and shows every item where they fit", async () => {
+    resetPanelState("docked");
+    const [width, height] = [innerWidth, innerHeight];
+    await using _size = {
+      [Symbol.asyncDispose]: () => page.viewport(width, height),
+    };
+    await page.viewport(1200, 1300);
+    await using _screen = await renderPanel();
+    openAgentMenu("prs", { x: 300, y: 1200 });
+    await vi.waitFor(() => expect(menu()?.querySelector('[data-cm="hide"]')).toBeTruthy());
+    const box = () => menu().getBoundingClientRect();
+    expect(box().bottom).toBeLessThanOrEqual(1200);
+    expect(menu().scrollHeight).toBeLessThanOrEqual(menu().clientHeight);
+
+    await page.viewport(1200, 420);
+    openAgentMenu("kept", { x: 300, y: 200 });
+    await vi.waitFor(() => expect(menu().getAttribute("aria-label")).toBe("Kept"));
+    await vi.waitFor(() => expect(box().top).toBe(8));
+    expect(box().bottom).toBeLessThanOrEqual(412);
+  });
+
   it.each([
     { surface: "menu", width: 1440 },
     { surface: "sheet", width: 1440 },
