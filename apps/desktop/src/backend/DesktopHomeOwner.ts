@@ -235,6 +235,13 @@ export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
         msg`Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try \`avcode update\`. If the older launcher cannot update, run \`avcode service uninstall\` and optionally reinstall with \`avcode service install\` from a current CLI. Use \`git pull\` if \`avcode\` is missing or outdated, and pass \`${{ flag: `--base-dir "${baseDir}"` }}\` to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
       );
 
+/**
+ * What the server says when upstream's background service serves this home. Only the server can tell,
+ * and the messages below would send people to `avcode service uninstall`, which leaves that one.
+ */
+export const upstreamServiceRefusal = (output: string): string | undefined =>
+  /\bT3CodeBootServiceError: (.+)/u.exec(output)?.[1]?.trim();
+
 /** `baseDir` is the T3 home itself, not its `userdata` state directory. */
 export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: string): string => {
   const uninstallCommand = `avcode service uninstall --base-dir "${baseDir}"`;
