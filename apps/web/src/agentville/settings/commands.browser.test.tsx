@@ -20,6 +20,7 @@ import HelperMenu from "../registry/topbar/Helper";
 import { AgentvilleLayout } from "../shell/AgentvilleLayout";
 import { snapshotFixture } from "./snapshot.fixture";
 import { openSurface } from "./surfaces";
+import { villageStore } from "../village/store";
 // The palette and popovers are only clickable above their backdrops with the app styles.
 import "../../index.css";
 
@@ -35,8 +36,7 @@ const artifact = {
 };
 
 // No passthrough: every engine request reaches this in-memory fixture.
-function engine() {
-  const snapshot = snapshotFixture();
+function engine(snapshot: { agents: object[] } = snapshotFixture()) {
   return vi.spyOn(window, "fetch").mockImplementation(async (url) => {
     const path = String(url).split("/api/agentville/")[1] ?? "";
     if (path === "agents") return Response.json(snapshot);
@@ -296,6 +296,65 @@ describe("Agentville command palette commands", () => {
     await expect.element(field()).not.toBeInTheDocument();
     await openIt();
     await expect.element(field()).toHaveValue("");
+  });
+
+  it("keeps a message for one agent out of the message to many", async () => {
+    using _engine = engine();
+    await page.viewport(1400, 900);
+    await using _screen = await village();
+    const text = page.getByRole("textbox", { name: "Message" });
+    const toOne = async () => {
+      await run("Fleet actions");
+      await page.getByRole("button", { name: "Message one agent" }).click();
+      await expect.element(dialog("Message one agent")).toBeVisible();
+    };
+    await toOne();
+    await page.getByRole("radio").first().click();
+    await text.fill("For your eyes only");
+    await run("Fleet actions");
+    await dialog("Fleet actions").getByRole("button", { name: "Message agents" }).click();
+    await expect.element(dialog("Message agents")).toBeVisible();
+    await expect.element(text).toHaveValue("");
+    await text.click();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(text).not.toBeInTheDocument();
+
+    await toOne();
+    await expect.element(text).toHaveValue("For your eyes only");
+    await expect.element(page.getByRole("radio").first()).toBeChecked();
+  });
+
+  it("keeps a new name, not the role the agent had when Edit was open", async () => {
+    const snapshot = snapshotFixture();
+    using requests = engine(snapshot);
+    await page.viewport(1400, 900);
+    await using _screen = await village();
+    const name = page.getByRole("textbox", { name: "Name" });
+    const role = page.getByRole("combobox", { name: "Role" });
+    openAgentSheet(LEAD, true);
+    await name.fill("Harbour master");
+    await run("New agent");
+    await expect.element(name).not.toBeInTheDocument();
+
+    // Somebody else gives it a role meanwhile.
+    Object.assign(snapshot.agents[0]!, { overrides: { name: "Old name", role: "boss" } });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() =>
+      expect(villageStore.getState().snapshot?.agents[0]?.overrides?.role).toBe("boss"),
+    );
+    await userEvent.keyboard("{Escape}");
+    openAgentSheet(LEAD, true);
+    await expect.element(name).toHaveValue("Harbour master");
+    await expect.element(role).toHaveValue("boss");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await vi.waitFor(() =>
+      expect(requests).toHaveBeenCalledWith(
+        "/api/agentville/overrides/" + encodeURIComponent(LEAD),
+        expect.objectContaining({
+          body: JSON.stringify({ name: "Harbour master", role: "boss", parentId: null }),
+        }),
+      ),
+    );
   });
 
   it("says so when the surface is not there", async () => {

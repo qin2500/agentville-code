@@ -13,11 +13,13 @@ const ranks = ["boss", "lead", "sub", "solo"];
 
 export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boolean }) {
   const gt = useGT();
-  // With the text goes who it was for: it must not come back addressed to more people.
-  const [filters, setFilters] = useKept("message:filters", empty);
-  const [excluded, setExcluded] = useKept<string[]>("message:excluded", []);
-  const [target, setTarget] = useKept("message:target", "");
-  const [text, setText] = useKept("message", "");
+  // With the text goes who it was for: it must not come back addressed to more people, so a text
+  // for one agent stays out of the message to many.
+  const kept = single ? "message:one:" : "message:many:";
+  const [filters, setFilters] = useKept(kept + "filters", empty);
+  const [excluded, setExcluded] = useKept<string[]>(kept + "excluded", []);
+  const [target, setTarget] = useKept(kept + "target", "");
+  const [text, setText] = useKept(kept + "text", "");
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Record<string, Result>>();

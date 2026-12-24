@@ -3,7 +3,7 @@ import { VillagePage } from "../shell/VillagePage";
 import { agentActions } from "../registry";
 import core from "../registry/agentActions/core";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { strayClick } from "../clicks.fixture";
 import { settled, type Canvas } from "../village/testing/mountVillage";
@@ -128,11 +128,11 @@ it("[parity:A6] excludes descendants, keeps a refused cycle editable and saves a
   const form = screen.container.querySelector("form")!;
   const parent = form.querySelector<HTMLSelectElement>('[name="parent"]')!;
   expect(Array.from(parent.options, (option) => option.value)).toEqual(["__auto", "", "other"]);
-  parent.value = "other";
-  form.querySelector<HTMLInputElement>('[name="name"]')!.value = " New name ";
+  await userEvent.selectOptions(parent, "other");
+  await userEvent.fill(form.querySelector('[name="name"]')!, " New name ");
   form.requestSubmit();
   await vi.waitFor(() => expect(form.parentElement?.textContent).toContain("create a cycle"));
-  parent.value = "";
+  await userEvent.selectOptions(parent, "");
   form.requestSubmit();
   await vi.waitFor(() => expect(form.isConnected).toBe(false));
   expect(writes).toEqual([

@@ -476,10 +476,18 @@ function EditAgent({
 }) {
   const messages = useMessages();
   const current = agent.overrides;
-  const kept = `edit:${agent.id}:`;
-  const [name, setName] = useKept(kept + "name", current?.name ?? "");
-  const [role, setRole] = useKept<string>(kept + "role", current?.role ?? "");
-  const [chosen, setChosen] = useKept(kept + "parent", current?.parentId ?? "__auto");
+  const saved = {
+    name: current?.name ?? "",
+    role: current?.role ?? "",
+    parent: current?.parentId ?? "__auto",
+  };
+  // Only what the person changed: the rest follows the agent, so saving undoes nobody's change.
+  const [changed, setChanged] = useKept<Partial<typeof saved>>("edit:" + agent.id, {});
+  const value = { ...saved, ...changed };
+  function change(key: keyof typeof saved, next: string) {
+    const { [key]: _, ...rest } = changed;
+    setChanged(next === saved[key] ? rest : { ...rest, [key]: next });
+  }
   const parents = new Map(agents.map((item) => [item.id, item.parentId]));
   const options = agents
     .filter((item) => {
@@ -517,8 +525,8 @@ function EditAgent({
           name="name"
           maxLength={120}
           placeholder={agent.name}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
+          value={value.name}
+          onChange={(event) => change("name", event.target.value)}
         />
       </label>
       <label>
@@ -526,8 +534,8 @@ function EditAgent({
         <select
           className={field}
           name="role"
-          value={role}
-          onChange={(event) => setRole(event.target.value)}
+          value={value.role}
+          onChange={(event) => change("role", event.target.value)}
         >
           <option value="">
             <T>Auto (detected)</T>
@@ -544,8 +552,8 @@ function EditAgent({
         <select
           className={field}
           name="parent"
-          value={chosen}
-          onChange={(event) => setChosen(event.target.value)}
+          value={value.parent}
+          onChange={(event) => change("parent", event.target.value)}
         >
           <option value="__auto">
             <T>Auto (detected)</T>

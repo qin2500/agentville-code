@@ -46,12 +46,16 @@ export default function LaunchDialog() {
       <Button size="compact" onClick={() => useLaunch.setState({ request: { kind: "start" } })}>
         <T>New agent</T>
       </Button>
-      {request && <LaunchForm request={request} />}
+      {request && <LaunchForm key={formOf(request)} request={request} />}
     </>
   );
 }
 
 type Request = NonNullable<ReturnType<typeof useLaunch.getState>["request"]>;
+
+/** A name typed for one agent's fork has nothing to do with another's, or with a new agent. */
+const formOf = (request: Request) =>
+  `launch:${request.kind}:${request.kind === "start" ? "" : request.agent.id}:`;
 
 function LaunchForm({ request }: { request: Request }) {
   const gt = useGT();
@@ -64,9 +68,11 @@ function LaunchForm({ request }: { request: Request }) {
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
   const [options, setOptions] = useState<LaunchOptions>();
   const [provider, setProvider] = useState("");
-  const [folder, setFolder] = useKept("launch:folder", "");
-  const [prompt, setPrompt] = useKept("launch:prompt", "");
-  const [name, setName] = useKept("launch:name", "");
+  const kept = formOf(request);
+  const cwd = request.kind === "start" ? (request.cwd ?? "") : "";
+  const [folder, setFolder] = useKept(kept + "folder:" + cwd, "");
+  const [prompt, setPrompt] = useKept(kept + "prompt", "");
+  const [name, setName] = useKept(kept + "name", "");
   const [project, setProject] = useState("");
   const [thread, setThread] = useState(false);
   const [preview, setPreview] = useState<ActionPreview>();
