@@ -1,0 +1,8 @@
+{
+  "agentville-notifications": "Chime when an agent stalls · Desktop notification when an agent needs a click · …when an agent needs your input · …when an agent finishes (its turn or its job) · …when a PR's checks start failing",
+  "agentville-village": "Still village · World · Homes per city (0 for unlimited) · Hide quiet projects · Sync town layout across windows",
+  "agentville-helper": "Helper (Haiku)",
+  "agentville-providers": "",
+  "agentville-usage": "Auto-switch · Work Wi-Fi · Pool and account limits · Low priority · Quarantine · Weekly reserve (%) · Usage limits · Pause agents when all accounts are out · Tell parents to resume subagents stopped by limits · Compact large idle jobs when switching · NordVPN · DNS recovery on macOS",
+  "agentville-gateway": "Routing · If you don't answer within minutes, the judge's call is carried out (0 = never). · Messages your agents send go out by themselves if you don't answer within seconds (0 = always wait for you)."
+}

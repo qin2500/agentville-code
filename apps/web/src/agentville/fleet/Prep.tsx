@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useGT } from "gt-react";
 import { EngineRequestError } from "@t3tools/agentville-client";
 import { Deliberate } from "../deliberate";
+import { failureReason } from "../menu/events";
 import { api, type Snapshot, type Recipient, type Result } from "./api";
 import { Copy, Outcome, toggle } from "./shared";
 
@@ -57,7 +58,7 @@ export function Prep({ kind, fleet }: { kind: Action; fleet: NonNullable<Snapsho
             );
           })
           .catch((e) => {
-            if (active) setError(String(e));
+            if (active) setError(failureReason(e));
           });
       },
       draft.text === undefined ? 0 : 400,
@@ -106,7 +107,7 @@ export function Prep({ kind, fleet }: { kind: Action; fleet: NonNullable<Snapsho
         setPlan(undefined);
         setDraft({ text });
         setError(gt`Preview expired. Check the refreshed messages before sending again.`);
-      } else setError(String(e));
+      } else setError(failureReason(e));
     }
     setBusy(false);
   }

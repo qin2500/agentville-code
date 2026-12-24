@@ -13,6 +13,8 @@ import {
 } from "../panel/model";
 import { Deliberate } from "../deliberate";
 import { villageStore } from "../village/store";
+import { isCommandPaletteOpen } from "../../commandPaletteBus";
+import { useKept } from "../kept";
 import { failureReason, openAgentMenu, patchAgent, type Offer } from "./events";
 import { PrChips } from "./PrChips";
 import "../panel/panel.css";
@@ -165,7 +167,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   const { at } = offer;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Load registry chunks on demand, including later action packages.
   useEffect(() => {
-    if (!offer.edit) void loadActions().then(setActions, (err) => setError(String(err)));
+    if (!offer.edit) void loadActions().then(setActions, (err) => setError(failureReason(err)));
   }, [offer.edit]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Native modal focus, dismissal and viewport placement.
   useEffect(() => {
@@ -184,7 +186,8 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   }, [at, close, agent?.id]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move focus once lazy action buttons exist.
   useEffect(() => {
-    if (agent?.id && actions.length)
+    // The command palette can have been opened over the menu before they came.
+    if (agent?.id && actions.length && !isCommandPaletteOpen())
       dialog.current
         ?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')
         ?.focus();
@@ -208,7 +211,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       await pending;
       close();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(failureReason(err));
       setBusy(false);
     }
   }
@@ -475,6 +478,24 @@ function EditAgent({
 }) {
   const messages = useMessages();
   const current = agent.overrides;
+  const saved = {
+    name: current?.name ?? "",
+    role: current?.role ?? "",
+    parent: current?.parentId ?? "__auto",
+  };
+  // Only what the person changed: the rest follows the agent, so saving undoes nobody's change.
+  const [changed, setChanged] = useKept<Partial<Record<keyof typeof saved, string | undefined>>>(
+    "edit:" + agent.id,
+    {},
+  );
+  const value = {
+    name: changed.name ?? saved.name,
+    role: changed.role ?? saved.role,
+    parent: changed.parent ?? saved.parent,
+  };
+  function change(key: keyof typeof saved, next: string) {
+    setChanged({ ...changed, [key]: next === saved[key] ? undefined : next });
+  }
   const parents = new Map(agents.map((item) => [item.id, item.parentId]));
   const options = agents
     .filter((item) => {
@@ -512,12 +533,18 @@ function EditAgent({
           name="name"
           maxLength={120}
           placeholder={agent.name}
-          defaultValue={current?.name ?? ""}
+          value={value.name}
+          onChange={(event) => change("name", event.target.value)}
         />
       </label>
       <label>
         <T>Role</T>
-        <select className={field} name="role" defaultValue={current?.role ?? ""}>
+        <select
+          className={field}
+          name="role"
+          value={value.role}
+          onChange={(event) => change("role", event.target.value)}
+        >
           <option value="">
             <T>Auto (detected)</T>
           </option>
@@ -530,7 +557,12 @@ function EditAgent({
       </label>
       <label>
         <T>Parent</T>
-        <select className={field} name="parent" defaultValue={parent ?? "__auto"}>
+        <select
+          className={field}
+          name="parent"
+          value={value.parent}
+          onChange={(event) => change("parent", event.target.value)}
+        >
           <option value="__auto">
             <T>Auto (detected)</T>
           </option>

@@ -191,8 +191,10 @@ import {
 } from "@t3tools/client-runtime/state/projects";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import {
+  commandPaletteClosed,
   dispatchCommandPalette,
   getCommandPaletteReturnFocus,
+  runPaletteCommand,
   useCommandPaletteMount,
   useCommandPalettePopupMount,
   useCommandPaletteStore,
@@ -302,6 +304,7 @@ import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
 import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
 import { Button } from "./ui/button";
+import { PortalContainerContext } from "./ui/portal-container";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { suggestAppAccessForRemote } from "./sourceControlAppAccessToast";
 import { ComposerHandleContext, useComposerHandleContext } from "../composerHandleContext";
@@ -399,15 +402,17 @@ export function CommandPalette({ children }: { children: ReactNode }) {
         <div className="contents" inert={state.open}>
           {children}
         </div>
-        <CommandPaletteDialog
-          mode={state.mode}
-          session={state.session}
-          openIntent={state.openIntent}
-          setOpen={setOpen}
-          openChildSearch={openChildSearch}
-          initialContext={state.restoredSearch}
-          submenuEscapeRef={submenuEscapeRef}
-        />
+        <PortalContainerContext value={state.host}>
+          <CommandPaletteDialog
+            mode={state.mode}
+            session={state.session}
+            openIntent={state.openIntent}
+            setOpen={setOpen}
+            openChildSearch={openChildSearch}
+            initialContext={state.restoredSearch}
+            submenuEscapeRef={submenuEscapeRef}
+          />
+        </PortalContainerContext>
       </CommandDialog>
     </ComposerHandleContext>
   );
@@ -2142,6 +2147,8 @@ function OpenCommandPaletteDialog(props: {
         ...(command.shortcutCommand && { shortcutCommand: command.shortcutCommand }),
         run: async () => {
           await navigate({ to: command.to });
+          // Or the closing palette would take the focus back out of the surface.
+          await commandPaletteClosed();
           await command.open?.();
         },
       });
@@ -3445,7 +3452,8 @@ function OpenCommandPaletteDialog(props: {
       setOpen(false);
     }
 
-    void item.run().catch((error: unknown) => {
+    const work = item.keepOpen ? item.run() : runPaletteCommand(item.run);
+    void work.catch((error: unknown) => {
       toastManager.add(
         stackedThreadToast({
           type: "error",

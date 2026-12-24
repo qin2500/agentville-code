@@ -1,6 +1,7 @@
 import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useCommandPaletteStore } from "../../commandPaletteStore";
 import { isElectron } from "../../env";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { client, localFetch } from "../browser/transport";
@@ -103,7 +104,7 @@ export function Artifacts({
     document.addEventListener(
       "keydown",
       (event) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape" || useCommandPaletteStore.getState().open) return;
         event.preventDefault();
         event.stopPropagation();
         goBack();

@@ -1,4 +1,4 @@
-import { T, mSource, msg } from "gt-react";
+import { T, mSource, msg, useGT } from "gt-react";
 import { SpendReport } from "@t3tools/agentville-client";
 import * as S from "effect/Schema";
 import { engine, useReading } from "../../usage/engine";
@@ -9,8 +9,22 @@ export default function Autoswitch({
 }: {
   reading: ReturnType<typeof useReading<typeof SpendReport.Type>>;
 }) {
+  const gt = useGT();
   const a = reading.data?.autoSwitch;
-  if (!a) return null;
+  const failure = (reading.unsaved || reading.error) && (
+    <p role="alert" className="text-destructive-foreground">
+      {reading.unsaved || reading.error}
+    </p>
+  );
+  if (!a)
+    return failure ? (
+      <section>
+        <h3 className="font-medium">
+          <T>Auto-switch</T>
+        </h3>
+        {failure}
+      </section>
+    ) : null;
   const last = a.last;
   return (
     <section>
@@ -22,11 +36,15 @@ export default function Autoswitch({
           checked={a.enabled}
           onChange={(e) => {
             const enabled = e.currentTarget.checked;
-            void reading.save(() => engine.post("autoswitch", { enabled }, S.Unknown));
+            void reading.save(
+              () => engine.post("autoswitch", { enabled }, S.Unknown),
+              (reason) => gt`Couldn't save auto-switch: ${{ reason }}`,
+            );
           }}
         />{" "}
         <T>Auto-switch</T>
       </label>
+      {failure}
       <p>
         {a.enabled
           ? mSource(

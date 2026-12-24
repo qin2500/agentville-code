@@ -29,6 +29,7 @@ import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { selectAgent } from "../address";
 import { Deliberate } from "../deliberate";
+import { useKept } from "../kept";
 import { failureReason } from "../menu/events";
 import { villageClient, villageStore } from "../village/store";
 import { previewAction, runAction, useLaunch } from "./actions";
@@ -45,12 +46,16 @@ export default function LaunchDialog() {
       <Button size="compact" onClick={() => useLaunch.setState({ request: { kind: "start" } })}>
         <T>New agent</T>
       </Button>
-      {request && <LaunchForm request={request} />}
+      {request && <LaunchForm key={formOf(request)} request={request} />}
     </>
   );
 }
 
 type Request = NonNullable<ReturnType<typeof useLaunch.getState>["request"]>;
+
+/** A name typed for one agent's fork has nothing to do with another's, or with a new agent. */
+const formOf = (request: Request) =>
+  `launch:${request.kind}:${request.kind === "start" ? "" : request.agent.id}:`;
 
 function LaunchForm({ request }: { request: Request }) {
   const gt = useGT();
@@ -63,7 +68,11 @@ function LaunchForm({ request }: { request: Request }) {
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
   const [options, setOptions] = useState<LaunchOptions>();
   const [provider, setProvider] = useState("");
-  const [folder, setFolder] = useState("");
+  const kept = formOf(request);
+  const cwd = request.kind === "start" ? (request.cwd ?? "") : "";
+  const [folder, setFolder] = useKept(kept + "folder:" + cwd, "");
+  const [prompt, setPrompt] = useKept(kept + "prompt", "");
+  const [name, setName] = useKept(kept + "name", "");
   const [project, setProject] = useState("");
   const [thread, setThread] = useState(false);
   const [preview, setPreview] = useState<ActionPreview>();
@@ -100,7 +109,7 @@ function LaunchForm({ request }: { request: Request }) {
         );
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(String(e));
+        if (!controller.signal.aborted) setError(failureReason(e));
       });
     return () => controller.abort();
   }, [request]);
@@ -113,7 +122,7 @@ function LaunchForm({ request }: { request: Request }) {
       await action();
     } catch (e) {
       setPreview(undefined);
-      setError(e instanceof Error ? e.message : String(e));
+      setError(failureReason(e));
     }
     setBusy(false);
   }
@@ -122,6 +131,8 @@ function LaunchForm({ request }: { request: Request }) {
     if (preview) {
       try {
         setDone(await runAction(villageClient, preview));
+        setPrompt("");
+        setName("");
       } catch (e) {
         throw new Error(
           e instanceof EngineRequestError && e.status === 409
@@ -133,14 +144,12 @@ function LaunchForm({ request }: { request: Request }) {
       return;
     }
     const value = (key: string) => String(data.get(key) ?? "");
-    const name = value("name");
     if (request.kind !== "start") {
       setPreview(
         await previewAction(villageClient, { kind: request.kind, id: request.agent.id, name }),
       );
       return;
     }
-    const prompt = value("prompt");
     if (!prompt.trim()) throw new Error(gt`Write a prompt for the new agent.`);
     if (thread) {
       const selected = projects.find((p) => p.id === value("project"));
@@ -158,6 +167,8 @@ function LaunchForm({ request }: { request: Request }) {
       );
       const result = await startTurn(command);
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+      setPrompt("");
+      setName("");
       close();
       await navigate({
         to: "/$environmentId/$threadId",
@@ -319,6 +330,8 @@ function LaunchForm({ request }: { request: Request }) {
                     <Textarea
                       required
                       name="prompt"
+                      value={prompt}
+                      onChange={(e) => setPrompt(e.target.value)}
                       rows={5}
                       maxLength={thread ? undefined : choices?.promptMax}
                     />
@@ -328,7 +341,12 @@ function LaunchForm({ request }: { request: Request }) {
               {request.kind !== "stop" && (
                 <label data-slot="field">
                   <T>Name (optional)</T>
-                  <Input name="name" maxLength={thread ? 80 : (choices?.nameMax ?? 80)} />
+                  <Input
+                    name="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    maxLength={thread ? 80 : (choices?.nameMax ?? 80)}
+                  />
                 </label>
               )}
             </fieldset>

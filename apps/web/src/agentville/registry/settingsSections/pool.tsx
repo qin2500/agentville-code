@@ -1,9 +1,20 @@
-import { T, mSource, msg } from "gt-react";
+import { T, mSource, msg, useGT } from "gt-react";
 import { UsageAccounts } from "@t3tools/agentville-client";
+import { useState } from "react";
 import { updateAccount, useReading } from "../../usage/engine";
 
 export default function Pool() {
-  const { data, error, saving, save } = useReading("accounts", UsageAccounts);
+  const gt = useGT();
+  const { data, error, unsaved, saving, save } = useReading("accounts", UsageAccounts);
+  const [changing, setChanging] = useState("");
+  function update(
+    id: string,
+    change: Parameters<typeof updateAccount>[1],
+    failed: (reason: string) => string,
+  ) {
+    setChanging(id);
+    void save(() => updateAccount(id, change), failed);
+  }
   return (
     <section className="space-y-2">
       <h3 className="font-medium">
@@ -11,7 +22,7 @@ export default function Pool() {
       </h3>
       {error && (
         <p role="alert" className="text-destructive-foreground">
-          {error}{" "}
+          {error}
         </p>
       )}
       {data && (
@@ -50,14 +61,17 @@ export default function Pool() {
                       type="checkbox"
                       checked={a[flag]}
                       onChange={() =>
-                        void save(() =>
-                          updateAccount(
-                            a.id,
-                            flag === "lowPriority"
-                              ? { lowPriority: !a.lowPriority }
-                              : { quarantine: !a.quarantine },
-                          ),
-                        )
+                        flag === "lowPriority"
+                          ? update(
+                              a.id,
+                              { lowPriority: !a.lowPriority },
+                              (reason) => gt`Couldn't save low priority: ${{ reason }}`,
+                            )
+                          : update(
+                              a.id,
+                              { quarantine: !a.quarantine },
+                              (reason) => gt`Couldn't save quarantine: ${{ reason }}`,
+                            )
                       }
                     />{" "}
                     {flag === "lowPriority"
@@ -73,7 +87,12 @@ export default function Pool() {
                   e.preventDefault();
                   const weeklyReserve = Number(new FormData(e.currentTarget).get("reserve"));
                   if (Number.isInteger(weeklyReserve) && weeklyReserve >= 0 && weeklyReserve <= 90)
-                    void save(() => updateAccount(a.id, { weeklyReserve }));
+                    update(
+                      a.id,
+                      { weeklyReserve },
+                      (reason) =>
+                        gt`Couldn't save the weekly reserve, it is still ${{ percent: a.weeklyReserve }}%: ${{ reason }}`,
+                    );
                 }}
               >
                 <label>
@@ -93,6 +112,11 @@ export default function Pool() {
                   <T>Save</T>
                 </button>
               </form>
+              {unsaved && changing === a.id && (
+                <p role="alert" className="text-destructive-foreground">
+                  {unsaved}
+                </p>
+              )}
             </fieldset>
           ))}
         </>
