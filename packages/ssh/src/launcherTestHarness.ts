@@ -134,6 +134,12 @@ export function runLauncher(
     readonly clockJump?: number;
     readonly readyAt?: number;
     readonly initialPort?: number;
+    /** When the runtime record that names `initialPort` appears; from the start if absent. */
+    readonly initialPortAt?: number;
+    /** What the runtime record says once this launch has started a server; it names that server if absent. */
+    readonly serverRecord?: "none" | "another port" | "another process";
+    /** Added to the environment that the login shell gives the launcher. */
+    readonly env?: Readonly<Record<string, string>>;
     // How ps reports the recorded server: exited but unreaped, or run by another account.
     readonly recordedServer?: {
       readonly stat?: string;
@@ -208,7 +214,12 @@ case "\${2:-}" in
     fi
     if [ -e "$HOME/started-server" ]; then
       printf 'record %s\\n' "$(cat "$HOME/clock")" >> "$HOME/events"
-      printf '%s 5999' "$(cat "$HOME/started-server")"
+      case "$TEST_SERVER_RECORD" in
+        none) exit 1 ;;
+        "another port") printf '%s 4888' "$(cat "$HOME/started-server")" ;;
+        "another process") printf '%s 5999' "$TEST_SERVER_PID" ;;
+        *) printf '%s 5999' "$(cat "$HOME/started-server")" ;;
+      esac
       exit 0
     fi
     NOW="$(cat "$HOME/clock")"
@@ -219,7 +230,7 @@ case "\${2:-}" in
       printf '{}' > "$2"
       rm -f "$HOME/${OWN_HOME}/runtime/desktop-update-in-progress"
       exit 1
-    elif [ -n "$TEST_INITIAL_PORT" ]; then printf '%s %s' "$TEST_SERVER_PID" "$TEST_INITIAL_PORT"
+    elif [ -n "$TEST_INITIAL_PORT" ] && [ "$NOW" -ge "$TEST_INITIAL_PORT_AT" ]; then printf '%s %s' "$TEST_SERVER_PID" "$TEST_INITIAL_PORT"
     else exit 1; fi ;;
   */port)
     printf 'start %s\\n' "$(cat "$HOME/clock")" >> "$HOME/events"
@@ -253,7 +264,9 @@ fi`,
     );
     executable(
       "nohup",
-      `printf '%s\\n' "$*" > "$HOME/started-args"\nprintf "%s" "$$" > "$HOME/started-server"`,
+      `env | grep '^T3CODE_' >> "$HOME/inherited" || true
+printf '%s\\n' "$*" > "$HOME/started-args"
+printf "%s" "$$" > "$HOME/started-server"`,
     );
     // The test process stands in for a recorded server; report the serve command it would run.
     executable(
@@ -296,11 +309,13 @@ PATH=/usr/bin:/bin exec ps "$@"`,
       if (!runner) throw new Error("runner missing");
       NodeFS.writeFileSync(NodePath.join(state, "run-t3.sh"), runner + "\n");
     }
-    // What the CLI answers the launcher, logging each call.
+    // What the CLI answers the launcher, logging each call. Asked for its version, it also reads its
+    // input to the end, as any program on the PATH may.
     const cli = (name: string, version: string) => `#!/bin/sh
 set -eu
 printf '%s\\n' "$*" >> "$HOME/${name}-calls"
-if [ "$1" = --version ]; then printf '${name} v${version}\\n'; exit; fi
+env | grep '^T3CODE_' >> "$HOME/inherited" || true
+if [ "$1" = --version ]; then cat >/dev/null; printf '${name} v${version}\\n'; exit; fi
 if [ "$1" = auth ]; then printf '{"credential":"${name}"}\\n'; exit; fi
 [ "$1" = __ssh-helper ]
 case "$2" in
@@ -394,6 +409,7 @@ ${script}`,
         timeout: 30_000,
         env: {
           ...process.env,
+          ...options.env,
           HOME: home,
           PATH: `${bin}:/usr/bin:/bin`,
           TEST_REAL_NODE: process.execPath,
@@ -403,6 +419,8 @@ ${script}`,
           TEST_SERVER_HOME: t3Code?.running ? ".t3" : OWN_HOME,
           TEST_READY_AT: String(options.readyAt ?? 1_000_000),
           TEST_INITIAL_PORT: options.initialPort === undefined ? "" : String(options.initialPort),
+          TEST_INITIAL_PORT_AT: String(options.initialPortAt ?? 0),
+          TEST_SERVER_RECORD: options.serverRecord ?? "",
           TEST_SERVER_STAT: options.recordedServer?.stat ?? "",
           TEST_PS_WITHOUT_PID: options.psWithoutPid ? "1" : "0",
           TEST_SERVER_UID:
@@ -432,6 +450,7 @@ ${script}`,
       t3TreeAfter: fileTree(t3Home),
       t3Calls: lines("t3-calls"),
       avcodeCalls: lines("avcode-calls"),
+      inherited: lines("inherited"),
       startedArgs: lines("started-args").map((args) => args.replaceAll(home, "~")),
       ownTree: fileTree(NodePath.join(home, OWN_HOME)),
       status: result.status,

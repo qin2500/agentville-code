@@ -72,7 +72,10 @@ In the desktop app, open **Settings → Environments → Add environment → SSH
 
 The host needs the `avcode` command, at the same version as the app. Agentville Code publishes no builds yet, so [install it by hand](../agentville/DEV.md#ssh-hosts). Without it, or with another version, the app says what is missing and leaves nothing on the host.
 
-- Provider CLIs must be on a non-interactive login shell's `PATH` (check with `ssh user@example.com 'sh -lc "command -v claude codex"'`).
+This is a new, empty environment. Threads that T3 Code has on that host stay in T3 Code. If the connection was saved before, remove it and add it again.
+
+- Provider CLIs must be on your login shell's `PATH` there, also without a terminal (check with `ssh user@example.com 'exec "$SHELL" -l -c "command -v claude codex"'`).
+- The server gets none of the `T3CODE_*` variables that your login shell sets.
 - For 2FA/Duo hosts on macOS/Linux, enable SSH `ControlMaster` in `~/.ssh/config` and open a terminal SSH session first.
 - Agentville Code keeps its data on the host in `~/.agentville-code`. It never uses a T3 Code installation there: not its `~/.t3` folder, its `t3` command or its servers.
 - Revoke unused SSH sessions in **Settings → Sharing & access** or `avcode auth session revoke <id>`.

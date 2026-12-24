@@ -92,6 +92,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
           assert.notEqual(run.status, 0);
           assert.include(run.stderr, options.says);
           assert.include(run.stderr, "docs/agentville/DEV.md");
+          assert.match(
+            run.stderr,
+            /^Agentville Code opens its own environment .* It starts empty/u,
+          );
+          assert.include(run.stderr, "stay in T3 Code");
+          assert.include(run.stderr, "remove it and add it again");
           assert.notMatch(run.stderr, /download|https?:/iu);
           assert.deepEqual(run.ownTree, []);
         }
@@ -119,8 +125,52 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
       }),
     );
 
-    // T3 Code prefers the same port, so it can hold the one a crashed server of ours recorded.
-    it.effect("does not take a leftover record for a running server", () =>
+    it.effect("prefers a port of its own, not T3 Code's", () =>
+      Effect.gen(function* () {
+        const script = yield* captureLauncherFor(RUNNER);
+        assert.match(script, /pick-port "\$PORT_FILE" 4773 /u);
+        assert.notInclude(script, "3773");
+      }),
+    );
+
+    // T3 Code can take the port between the pick and the bind, and then answers in our place.
+    it.effect.each(["none", "another port", "another process"] as const)(
+      "fails instead of reporting a port that its server does not serve (the record names %s)",
+      (serverRecord) =>
+        Effect.gen(function* () {
+          const run = runLauncher(yield* captureLauncher, { serverRecord, allowFailure: true });
+          assert.equal(run.status, 1);
+          assert.include(run.stderr, "did not become ready on 127.0.0.1:5999");
+          assert.isFalse(
+            run.ownTree.some((entry) => /test-target\/(pid|port|managed) /u.test(entry)),
+          );
+        }),
+    );
+
+    // One of them, T3CODE_TAILSCALE_SERVE, would publish our server on the tailnet.
+    it.effect("gives its programs none of the T3CODE_ variables of the login shell", () =>
+      Effect.gen(function* () {
+        const env = {
+          T3CODE_TAILSCALE_SERVE: "1",
+          T3CODE_HOME: "/somewhere/else",
+          T3CODE_LONG: "two\nlines",
+        };
+        const host = { avcode: APP_VERSION };
+        const launched = runLauncher(yield* captureLauncherFor(RUNNER), {
+          archive: true,
+          host,
+          env,
+        });
+        assert.deepInclude(launched.output, { remotePort: 5999, serverKind: "managed" });
+        assert.deepEqual(launched.inherited, [""]);
+        const paired = runLauncher(yield* capturePairingFor(RUNNER), { archive: true, host, env });
+        assert.deepEqual(paired.output, { credential: "avcode" });
+        assert.deepEqual(paired.inherited, [""]);
+      }),
+    );
+
+    // T3 Code can be pointed at our folder, and a server of ours can crash and leave its record.
+    it.effect("takes only a record of its own running server", () =>
       Effect.gen(function* () {
         const script = /node - "\$DEFAULT_RUNTIME_FILE" <<'NODE'\n([\s\S]*?)\nNODE\n/u.exec(
           yield* captureLauncher,
@@ -129,15 +179,16 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
         const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "ssh-leftover-record-"));
         try {
           const record = NodePath.join(root, "server-runtime.json");
-          NodeFS.writeFileSync(
-            record,
-            JSON.stringify({
-              pid: process.pid,
-              port: 3773,
-              origin: "http://127.0.0.1:3773",
-              ownerId: "crashed",
-            }),
-          );
+          const ours = {
+            app: "agentville-code",
+            pid: process.pid,
+            port: 4773,
+            origin: "http://127.0.0.1:4773",
+            ownerId: "crashed",
+          };
+          const write = (fields: object) =>
+            NodeFS.writeFileSync(record, JSON.stringify({ ...ours, ...fields }));
+          write({});
           const running = () =>
             NodeChildProcess.spawnSync(process.execPath, ["-", record], {
               input: script,
@@ -147,7 +198,11 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
           using lock = new NodeSqlite.DatabaseSync(NodePath.join(root, "server-owner.sqlite"));
           assert.equal(running(), "");
           lock.exec("BEGIN EXCLUSIVE;");
-          assert.equal(running(), `${process.pid} 3773 127.0.0.1`);
+          assert.equal(running(), `${process.pid} 4773 127.0.0.1`);
+          write({ app: undefined });
+          assert.equal(running(), "");
+          write({ ownerId: undefined });
+          assert.equal(running(), "");
         } finally {
           NodeFS.rmSync(root, { recursive: true, force: true });
         }

@@ -6,6 +6,7 @@ import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 
+import { AGENTVILLE_CODE_RUNTIME_RECORD_APP } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -108,7 +109,7 @@ const waitReady = Command.make("wait-ready", {
   ),
 );
 
-/** Prints `<pid> <port> <loopback host>` for a live default-home server, or exits 1. */
+/** Prints `<pid> <port> <loopback host>` for a live default-home server of this app, or exits 1. */
 const runtimePort = Command.make("runtime-port", {
   runtimeFile: Argument.String("runtime-file"),
 }).pipe(
@@ -117,6 +118,7 @@ const runtimePort = Command.make("runtime-port", {
       try {
         // oxlint-disable-next-line effecttsgo/global-json-in-effect -- mirrors the shell snippet's loose parse.
         const runtime = JSON.parse(NodeFS.readFileSync(runtimeFile, "utf8")) as {
+          app?: unknown;
           pid?: unknown;
           port?: unknown;
           origin?: unknown;
@@ -128,9 +130,11 @@ const runtimePort = Command.make("runtime-port", {
           process.exitCode = 1;
           return;
         }
-        // A crashed server leaves its record, and another app's server can take its port and PID.
+        // T3 Code can be pointed at this folder. A crashed server leaves its record, and another
+        // app's server can take its port and PID.
         if (
-          runtime.ownerId !== undefined &&
+          runtime.app !== AGENTVILLE_CODE_RUNTIME_RECORD_APP ||
+          typeof runtime.ownerId !== "string" ||
           !(await stateDirOwned(NodePath.dirname(NodePath.dirname(runtimeFile))))
         ) {
           process.exitCode = 1;
@@ -157,10 +161,17 @@ const runtimePort = Command.make("runtime-port", {
 );
 
 const decodeRunningServer = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ pid: Schema.Number, serverVersion: Schema.String })),
+  Schema.fromJsonString(
+    Schema.Struct({
+      app: Schema.Literal(AGENTVILLE_CODE_RUNTIME_RECORD_APP),
+      ownerId: Schema.String,
+      pid: Schema.Number,
+      serverVersion: Schema.String,
+    }),
+  ),
 );
 
-/** True when the runtime file names `pid` and a server version at or above `ownVersion`. */
+/** True when the runtime file names `pid` and this app's server at or above `ownVersion`. */
 export const keepsRunningServer = (runtimeJson: string, pid: number, ownVersion: string) =>
   Option.match(decodeRunningServer(runtimeJson), {
     onNone: () => false,

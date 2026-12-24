@@ -10,8 +10,10 @@ import type {
 import { waitForHttpReady as waitForHttpReadyShared } from "@t3tools/shared/httpReadiness";
 import {
   AGENTVILLE_CODE_CLI_NAME,
+  AGENTVILLE_CODE_DEFAULT_PORT,
   AGENTVILLE_CODE_HOME_DIR_NAME,
   AGENTVILLE_CODE_PRODUCT_NAME,
+  AGENTVILLE_CODE_RUNTIME_RECORD_APP,
 } from "@t3tools/shared/agentvilleCodeIdentity";
 import { cliReleaseDownloadBaseUrl, cliReleasesAvailable } from "@t3tools/shared/cliRelease";
 import {
@@ -66,7 +68,7 @@ import {
   SshReadinessError,
 } from "./errors.ts";
 
-const DEFAULT_REMOTE_PORT = 3773;
+const DEFAULT_REMOTE_PORT = AGENTVILLE_CODE_DEFAULT_PORT;
 const REMOTE_PORT_SCAN_WINDOW = 200;
 const SSH_READY_TIMEOUT_MS = 20_000;
 const SSH_READY_PROBE_TIMEOUT_MS = 1_000;
@@ -90,8 +92,9 @@ const REMOTE_ARCHIVE_LAUNCH_TIMEOUT_MS = 900_000;
 const REMOTE_REUSE_READY_TIMEOUT_MS = 2_000;
 const REMOTE_PID_EXIT_WAIT_MS = 2_000;
 // The server answers HTTP before it writes server-runtime.json, which is how
-// a launch for another alias finds it.
-const REMOTE_RUNTIME_RECORD_WAIT_SECONDS = 10;
+// a launch for another alias finds it and how each launch tells it from another
+// server on the port.
+const REMOTE_RUNTIME_RECORD_WAIT_SECONDS = 20;
 // The desktop update wait runs under the home lock. Its last poll and the
 // adoption after it each add a reuse probe, and the poll adds one sleep.
 const REMOTE_UPDATE_WAIT_MS =
@@ -103,14 +106,14 @@ const REMOTE_UPDATE_WAIT_MS =
 const REMOTE_OWNER_WAIT_MS =
   REMOTE_READY_TIMEOUT_MS + REMOTE_REUSE_READY_TIMEOUT_MS + SSH_READY_PROBE_TIMEOUT_MS;
 // The lock covers two reuse probes, readiness, migration grace, three server exit waits,
-// the runtime record wait, the update wait and the owner wait. Each probe can overrun
+// two runtime record waits, the update wait and the owner wait. Each probe can overrun
 // its deadline by one request.
 const REMOTE_LAUNCH_LOCK_WAIT_SECONDS = Math.ceil(
   (REMOTE_READY_TIMEOUT_MS +
     REMOTE_MIGRATION_GRACE_MS +
     2 * REMOTE_REUSE_READY_TIMEOUT_MS +
     3 * REMOTE_PID_EXIT_WAIT_MS +
-    REMOTE_RUNTIME_RECORD_WAIT_SECONDS * 1000 +
+    2 * REMOTE_RUNTIME_RECORD_WAIT_SECONDS * 1000 +
     5 * SSH_READY_PROBE_TIMEOUT_MS +
     REMOTE_UPDATE_WAIT_MS +
     REMOTE_OWNER_WAIT_MS) /
@@ -675,17 +678,19 @@ T3_RUNTIME_DIR="$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}/runtime/versions/$T3_ARCH
 t3_runtime_ready() {
   [ -x "$T3_RUNTIME_DIR/t3" ] && [ "$(cat "$T3_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$T3_ARCHIVE_VERSION" ]
 }
-# Sets T3_EXECUTABLE, empty when this host has no CLI of this version.
+# Sets T3_EXECUTABLE, empty when this host has no CLI of this version. sh can be reading the rest
+# of its script from stdin, so the CLI gets none of it.
 t3_find_cli() {
   T3_HOST_CLI="$(command -v ${AGENTVILLE_CODE_CLI_NAME} 2>/dev/null || true)"
   T3_HOST_VERSION=
-  if [ -n "$T3_HOST_CLI" ]; then T3_HOST_VERSION="$("$T3_HOST_CLI" --version 2>/dev/null || true)"; fi
+  if [ -n "$T3_HOST_CLI" ]; then T3_HOST_VERSION="$("$T3_HOST_CLI" --version 2>/dev/null </dev/null || true)"; fi
   T3_EXECUTABLE=
   if [ "$T3_HOST_VERSION" = "${AGENTVILLE_CODE_CLI_NAME} v$T3_ARCHIVE_VERSION" ]; then T3_EXECUTABLE="$T3_HOST_CLI"
   elif t3_runtime_ready; then T3_EXECUTABLE="$T3_RUNTIME_DIR/t3"
   fi
 }
 t3_cli_missing() {
+  printf '${AGENTVILLE_CODE_PRODUCT_NAME} opens its own environment on this host. It starts empty: threads that T3 Code has here stay in T3 Code. ' >&2
   if [ -z "$T3_HOST_CLI" ]; then
     printf '${AGENTVILLE_CODE_PRODUCT_NAME} %s is not installed on this host: ${AGENTVILLE_CODE_CLI_NAME} is not on the login shell'"'"'s PATH.' "$T3_ARCHIVE_VERSION" >&2
   elif [ -z "$T3_HOST_VERSION" ]; then
@@ -693,7 +698,7 @@ t3_cli_missing() {
   else
     printf 'This host has %s, but this app needs ${AGENTVILLE_CODE_CLI_NAME} v%s.' "$T3_HOST_VERSION" "$T3_ARCHIVE_VERSION" >&2
   fi
-  printf ' Nothing was changed there. Install that version by hand from its git checkout (see "SSH hosts" in docs/agentville/DEV.md), then connect again.\\n' >&2
+  printf ' Nothing was changed there. Install that version by hand from its git checkout (see "SSH hosts" in docs/agentville/DEV.md). Then connect again; if this connection was saved before, remove it and add it again.\\n' >&2
   exit 1
 }`;
 
@@ -790,10 +795,10 @@ trap - EXIT HUP INT PIPE TERM
 exec "$T3_RUNTIME_DIR/t3" "$@"
 `;
 
-// kill -0 also passes for a zombie, a thread ID, and for root any account's process, so a PID
-// counts only while both its real and effective uid are this account's: ps, else /proc
-// (BusyBox ps has no -p), else not at all. A managed server must also run the serve command on this
-// app's own folder: T3 Code runs the same command on its own when it connects over SSH.
+// kill -0 also passes for a zombie, a thread ID, and for root any account's process, so a PID counts
+// only while its real and effective uid are this account's: ps, else /proc (BusyBox ps has no -p), else
+// not at all. A managed server must also run the serve command on this app's own folder: T3 Code runs
+// it on its own, and a stopped server's PID can be any program's. What cannot be read is never signalled.
 const REMOTE_MANAGED_SERVER_RUNNING_SCRIPT = `pid_ours() {
   [ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
   OWN_UID="$(id -u 2>/dev/null || true)"
@@ -818,14 +823,19 @@ const REMOTE_MANAGED_SERVER_RUNNING_SCRIPT = `pid_ours() {
 }
 managed_server_running() {
   pid_ours "$1" || return 1
-  if MANAGED_ARGS="$(ps -ww -o args= -p "$1" 2>/dev/null)"; then
-    case "$MANAGED_ARGS" in
-      *" serve --host 127.0.0.1 --port "[0-9]*" --base-dir $HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}"*) return 0 ;;
-    esac
-    return 1
-  fi
-  ! ps -ww -o args= -p "$$" >/dev/null 2>&1
+  MANAGED_ARGS="$(ps -ww -o args= -p "$1" 2>/dev/null)" ||
+    MANAGED_ARGS="$(tr '\\0' ' ' 2>/dev/null <"/proc/$1/cmdline")" || return 1
+  case "$MANAGED_ARGS " in
+    *" serve --host 127.0.0.1 --port "[0-9]*" --base-dir $HOME/${AGENTVILLE_CODE_HOME_DIR_NAME} "*) return 0 ;;
+  esac
+  return 1
 }`;
+
+// A login profile can set T3 Code's variables, which this app's CLI reads too: one of them would
+// publish our server on the tailnet. The launcher passes what the CLI needs as arguments.
+const REMOTE_CLEAN_ENV_SCRIPT = `for T3_INHERITED in $(env | sed -n 's/^\\(T3CODE_[A-Za-z0-9_]*\\)=.*/\\1/p'); do
+  unset "$T3_INHERITED"
+done`;
 
 // NFS-shared homes can link ~/.agentville-code to a directory that does not exist yet, and
 // mkdir -p fails with EEXIST on a dangling symlink, so create its target first.
@@ -852,6 +862,7 @@ const REMOTE_LAUNCH_SCRIPT = `set -eu
 # sh -s executes complete commands as they arrive. Parse the entire launch before
 # taking the lock, then exit without waiting for SSH to deliver EOF.
 {
+@@T3_CLEAN_ENV_SCRIPT@@
 @@T3_NODE_ENV_SCRIPT@@
 @@T3_CLI_CHECK_SCRIPT@@
 STATE_KEY="$1"
@@ -888,7 +899,7 @@ if [ "$T3_ARCHIVE_MODE" = "1" ]; then
   # The archive ships the helpers below inside the executable; the remote
   # needs no Node at all. Resolving the runner once here also downloads the
   # archive before the port and readiness probes rely on it.
-  "$RUNNER_NEXT" --version >/dev/null
+  "$RUNNER_NEXT" --version >/dev/null </dev/null
 elif ! ensure_remote_node_path; then
   if ! command -v node >/dev/null 2>&1; then
     printf 'Remote host is missing node on PATH. Install Node or configure a supported version manager for non-interactive shells.\\n' >&2
@@ -952,9 +963,43 @@ server_migrating() {
     grep -Fq -e ${shellSingleQuote(DATABASE_MIGRATIONS_STARTED_MESSAGE)} -e ${shellSingleQuote(DATABASE_MIGRATION_PROGRESS_MESSAGE)} "$LOG_FILE" &&
     ! grep -Fq ${shellSingleQuote(DATABASE_MIGRATIONS_FINISHED_MESSAGE)} "$LOG_FILE"
 }
+# Any server can answer on a port: T3 Code's can take it before ours binds. Only the runtime
+# record names the process that serves it. Waits until it names $1, or a server that $1 spawned,
+# on port $2, and puts that server's PID in RECORD_PID. The tick count bounds a stopped clock.
+wait_for_record() {
+  RECORD_TICKS=0
+  RECORD_DEADLINE=$(($(date +%s) + @@T3_RUNTIME_RECORD_WAIT_SECONDS@@))
+  while :; do
+    RECORD_INFO="$(resolve_default_runtime_port 2>/dev/null || true)"
+    RECORD_PID="\${RECORD_INFO%% *}"
+    RECORD_PORT="\${RECORD_INFO#* }"
+    if [ "\${RECORD_PORT%% *}" = "$2" ]; then
+      [ "$RECORD_PID" = "$1" ] && return 0
+      # A host wrapper can spawn the server instead of replacing itself.
+      if managed_server_running "$RECORD_PID"; then
+        RECORD_ANCESTOR="$RECORD_PID"
+        while [ -n "$RECORD_ANCESTOR" ] && [ "$RECORD_ANCESTOR" -gt 1 ] && [ "$RECORD_ANCESTOR" != "$1" ]; do
+          RECORD_ANCESTOR="$(parent_pid "$RECORD_ANCESTOR")"
+        done
+        [ "$RECORD_ANCESTOR" = "$1" ] && return 0
+      fi
+    fi
+    RECORD_TICKS=$((RECORD_TICKS + 1))
+    if ! server_running "$1" || [ "$RECORD_TICKS" -gt @@T3_RUNTIME_RECORD_WAIT_TICKS@@ ] || [ "$(date +%s)" -ge "$RECORD_DEADLINE" ]; then
+      return 1
+    fi
+    sleep 0.1
+  done
+}
+# The parent of $1: ps, else /proc (BusyBox ps has no -p), else nothing.
+parent_pid() {
+  { ps -o ppid= -p "$1" 2>/dev/null || sed -n 's/^PPid:[[:space:]]*//p' "/proc/$1/status" 2>/dev/null; } | tr -d '[:space:]'
+}
 wait_for_new_server() {
-  wait_ready "@@T3_READY_TIMEOUT_MS@@" && return 0
-  server_migrating && wait_ready "@@T3_MIGRATION_GRACE_MS@@"
+  if ! wait_ready "@@T3_READY_TIMEOUT_MS@@"; then
+    server_migrating && wait_ready "@@T3_MIGRATION_GRACE_MS@@" || return 1
+  fi
+  wait_for_record "$REMOTE_PID" "$REMOTE_PORT"
 }
 # An older client replacing a same-or-newer server would run below the database's migrations.
 keeps_running_server() {
@@ -1048,8 +1093,13 @@ try {
 	  if (!Number.isInteger(pid) || pid <= 0 || !Number.isInteger(port)) {
 	    process.exit(1);
 	  }
-  // A crashed server leaves its record, and another app's server can take its port and PID.
-  if ("ownerId" in runtime && !held(path.join(path.dirname(runtimePath), "server-owner.sqlite"))) {
+  // T3 Code can be pointed at this folder. A crashed server leaves its record, and another
+  // app's server can take its port and PID.
+  if (
+    runtime.app !== "${AGENTVILLE_CODE_RUNTIME_RECORD_APP}" ||
+    typeof runtime.ownerId !== "string" ||
+    !held(path.join(path.dirname(runtimePath), "server-owner.sqlite"))
+  ) {
     process.exit(1);
   }
   const origin = new URL(String(runtime.origin ?? ""));
@@ -1100,7 +1150,8 @@ DEFAULT_REMOTE_PORT=""
 DEFAULT_REMOTE_HOST="127.0.0.1"
 ADOPTED_PID=""
 REMOTE_HOST="127.0.0.1"
-if [ -n "$DEFAULT_RUNTIME_INFO" ] && pid_ours "\${DEFAULT_RUNTIME_INFO%% *}"; then
+# On a home shared between machines, the PID and the port can name another machine's server.
+if [ -n "$DEFAULT_RUNTIME_INFO" ] && pid_ours "\${DEFAULT_RUNTIME_INFO%% *}" && [ -z "$(owner_elsewhere || true)" ]; then
   DEFAULT_RUNTIME_PID="\${DEFAULT_RUNTIME_INFO%% *}"
   DEFAULT_REMOTE_PORT="\${DEFAULT_RUNTIME_INFO#* }"
   case "$DEFAULT_REMOTE_PORT" in
@@ -1212,8 +1263,8 @@ elif [ -n "$REMOTE_PORT" ] && managed_server_running "$REMOTE_PID"; then
     REMOTE_PID=""
     REMOTE_PORT=""
     REMOTE_MANAGED=""
-  elif [ "$READY_STATUS" -ne 0 ] && ! wait_ready "@@T3_READY_TIMEOUT_MS@@"; then
-    printf 'Remote T3 server is still running but did not become ready. Retry the connection; the server was left running.\\n' >&2
+  elif [ "$READY_STATUS" -ne 0 ] && ! { wait_ready "@@T3_READY_TIMEOUT_MS@@" && wait_for_record "$REMOTE_PID" "$REMOTE_PORT"; }; then
+    printf 'The ${AGENTVILLE_CODE_PRODUCT_NAME} server (PID %s) is still running, but nothing shows that it is the one that answers on 127.0.0.1:%s. Retry the connection; the server was left running. If this keeps happening, stop that server, then connect again.\\n' "$REMOTE_PID" "$REMOTE_PORT" >&2
     exit 1
   elif [ "$FOREIGN_LAUNCHER" -eq 1 ]; then
     REMOTE_MANAGED="external"
@@ -1223,16 +1274,17 @@ else
   REMOTE_PORT=""
   REMOTE_MANAGED=""
 fi
-# The server may answer long before it publishes its runtime record, or never
-# publish one; another alias's launch record still names it. Only one server
-# owns the home, so the first live one decides.
+# The server answers before it publishes its runtime record; another alias's
+# launch record already names it. Only one server owns the home, so the first
+# live one decides.
 if [ -z "$REMOTE_PORT" ] && [ -z "$DEFAULT_RUNTIME_INFO" ]; then
   for SIBLING_DIR in "$DEFAULT_SERVER_HOME"/ssh-launch/*; do
     [ "$SIBLING_DIR" != "$STATE_DIR" ] && [ "$(cat "$SIBLING_DIR/managed" 2>/dev/null || true)" = "managed" ] || continue
-    managed_server_running "$(cat "$SIBLING_DIR/pid" 2>/dev/null || true)" || continue
+    SIBLING_PID="$(cat "$SIBLING_DIR/pid" 2>/dev/null || true)"
+    managed_server_running "$SIBLING_PID" || continue
     REMOTE_PORT="$(cat "$SIBLING_DIR/port" 2>/dev/null || true)"
     REMOTE_HOST="127.0.0.1"
-    if [ -n "$REMOTE_PORT" ] && wait_ready "@@T3_REUSE_READY_TIMEOUT_MS@@"; then
+    if [ -n "$REMOTE_PORT" ] && wait_ready "@@T3_REUSE_READY_TIMEOUT_MS@@" && wait_for_record "$SIBLING_PID" "$REMOTE_PORT"; then
       REMOTE_MANAGED="external"
       rm -f "$PID_FILE"
       printf '%s\\n' "$REMOTE_PORT" >"$PORT_FILE"
@@ -1285,7 +1337,7 @@ while [ -z "$REMOTE_PORT" ] && ! managed_server_running "$(cat "$PID_FILE" 2>/de
     exit 1
   fi
   if [ "$OWNER_WAITED" -ge @@T3_READY_TIMEOUT_SECONDS@@ ] || [ "$(date +%s)" -ge "$OWNER_DEADLINE" ]; then
-    printf 'A T3 server or boot service holds %s but did not become ready, so no second server was started. Retry once it has started.\\n' "$DEFAULT_SERVER_HOME" >&2
+    printf 'A T3 server or boot service holds %s but did not become ready, so no second server was started. Retry once it has started. If it is from an older build or from T3 Code, stop it first.\\n' "$DEFAULT_SERVER_HOME" >&2
     exit 1
   fi
   sleep 1
@@ -1322,7 +1374,7 @@ if [ -z "$REMOTE_PORT" ]; then
       printf 'The remote T3 server is still upgrading its database. It was left running. Retry the connection later.\\n' >&2
       exit 1
     fi
-    printf 'Remote T3 server did not become ready on 127.0.0.1:%s.\\n' "$REMOTE_PORT" >&2
+    printf 'The ${AGENTVILLE_CODE_PRODUCT_NAME} server did not become ready on 127.0.0.1:%s. If its log says that the port is in use, another program took it first; connect again to use another port.\\n' "$REMOTE_PORT" >&2
     if [ -s "$LOG_FILE" ]; then
       tail -n 80 "$LOG_FILE" >&2 2>/dev/null || true
     else
@@ -1333,28 +1385,10 @@ if [ -z "$REMOTE_PORT" ]; then
     rm -f "$PID_FILE" "$PORT_FILE" "$MANAGED_FILE"
     exit 1
   fi
-  # Keep the lock until another alias's launch can find this server, or it
+  # The lock is kept until here, where another alias's launch can find this server. Before, it
   # would start a second one that loses the home's owner lock.
-  RECORD_DEADLINE=$(($(date +%s) + @@T3_RUNTIME_RECORD_WAIT_SECONDS@@))
-  while [ "$(date +%s)" -lt "$RECORD_DEADLINE" ]; do
-    DEFAULT_RUNTIME_INFO="$(resolve_default_runtime_port 2>/dev/null || true)"
-    [ "\${DEFAULT_RUNTIME_INFO%% *}" = "$REMOTE_PID" ] && break
-    # A host wrapper can spawn the server instead of replacing itself.
-    RUNTIME_PID="\${DEFAULT_RUNTIME_INFO%% *}"
-    RUNTIME_PORT="\${DEFAULT_RUNTIME_INFO#* }"
-    if [ "\${RUNTIME_PORT%% *}" = "$REMOTE_PORT" ] && managed_server_running "$RUNTIME_PID"; then
-      RUNTIME_ANCESTOR="$RUNTIME_PID"
-      while [ -n "$RUNTIME_ANCESTOR" ] && [ "$RUNTIME_ANCESTOR" != "1" ] && [ "$RUNTIME_ANCESTOR" != "$REMOTE_PID" ]; do
-        RUNTIME_ANCESTOR="$(ps -o ppid= -p "$RUNTIME_ANCESTOR" 2>/dev/null | tr -d '[:space:]')"
-      done
-      if [ "$RUNTIME_ANCESTOR" = "$REMOTE_PID" ]; then
-        REMOTE_PID="$RUNTIME_PID"
-        printf '%s\\n' "$REMOTE_PID" >"$PID_FILE"
-        break
-      fi
-    fi
-    sleep 0.1
-  done
+  REMOTE_PID="$RECORD_PID"
+  printf '%s\\n' "$REMOTE_PID" >"$PID_FILE"
 fi
 REMOTE_HOST_FIELD=""
 if [ "$REMOTE_HOST" = "::1" ]; then
@@ -1366,6 +1400,7 @@ exit 0
 `;
 
 const REMOTE_PAIRING_SCRIPT = `set -eu
+@@T3_CLEAN_ENV_SCRIPT@@
 @@T3_CLI_CHECK_SCRIPT@@
 STATE_DIR="$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}/ssh-launch/@@T3_STATE_KEY@@"
 DEFAULT_SERVER_HOME="$HOME/${AGENTVILLE_CODE_HOME_DIR_NAME}"
@@ -1499,6 +1534,7 @@ export function buildRemoteLaunchScript(input?: RemoteT3RunnerOptions): string {
     T3_UPDATE_TTL_MS: String(DESKTOP_UPDATE_IN_PROGRESS_TTL_MS),
     T3_UPDATE_TTL_SECONDS: String(DESKTOP_UPDATE_IN_PROGRESS_TTL_MS / 1000),
     T3_ARCHIVE_MODE: isNodeScriptRunner(input) ? "0" : "1",
+    T3_CLEAN_ENV_SCRIPT: REMOTE_CLEAN_ENV_SCRIPT,
     T3_CLI_CHECK_SCRIPT: buildRemoteCliCheckScript(input),
     T3_NODE_ENV_SCRIPT: buildRemoteNodeEnvScript(input),
     T3_RUNNER_SCRIPT: stripTrailingNewlines(buildRemoteT3RunnerScript(input)),
@@ -1516,12 +1552,14 @@ export function buildRemoteLaunchScript(input?: RemoteT3RunnerOptions): string {
     T3_PID_EXIT_WAIT_TICKS: String(REMOTE_PID_EXIT_WAIT_MS / 100),
     T3_LAUNCH_LOCK_WAIT_SECONDS: String(REMOTE_LAUNCH_LOCK_WAIT_SECONDS),
     T3_RUNTIME_RECORD_WAIT_SECONDS: String(REMOTE_RUNTIME_RECORD_WAIT_SECONDS),
+    T3_RUNTIME_RECORD_WAIT_TICKS: String(REMOTE_RUNTIME_RECORD_WAIT_SECONDS * 10),
   });
 }
 
 function buildRemotePairingScript(stateKey: string, input?: RemoteT3RunnerOptions): string {
   return applyScriptPlaceholders(REMOTE_PAIRING_SCRIPT, {
     T3_STATE_KEY: stateKey,
+    T3_CLEAN_ENV_SCRIPT: REMOTE_CLEAN_ENV_SCRIPT,
     T3_CLI_CHECK_SCRIPT: buildRemoteCliCheckScript(input),
     T3_ENSURE_T3_HOME_SCRIPT: REMOTE_ENSURE_T3_HOME_SCRIPT,
     T3_RUNNER_SCRIPT: stripTrailingNewlines(buildRemoteT3RunnerScript(input)),

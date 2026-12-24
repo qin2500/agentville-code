@@ -94,6 +94,7 @@ interface StubbedDesktop {
   readonly flushRendererHistory?: Effect.Effect<void>;
   readonly tokenRequested?: Deferred.Deferred<void>;
   readonly activationStarted?: Deferred.Deferred<void>;
+  readonly backendPort?: Deferred.Deferred<number>;
 }
 
 const runStubbedDesktop = (stub: StubbedDesktop) =>
@@ -192,7 +193,10 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
           list: Effect.succeed(stub.backends ?? []),
         } as unknown as DesktopBackendPool.DesktopBackendPool["Service"]),
         Effect.provideService(DesktopServerExposure.DesktopServerExposure, {
-          configureFromSettings: () => Effect.succeed({ mode: "local-only" }),
+          configureFromSettings: ({ port }: { readonly port: number }) =>
+            (stub.backendPort ? Deferred.succeed(stub.backendPort, port) : Effect.void).pipe(
+              Effect.as({ mode: "local-only" }),
+            ),
           backendConfig: Effect.succeed({ httpBaseUrl: new URL("http://127.0.0.1:3773") }),
         } as unknown as DesktopServerExposure.DesktopServerExposure["Service"]),
         Effect.provideService(DesktopWslBackend.DesktopWslBackend, {
@@ -255,7 +259,10 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
             },
           }),
           stub.fileSystem,
-          Layer.mock(NetService.NetService, {}),
+          Layer.mock(NetService.NetService, {
+            // Another program holds this app's own port.
+            canListenOnHost: (port) => Effect.succeed(port !== 4773),
+          }),
           Path.layer,
           Layer.succeed(
             HttpClient.HttpClient,
@@ -266,6 +273,26 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
       Effect.forkScoped,
     );
   });
+
+// T3 Code's own first choice is 3773, so neither app takes the other's port.
+it.effect("looks for a backend port from this app's own default upward", () =>
+  Effect.gen(function* () {
+    const windowStarted = yield* Deferred.make<void>();
+    const backendPort = yield* Deferred.make<number>();
+    const app = yield* runStubbedDesktop({
+      localEnvironmentEnabled: true,
+      environment: { configuredBackendPort: Option.none() },
+      fileSystem: FileSystem.layerNoop({}),
+      record: () => Effect.void,
+      windowStarted,
+      registerLinuxUrlHandler: Effect.void,
+      backendPort,
+    });
+    assert.equal(yield* Deferred.await(backendPort), 4774);
+    yield* (yield* DesktopShutdown.DesktopShutdown).request;
+    yield* Fiber.join(app);
+  }).pipe(Effect.provide(Layer.mergeAll(DesktopShutdown.layer, NodeServices.layer))),
+);
 
 it.effect.each([false])(
   "stops backends together before flushing history and cancels Linux registration, stop defect=%s",

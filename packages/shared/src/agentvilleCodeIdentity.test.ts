@@ -8,6 +8,7 @@ import * as Path from "effect/Path";
 
 import {
   AGENTVILLE_CODE_CLI_NAME,
+  AGENTVILLE_CODE_DEFAULT_PORT,
   AGENTVILLE_CODE_DESKTOP_APP_ID,
   AGENTVILLE_CODE_DESKTOP_DEV_APP_ID,
   AGENTVILLE_CODE_DEV_URL_SCHEME,
@@ -38,6 +39,8 @@ describe("agentvilleCodeIdentity isolation", () => {
     assert.equal(AGENTVILLE_CODE_URL_SCHEME, "agentville-code");
     assert.equal(AGENTVILLE_CODE_DEV_URL_SCHEME, "agentville-code-dev");
     assert.equal(AGENTVILLE_CODE_CLI_NAME, "avcode");
+    // T3 Code prefers 3773.
+    assert.equal(AGENTVILLE_CODE_DEFAULT_PORT, 4773);
     assert.notInclude(AGENTVILLE_CODE_HOME_DIR_NAME, ".t3");
     assert.notInclude(AGENTVILLE_CODE_DESKTOP_APP_ID, "com.t3tools");
     assert.notInclude(AGENTVILLE_CODE_LAUNCHD_SERVICE_LABEL, "com.t3tools");
