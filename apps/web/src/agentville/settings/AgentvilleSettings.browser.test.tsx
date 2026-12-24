@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { useNotifyPrefs } from "../notify/prefs";
@@ -284,7 +284,18 @@ describe("Agentville settings page", () => {
       for (const name of names) await box(name).click();
       changed = read();
       expect(changed).toEqual(before.map((on) => !on));
-      await page.getByRole("spinbutton", { name: /Homes per city/ }).fill("12");
+      const homes = page.getByRole("spinbutton", { name: /Homes per city/ });
+      await homes.fill("501");
+      expect(localStorage.getItem("va.cityCap")).toBeNull();
+      await userEvent.keyboard("{Enter}");
+      await expect
+        .element(page.getByRole("alert"))
+        .toHaveTextContent("Not saved. Use a whole number from 0 to 500.");
+      expect(localStorage.getItem("va.cityCap")).toBeNull();
+      await homes.fill("12");
+      expect(localStorage.getItem("va.cityCap")).toBeNull();
+      await userEvent.tab();
+      await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
     }
     await useNotifyPrefs.persist.rehydrate();
     expect(localStorage.getItem("agentville.still")).toBe("true");

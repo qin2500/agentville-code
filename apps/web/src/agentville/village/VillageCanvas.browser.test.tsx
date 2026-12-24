@@ -10,6 +10,7 @@ import type { createVillage } from "@matthxie/switchboard-city";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { fakeTimers, render } from "../../../test/render";
+import { inTheme, lowestContrast } from "../panel/contrast.fixture";
 import { usePanelStore } from "../panel/panelStore";
 import { VillagePage } from "../shell/VillagePage";
 import "../../index.css";
@@ -64,12 +65,34 @@ it("[parity:C14] [parity:C15] renders visible Replay agents on /village, pauses 
   );
   expect(request).toHaveBeenCalled();
   expect(localStorage.getItem("va.engine2.seed")).toBe("1234567");
+  usePanelStore.getState().selectAgent(agent.id);
+  const tag = await vi.waitFor(() => {
+    const element = canvas.parentElement!.querySelector("[data-village-labels] .tag.sel");
+    if (!element) throw new Error("Waiting for the selected villager's tag");
+    return element;
+  });
+  for (const theme of ["light", "dark"] as const) {
+    using _theme = inTheme(theme);
+    expect((await lowestContrast(tag)).ratio, theme).toBeGreaterThan(4.5);
+  }
+  usePanelStore.getState().selectAgent(null);
   const labels = canvas.parentElement!.querySelector("button[aria-pressed]")!;
   const previous = labels.getAttribute("aria-pressed");
+  const look = () => {
+    const { color, backgroundColor } = getComputedStyle(labels);
+    return color + backgroundColor;
+  };
+  const first = look();
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" }));
   await vi.waitFor(() => expect(labels.getAttribute("aria-pressed")).not.toBe(previous));
+  expect(look()).not.toBe(first);
+  // The full panel hides the village; B still switches its labels.
+  usePanelStore.getState().setPanelMode("full");
+  await vi.waitFor(() => expect(canvas.getClientRects()).toHaveLength(0));
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" }));
   await vi.waitFor(() => expect(labels.getAttribute("aria-pressed")).toBe(previous));
+  usePanelStore.getState().setPanelMode("docked");
+  await vi.waitFor(() => expect(canvas.getClientRects()).not.toHaveLength(0));
   const zen = labels.nextElementSibling as HTMLButtonElement;
   zen.click();
   await vi.waitFor(() => expect(zen.getAttribute("aria-pressed")).toBe("true"));

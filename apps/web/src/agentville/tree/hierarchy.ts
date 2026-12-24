@@ -26,6 +26,15 @@ export function useFleet(store = villageStore) {
   return { agents, rank, snapshot, error };
 }
 
+interface TreeNode {
+  readonly a: Agent;
+  readonly kids: ReadonlyArray<TreeNode>;
+}
+
+/** Everyone in these branches of the tree who isn't resting. */
+export const awake = (nodes: ReadonlyArray<TreeNode>): Agent[] =>
+  nodes.flatMap(({ a, kids }) => [...(a.bucket === "resting" ? [] : [a]), ...awake(kids)]);
+
 export function toggle(ids: Set<string>, id: string) {
   const next = new Set(ids);
   if (!next.delete(id)) next.add(id);

@@ -207,8 +207,10 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     }
     function key(event: KeyboardEvent) {
       if (event.key === "Alt" && event.type === "keyup") return clearTags();
+      const labels = event.key.toLowerCase() === "b";
       if (
-        !visible() ||
+        // The full panel hides the village, but B still sets its labels.
+        (!visible() && !labels) ||
         event.defaultPrevented ||
         event.ctrlKey ||
         event.metaKey ||
@@ -218,7 +220,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
         return;
       if (event.key === "Alt" && !event.repeat) village.showAllTags(true);
       if (event.altKey || event.type !== "keydown" || overPanel(event)) return;
-      if (event.key.toLowerCase() === "b" && !event.repeat) setBubbles((on) => !on);
+      if (labels && !event.repeat) setBubbles((on) => !on);
       else if (/^[0-9=+-]$/.test(event.key)) village.key(event.key);
       else return;
       event.preventDefault();
@@ -346,7 +348,12 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
               <T>Dock</T>
             </button>
             <WorldPicker world={world} change={setWorld} />
-            <button type="button" aria-pressed={bubbles} onClick={() => setBubbles(!bubbles)}>
+            <button
+              type="button"
+              aria-pressed={bubbles}
+              className="rounded text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+              onClick={() => setBubbles(!bubbles)}
+            >
               <T>Labels</T>
             </button>
             <button type="button" aria-pressed={zen} onClick={() => setZen(!zen)}>

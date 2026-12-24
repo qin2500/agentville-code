@@ -309,6 +309,7 @@ test("[parity:C18] [parity:C10] the world and the city cap chosen in the picker 
   await expect(worldSelect(page)).toHaveValue("agentville.fantasy");
   await worldSelect(page).selectOption("agentville.base");
   await settings(page).getByRole("spinbutton").fill("12");
+  await settings(page).getByRole("spinbutton").press("Enter");
   await reload(page);
   await settings(page).locator("summary").click();
   await expect(worldSelect(page)).toHaveValue("agentville.base");

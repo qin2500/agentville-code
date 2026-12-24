@@ -38,7 +38,7 @@
 [data-village-labels] .tag.sel {
   z-index: 1;
   border-color: var(--ring);
-  color: var(--ring);
+  color: color-mix(in srgb, var(--ring) 70%, var(--foreground));
 }
 [data-village-labels] .tag.prt {
   padding: 0 4px;

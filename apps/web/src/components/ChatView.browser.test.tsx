@@ -51,7 +51,7 @@ import {
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
-import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
+import { closeThreadPopout, openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
 import { paritySnapshot } from "~/agentville/village/parity.fixture";
 import {
   CLAUDE_PROVIDER,
@@ -708,6 +708,63 @@ it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
   );
   expect(dispatchedCommands().map((sent) => sent.type)).not.toContain("message.dispatch");
   expect(readComposerDraftPrompt(threadRef)).toBe(prompt);
+});
+
+it("[parity:H4] finding D24: a waiting message follows the person into a thread's own window and back", async () => {
+  localStorage.removeItem("va.gwSeen");
+  const thread = threadWithHistory("message-popout", 1);
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  using _environment = installFakeEnvironment([thread]);
+  const original = window.fetch.bind(window);
+  const message = {
+    id: "out-1",
+    agentName: "Lead",
+    kind: "ask",
+    to: "robin",
+    subject: "Late invoices",
+    body: "Which ones?",
+    held: false,
+    autoAt: Date.UTC(2100, 0, 1),
+  };
+  const gateway = {
+    configured: true,
+    name: "Example gateway",
+    unread: 0,
+    pending: 1,
+    recent: [],
+    agents: [],
+    awaiting: [],
+    outbox: [message],
+  };
+  using _request = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
+    const path = String(url);
+    if (path === "/api/agentville/agents")
+      return Response.json({ ...paritySnapshot(), agents: [], gateway });
+    if (path === "/api/agentville/gateway/outbox/hold") return Response.json({ held: true });
+    return original(url, init);
+  });
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  const card = page.getByRole("dialog", { name: "Lead wants to send to robin" });
+  await expect.element(card).toBeVisible();
+
+  expect(await openThreadPopout(threadRef, () => import("./threadPopoutChat"))).toBe(true);
+  const popout = threadPopoutWindow(threadRef)!.document;
+  const moved = await vi.waitFor(() => {
+    const found = popout.querySelector<HTMLElement>("#gw-popup");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(document.querySelector("#gw-popup")).toBeNull();
+  [...moved.querySelectorAll("button")].find((button) => button.textContent === "Hold")!.click();
+  await vi.waitFor(() => expect(moved.textContent).toContain("Held: waits for you"));
+
+  closeThreadPopout(threadRef);
+  await expect.element(card).toMatchTextContent(/Held: waits for you/);
+
+  // Decided elsewhere, it goes; the engine's last answer outlives this test.
+  gateway.outbox = [];
+  await expect.element(card, { timeout: 5_000 }).not.toBeInTheDocument();
 });
 
 it("returns focus to the pop-out composer when one of its menus closes", async () => {

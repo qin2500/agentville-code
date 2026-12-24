@@ -69,6 +69,8 @@ vp run dev:desktop --no-seed --home-dir ~/.agentville-code/dev
 
 Desktop dev uses isolated Electron `userData` (`agentville-code-dev`), bundle ID `dev.agentville.code.dev`, and URL scheme `agentville-code-dev://`, so it runs side by side with a real T3 Code desktop install without sharing locks, profiles, or state.
 
+Desktop dev shows Agentville only from a server on this machine: a server elsewhere names the packaged app's page, so the dev page cannot read its answer.
+
 ### Installed app
 
 `install-desktop.ts --build` builds the app, signs it ad hoc, copies it to `~/Applications` and verifies the

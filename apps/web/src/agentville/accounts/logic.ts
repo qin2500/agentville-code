@@ -497,6 +497,29 @@ export function formatApiError(
   return error.message;
 }
 
+/** Why the engine can't switch accounts by itself; too big a login has its own text. `menu` adds what to do there. */
+export function blockedText(
+  blocked: { readonly why?: string | null | undefined; readonly until?: number | null | undefined },
+  resolve: MessageResolver = mSource,
+  menu = false,
+): string {
+  const at = Number(blocked.until);
+  let reason = String(blocked.why || resolve(msg("no account to switch to"))).replace(
+    /[.\s]+$/,
+    "",
+  );
+  if (menu && blocked.why === "all accounts low") {
+    reason = resolve(
+      msg`${{ reason }} (the pool was not chosen; switch to it by hand from this menu if you want it)`,
+    );
+  }
+  if (at > 0) {
+    const time = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    reason = resolve(msg`${{ reason }} · resumes ~${{ time }}`);
+  }
+  return resolve(msg`Auto-switch can't move: ${{ reason }}`);
+}
+
 export function computeTrouble(
   list: AccountsListResponse | null,
   usage: ReadonlyMap<string, AccountUsageEntry>,
@@ -505,24 +528,7 @@ export function computeTrouble(
 ): { readonly text: string; readonly blocked?: boolean } {
   const blocked = list?.autoSwitch?.blocked;
   if (blocked && blocked.reason !== "too_big") {
-    const at = Number(blocked.until);
-    let reason = String(blocked.why || resolve(msg("no account to switch to"))).replace(
-      /[.\s]+$/,
-      "",
-    );
-    if (blocked.why === "all accounts low") {
-      reason = resolve(
-        msg`${{ reason }} (the pool was not chosen; switch to it by hand from this menu if you want it)`,
-      );
-    }
-    if (at > 0) {
-      const time = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-      reason = resolve(msg`${{ reason }} · resumes ~${{ time }}`);
-    }
-    return {
-      text: resolve(msg`Auto-switch can't move: ${{ reason }}`),
-      blocked: true,
-    };
+    return { text: blockedText(blocked, resolve, true), blocked: true };
   }
   if (!currentId) return { text: "" };
   const reading = usage.get(currentId);

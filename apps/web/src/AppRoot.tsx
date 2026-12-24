@@ -1,5 +1,6 @@
 import { RouterProvider } from "@tanstack/react-router";
 import { isElectron } from "./env";
+import { AgentvilleHost } from "./agentville/AgentvilleHost";
 import { startDesktopUpdateLaunchNotice } from "./components/sidebar/updateEverythingRun";
 import { useMessages } from "gt-react";
 import { useEffect } from "react";
@@ -48,6 +49,7 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
       <AppAtomRegistryProvider>
         <AppNotifications router={router} />
         <RouterProvider router={router} />
+        <AgentvilleHost router={router} />
         <ElectronBrowserHost />
         <QuitHoldOverlay />
       </AppAtomRegistryProvider>

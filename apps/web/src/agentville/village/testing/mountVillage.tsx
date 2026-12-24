@@ -10,6 +10,7 @@ import type { createVillage } from "@matthxie/switchboard-city";
 import { expect, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../../test/render";
+import { GatewayHost } from "../../gateway/GatewayHost";
 import { usePanelStore } from "../../panel/panelStore";
 import { VillagePage } from "../../shell/VillagePage";
 import { paritySnapshot } from "../parity.fixture";
@@ -110,6 +111,8 @@ export async function mount(options: Mount = {}) {
   const screen = await render(
     <div className="fixed inset-0 flex" style={{ left: options.left ?? 0 }}>
       <RouterProvider router={router} />
+      {/* The app draws it beside its pages. */}
+      <GatewayHost />
     </div>,
     { router: false },
   );

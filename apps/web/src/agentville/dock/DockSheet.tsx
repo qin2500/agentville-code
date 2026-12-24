@@ -66,11 +66,13 @@ export function DockSheet({
         )}
         {"review" in ship && ship.review === "approved" && <T>Approved</T>}
         {!!checks?.failed && (
-          <span className="text-destructive">
+          <span className="text-destructive-foreground">
             <T>Checks failing</T>
           </span>
         )}
-        <time className="ml-auto text-xs text-muted-foreground">{time.toLocaleString()}</time>
+        <time className="ml-auto text-xs text-muted-foreground in-aria-current:text-foreground">
+          {time.toLocaleString()}
+        </time>
         {checks && (
           <div className="flex w-full items-center gap-2 text-xs">
             <progress aria-label={gt`Checks passed`} max={count || 1} value={checks.passed} />
