@@ -1,6 +1,7 @@
 /** `#agent=<id>` in the address: written on every selection, and followed when the page opens. */
+import type { useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { readAgentHash, selectAgent } from "../menu/events";
+import { onAgentHash, onVillage, readAgentHash, routeIsInHash, selectAgent } from "../address";
 import { usePanelStore } from "./panelStore";
 
 export function useAgentHash(
@@ -8,8 +9,11 @@ export function useAgentHash(
   /** `changed`: the address changed while the page was open, rather than being opened with it. */
   show: (id: string | null, changed: boolean) => void,
 ): void {
-  // Read once, before anything can rewrite the address.
-  const [linked] = useState(readAgentHash);
+  // Read once, before anything can rewrite the address. The desktop app starts without one, so
+  // there the last selection stands in for it.
+  const [linked] = useState(
+    () => readAgentHash() ?? (routeIsInHash() ? usePanelStore.getState().lastAgentId : null),
+  );
   const followed = useRef(false);
   const follow = useEffectEvent(show);
 
@@ -20,11 +24,11 @@ export function useAgentHash(
     const unsubscribe = usePanelStore.subscribe((state, previous) => {
       if (state.selectedId !== previous.selectedId) selectAgent(state.selectedId);
     });
-    const onHash = () => follow(readAgentHash(), true);
-    window.addEventListener("hashchange", onHash);
+    const listeners = new AbortController();
+    onAgentHash(() => follow(readAgentHash(), true), listeners.signal);
     return () => {
       unsubscribe();
-      window.removeEventListener("hashchange", onHash);
+      listeners.abort();
     };
   }, []);
 
@@ -34,4 +38,13 @@ export function useAgentHash(
     followed.current = true;
     follow(linked, false);
   }, [ready, linked]);
+}
+
+/** Opens the village on an agent, from any page. From the village itself, Back still leaves it. */
+export async function goToAgent(navigate: ReturnType<typeof useNavigate>, id: string) {
+  usePanelStore.getState().selectAgent(id);
+  const hash = `agent=${encodeURIComponent(id)}`;
+  await navigate({ to: "/village", hash, replace: onVillage() });
+  // The router changes the address silently; an open village follows this event.
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
 }

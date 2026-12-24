@@ -7,7 +7,8 @@ import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { replaySnapshot } from "../village/replay.fixture";
 import { AgentMenu } from "./AgentMenu";
-import { openAgentSheet, readAgentHash, selectAgent } from "./events";
+import { readAgentHash, selectAgent } from "../address";
+import { openAgentSheet } from "./events";
 import { usePanelStore } from "../panel/panelStore";
 import "../../index.css";
 
