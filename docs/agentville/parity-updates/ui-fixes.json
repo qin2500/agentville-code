@@ -27,5 +27,13 @@
       "apps/web/src/agentville/village/parity.browser.test.tsx"
     ],
     "note": "In a row of 900 px or less the docked panel leaves the village 340 px, down to its own 320 px minimum: beside the app's sidebar at 800 px that is 272 px of village with the whole island in view. Agentville lays the panel over the village there."
+  },
+  "A10": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/menu/menu.engine.test.ts",
+      "apps/web/src/agentville/menu/menuParity.browser.test.tsx"
+    ],
+    "note": "Chips show state, checks and review, from the Claude Code cache and the engine's live gh polling (fake gh in the test), readable in both themes. A chip in the menu or the sheet opens its page in the Browser panel and leaves the menu, as in Agentville."
   }
 }

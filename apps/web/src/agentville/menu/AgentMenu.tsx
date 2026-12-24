@@ -272,7 +272,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
             {snapshot.term?.available && <T>Open it in the terminal to resume it.</T>}
           </p>
         )}
-        <PrChips prs={agent.prs} onOpen={() => window.setTimeout(close)} />
+        <PrChips prs={agent.prs} />
       </header>
       {offer.edit ? (
         <EditAgent agent={agent} agents={snapshot.agents} busy={busy} run={run} />

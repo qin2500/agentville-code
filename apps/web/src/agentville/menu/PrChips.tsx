@@ -3,8 +3,16 @@ import { part, plural, useGT } from "gt-react";
 
 type Pr = Agent["prs"][number];
 
+/** Failing checks are amber (needs attention), never red. */
+function tone(pr: Pr, failing: boolean) {
+  if (failing) return "stalled";
+  if (pr.state === "open") return "building";
+  if (pr.state === "merged") return "waiting";
+  return pr.state ? "resting" : undefined;
+}
+
 /** The agent's pull requests, each with its state, checks and review, as legacy `prs.prTone`. */
-export function PrChips({ prs, onOpen }: { prs: Agent["prs"]; onOpen: () => void }) {
+export function PrChips({ prs }: { prs: Agent["prs"] }) {
   const gt = useGT();
   const state = (name: Pr["state"]) =>
     name === "open"
@@ -49,6 +57,7 @@ export function PrChips({ prs, onOpen }: { prs: Agent["prs"]; onOpen: () => void
         const props = {
           className: "rounded bg-muted px-1.5 font-mono text-xs",
           "data-av-pr": pr.state ?? "",
+          "data-av-tone": tone(pr, failing),
           "data-failing": failing,
         };
         const label = (
@@ -65,7 +74,6 @@ export function PrChips({ prs, onOpen }: { prs: Agent["prs"]; onOpen: () => void
             href={pr.href}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={onOpen}
             // oxlint-disable-next-line t3code/no-native-title-tooltip -- the menu is a modal dialog in the top layer, above any portalled tooltip.
             title={gt`Open PR #${{ id: pr.id }}${{ suffix }} in a new tab`}
           >
