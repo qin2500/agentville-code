@@ -24,12 +24,15 @@ export function AgentvilleLayout({
           <Item key={key} />
         ))}
       </header>
-      <div className="relative flex min-h-0 flex-1" data-village-row="">
-        {panel}
-        {children}
-        {browser}
+      {/* The browser panel is fixed to the right edge and sets its width: everything makes room. */}
+      <div className="mr-(--browser-w,0px) flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1" data-village-row="">
+          {panel}
+          {children}
+          {browser}
+        </div>
+        {terminal}
       </div>
-      {terminal}
     </SidebarInset>
   );
 }

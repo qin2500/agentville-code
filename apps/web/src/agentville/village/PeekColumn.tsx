@@ -69,7 +69,7 @@ export function PeekColumn({
       data-village-peek=""
       style={{ "--peek-w": `${width}px` } as CSSProperties}
       // The narrow sheet stays under the browser panel and the gateway pop-up (z-40 and z-50).
-      className={`relative flex w-(--peek-w) shrink-0 flex-col border-l bg-background max-[900px]:fixed max-[900px]:inset-x-0 max-[900px]:bottom-0 max-[900px]:h-[min(60dvh,520px)] max-[900px]:w-full max-[900px]:border-t ${raised ? "max-[900px]:z-50" : "max-[900px]:z-30"}`}
+      className={`relative flex w-(--peek-w) shrink-0 flex-col border-l bg-background max-[900px]:fixed max-[900px]:left-0 max-[900px]:right-(--browser-w,0px) max-[900px]:bottom-0 max-[900px]:h-[min(60dvh,520px)] max-[900px]:w-auto max-[900px]:border-t ${raised ? "max-[900px]:z-50" : "max-[900px]:z-30"}`}
       onKeyDown={(event) => {
         // Esc with the keyboard inside the peek closes it, and nothing underneath reacts.
         // A dialog opened from the village closes itself first.
