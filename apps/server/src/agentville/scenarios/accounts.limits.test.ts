@@ -30,8 +30,9 @@ describe.skipIf(isWindows)("running out of usage, through the proxy", () => {
   it("tells a stopped agent to continue after a switch, and restarts it if it stops again [parity:F17]", () =>
     withScenario({ accounts: { A: {}, B: {} }, jobs: [ONE, TWO] }, async (s) => {
       await s.saveAccounts("A", "B");
+      // Past the first reading, seconds after the start: it may work with the agents as they were just before the stop.
+      await letRun(s, 2 * MINUTE);
       s.job(ONE).hitLimit();
-      await s.advance(20_000);
       s.accounts.A!.five = 100;
       await switchedTo(s, "B");
       await s.until("the first continue", () => texts(s, ONE).length === 1);
