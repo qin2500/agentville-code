@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-fetch -- standalone script with no Effect runtime: spawns the built app and reads its DevTools port
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-fetch, t3code/no-global-process-runtime -- standalone script with no Effect runtime: spawns the built app and reads its DevTools port
 /**
- * Runs the built app off screen with an isolated engine and temporary homes, and checks its links,
- * browser tabs, menus, person-only decisions and hover pause (parity H4, I5, I6, I8). The app prints
- * what it would show or open elsewhere: see apps/desktop/src/agentville/headless.ts.
+ * Runs the built app off screen with an isolated engine and temporary homes, and checks its Team
+ * list, links, browser tabs, menus, person-only decisions and hover pause (parity H4, I5, I6, I8).
+ * The app prints what it would show or open elsewhere: see apps/desktop/src/agentville/headless.ts.
+ * On Linux it needs a display, which `xvfb-run -a` provides.
  */
 import * as NodeAssert from "node:assert/strict";
 import * as NodeChildProcess from "node:child_process";
@@ -31,6 +32,7 @@ const home = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(
 const children: NodeChildProcess.ChildProcess[] = [];
 const runs: Array<{ readonly output: string }> = [];
 const sockets: WebSocket[] = [];
+const pages: Array<(expression: string) => Promise<unknown>> = [];
 
 async function until<T>(what: string, read: () => Promise<T | undefined> | T | undefined) {
   for (let poll = 0; poll < POLLS; poll++) {
@@ -109,6 +111,7 @@ async function attach(target: Target) {
     if (answer.exceptionDetails) throw new Error(JSON.stringify(answer.exceptionDetails));
     return answer.result.value;
   };
+  pages.push(evaluate);
   const rightClick = async (selector: string) => {
     const point = await evaluate(`(() => {
       const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
@@ -141,6 +144,13 @@ async function stop(child: NodeChildProcess.ChildProcess) {
   if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
 }
 
+const onLinux = process.platform === "linux";
+const display = Object.fromEntries(
+  ["DISPLAY", "XAUTHORITY"].flatMap((name) => {
+    const value = process.env[name];
+    return onLinux && value !== undefined ? [[name, value]] : [];
+  }),
+);
 const base = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: home, TMPDIR: NodeOS.tmpdir() };
 
 /** Starts the app with its own data folders, in this folder's `name`, or again without `settings`. */
@@ -159,10 +169,13 @@ async function launch(name: string, settings?: object) {
     [
       "--remote-debugging-port=0",
       "--use-mock-keychain",
+      // Ubuntu does not allow the namespaces that Chromium's sandbox needs.
+      ...(onLinux ? ["--no-sandbox"] : []),
       `--user-data-dir=${NodePath.join(home, name, "electron")}`,
     ],
     {
       ...base,
+      ...display,
       PATH: `${agentBin}:${base.PATH}`,
       // macOS finds ~/Library through this, not HOME.
       CFFIXED_USER_HOME: home,
@@ -240,6 +253,50 @@ const enginePort = freePort.port;
 await new Promise((resolve) => freePort.server.close(resolve));
 const engineUrl = `http://127.0.0.1:${enginePort}`;
 
+const agentId = "22222222-2222-4222-8222-222222222222";
+
+/** Gives the engine one open Claude agent, whose turn has just ended. */
+function addAgent(dataDir: string) {
+  const workdir = NodePath.join(home, "work");
+  // The engine's launcher keeps its Claude home in the data folder.
+  const claude = NodePath.join(dataDir, "claude");
+  const sessions = NodePath.join(claude, "projects", workdir.replaceAll(/[^a-zA-Z0-9]/g, "-"));
+  for (const folder of [workdir, sessions]) NodeFS.mkdirSync(folder, { recursive: true });
+  const timestamp = new Date().toISOString();
+  const records = [
+    {
+      type: "user",
+      sessionId: agentId,
+      cwd: workdir,
+      uuid: "u-1",
+      timestamp,
+      message: { role: "user", content: "Sort the invoices" },
+    },
+    {
+      type: "assistant",
+      timestamp,
+      message: {
+        id: "m-1",
+        model: "claude-opus-5-5",
+        stop_reason: "end_turn",
+        content: [{ type: "text", text: "Done." }],
+      },
+    },
+  ];
+  NodeFS.writeFileSync(
+    NodePath.join(sessions, `${agentId}.jsonl`),
+    records.map((record) => `${JSON.stringify(record)}\n`).join(""),
+  );
+  // Without a live process it is a closed session, which the Team list folds away.
+  const { child } = start("/bin/sleep", ["1800"], base);
+  const open = NodePath.join(claude, "sessions");
+  NodeFS.mkdirSync(open);
+  NodeFS.writeFileSync(
+    NodePath.join(open, `${agentId.slice(0, 8)}.json`),
+    JSON.stringify({ pid: child.pid, sessionId: agentId, kind: "bg" }),
+  );
+}
+
 /** Gives the engine a gateway with one message that sends itself later. Nothing can send it. */
 function addWaitingMessage(dataDir: string) {
   const gateway = NodePath.join(home, "gateway");
@@ -279,6 +336,7 @@ function addWaitingMessage(dataDir: string) {
 }
 
 try {
+  addAgent(NodePath.join(home, "engine"));
   addWaitingMessage(NodePath.join(home, "engine"));
   const engine = start(
     process.execPath,
@@ -307,6 +365,35 @@ try {
     async () =>
       (await village.evaluate(`location.hash = "#/village"; typeof window.vaBrowser`)) ===
         "object" || undefined,
+  );
+
+  // The Team list: the page reads the engine's answer and sends an edit, both through the app's own
+  // rules for request headers and its server's rules for other origins.
+  const row = `[data-agent-id="claude-code:${agentId}"]`;
+  await until("the agent in the Team list", () =>
+    village.evaluate(
+      `document.querySelector(${JSON.stringify(row)})?.getBoundingClientRect().width > 0 || undefined`,
+    ),
+  );
+  await village.rightClick(row);
+  await until("the agent's menu", () =>
+    village.evaluate(`(() => {
+      const item = [...document.querySelectorAll("[role=menuitem]")]
+        .find((item) => item.textContent.trim() === "Mark important");
+      item?.click();
+      return item !== undefined || undefined;
+    })()`),
+  );
+  await until("the mark in the Team list", () =>
+    village.evaluate(
+      `document.querySelector(${JSON.stringify(`${row} [aria-label="Important"]`)}) !== null || undefined`,
+    ),
+  );
+  const edits = relayed.filter(({ method }) => method === "PATCH");
+  NodeAssert.deepEqual(
+    edits.map(({ status }) => status),
+    [200],
+    "the engine took the page's edit",
   );
 
   // Links in the app's pages.
@@ -663,6 +750,12 @@ try {
   console.log("Desktop check passed.");
 } catch (error) {
   for (const { output } of runs) console.error(output.slice(-4_000));
+  console.error("The engine's last requests:");
+  for (const { status, method, path } of relayed.slice(-40)) console.error(status, method, path);
+  for (const evaluate of pages) {
+    const shown = await evaluate("location.href + '\\n' + document.body.innerText").catch(String);
+    console.error("A page showed:", String(shown).slice(0, 2_000));
+  }
   throw error;
 } finally {
   for (const socket of sockets) socket.close();

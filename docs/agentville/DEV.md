@@ -81,7 +81,8 @@ node scripts/agentville/install-desktop.ts --build
 ```
 
 `desktop-check.ts` runs a built app off screen, with an isolated engine and temporary homes, and checks its
-links, browser tabs and context menus:
+Team list, links, browser tabs, context menus and the decisions only a person may make. CI runs it on Linux
+(the `desktop-app` job), where the command needs `xvfb-run -a` in front:
 
 ```sh
 node scripts/agentville/desktop-check.ts "<dir>/Agentville Code.app/Contents/MacOS/Agentville Code"

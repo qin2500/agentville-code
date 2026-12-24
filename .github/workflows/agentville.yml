@@ -129,6 +129,31 @@ jobs:
         working-directory: apps/desktop
         run: vp test run
 
+  # The packaged app with its own server and a test engine. No other test sends a page's request
+  # through the app's header rules, its server's origin rules and the engine.
+  desktop-app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: "false"
+      - name: Install the build's libraries and a screen for the app
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick libsecret-1-dev pkg-config xvfb
+      - name: Build the app
+        run: node scripts/build-desktop-artifact.ts --platform linux --target dir --arch x64 --output-dir "$RUNNER_TEMP/app"
+      - name: Check the app
+        timeout-minutes: 8
+        run: xvfb-run -a node scripts/agentville/desktop-check.ts "$RUNNER_TEMP/app/linux-unpacked/agentville-code"
+
   # The runner image has Rust. Same crates as ci.yml.
   rust:
     runs-on: ubuntu-24.04

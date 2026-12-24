@@ -55,6 +55,8 @@ Keep the upstream files tracked. After review disable these workflows in the for
 - `server-1` to `server-5`, `web-unit`, `web-browser`, `desktop`, `packages`: every test in the repository, whatever
   changed. `packages` finds the packages by their `test` script, so an upstream merge that adds one needs no change here.
   If a job gets close to 15 minutes, add a shard.
+- `desktop-app`: builds the unpacked Linux app and runs `desktop-check.ts` against it, with the app's own server and a
+  test engine. It covers what only the packaged app does, such as removing its own `Origin` header.
 - `rust`: the native helpers in `native/`, which are otherwise only compiled for a release.
 - `windows` and `windows-package`: the Windows paths and the installer.
 
