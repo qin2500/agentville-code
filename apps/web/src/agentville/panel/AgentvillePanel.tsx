@@ -7,6 +7,7 @@ import { searchConversations, type ConversationSearchResult } from "./api";
 import { BUCKET_LABEL, clock, HARNESS_LABEL, ROLE_LABEL, VIEWS, type Bucket } from "./model";
 import { maskClearedNotices } from "../notify/notice";
 import { activateAgent, openInTerminalApp, switchOpenTerminal } from "../menu/activate";
+import { selectAgent as writeSelected } from "../address";
 import { openAgentMenu } from "../menu/events";
 import { ModelsView } from "../models/ModelsView";
 import { openAgentNotice, useNoticeStore } from "../notify/noticeStore";
@@ -427,7 +428,11 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
 
   // `#agent=` deep links: the row is selected, unfolded and scrolled to.
   useAgentHash(snapshot !== null, (id, changed) => {
-    if (!id) return selectAgent(null);
+    if (!id || !rawAgents.some((agent) => agent.id === id)) {
+      // Written here too: an unknown agent was never selected, so nothing else takes it out.
+      writeSelected(null);
+      return selectAgent(null);
+    }
     // Reloading the page selects the agent again but doesn't count as reading its notice.
     handleGoToAgent(id, changed);
     requestAnimationFrame(() =>
