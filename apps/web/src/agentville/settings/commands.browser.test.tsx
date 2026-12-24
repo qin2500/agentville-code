@@ -278,6 +278,9 @@ describe("Agentville command palette commands", () => {
     const openIt = () => (name === "Edit" ? openAgentSheet(LEAD, true) : run(name));
     await openIt();
     await field().fill("Half a sentence");
+    // Who gets a message is as much a choice as its text.
+    const left = page.getByRole("checkbox", { name: /Solo|Lead/ }).first();
+    if (name !== "Edit") await left.click();
     await run(command);
     await expect.element(dialog(command)).toBeVisible();
     await expect.element(field()).not.toBeInTheDocument();
@@ -286,6 +289,7 @@ describe("Agentville command palette commands", () => {
 
     await openIt();
     await expect.element(field()).toHaveValue("Half a sentence");
+    if (name !== "Edit") await expect.element(left).not.toBeChecked();
     // Closed by hand, it is let go.
     await field().click();
     await userEvent.keyboard("{Escape}");

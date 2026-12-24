@@ -13,9 +13,10 @@ const ranks = ["boss", "lead", "sub", "solo"];
 
 export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boolean }) {
   const gt = useGT();
-  const [filters, setFilters] = useState(empty);
-  const [excluded, setExcluded] = useState<string[]>([]);
-  const [target, setTarget] = useState("");
+  // With the text goes who it was for: it must not come back addressed to more people.
+  const [filters, setFilters] = useKept("message:filters", empty);
+  const [excluded, setExcluded] = useKept<string[]>("message:excluded", []);
+  const [target, setTarget] = useKept("message:target", "");
   const [text, setText] = useKept("message", "");
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
@@ -120,6 +121,9 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
           update,
         );
       setText("");
+      setFilters(empty);
+      setExcluded([]);
+      setTarget("");
     } catch (e) {
       setError(String(e));
       if (e instanceof EngineRequestError) {
