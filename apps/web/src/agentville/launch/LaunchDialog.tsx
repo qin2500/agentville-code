@@ -393,6 +393,20 @@ function Outcome({
   const { snapshot } = useSyncExternalStore(villageStore.subscribe, villageStore.getState);
   const started =
     request.kind !== "stop" && jobId && snapshot?.agents.find((agent) => agent.jobId === jobId);
+  const news = (listed: boolean) => (
+    <>
+      {jobId && (
+        <T>
+          New background job{" "}
+          <code>
+            <Var>{jobId}</Var>
+          </code>
+          .{" "}
+        </T>
+      )}
+      {listed ? <T>It's in the list now.</T> : <T>It appears in the list within a few seconds.</T>}
+    </>
+  );
   return (
     <Dialog
       open
@@ -414,9 +428,9 @@ function Outcome({
         </DialogHeader>
         <DialogPanel>
           <div className="grid gap-4 text-sm">
-            <p role="status">
-              {request.kind === "stop" ? (
-                jobId ? (
+            {request.kind === "stop" ? (
+              <p role="status">
+                {jobId ? (
                   <T>
                     Its conversation is kept:{" "}
                     <code>
@@ -426,33 +440,19 @@ function Outcome({
                   </T>
                 ) : (
                   <T>Its conversation is kept.</T>
-                )
-              ) : (
-                <>
-                  {jobId && (
-                    <T>
-                      New background job{" "}
-                      <code>
-                        <Var>{jobId}</Var>
-                      </code>
-                      .{" "}
-                    </T>
-                  )}
-                  {started ? (
-                    <T>It's in the list now.</T>
-                  ) : (
-                    <T>It appears in the list within a few seconds.</T>
-                  )}
-                </>
-              )}
-            </p>
+                )}
+              </p>
+            ) : (
+              // Room for either text: a line less would move Done while somebody clicks it.
+              <div className="grid *:[grid-area:1/1]">
+                <p role="status">{news(!!started)}</p>
+                <p aria-hidden="true" className="invisible">
+                  {news(!started)}
+                </p>
+              </div>
+            )}
             <div className="flex justify-end gap-2">
-              {/* It comes up where "Start agent" was: a second click would close this unread. */}
-              <Deliberate act="done">
-                <Button autoFocus variant={started ? "ghost" : "default"} onClick={close}>
-                  <T>Done</T>
-                </Button>
-              </Deliberate>
+              {/* Before Done, which keeps its place at the end when this comes up. */}
               {started && (
                 <Button
                   onClick={() => {
@@ -465,6 +465,12 @@ function Outcome({
                   <T>Show it</T>
                 </Button>
               )}
+              {/* It comes up where "Start agent" was: a second click would close this unread. */}
+              <Deliberate act="done">
+                <Button autoFocus variant={started ? "ghost" : "default"} onClick={close}>
+                  <T>Done</T>
+                </Button>
+              </Deliberate>
             </div>
           </div>
         </DialogPanel>

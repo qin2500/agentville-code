@@ -180,6 +180,42 @@ it("[parity:B4] a fork names its job and shows it once it is in the list", async
   history.replaceState(null, "", location.pathname + location.search);
 });
 
+it.each([320, 480, 1100])(
+  "[parity:B4] Done stays where it is when the new agent comes into the list, in a window of %i px",
+  async (width) => {
+    await page.viewport(width, 780);
+    using engine = engineRunning("feedface");
+    await using _screen = await render(<LaunchDialog />);
+    useLaunch.setState({ request: { kind: "fork", agent: lead } });
+    await page.getByRole("button", { name: "Review…" }).click();
+    await page.getByRole("button", { name: "Fork agent" }).click(LOOKED);
+    const dialog = page.getByRole("dialog", { name: "Forked CI Lead" });
+    const done = dialog.getByRole("button", { name: "Done" });
+    const place = () => {
+      const { x, y, right, bottom } = done.element().getBoundingClientRect();
+      return { x, y, right, bottom };
+    };
+    await expect.element(done).toHaveFocus();
+    // The dialog opens with a movement of its own.
+    let before = { x: 0, y: 0, right: 0, bottom: 0 };
+    await vi.waitFor(() => {
+      const last = before;
+      before = place();
+      expect(before).toEqual(last);
+    });
+    const { x, y, right, bottom } = before;
+    const under = () => document.elementFromPoint((x + right) / 2, (y + bottom) / 2);
+    expect(under()?.closest("button")).toBe(done.element());
+
+    engine.state.agents = [lead, copy];
+    await expect.element(dialog.getByRole("button", { name: "Show it" })).toBeVisible();
+    expect(place()).toEqual(before);
+    expect(under()?.closest("button")).toBe(done.element());
+    await done.click(LOOKED);
+    await vi.waitFor(() => expect(useLaunch.getState().request).toBeNull());
+  },
+);
+
 it("[parity:B3] a confirmation that ran out says so, and the command can be reviewed again", async () => {
   using _fetch = vi.spyOn(window, "fetch").mockImplementation(async (url) =>
     String(url).endsWith("/act/run")
