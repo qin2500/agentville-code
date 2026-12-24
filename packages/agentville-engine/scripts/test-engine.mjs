@@ -12,10 +12,7 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
 // Upstream tests that fail on the pinned commit, by exact name. Recheck on every engine update.
-const KNOWN_FAILING = [
-  // Fails on a clean Agentville checkout too.
-  "sparkle draws pixels; provider survives the snapshot copy; label exists",
-];
+const KNOWN_FAILING = [];
 
 const files = process.argv.slice(2);
 const upstream = NodeURL.fileURLToPath(new URL("../upstream/", import.meta.url));
