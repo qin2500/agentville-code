@@ -12,6 +12,7 @@ import {
   createPackageWithOptions,
   extractAll,
   getRawHeader,
+  listPackage,
   statFile,
   type DirectoryRecord,
 } from "@electron/asar";
@@ -791,7 +792,7 @@ export class WindowsPackagedPayloadValidationError extends Schema.TaggedError<Wi
 ) {
   override get message(): string {
     if (this.reason === "file-limit-exceeded") {
-      return `Windows packaged payload contains ${String(this.fileCount)} files; expected at most ${String(this.fileLimit)}.`;
+      return `Windows packaged payload contains ${String(this.fileCount)} files besides the server's bytecode cache; expected at most ${String(this.fileLimit)}.`;
     }
     if (this.reason === "unpacked-native-missing") {
       return `Windows server sidecar is missing ${String(this.missingFiles?.length ?? 0)} unpacked native files.`;
@@ -3466,6 +3467,26 @@ function collectUnpackedAsarFiles(
   return output;
 }
 
+// A build on Windows itself adds a bytecode file per server module (`generatePreparedServerCache`).
+// Only those stay out of the file limit: other files in that folder, or more than one per module, count.
+const countServerBytecodeFiles = Effect.fn("desktopArtifact.countServerBytecodeFiles")(function* (
+  resourcesDir: string,
+  asarPath: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const entries = yield* fs
+    .readDirectoryEntries(path.join(resourcesDir, "server-compile-cache"))
+    .pipe(Effect.orElseSucceed(() => []));
+  const bytecode = entries.filter(
+    ({ name, type }) => type === "File" && /^[a-f0-9]{8}$/.test(name),
+  );
+  const modules = listPackage(asarPath, { isPack: false }).filter((file) =>
+    /^[\\/]apps[\\/]server[\\/]dist[\\/][^\\/]+\.mjs$/.test(file),
+  );
+  return Math.min(bytecode.length, modules.length);
+});
+
 const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -3799,7 +3820,9 @@ export const validateWindowsPackagedPayload = Effect.fn(
     }
   }
 
-  const fileCount = yield* countPayloadFiles(packagedAppDir);
+  const fileCount =
+    (yield* countPayloadFiles(packagedAppDir)) -
+    (yield* countServerBytecodeFiles(resourcesDir, asarPath));
   if (fileCount > fileLimit) {
     return yield* new WindowsPackagedPayloadValidationError({
       reason: "file-limit-exceeded",

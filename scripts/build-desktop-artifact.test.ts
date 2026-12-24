@@ -831,6 +831,47 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
+  it.effect("leaves only the server's own bytecode files out of the file-count budget", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const fixture = yield* makeWindowsPayloadFixture({ copyUnpackedNatives: true });
+        const resourcesDir = path.join(fixture.packagedAppDir, "resources");
+        const cacheDir = path.join(resourcesDir, "server-compile-cache");
+        const validate = (fileLimit?: number) =>
+          validateWindowsPackagedPayload({
+            stageDistDir: fixture.stageDistDir,
+            appExecutableName: fixture.appExecutableName,
+            targetArch: "x64",
+            appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
+            ...(fileLimit === undefined ? {} : { fileLimit }),
+          });
+        const { fileCount: limit } = yield* validate();
+        const rejectsExtra = Effect.fn("test.rejectsExtra")(function* (file: string) {
+          yield* fs.writeFileString(file, "");
+          const error = yield* validate(limit).pipe(Effect.flip);
+          assert.instanceOf(error, WindowsPackagedPayloadValidationError);
+          assert.equal(error.reason, "file-limit-exceeded");
+          assert.equal(error.fileCount, limit + 1);
+          yield* fs.remove(file);
+        });
+
+        // Without a cache, as in a build from another system.
+        yield* validate(limit);
+        // The fixture's server has one module, so one bytecode file belongs to it.
+        yield* fs.makeDirectory(cacheDir);
+        yield* fs.writeFileString(path.join(cacheDir, "0a1b2c3d"), "");
+        assert.equal((yield* validate(limit)).fileCount, limit);
+
+        yield* rejectsExtra(path.join(resourcesDir, "extra.js"));
+        yield* rejectsExtra(path.join(resourcesDir, "4e5f6a7b"));
+        yield* rejectsExtra(path.join(cacheDir, "extra.js"));
+        yield* rejectsExtra(path.join(cacheDir, "4e5f6a7b"));
+      }),
+    ).pipe(Effect.provideService(HostProcess.Platform, "linux")),
+  );
+
   it.effect("rejects a sidecar whose extracted server bundle cannot resolve", () =>
     Effect.scoped(
       Effect.gen(function* () {
