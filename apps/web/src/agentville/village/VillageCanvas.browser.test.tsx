@@ -6,13 +6,13 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { replaySnapshot } from "./replay.fixture";
-import type { createVillage } from "@matthxie/switchboard-city";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { fakeTimers, render } from "../../../test/render";
 import { inTheme, lowestContrast } from "../panel/contrast.fixture";
 import { usePanelStore } from "../panel/panelStore";
 import { VillagePage } from "../shell/VillagePage";
+import { settled, type Canvas } from "./testing/mountVillage";
 import "../../index.css";
 
 it("[parity:C14] [parity:C15] renders visible Replay agents on /village, pauses when hidden and opens the owning thread", async () => {
@@ -54,7 +54,7 @@ it("[parity:C14] [parity:C15] renders visible Replay agents on /village, pauses 
   const canvas = await vi.waitFor(() => {
     const element = screen.container.querySelector("canvas");
     if (!element) throw new Error("Waiting for the town plan");
-    return element as HTMLCanvasElement & Pick<ReturnType<typeof createVillage>, "describe">;
+    return element as Canvas;
   });
   await vi.waitFor(
     () => {
@@ -121,6 +121,8 @@ it("[parity:C14] [parity:C15] renders visible Replay agents on /village, pauses 
   expect(canvas.describe().loop.moverFrames - before.moverFrames).toBe(0);
   visibility.mockReturnValue("visible");
   document.dispatchEvent(new Event("visibilitychange"));
+  // Hidden right after the list came back, it may still show the picture from before.
+  await settled(canvas);
   const rect = canvas.describe().agents[0]!.rect!;
   await userEvent.dblClick(canvas, {
     position: { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 },
