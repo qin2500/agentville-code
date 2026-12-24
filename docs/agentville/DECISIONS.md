@@ -42,6 +42,30 @@ These amend PLAN.md. Where they disagree, this file wins.
 - In v1, what stops agents from acting on sessions that are not theirs is the engine's ownership
   registry (Keystone change 2), not this header and not the proxy.
 
+## SSH hosts: our own install only (2026-12-23)
+
+On a machine it reaches over SSH, Agentville Code uses `~/.agentville-code` and `avcode`, never T3 Code's
+`~/.t3`, `t3` command or servers. Upstream's launcher ran T3 Code's own program on T3 Code's data there.
+
+- **Known limit:** the host needs an `avcode` of the app's exact version, installed by hand (DEV.md, "SSH
+  hosts"). SSH connections that worked only because the host had T3 Code no longer do.
+- **Lift it** when this fork publishes its own builds: set `AGENTVILLE_CODE_RELEASE_REPO` and the launcher
+  downloads them into `~/.agentville-code/runtime`.
+- An `ssh-launch` folder that an earlier build left in `~/.t3` stays there. We don't clean up in T3 Code's folder.
+- **A server is ours only by its runtime record:** it must carry the app name and an owner that holds the
+  home's lock, and name the process and the port. An answer on a port proves nothing, because T3 Code's server
+  can take it first. A launch without such a record fails.
+- **Known limit:** the app keeps using an open tunnel as long as anything answers through it. It doesn't yet
+  check that the answer comes from the same environment, so if our server stops and another program takes its
+  port, the app talks to that program until the tunnel closes. Comparing the environment ID follows later.
+
+## Port 4773, not T3 Code's 3773 (2026-12-23)
+
+The server, the desktop app and the SSH launcher prefer port **4773** and look upward from there
+(`AGENTVILLE_CODE_DEFAULT_PORT`). Upstream prefers 3773. With the same default, whichever app started second
+got another port than its saved addresses name, and could be mistaken for the other one. A port that a person
+sets (`--port`, `T3CODE_PORT`) still wins. The dev runner keeps 13773 and 5733.
+
 ## Proposed: engine terminal renderer (TERM-A spike, 2026-12-22)
 
 Proposal, for the owner to accept. PLAN 1.8 asked whether T3's Ghostty surface can draw the engine's

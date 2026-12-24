@@ -102,6 +102,35 @@ Install Vite+ and git, then run `vp i` in the checkout. There is no launchd, so 
 warns on first launch. `AGENTVILLE_PORT` picks another port, and `AGENTVILLE_WINDOWS_ACTIONS=off` turns
 account switching and starting, stopping and restoring agents off.
 
+### SSH hosts
+
+The desktop app connects over SSH only to a machine that has `avcode` of the app's own version. There are
+no releases to download, so build it there, from a checkout of the commit the app was built from. That
+machine needs git, Vite+ and Node 26.15.1:
+
+```sh
+vp i
+vp run --filter t3 build
+chmod +x apps/server/dist/bin.mjs
+mkdir -p ~/.local/bin
+ln -sf "$PWD/apps/server/dist/bin.mjs" ~/.local/bin/avcode
+```
+
+Both `avcode` and Node must be on the `PATH` of your own login shell on that machine (bash, zsh, ksh, fish or
+nu; with another one, the app asks `sh`). Check from your own machine, the way the app does:
+
+```sh
+ssh <host> 'exec "$SHELL" -l -c "avcode --version"'
+```
+
+Without a match, the app says what is missing and leaves nothing on the host.
+
+The environment it opens there is new and empty. Threads that T3 Code has on the host stay in T3 Code. If the
+connection was saved before, remove it and add it again.
+
+The server that the app starts there gets none of the login shell's `T3CODE_*` variables. They are often T3
+Code's, and one of them would publish our server on the tailnet.
+
 ### Providers during development
 
 Use the built-in `Replay (dev)` provider for zero-cost local iteration. Until the engine bridge (`E1`) is running on the live Agentville engine, run any dev Claude threads with a non-default `homePath` or use `Replay (dev)`.
@@ -118,6 +147,7 @@ Use the built-in `Replay (dev)` provider for zero-cost local iteration. Until th
 | ------------------------------- | ------------------------------------------------------------ |
 | Home directory                  | `~/.agentville-code` (dev: `~/.agentville-code/dev`)         |
 | Worktree state dir              | `<worktree>/.agentville-code`                                |
+| Server port                     | `4773`, then the next free one (dev runner: `13773`)         |
 | Desktop product name            | `Agentville Code`                                            |
 | Desktop bundle / app ID         | `dev.agentville.code` (dev: `dev.agentville.code.dev`)       |
 | URL scheme                      | `agentville-code://` (dev: `agentville-code-dev://`)         |

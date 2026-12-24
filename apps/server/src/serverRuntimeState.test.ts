@@ -244,6 +244,9 @@ describe("server ownership", () => {
           const owner = yield* ServerOwnership.acquireServerOwnership(statePath);
           yield* owner.publish(state);
           const before = yield* fs.readFileString(statePath);
+          // What tells this app's record from one that T3 Code's server wrote.
+          assert.match(before, /"app":\s*"agentville-code"/u);
+          assert.match(before, /"ownerId":\s*"[^"]/u);
           const refused = yield* ServerOwnership.acquireServerOwnership(statePath).pipe(
             Effect.flip,
           );

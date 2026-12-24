@@ -20,6 +20,10 @@ export const T3_CODE_BOOT_SERVICE_NAME = "t3code";
 export const T3_CODE_LAUNCHD_SERVICE_LABEL = "com.t3tools.t3code.service";
 export const AGENTVILLE_CODE_MANAGED_PREFERENCES_PATH = `/Library/Managed Preferences/${AGENTVILLE_CODE_DESKTOP_APP_ID}.plist`;
 export const AGENTVILLE_CODE_COMPILE_CACHE_DIR_NAME = "agentville-code";
+/** Names this app in the record that a running server writes, which T3 Code's servers write too. */
+export const AGENTVILLE_CODE_RUNTIME_RECORD_APP = "agentville-code";
+/** T3 Code prefers 3773. With a port of our own, neither app takes the other's place on a machine. */
+export const AGENTVILLE_CODE_DEFAULT_PORT = 4773;
 
 /**
  * The GitHub `owner/name` whose releases this fork may install. `null` until the fork publishes its

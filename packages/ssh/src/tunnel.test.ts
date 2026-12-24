@@ -109,6 +109,19 @@ function commandArgs(command: ChildProcess.Command): ReadonlyArray<string> {
   return command._tag === "StandardCommand" ? command.args.map(String) : [];
 }
 
+/** Puts a ps in `bin` that rejects -p, as BusyBox's does. */
+const writePsWithoutPid = (bin: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) =>
+    fs.writeFileString(
+      `${bin}/ps`,
+      `#!/bin/sh
+case " $* " in *" -p "*) printf 'ps: unrecognized option: p\\n' >&2; exit 1 ;; esac
+exec /bin/ps "$@"
+`,
+      { mode: 0o755 },
+    ),
+  );
+
 const ARCHIVE = { archiveVersion: "1.2.3-preview.20260911.4" } as const;
 
 // The launch's POSIX bootstrap without the account login shell around it, so the
@@ -175,7 +188,7 @@ describe("ssh tunnel scripts", () => {
     { installed: ARCHIVE.archiveVersion, status: 0, reuses: true },
     { installed: "9.9.9", status: 0, reuses: false },
   ])(
-    "reuses a host t3 only at exactly the requested version: installed $installed, status $status",
+    "reuses a host avcode only at exactly the requested version: installed $installed, status $status",
     ({ installed, status, reuses }) => {
       const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
       try {
@@ -189,8 +202,8 @@ describe("ssh tunnel scripts", () => {
           { mode: 0o755 },
         );
         NodeFS.writeFileSync(
-          NodePath.join(bin, "t3"),
-          `#!/bin/sh\ncase "$1" in --version) echo "t3 v${installed}"; exit ${status} ;; *) echo "host t3 $*" ;; esac\n`,
+          NodePath.join(bin, "avcode"),
+          `#!/bin/sh\ncase "$1" in --version) echo "avcode v${installed}"; exit ${status} ;; *) echo "host avcode $*" ;; esac\n`,
           { mode: 0o755 },
         );
         const runner = NodePath.join(root, "run-t3.sh");
@@ -201,7 +214,7 @@ describe("ssh tunnel scripts", () => {
         });
         if (reuses) {
           assert.equal(result.status, 0);
-          assert.equal(result.stdout, "host t3 serve\n");
+          assert.equal(result.stdout, "host avcode serve\n");
         } else {
           assert.notEqual(result.status, 0);
           assert.include(result.stderr, "has no t3 release archive.");
@@ -1056,6 +1069,7 @@ describe.runIf(HostProcess.Platform.defaultValue() === "linux")("stale managed p
   const FAKE_SERVER = `const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
 const args = process.argv.slice(2);
 const flag = (name) => args[args.indexOf(name) + 1];
 const server = http.createServer((request, response) => {
@@ -1076,9 +1090,14 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
   if (base) {
     const origin = "http://" + (host.includes(":") ? "[" + host + "]" : host) + ":" + port;
     fs.mkdirSync(path.join(base, "userdata"), { recursive: true });
+    // Kept referenced: the lock lasts as long as the connection.
+    globalThis.lock = new DatabaseSync(path.join(base, "userdata", "server-owner.sqlite"));
+    globalThis.lock.exec("BEGIN EXCLUSIVE;");
     fs.writeFileSync(
       path.join(base, "userdata", "server-runtime.json"),
-      JSON.stringify({ version: 1, pid: process.pid, port, origin }),
+      JSON.stringify({
+        version: 1, app: "agentville-code", ownerId: "fake", pid: process.pid, port, origin,
+      }),
     );
   }
   console.log(port);
@@ -1093,7 +1112,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
       Effect.orElseSucceed(() => false),
     );
 
-  const prepare = (staleId: (typeof staleIds)[number]) =>
+  const prepare = (staleId: (typeof staleIds)[number], psWithoutPid = false) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const realSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -1102,6 +1121,8 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
       const fakeServer = `${root}/fake-t3.cjs`;
       yield* fs.makeDirectory(home, { recursive: true });
       yield* fs.writeFileString(fakeServer, FAKE_SERVER);
+      yield* fs.makeDirectory(`${root}/bin`);
+      if (psWithoutPid) yield* writePsWithoutPid(`${root}/bin`);
       // Runs the remote command locally under the temp HOME. setsid keeps a launched server alive
       // when the command's process group goes away, as sshd would.
       const sshAsLocalShell = ChildProcessSpawner.make((command) => {
@@ -1117,7 +1138,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
         return realSpawner.spawn(
           ChildProcess.make("setsid", ["-w", ...remoteArgs], {
             ...command.options,
-            env: { PATH: process.env.PATH ?? "", HOME: home },
+            env: { PATH: `${root}/bin:${process.env.PATH ?? ""}`, HOME: home },
             extendEnv: false,
           }),
         );
@@ -1142,7 +1163,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
         holderPort,
         sshAsLocalShell,
         staleId: staleId === "an unrelated process" ? holder.pid : tid,
-        stateDir: `${home}/.t3/ssh-launch/${yield* remoteStateKey(target)}`,
+        stateDir: `${home}/.agentville-code/ssh-launch/${yield* remoteStateKey(target)}`,
       };
     });
 
@@ -1194,7 +1215,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
           "--port",
           "0",
           "--base-dir",
-          `${home}/.t3`,
+          `${home}/.agentville-code`,
         ]),
       );
       const externalPort = Number(
@@ -1213,7 +1234,10 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
               process.kill(
                 Number(
                   JSON.parse(
-                    NodeFS.readFileSync(`${home}/.t3/userdata/server-runtime.json`, "utf8"),
+                    NodeFS.readFileSync(
+                      `${home}/.agentville-code/userdata/server-runtime.json`,
+                      "utf8",
+                    ),
                   ).pid,
                 ),
                 "SIGKILL",
@@ -1243,7 +1267,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
             launcherId,
           ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, sshAsLocalShell));
         const runtimePid = fs
-          .readFileString(`${home}/.t3/userdata/server-runtime.json`)
+          .readFileString(`${home}/.agentville-code/userdata/server-runtime.json`)
           .pipe(Effect.map((runtime) => Number(JSON.parse(runtime).pid)));
 
         assert.equal((yield* launch("a".repeat(32))).remoteServerKind, "managed");
@@ -1285,9 +1309,15 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
-  it.live.each(staleIds)("disconnecting does not signal %s named by the managed pid file", (kind) =>
+  it.live.each(
+    staleIds.flatMap((kind) => [
+      { kind, psWithoutPid: false, tools: "" },
+      { kind, psWithoutPid: true, tools: " where ps has no -p" },
+    ]),
+  )("disconnecting does not signal $kind named by the managed pid file$tools", (options) =>
     Effect.gen(function* () {
-      const { fs, holder, sshAsLocalShell, staleId, stateDir } = yield* prepare(kind);
+      const { kind, psWithoutPid } = options;
+      const { fs, holder, sshAsLocalShell, staleId, stateDir } = yield* prepare(kind, psWithoutPid);
       yield* fs.makeDirectory(stateDir, { recursive: true });
       yield* fs.writeFileString(`${stateDir}/pid`, `${staleId}\n`);
       yield* fs.writeFileString(`${stateDir}/managed`, "managed\n");
@@ -1318,12 +1348,14 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
 // whose server writes the default runtime file the way `t3 serve` does.
 describe("archive launch script", () => {
   const windowsHost = HostProcess.Platform.defaultValue() === "win32";
-  const FAKE_T3 = `const fs = require("node:fs");
+  const FAKE_T3 = `const { spawn } = require("node:child_process");
+const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
 const [version, ...args] = process.argv.slice(2);
 const flag = (name) => args[args.indexOf(name) + 1];
+const answer = (_request, response) => response.end("ok");
 const probe = (port) =>
   new Promise((resolve) => {
     http
@@ -1341,8 +1373,19 @@ const canBind = (port) =>
   });
 (async () => {
   if (args[0] === "--version") return console.log(version);
+  if (args[0] === "rival") return http.createServer(answer).listen(Number(args[1]), "127.0.0.1");
   if (args[0] === "serve") {
-    const server = http.createServer((_request, response) => response.end("ok"));
+    const rival = path.join(process.env.HOME, "rival");
+    if (fs.existsSync(rival)) {
+      const child = spawn(process.execPath, [__filename, version, "rival", flag("--port")], {
+        detached: true,
+        stdio: "ignore",
+      });
+      child.unref();
+      fs.writeFileSync(rival, String(child.pid));
+      while (!(await probe(Number(flag("--port"))))) {}
+    }
+    const server = http.createServer(answer);
     server.listen(Number(flag("--port")), "127.0.0.1", () => {
       const port = server.address().port;
       const userdata = path.join(flag("--base-dir"), "userdata");
@@ -1351,6 +1394,8 @@ const canBind = (port) =>
         path.join(userdata, "server-runtime.json"),
         JSON.stringify({
           version: 1,
+          app: "agentville-code",
+          ownerId: "fake",
           pid: process.pid,
           port,
           origin: "http://127.0.0.1:" + port,
@@ -1370,7 +1415,7 @@ const canBind = (port) =>
   } else if (helper === "wait-ready") {
     const timeout = path.join(process.env.HOME, "migration-timeouts");
     if (fs.existsSync(timeout)) {
-      const log = path.join(process.env.HOME, ".t3/ssh-launch/test-state/server.log");
+      const log = path.join(process.env.HOME, ".agentville-code/ssh-launch/test-state/server.log");
       fs.appendFileSync(log, "${DATABASE_MIGRATION_PROGRESS_MESSAGE} (4 of 14, long step)\\n");
       const remaining = Number(fs.readFileSync(timeout, "utf8")) - 1;
       if (remaining > 0) fs.writeFileSync(timeout, String(remaining));
@@ -1437,20 +1482,20 @@ const canBind = (port) =>
     });
 
   // Installs a fake runtime per version so the runner never downloads. The
-  // seeded remembered port keeps the test off the default 3773, which a live
-  // T3 on this machine may own.
+  // seeded remembered port keeps the test off the default 4773, which a live
+  // server on this machine may own.
   const prepareLaunch = (versions: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-archive-launch-" });
       const home = `${root}/home`;
-      const stateDir = `${home}/.t3/ssh-launch/test-state`;
+      const stateDir = `${home}/.agentville-code/ssh-launch/test-state`;
       const fakeT3 = `${root}/fake-t3.cjs`;
       yield* fs.makeDirectory(stateDir, { recursive: true });
       yield* fs.writeFileString(`${stateDir}/port`, `${yield* freeLoopbackPort}\n`);
       yield* fs.writeFileString(fakeT3, FAKE_T3);
       for (const version of versions) {
-        const runtimeDir = `${home}/.t3/runtime/versions/${version}`;
+        const runtimeDir = `${home}/.agentville-code/runtime/versions/${version}`;
         yield* fs.makeDirectory(runtimeDir, { recursive: true });
         // The runner gets only HOME, so `node` would resolve on sh's default PATH, which may not have it.
         yield* fs.writeFileString(
@@ -1464,7 +1509,7 @@ const canBind = (port) =>
         .readFileString(`${stateDir}/pid`)
         .pipe(Effect.map((pid) => Number(pid.trim())));
       const readServerVersion = fs
-        .readFileString(`${home}/.t3/userdata/server-runtime.json`)
+        .readFileString(`${home}/.agentville-code/userdata/server-runtime.json`)
         .pipe(Effect.map((raw) => (JSON.parse(raw) as { serverVersion: string }).serverVersion));
       // Launched servers outlive the script, so stop each PID it recorded.
       const launchedPids = new Set<number>();
@@ -1495,8 +1540,68 @@ const canBind = (port) =>
         });
       const timeoutDuringMigration = (waits: number) =>
         fs.writeFileString(`${home}/migration-timeouts`, String(waits));
-      return { tryConnect, connect, readManagedPid, readServerVersion, timeoutDuringMigration };
+      // Before the next server binds its port, another program takes it.
+      const takePortFirst = Effect.gen(function* () {
+        yield* fs.writeFileString(`${home}/rival`, "");
+        const rivalPid = fs.readFileString(`${home}/rival`).pipe(Effect.map(Number));
+        yield* Effect.addFinalizer(() =>
+          rivalPid.pipe(
+            Effect.map((pid) => pid > 0 && isAlive(pid) && process.kill(pid, "SIGKILL")),
+            Effect.ignore,
+          ),
+        );
+        return rivalPid;
+      });
+      // Makes the command start its server as a child instead of becoming it.
+      const spawnServer = (version: string) =>
+        fs.writeFileString(
+          `${home}/.agentville-code/runtime/versions/${version}/t3`,
+          `#!/bin/sh\n'${process.execPath}' '${fakeT3}' '${version}' "$@"\nexit $?\n`,
+        );
+      return {
+        fs,
+        home,
+        stateDir,
+        tryConnect,
+        connect,
+        readManagedPid,
+        readServerVersion,
+        timeoutDuringMigration,
+        takePortFirst,
+        spawnServer,
+      };
     });
+
+  it.live.skipIf(windowsHost)("fails when another program takes the port before the server", () =>
+    Effect.gen(function* () {
+      const launch = yield* prepareLaunch(["0.1.6"]);
+      const rivalPid = yield* launch.takePortFirst;
+      const result = yield* launch.tryConnect("0.1.6");
+      assert.equal(result.exitCode, 1, result.stdout);
+      assert.equal(result.stdout, "");
+      assert.include(result.stderr, "did not become ready");
+      assert.include(result.stderr, "EADDRINUSE");
+      assert.isTrue(isAlive(yield* rivalPid), "the other program was stopped");
+      assert.deepEqual(
+        (yield* launch.fs.readDirectory(launch.stateDir)).filter((name) =>
+          ["pid", "port", "managed"].includes(name),
+        ),
+        [],
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live.skipIf(windowsHost)("records the server itself when its command only started it", () =>
+    Effect.gen(function* () {
+      const launch = yield* prepareLaunch(["0.1.6"]);
+      yield* launch.spawnServer("0.1.6");
+      const pid = yield* launch.connect("0.1.6");
+      const record = yield* launch.fs.readFileString(
+        `${launch.home}/.agentville-code/userdata/server-runtime.json`,
+      );
+      assert.equal((JSON.parse(record) as { pid: number }).pid, pid);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it.live.skipIf(windowsHost)(
     "a reconnect from an older client keeps a newer managed server running",
@@ -1561,16 +1666,42 @@ describe("SSH launch during desktop update", () => {
     }),
   );
 
-  it.effect("reuses a recorded managed server without runtime metadata or an update wait", () =>
+  it.effect("reuses a recorded managed server once its runtime record names it", () =>
     Effect.gen(function* () {
       const result = runLauncher(yield* captureLauncher, {
         marker: { startedAt: 0, expiresAt: 60_000 },
         recordedKind: "managed",
+        initialPort: 5999,
+        initialPortAt: 500,
       });
       assert.deepEqual(result.output, { remotePort: 5999, serverKind: "managed" });
-      assert.equal(result.now, 0);
+      assert.equal(result.now, 500);
       assert.isFalse(result.events.some((event) => event.startsWith("kill ")));
       assert.isFalse(result.events.some((event) => event.startsWith("start ")));
+    }),
+  );
+
+  it.effect("does not take another server's answer for its recorded managed server's", () =>
+    Effect.gen(function* () {
+      const result = runLauncher(yield* captureLauncher, {
+        recordedKind: "managed",
+        allowFailure: true,
+      });
+      assert.equal(result.status, 1);
+      assert.include(result.stderr, "the server was left running");
+      assert.isFalse(result.events.some((event) => /^(?:kill|start) /u.test(event)));
+    }),
+  );
+
+  it.effect("starts a server where nothing shows what a recorded PID runs now", () =>
+    Effect.gen(function* () {
+      // This test's own process stands in for a program that got the PID of a stopped server.
+      const result = runLauncher(yield* captureLauncher, {
+        recordedKind: "managed",
+        psWithoutPid: true,
+      });
+      assert.isTrue(result.events.some((event) => event.startsWith("start ")));
+      assert.isFalse(result.events.some((event) => event.startsWith("kill ")));
     }),
   );
 
@@ -1723,6 +1854,24 @@ describe("SSH launch during desktop update", () => {
   );
 
   it.effect.skipIf(noMachineId)(
+    "does not adopt a server here whose PID and port another machine recorded in a shared home",
+    () =>
+      Effect.gen(function* () {
+        for (const { archive, script } of yield* bothLaunchers) {
+          const result = runLauncher(script, {
+            archive,
+            initialPort: 4888,
+            serverOwner: { machine: "another-boot-pid1@host-a.sqlite", held: true },
+            allowFailure: true,
+          });
+          assert.equal(result.status, 1);
+          assert.include(result.stderr, "runs on host-a, which shares this home directory");
+          assert.isFalse(result.events.some((event) => event.startsWith("probe ")));
+        }
+      }),
+  );
+
+  it.effect.skipIf(noMachineId)(
     "waits for a local server beside the claim a crashed machine left in a shared home",
     () =>
       Effect.gen(function* () {
@@ -1800,20 +1949,27 @@ describe("SSH launch during desktop update", () => {
 describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("remote stop script", () => {
   // In a container whose PID 1 never reaps orphans (`sshd && exec sleep infinity`),
   // a stopped server stays a zombie, and kill -0 still accepts its PID.
-  it.live("disconnecting stops a managed server whose exit is never reaped", () =>
+  it.live.each([
+    { psWithoutPid: false, tools: "" },
+    ...(NodeFS.existsSync("/proc/self/cmdline")
+      ? [{ psWithoutPid: true, tools: " where ps has no -p" }]
+      : []),
+  ])("disconnecting stops a managed server whose exit is never reaped$tools", ({ psWithoutPid }) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const realSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-stop-zombie-" });
+      yield* fs.makeDirectory(`${root}/bin`);
+      if (psWithoutPid) yield* writePsWithoutPid(`${root}/bin`);
       const home = `${root}/home`;
       const target = { alias: "devbox", hostname: "devbox", username: null, port: null } as const;
-      const stateDir = `${home}/.t3/ssh-launch/${yield* remoteStateKey(target)}`;
+      const stateDir = `${home}/.agentville-code/ssh-launch/${yield* remoteStateKey(target)}`;
       yield* fs.makeDirectory(stateDir, { recursive: true });
       // The shell starts the server, then becomes a sleep that never waits for it.
       const parent = yield* realSpawner.spawn(
         ChildProcess.make("/bin/sh", [
           "-c",
-          `"$0" -e 'setInterval(() => {}, 1000)' serve --host 127.0.0.1 --port 5999 & echo $!; exec sleep 30`,
+          `"$0" -e 'setInterval(() => {}, 1000)' serve --host 127.0.0.1 --port 5999 --base-dir ${home}/.agentville-code & echo $!; exec sleep 30`,
           process.execPath,
         ]),
       );
@@ -1834,7 +1990,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("remote stop sc
         return realSpawner.spawn(
           ChildProcess.make(remote as string, remoteArgs, {
             ...command.options,
-            env: { PATH: process.env.PATH ?? "", HOME: home },
+            env: { PATH: `${root}/bin:${process.env.PATH ?? ""}`, HOME: home },
             extendEnv: false,
           }),
         );
