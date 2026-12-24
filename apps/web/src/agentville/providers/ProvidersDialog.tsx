@@ -75,7 +75,7 @@ function Panel() {
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">
       {error && (
-        <p role="alert" className="break-words text-destructive">
+        <p role="alert" className="break-words text-destructive-foreground">
           {error}
         </p>
       )}

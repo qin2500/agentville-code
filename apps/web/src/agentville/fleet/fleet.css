@@ -52,6 +52,6 @@
     display: block;
   }
   & [role="alert"] {
-    color: var(--destructive);
+    color: var(--destructive-foreground);
   }
 }

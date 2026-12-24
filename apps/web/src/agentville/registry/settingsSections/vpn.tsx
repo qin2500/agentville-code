@@ -43,7 +43,11 @@ export default function Vpn() {
           <T>Turn NordVPN off automatically while on the pool</T>
         )}
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="text-destructive-foreground">
+          {error}
+        </p>
+      )}
       {state === "building" ? (
         <p role="status">
           <T>Setting up…</T>
@@ -62,9 +66,13 @@ export default function Vpn() {
               <T>Done. NordVPN will follow the pool from now on.</T>
             </p>
           )}
-          {v.setup.error && <p role="alert">{v.setup.error}</p>}
+          {v.setup.error && (
+            <p role="alert" className="text-destructive-foreground">
+              {v.setup.error}
+            </p>
+          )}
           {v.enabled && v.last && !v.last.ok && (
-            <p role="alert">
+            <p role="alert" className="text-destructive-foreground">
               {v.last.action === "disconnect"
                 ? mSource(msg("Couldn't turn NordVPN off:"))
                 : mSource(msg("Couldn't turn NordVPN on:"))}{" "}
@@ -74,7 +82,7 @@ export default function Vpn() {
           {!v.helper.trusted && (
             <>
               {v.enabled && (
-                <p role="alert">
+                <p role="alert" className="text-destructive-foreground">
                   <T>Agentville lost permission to control NordVPN.</T>
                 </p>
               )}

@@ -258,6 +258,7 @@ it("[parity:F27] follows the VPN setup to its end and reports a VPN that would n
   await expect
     .element(screen.getByRole("alert"))
     .toHaveTextContent("Couldn't turn NordVPN off: NordVPN stayed connected");
+  await expect.element(screen.getByRole("alert")).toHaveClass("text-destructive-foreground");
 });
 
 it("[parity:F29] shows stuck Anthropic lookups and the one-time command that lets the engine fix them", async () => {
@@ -270,5 +271,6 @@ it("[parity:F29] shows stuck Anthropic lookups and the one-time command that let
   using _state = vi.spyOn(villageStore, "getState").mockReturnValue(stuck);
   await using screen = await render(<Dns />);
   await expect.element(screen.getByRole("alert")).toHaveTextContent(warning.split(" Run once")[0]!);
+  await expect.element(screen.getByRole("alert")).toHaveClass("text-destructive-foreground");
   await expect.element(screen.getByText("sudo bash tools/dns-heal-setup.sh")).toBeVisible();
 });

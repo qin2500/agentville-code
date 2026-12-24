@@ -342,7 +342,7 @@ function LaunchForm({ request }: { request: Request }) {
               </>
             )}
             {error && (
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="text-destructive-foreground">
                 {error}
               </p>
             )}
