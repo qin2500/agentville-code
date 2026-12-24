@@ -484,11 +484,17 @@ function EditAgent({
     parent: current?.parentId ?? "__auto",
   };
   // Only what the person changed: the rest follows the agent, so saving undoes nobody's change.
-  const [changed, setChanged] = useKept<Partial<typeof saved>>("edit:" + agent.id, {});
-  const value = { ...saved, ...changed };
+  const [changed, setChanged] = useKept<Partial<Record<keyof typeof saved, string | undefined>>>(
+    "edit:" + agent.id,
+    {},
+  );
+  const value = {
+    name: changed.name ?? saved.name,
+    role: changed.role ?? saved.role,
+    parent: changed.parent ?? saved.parent,
+  };
   function change(key: keyof typeof saved, next: string) {
-    const { [key]: _, ...rest } = changed;
-    setChanged(next === saved[key] ? rest : { ...rest, [key]: next });
+    setChanged({ ...changed, [key]: next === saved[key] ? undefined : next });
   }
   const parents = new Map(agents.map((item) => [item.id, item.parentId]));
   const options = agents
