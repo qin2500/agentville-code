@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-fetch, t3code/no-global-process-runtime -- standalone script with no Effect runtime: spawns the built app and reads its DevTools port
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/extends-native-error, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-fetch, t3code/no-global-process-runtime -- standalone script with no Effect runtime: spawns the built app and reads its DevTools port
 /**
  * Runs the built app off screen with an isolated engine and temporary homes, and checks its Team
  * list, links, browser tabs, menus, person-only decisions and hover pause (parity H4, I5, I6, I8).
@@ -22,8 +22,9 @@ import {
 
 const ROOT = NodePath.resolve(import.meta.dirname, "../..");
 const POLL_MS = 200;
+const WAIT_MS = 60_000;
 const ANSWER_MS = 5_000;
-const POLLS = 300;
+const SILENCE_MS = 30_000;
 
 const executable = process.argv[2];
 if (!executable) throw new Error("Usage: desktop-check.ts <path to the app's executable>");
@@ -34,10 +35,41 @@ const runs: Array<{ readonly output: string }> = [];
 const sockets: WebSocket[] = [];
 const pages: Array<(expression: string) => Promise<unknown>> = [];
 
+/** A page that navigates can drop a question, and one that is busy answers late. */
+class NoAnswer extends Error {
+  readonly asked: number;
+  constructor(method: string, asked: number) {
+    super(`${method}: no answer.`);
+    this.asked = asked;
+  }
+}
+
+let longestSilence = 0;
+/** The time since a page was asked, which it let pass without an answer until now. */
+function silenceSince(asked: number) {
+  const silence = performance.now() - asked;
+  longestSilence = Math.max(longestSilence, silence);
+  return silence;
+}
+
+/** A page that doesn't answer is asked again, as long as it isn't silent for too long. */
 async function until<T>(what: string, read: () => Promise<T | undefined> | T | undefined) {
-  for (let poll = 0; poll < POLLS; poll++) {
-    const value = await read();
-    if (value !== undefined && value !== false) return value as Exclude<T, undefined>;
+  const end = performance.now() + WAIT_MS;
+  let unanswered: number | undefined;
+  while (performance.now() < end) {
+    try {
+      const value = await read();
+      if (value !== undefined && value !== false) return value as Exclude<T, undefined>;
+      unanswered = undefined;
+    } catch (error) {
+      if (!(error instanceof NoAnswer)) throw error;
+      unanswered ??= error.asked;
+      if (silenceSince(unanswered) > SILENCE_MS) {
+        throw new Error(`A page gave no answer for too long, waiting for ${what}.`, {
+          cause: error,
+        });
+      }
+    }
     await NodeTimersPromises.setTimeout(POLL_MS);
   }
   throw new Error(`Timed out waiting for ${what}.`);
@@ -83,20 +115,20 @@ async function attach(target: Target) {
     const message = JSON.parse(String(event.data));
     waiting.get(message.id)?.(message);
   });
-  // A page that navigates can drop a call without an answer.
   const send = (method: string, params: object = {}) => {
     const id = ++nextId;
+    const asked = performance.now();
     const answer = new Promise<any>((resolve, reject) => {
-      waiting.set(id, (message) =>
-        message.error
-          ? reject(new Error(`${method}: ${JSON.stringify(message.error)}`))
-          : resolve(message.result),
-      );
+      waiting.set(id, (message) => {
+        silenceSince(asked);
+        if (message.error) reject(new Error(`${method}: ${JSON.stringify(message.error)}`));
+        else resolve(message.result);
+      });
       socket.send(JSON.stringify({ id, method, params }));
     });
     const deadline = NodeTimersPromises.setTimeout(ANSWER_MS, undefined, { ref: false }).then(
       () => {
-        throw new Error(`${method}: no answer.`);
+        throw new NoAnswer(method, asked);
       },
     );
     return Promise.race([answer, deadline]);
@@ -378,10 +410,12 @@ try {
   await village.rightClick(row);
   await until("the agent's menu", () =>
     village.evaluate(`(() => {
+      // Asked again after a late click, it must not look for the menu that click closed.
+      if (window.markedImportant) return true;
       const item = [...document.querySelectorAll("[role=menuitem]")]
         .find((item) => item.textContent.trim() === "Mark important");
       item?.click();
-      return item !== undefined || undefined;
+      return (window.markedImportant = item !== undefined) || undefined;
     })()`),
   );
   await until("the mark in the Team list", () =>
@@ -747,6 +781,7 @@ try {
   NodeAssert.ok(decided() > before, "the app's own page reached the engine");
 
   for (const { output } of runs) NodeAssert.doesNotMatch(output, /[0-9a-f]{64}/i);
+  NodeAssert.ok(longestSilence <= SILENCE_MS, "no page was silent for too long");
   console.log("Desktop check passed.");
 } catch (error) {
   for (const { output } of runs) console.error(output.slice(-4_000));
@@ -758,6 +793,7 @@ try {
   }
   throw error;
 } finally {
+  console.log(`A page's longest silence: ${(longestSilence / 1_000).toFixed(1)} s.`);
   for (const socket of sockets) socket.close();
   for (const child of children.toReversed()) {
     await stop(child);
