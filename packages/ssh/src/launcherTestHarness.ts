@@ -284,6 +284,8 @@ if [ -n "$TEST_RELEASE_LOCKS_AT" ] && [ ! -e "$HOME/released-locks" ] && [ "$(ca
   touch "$HOME/released-locks"
 fi`,
     );
+    // The launcher's own deadlines must follow the test's clock too.
+    executable("date", `[ "$*" = +%s ]\necho $(($(cat "$HOME/clock") / 1000))`);
     executable(
       "nohup",
       `env | grep '^T3CODE_' >> "$HOME/inherited" || true
@@ -492,7 +494,9 @@ ${script}`,
       ownTree: fileTree(NodePath.join(home, OWN_HOME)),
       status: result.status,
       stderr: result.stderr,
-      output: result.status === 0 ? JSON.parse(result.stdout.trim()) : undefined,
+      // With closed output, the status is the closed end's.
+      output:
+        result.status === 0 && !options.outputClosed ? JSON.parse(result.stdout.trim()) : undefined,
       events: NodeFS.readFileSync(NodePath.join(home, "events"), "utf8").trim().split("\n"),
       now: Number(NodeFS.readFileSync(NodePath.join(home, "clock"), "utf8")),
       markerExists: NodeFS.existsSync(markerPath),
