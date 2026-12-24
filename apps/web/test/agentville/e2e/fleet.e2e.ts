@@ -17,6 +17,7 @@ import {
   fakePeers,
   IDS,
   openVillage,
+  reload,
   startedArgs,
   test,
   upstreamModule,
@@ -374,7 +375,7 @@ test.describe("restore after crash", () => {
     await expect(notice).toBeVisible();
     await exact(page, "Dismiss").click();
     await expect(notice).toHaveCount(0);
-    await page.reload();
+    await reload(page);
     await fleetButton(page).click();
     await expect(exact(page, "Restore after crash (5)")).toBeEnabled();
     await expect(page.getByText(/^Your Mac restarted/)).toHaveCount(0);

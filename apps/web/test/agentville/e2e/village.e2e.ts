@@ -6,7 +6,7 @@
 import type { Page } from "playwright/test";
 
 import type { SandboxEngine } from "../../../../../packages/agentville-engine/testing/sandbox.ts";
-import { api, claudeId, expect, openVillage, row, test } from "./fixtures.ts";
+import { api, claudeId, expect, openVillage, reload as reloadPage, row, test } from "./fixtures.ts";
 
 interface Box {
   readonly x: number;
@@ -43,7 +43,7 @@ async function open(page: Page, path = "/village") {
 }
 
 async function reload(page: Page) {
-  await page.reload();
+  await reloadPage(page);
   await expect.poll(async () => (await drawn(page)).length).toBeGreaterThan(0);
 }
 

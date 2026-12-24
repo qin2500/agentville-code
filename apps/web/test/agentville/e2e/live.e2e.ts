@@ -11,6 +11,7 @@ import {
   expect,
   IDS,
   openVillage,
+  reload,
   row,
   SECRET,
   test,
@@ -51,7 +52,7 @@ test("rename, role and hide are made in the page, kept by the engine and undone 
   await form.getByRole("button", { name: "Save" }).click();
   await expect(row(page, id)).toContainText("Renamed Solo");
   await expect.poll(saved(engine.dataDir)).toContain("Renamed Solo");
-  await page.reload();
+  await reload(page);
   await expect(row(page, id)).toContainText("Renamed Solo");
   await expect(row(page, id)).toHaveAttribute("data-role", "lead");
   await expect(row(page, id).locator("[data-av-override-dot]")).toHaveCount(1);

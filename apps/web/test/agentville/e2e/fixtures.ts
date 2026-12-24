@@ -106,10 +106,20 @@ export function api(page: Page) {
   };
 }
 
+/** A test server loads the app file by file: 5 s here, and a multiple of it on a busy machine. */
+const loaded = (page: Page) =>
+  expect(page.locator("[data-agent-id]").first()).toBeVisible({ timeout: 90_000 });
+
 /** Opens the village page and waits for the engine's agents to be listed. */
 export async function openVillage(page: Page, path = "/village") {
   await page.goto(path);
-  await expect(page.locator("[data-agent-id]").first()).toBeVisible({ timeout: 90_000 });
+  await loaded(page);
+}
+
+/** Loads the page again and waits as `openVillage` does; what a test checks keeps its own limit. */
+export async function reload(page: Page) {
+  await page.reload();
+  await loaded(page);
 }
 
 /** An agent's row in the Team panel. */
