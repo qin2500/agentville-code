@@ -43,8 +43,10 @@ const cards = () => page.getByRole("dialog").elements().length;
 /** The last message went out by itself: the next answer comes without it. */
 async function gone({ state }: ReturnType<typeof mockEngine>) {
   state.outbox = state.outbox.slice(0, 1);
-  await vi.advanceTimersByTimeAsync(AGENTS_VISIBLE_POLL_MS);
-  await until(() => cards() === 1);
+  // In small steps: what is timed after this starts when the message goes, not up to a poll later.
+  for (let waited = 0; cards() > 1 && waited <= AGENTS_VISIBLE_POLL_MS; waited += 20)
+    await passes(20);
+  expect(cards()).toBe(1);
 }
 
 describe("messages that wait for a decision", () => {
