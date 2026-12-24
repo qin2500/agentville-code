@@ -1,71 +1,28 @@
 /** The village's warnings and announcements, for someone on another page. */
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
-import { act, fakeTimers, render } from "../../../test/render";
-import { ToastProvider } from "../../components/ui/toast";
+import { engine, later, open, refusedBy, START } from "../../../test/agentville/engineNotices";
 import { replaySnapshot } from "../village/replay.fixture";
-import { EngineNotices } from "./EngineNotices";
 
-const START = Date.UTC(2030, 0, 1);
-
-/** An engine that answers with `state`, or not at all while `state.down`. */
-function engine() {
-  const timers = fakeTimers({ now: START });
-  localStorage.removeItem("va.autoswitch.seen");
-  localStorage.removeItem("agentville.fleet.nudge");
-  localStorage.removeItem("agentville.handoffs.told");
-  const state = {
-    down: false,
-    pause: { enabled: true, state: "idle", until: null as number | null, agents: [] as object[] },
-    autoSwitch: { enabled: true, last: null as object | null, blocked: null as object | null },
-    snapshot: {} as object,
-    handoffs: [] as object[],
+// First, because the store keeps the last answer: no engine has answered yet.
+it("an engine that waits says so before its first answer, another program on its port doesn't", async () => {
+  using state = engine();
+  state.down = "refuses";
+  state.status = {
+    engine: null,
+    health: "refused",
+    portHolder: { port: 5275, name: "python3", pid: 42 },
   };
-  const request = vi.spyOn(window, "fetch").mockImplementation(async (url) => {
-    if (state.down) return Response.json({ error: "Not running" }, { status: 503 });
-    const path = String(url).replace("/api/agentville/", "");
-    if (path === "agents") return Response.json({ ...replaySnapshot(), ...state.snapshot });
-    if (path === "handoffs") return Response.json({ handoffs: state.handoffs });
-    if (path === "usage-pause") return Response.json(state.pause);
-    if (path === "spend?minutes=60") {
-      const none = { input: 0, output: 0, cacheRead: 0, tokens: 0 };
-      const spend = {
-        minutes: 60,
-        step: 1,
-        catchingUp: false,
-        recent: [],
-        series: [],
-        last60: none,
-        day: none,
-        week: none,
-        codex: none,
-        dayCodex: none,
-        weekCodex: none,
-      };
-      return Response.json({ spend, projection: null, autoSwitch: state.autoSwitch });
-    }
-    throw new Error("Unexpected request " + path);
-  });
-  return Object.assign(state, {
-    [Symbol.dispose]() {
-      request.mockRestore();
-      timers[Symbol.dispose]();
-    },
-  });
-}
-
-/** The notices on a page other than the village, and a way to another one. */
-async function open() {
-  const screen = await render(
-    <ToastProvider>
-      <EngineNotices />
-    </ToastProvider>,
-  );
-  const go = (to: string) => act(() => screen.router!.navigate({ to }));
-  await go("/settings/general");
-  return { go, [Symbol.asyncDispose]: () => screen[Symbol.asyncDispose]() };
-}
-const later = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+  await using _screen = await open();
+  await later(60);
+  expect(page.getByText("Another program has port 5275", { exact: false }).elements()).toEqual([]);
+  state.status = refusedBy("locked", { pid: 99, owner: "agentville" });
+  await later(6);
+  await expect
+    .element(page.getByText("Another Agentville engine is already running (process 99)."))
+    .toBeVisible();
+  expect(page.getByText("The engine's own words", { exact: false }).elements()).toEqual([]);
+});
 
 it("[parity:F19] agents paused for lack of usage are named on every page but the village, until they resume", async () => {
   using state = engine();
@@ -131,14 +88,121 @@ it("an engine that stops answering is reported once, and not for a short restart
   await using _screen = await open();
   await later(3);
   const warning = page.getByText("Can't reach the Agentville engine. Retrying…");
-  state.down = true;
+  state.down = "refuses";
   await later(7);
   await expect.element(warning).not.toBeInTheDocument();
   await later(30);
   await expect.element(warning).toBeVisible();
-  state.down = false;
+  state.down = null;
   await later(60);
   await expect.element(warning).not.toBeInTheDocument();
+});
+
+it("says why the engine doesn't run, comes back for another reason and goes when it answers", async () => {
+  using state = engine();
+  await using _screen = await open();
+  await later(3);
+  state.down = "refuses";
+  state.status = {
+    engine: null,
+    health: "refused",
+    portHolder: { port: 5275, name: "python3", pid: 42 },
+  };
+  const taken = page.getByText("Another program has port 5275, which the Agentville engine needs.");
+  // Our own engine may still be starting.
+  await later(25);
+  expect(taken.elements()).toEqual([]);
+  await later(15);
+  await expect.element(taken).toBeVisible();
+  await expect
+    .element(page.getByText("Quit python3 (process 42). The engine then starts by itself."))
+    .toBeVisible();
+  await page.getByRole("button", { name: /close|dismiss/i }).click();
+  await later(35);
+  await expect.element(taken).not.toBeInTheDocument();
+  state.status = refusedBy("newer-data");
+  await later(6);
+  const newer = page.getByText("A newer version of Agentville wrote this data.");
+  await expect.element(newer).toBeVisible();
+  const seen = new Set<string>();
+  const watch = new MutationObserver(() => seen.add(document.body.textContent ?? ""));
+  watch.observe(document.body, { childList: true, characterData: true, subtree: true });
+  state.recover();
+  await later(6);
+  await expect.element(newer).not.toBeInTheDocument();
+  watch.disconnect();
+  expect([...seen].filter((text) => text.includes("Can't reach the Agentville engine"))).toEqual(
+    [],
+  );
+});
+
+/** What the page would take along through a reload now. */
+function leave() {
+  const KEY = "agentville.engine.outage";
+  window.dispatchEvent(new Event("pagehide"));
+  const kept = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
+  sessionStorage.removeItem(KEY);
+  return kept;
+}
+
+it.each(["never writes", "never ends"] as const)(
+  "names a program that takes the request and %s in time, until the engine answers",
+  async (down) => {
+    using state = engine();
+    await using _screen = await open();
+    await later(3);
+    state.down = down;
+    state.status = {
+      engine: null,
+      health: "down",
+      portHolder: { port: 5275, name: "python3", pid: 42 },
+    };
+    const reason = page.getByText("The program on port 5275 doesn't answer: python3 (process 42).");
+    await later(30);
+    expect(reason.elements()).toEqual([]);
+    await later(15);
+    await expect.element(reason).toBeVisible();
+    state.recover();
+    await later(10);
+    await expect.element(reason).not.toBeInTheDocument();
+    expect(leave()).toBeNull();
+  },
+);
+
+it("shows and keeps nothing while an engine takes its time, whatever our server could learn", async () => {
+  using state = engine();
+  await using _screen = await open();
+  await later(3);
+  const quiet = () => {
+    expect(document.body.textContent).not.toMatch(/engine|port 5275/i);
+    expect(leave()).toBeNull();
+  };
+  // Healthy; then so busy that it doesn't say so, and our server knows the process by its lock.
+  for (const health of ["ok", "down"]) {
+    state.down = "never writes";
+    state.status = { engine: null, health };
+    await later(28);
+    quiet();
+    state.answerLate();
+    await later(1);
+    quiet();
+  }
+});
+
+it("leaves behind what it knows of the outage when the page is reloaded, and nothing otherwise", async () => {
+  using state = engine();
+  await using _screen = await open();
+  await later(3);
+  expect(leave()).toBeNull();
+  state.down = "refuses";
+  await later(35);
+  const kept = leave();
+  expect(kept).toMatchObject({ answered: true, leftAt: vi.getMockedSystemTime()!.valueOf() });
+  expect(kept.failed).toBeGreaterThanOrEqual(4);
+  expect(kept.leftAt - kept.since).toBeGreaterThanOrEqual(30_000);
+  state.recover();
+  await later(6);
+  expect(leave()).toBeNull();
 });
 
 it("[parity:F16] the account notice is told once on another page and leads to the accounts", async () => {

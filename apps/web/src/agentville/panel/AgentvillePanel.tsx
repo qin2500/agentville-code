@@ -18,6 +18,7 @@ import { activateAgent, openInTerminalApp, switchOpenTerminal } from "../menu/ac
 import { selectAgent as writeSelected } from "../address";
 import { openAgentMenu } from "../menu/events";
 import { ModelsView } from "../models/ModelsView";
+import { useEngineProblem } from "../notices/engineProblem";
 import { openAgentNotice, useNoticeStore } from "../notify/noticeStore";
 import { openPlainPaneFromList } from "../panes/open";
 import { AgentTree } from "../tree/AgentTree";
@@ -156,6 +157,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   const Tab = view === "models" ? ModelsView : AgentTree;
   const snapshot = agentsState.snapshot;
   const offline = agentsState.error !== null;
+  const problem = useEngineProblem(offline);
   const loading = snapshot === null && !offline;
   const serverTime = snapshot?.serverTime ?? agentsState.updatedAt ?? 0;
 
@@ -749,7 +751,14 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
             className="row-start-1 flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-foreground"
           >
             <span>
-              {agentsState.updatedAt ? (
+              {problem && agentsState.updatedAt ? (
+                <>
+                  {problem.title} {problem.step}{" "}
+                  <T>
+                    Showing data from <Var>{clock(agentsState.updatedAt)}</Var>.
+                  </T>
+                </>
+              ) : agentsState.updatedAt ? (
                 <T>
                   Can&apos;t reach the Agentville engine. Showing data from{" "}
                   <Var>{clock(agentsState.updatedAt)}</Var>. Retrying…
@@ -1126,13 +1135,14 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
             </div>
           ) : !snapshot ? (
             <div className="grid gap-2 px-3 py-6 text-xs text-muted-foreground">
-              <b className="text-sm text-foreground">
-                <T>No data yet.</T>
-              </b>
+              <b className="text-sm text-foreground">{problem?.title ?? <T>No data yet.</T>}</b>
               <span>
-                <T>
-                  The Agentville engine isn&apos;t answering. This list fills in as soon as it does.
-                </T>
+                {problem?.step ?? (
+                  <T>
+                    The Agentville engine isn&apos;t answering. This list fills in as soon as it
+                    does.
+                  </T>
+                )}
               </span>
             </div>
           ) : rawAgents.length === 0 ? (

@@ -258,3 +258,25 @@ opened again. A terminal that is only on screen, or in a window without the focu
 - The page doesn't hold idle subagents and older settled chats. Those keep the engine's name if
   somebody chose it, and are "New thread" if not.
 - `snapshot.gateway` keeps the engine's names, because saving a route sends them back.
+
+## Why the engine doesn't run (2026-12-24)
+
+- The village, the list, the notice on other pages and the desktop app name the reason with one next step: another
+  program has the port, another engine is running, or the data is from a newer version. The text comes from the engine's
+  reason code, never from its own words. A code we don't know shows the plain "Can't reach the Agentville engine".
+- An engine can't report that its port is taken, because it would report it on that port. The server's `_status` looks up
+  who listens there (`process/portHolder.ts`): only while no engine answers, at most every 30 seconds, and only the
+  program's name and process id, for a signed-in page on this computer. A command line can hold keys, so it is never read.
+- The engine's lock says which process it is. So a busy or starting engine is never shown as another program.
+- Nobody sees a reason in the first half minute, because the engine may still be starting.
+- A program can hold a request without ever answering, and a browser opens only six connections to our server. Then not
+  even `_status` gets through. So while a read is open our server asks every 5 seconds who has the port, and gives the
+  read up once that is another program. An engine that is only slow gets its full time, and so does every write.
+- Someone without an engine may use that port for something else. On other pages this reason shows only after an engine has
+  answered once.
+- The desktop app tells each reason once, and again only after the engine has run in between.
+- After "Restart Engine" the app reloads the page. The page takes what it knew of the outage along, for half a minute at
+  most, so the wait and the reason don't begin again. If a silent program still has the port three probes later, the app
+  names it once, because the restart couldn't help.
+- A test's engine that waits for its port fails at once, with the engine's words. Tests take ports from below the range
+  that the system hands out by itself.

@@ -15,11 +15,16 @@ import {
   AGENTVILLE_HUMAN_ACTIONS,
   AGENTVILLE_HUMAN_HEADER,
 } from "@t3tools/shared/agentvilleHumanActions";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { lsofPortHolderCommand } from "@t3tools/shared/portHolder";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import {
@@ -57,6 +62,11 @@ interface FakeEngineOptions {
   readonly engineInfo?: unknown;
   readonly engineText?: string;
   readonly engineStatus?: number;
+  /** `/api/engine` never answers. */
+  readonly engineSilent?: boolean;
+  /** Everything else is answered only then. */
+  readonly answersAfter?: Promise<void>;
+  readonly onAsked?: () => void;
 }
 
 const startFakeEngine = (options: FakeEngineOptions = {}) =>
@@ -80,6 +90,8 @@ const startFakeEngine = (options: FakeEngineOptions = {}) =>
               const body = Buffer.concat(chunks).toString("utf8");
               seen.push({ method: req.method!, url: req.url!, headers: req.headers, body });
               if (req.url === "/api/engine") {
+                options.onAsked?.();
+                if (options.engineSilent) return;
                 if (options.engineText !== undefined) {
                   res.writeHead(options.engineStatus ?? 200, { "content-type": "text/html" });
                   res.end(options.engineText);
@@ -102,13 +114,17 @@ const startFakeEngine = (options: FakeEngineOptions = {}) =>
                 res.end("<p>artifact</p>");
                 return;
               }
-              res.writeHead(200, {
-                "content-type": "application/json",
-                "set-cookie": "engine=1",
-                "clear-site-data": '"*"',
-                "access-control-allow-origin": "*",
-              });
-              res.end(JSON.stringify({ ok: true, path: req.url }));
+              const answer = () => {
+                res.writeHead(200, {
+                  "content-type": "application/json",
+                  "set-cookie": "engine=1",
+                  "clear-site-data": '"*"',
+                  "access-control-allow-origin": "*",
+                });
+                res.end(JSON.stringify({ ok: true, path: req.url }));
+              };
+              if (options.answersAfter) void options.answersAfter.then(answer);
+              else answer();
             });
           });
           server.on("upgrade", (req, socket, head) => {
@@ -544,7 +560,7 @@ const uiEntriesWithoutReason = (source: string) => {
 
 it("sends X-Agentville-UI only from table entries that explain why", () => {
   const source = NodeFS.readFileSync(
-    NodePath.join(NodePath.dirname(new URL(import.meta.url).pathname), "AgentvilleProxy.ts"),
+    NodePath.join(import.meta.dirname, "AgentvilleProxy.ts"),
     "utf8",
   );
   const table = source.slice(
@@ -1390,6 +1406,12 @@ it.live(
         );
         expect(body.health, JSON.stringify(options)).toBe("refused");
         expect(body.engine === null, JSON.stringify(options)).toBe(!engine);
+        // Only another program is named: an engine says itself why it doesn't run.
+        expect(body.portHolder, JSON.stringify(options)).toEqual(
+          engine
+            ? undefined
+            : expect.objectContaining({ port: Number(new URL(fixture.engine.origin).port) }),
+        );
       }
     }),
 );
@@ -1410,8 +1432,235 @@ it.live("reports down and answers 503 when nothing listens, and never starts an 
   }),
 );
 
+it.live(
+  "asks who has the port only for a signed-in page without an engine, and not every time",
+  () =>
+    Effect.gen(function* () {
+      let asked = 0;
+      const portHolders = {
+        find: () => Effect.sync(() => ({ name: "python3", pid: 40 + ++asked })),
+        isEngine: () => Effect.succeed(false),
+      };
+      const engine = yield* makeFixture({ portHolders });
+      const reader = yield* engine.issue([AuthOrchestrationReadScope]);
+      yield* engine.send("/api/agentville/_status", { token: reader.token });
+      expect(asked).toBe(0);
+
+      const other = yield* makeFixture({ engineText: "<html>not agentville</html>", portHolders });
+      const refused = yield* other.send("/api/agentville/_status");
+      expect(refused.status).toBe(401);
+      expect(refused.body).not.toContain("python3");
+      expect(asked).toBe(0);
+
+      const session = yield* other.issue([AuthOrchestrationReadScope]);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const status = yield* other.send("/api/agentville/_status", { token: session.token });
+        expect(JSON.parse(status.body).portHolder).toEqual({
+          port: Number(new URL(other.engine.origin).port),
+          name: "python3",
+          pid: 41,
+        });
+      }
+      expect(asked).toBe(1);
+    }),
+);
+
+it.live("leaves the name out when the system doesn't say who has the port", () =>
+  Effect.gen(function* () {
+    const { engine, issue, send } = yield* makeFixture({
+      engineText: "<html>not agentville</html>",
+      portHolders: { find: () => Effect.succeed(null), isEngine: () => Effect.succeed(false) },
+    });
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    const status = yield* send("/api/agentville/_status", { token: session.token });
+    expect(JSON.parse(status.body).portHolder).toEqual({
+      port: Number(new URL(engine.origin).port),
+      name: null,
+      pid: null,
+    });
+  }),
+);
+
+const platform = HostProcess.Platform.defaultValue();
+/** Minimal Linux systems have no lsof, so nobody can tell there who has a port. */
+const canAskWho =
+  platform === "win32" || NodeFS.existsSync(lsofPortHolderCommand(platform, 1).command);
+
+it.live.skipIf(!canAskWho)("never takes the engine itself for another program", () =>
+  Effect.gen(function* () {
+    const engineDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "agentville-lock-"));
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => NodeFS.rmSync(engineDir, { recursive: true, force: true })),
+    );
+    // Listens, and is too busy to answer the way an engine does.
+    const { engine, issue, send } = yield* makeFixture({ engineText: "{}", engineDir });
+    const port = Number(new URL(engine.origin).port);
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    const status = send("/api/agentville/_status", { token: session.token });
+    NodeFS.writeFileSync(
+      NodePath.join(engineDir, "engine.lock"),
+      JSON.stringify({ pid: process.pid, owner: "agentville", port }),
+    );
+    expect(JSON.parse((yield* status).body)).toEqual({ engine: null, health: "refused" });
+    // The lock of an engine that is gone.
+    NodeFS.writeFileSync(
+      NodePath.join(engineDir, "engine.lock"),
+      JSON.stringify({ pid: process.pid + 1, owner: "agentville", port }),
+    );
+    expect(JSON.parse((yield* status).body).portHolder.pid).toBe(process.pid);
+  }),
+);
+
+/** What a program that never answers does once it has a request. */
+const SILENCES = {
+  "never writes": "",
+  "sends headers but never the end":
+    "c.write('HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: 1000\\r\\n\\r\\n')",
+};
+
+const silentProgram = (silence: keyof typeof SILENCES) =>
+  Effect.gen(function* () {
+    const program = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        NodeChildProcess.spawn(
+          process.execPath,
+          [
+            "-e",
+            `const s = require('node:net').createServer((c) => {
+              c.on('error', () => {});
+              c.once('data', () => { ${SILENCES[silence]} });
+            }).listen(0, '127.0.0.1', () => console.log(s.address().port))`,
+            "--",
+            "--api-key=not-for-the-page",
+          ],
+          { stdio: ["ignore", "pipe", "ignore"] },
+        ),
+      ),
+      (child) => Effect.sync(() => child.kill()),
+    );
+    const port = yield* Effect.promise(
+      () =>
+        new Promise<number>((resolve, reject) => {
+          program.stdout.once("data", (data: Buffer) => resolve(Number(data.toString())));
+          program.once("exit", (code) => reject(new Error(`The program ended with ${code}`)));
+        }),
+    );
+    return { pid: program.pid, port };
+  });
+
+for (const silence of ["never writes", "sends headers but never the end"] as const) {
+  it.live.skipIf(!canAskWho)(
+    `names a program on the port that ${silence}, and gives up a read`,
+    () =>
+      Effect.gen(function* () {
+        const { pid, port } = yield* silentProgram(silence);
+        const { issue, send } = yield* makeFixture({ engineUrl: `http://127.0.0.1:${port}` });
+        const session = yield* issue([AuthOrchestrationReadScope]);
+        const read = send("/api/agentville/agents", { token: session.token }).pipe(Effect.exit);
+        const [status, answer] = yield* Effect.all(
+          [send("/api/agentville/_status", { token: session.token }), read],
+          { concurrency: 2 },
+        );
+        expect(JSON.parse(status.body)).toEqual({
+          engine: null,
+          health: "down",
+          portHolder: { port, name: expect.any(String), pid },
+        });
+        // Not what the program has in its command line.
+        expect(status.body).not.toContain("not-for-the-page");
+        // Without headers we can still say it; after them only the broken connection does.
+
+        if (silence === "never writes") {
+          expect(Exit.isSuccess(answer) && answer.value.status).toBe(503);
+        } else expect(Exit.isFailure(answer)).toBe(true);
+      }),
+  );
+}
+
+const OTHER_PROGRAM = {
+  find: () => Effect.succeed({ pid: 42, name: "python3" }),
+  isEngine: () => Effect.succeed(false),
+};
+
+/** Resolves once somebody has asked `times` times. */
+function askedTimes(times: number) {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  let left = times;
+  return { promise, onAsked: () => void (--left === 0 && resolve()) };
+}
+
+it.live("gives an engine that is only slow its time, healthy or too busy to say so", () =>
+  Effect.gen(function* () {
+    const ask = Effect.fnUntraced(function* (options: Parameters<typeof makeFixture>[0]) {
+      // By the second question, the first has had its answer and hasn't ended the request.
+      const { promise, onAsked } = askedTimes(2);
+      const { issue, send } = yield* makeFixture({ ...options, answersAfter: promise, onAsked });
+      const session = yield* issue([AuthOrchestrationReadScope]);
+      return (yield* send("/api/agentville/agents", { token: session.token })).status;
+    });
+    const own = { ...OTHER_PROGRAM, isEngine: () => Effect.succeed(true) };
+    expect(
+      yield* Effect.all(
+        [ask({ portHolders: OTHER_PROGRAM }), ask({ portHolders: own, engineSilent: true })],
+        { concurrency: 2 },
+      ),
+    ).toEqual([200, 200]);
+  }),
+);
+
+it.live("asks a slow engine once a round, however many reads are open", () =>
+  Effect.gen(function* () {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const { engine, issue, send } = yield* makeFixture({
+      engineSilent: true,
+      answersAfter: promise,
+      // Comes 2 seconds after the question, so every other question of this round is there by then.
+      portHolders: {
+        ...OTHER_PROGRAM,
+        isEngine: () =>
+          Effect.sync(() => {
+            resolve();
+            return true;
+          }),
+      },
+    });
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    const read = send("/api/agentville/agents", { token: session.token });
+    const answers = yield* Effect.all([read, read, read, read, read], { concurrency: 5 });
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200]);
+    expect(engine.seen.filter(({ url }) => url === "/api/engine")).toHaveLength(1);
+  }),
+);
+
+it.live("never gives up a write, because the other side may have done it", () =>
+  Effect.gen(function* () {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const { engine, issue, send, port } = yield* makeFixture({
+      portHolders: OTHER_PROGRAM,
+      engineSilent: true,
+      answersAfter: promise,
+    });
+    const session = yield* issue(ALL_SCOPES);
+    const write = send("/api/agentville/notify/clear", {
+      method: "POST",
+      token: session.token,
+      headers: { origin: `http://127.0.0.1:${port}` },
+    });
+    // Two reads after another take longer than the write would be given.
+    const read = send("/api/agentville/agents", { token: session.token });
+    const reads = Effect.gen(function* () {
+      const given = [(yield* read).status, (yield* read).status];
+      resolve();
+      return given;
+    });
+    const [written, given] = yield* Effect.all([write, reads], { concurrency: 2 });
+    expect([written.status, given]).toEqual([200, [503, 503]]);
+    expect(engine.seen.filter(({ method }) => method === "POST")).toHaveLength(1);
+  }),
+);
+
 it("contains no code that could start or signal an engine process", () => {
-  const dir = NodePath.dirname(new URL(import.meta.url).pathname);
+  const dir = import.meta.dirname;
   const sources = NodeFS.readdirSync(dir).filter(
     (name) => name.endsWith(".ts") && !name.endsWith(".test.ts"),
   );

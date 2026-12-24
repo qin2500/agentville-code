@@ -1,6 +1,6 @@
 /**
  * The one poller of `/api/agents`. It runs only while something is subscribed: every 2 s while the
- * document is visible, every 15 s while hidden, doubling the wait after each failure up to 60 s.
+ * document is visible, every 15 s while hidden, and at most 5 s after a failure.
  * `subscribe` and `getState` fit React's `useSyncExternalStore`.
  */
 // oxlint-disable effecttsgo/global-date, effecttsgo/global-timers -- plain browser code, no Effect runtime.
@@ -10,7 +10,11 @@ import type { EngineClient } from "./client.ts";
 
 export const AGENTS_VISIBLE_POLL_MS = 2_000;
 export const AGENTS_HIDDEN_POLL_MS = 15_000;
-export const AGENTS_MAX_BACKOFF_MS = 60_000;
+/**
+ * An outgoing message can be held only on the card that shows it, by default for 15 s. So the page
+ * must be back soon after the engine, hidden or not. It is on this computer: a try costs nothing.
+ */
+export const AGENTS_MAX_BACKOFF_MS = 5_000;
 /** A request older than this is dropped, so one hung response can't stop the polling. */
 export const AGENTS_REQUEST_TIMEOUT_MS = 30_000;
 
@@ -31,6 +35,8 @@ export interface PollVisibility {
 export interface AgentsStore {
   readonly getState: () => AgentsState;
   readonly subscribe: (listener: () => void) => () => void;
+  /** Asks now instead of after the current wait, for someone who knows the engine is back. */
+  readonly refresh: () => void;
 }
 
 export interface AgentsStoreOptions {
@@ -63,8 +69,9 @@ export function createAgentsStore({
   let stopWatching: (() => void) | undefined;
 
   const delay = () => {
-    const base = visibility.isVisible() ? AGENTS_VISIBLE_POLL_MS : AGENTS_HIDDEN_POLL_MS;
-    return Math.min(base * 2 ** failures, AGENTS_MAX_BACKOFF_MS);
+    if (failures > 0)
+      return Math.min(AGENTS_VISIBLE_POLL_MS * 2 ** failures, AGENTS_MAX_BACKOFF_MS);
+    return visibility.isVisible() ? AGENTS_VISIBLE_POLL_MS : AGENTS_HIDDEN_POLL_MS;
   };
 
   const schedule = () => {
@@ -121,6 +128,9 @@ export function createAgentsStore({
 
   return {
     getState: () => state,
+    refresh: () => {
+      if (listeners.size > 0 && !inFlight) void poll();
+    },
     subscribe: (listener) => {
       // Wrapped so that the same function subscribed twice counts twice.
       const entry = () => listener();

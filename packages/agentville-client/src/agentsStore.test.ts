@@ -84,14 +84,26 @@ describe("agentsStore", () => {
     get.mockRejectedValue(error);
     await expectNextPollAfter(get, 2_000);
     expect(store.getState()).toMatchObject({ snapshot, error });
-    for (const ms of [4_000, 8_000, 16_000, 32_000, 60_000, 60_000]) {
-      await expectNextPollAfter(get, ms);
-    }
+    for (const ms of [4_000, 5_000, 5_000]) await expectNextPollAfter(get, ms);
     get.mockResolvedValue(snapshot);
-    await expectNextPollAfter(get, 60_000);
+    await expectNextPollAfter(get, 5_000);
     expect(store.getState().error).toBeNull();
     await expectNextPollAfter(get, 2_000);
   });
+
+  it.each([true, false])(
+    "is back at most 5 s after an engine that was away for 5 minutes (visible: %s)",
+    async (visible) => {
+      const { store, get } = setup({ visible });
+      get.mockRejectedValue(new Error("refused"));
+      store.subscribe(() => {});
+      await advance(5 * 60_000);
+      expect(store.getState()).toMatchObject({ snapshot: null, error: expect.any(Error) });
+      get.mockResolvedValue(snapshot);
+      await advance(5_000);
+      expect(store.getState()).toMatchObject({ snapshot, error: null });
+    },
+  );
 
   it("reports an error, and keeps the last fleet, when no agent can be read", async () => {
     const counts = {
@@ -120,6 +132,22 @@ describe("agentsStore", () => {
     await advance(2_000);
     expect(store.getState().snapshot).toBe(last);
     expect(String(store.getState().error)).toContain("None of the engine's agents could be read");
+  });
+
+  it("asks at once when told to, but not beside a running request or without a subscriber", async () => {
+    const { store, get } = setup();
+    store.refresh();
+    await advance(0);
+    expect(get).not.toHaveBeenCalled();
+    const stop = store.subscribe(() => {});
+    store.refresh();
+    await advance(0);
+    expect(get).toHaveBeenCalledTimes(1);
+    store.refresh();
+    await advance(0);
+    expect(get).toHaveBeenCalledTimes(2);
+    await expectNextPollAfter(get, 2_000);
+    stop();
   });
 
   it("stops when the last subscriber leaves, and starts again", async () => {

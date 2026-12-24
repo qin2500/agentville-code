@@ -26,6 +26,7 @@ import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
+import * as PortHolder from "../../process/portHolder.ts";
 import * as AgentvilleEngine from "../AgentvilleEngine.ts";
 import * as AgentvilleProxy from "../AgentvilleProxy.ts";
 import { type Call, type Scenario, type ScenarioOptions, startScenario } from "./engineHarness.ts";
@@ -65,6 +66,13 @@ const proxyCall = Effect.fn("proxyCall")(function* (engineUrl: string) {
       ),
       Layer.provideMerge(
         AgentvilleEngine.layerWithBaseUrl(engineUrl).pipe(Layer.provide(FetchHttpClient.layer)),
+      ),
+      // The scenarios' engine always runs, so nobody asks who has its port.
+      Layer.provide(
+        Layer.succeed(PortHolder.PortHolders, {
+          find: Effect.fn("PortHolders.find")(() => Effect.succeed(null)),
+          isEngine: Effect.fn("PortHolders.isEngine")(() => Effect.succeed(true)),
+        }),
       ),
       Layer.provideMerge(layerAuth),
       Layer.provide(layerConfig),

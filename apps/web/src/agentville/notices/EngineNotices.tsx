@@ -18,9 +18,11 @@ import { useSwitchAnnouncement } from "../usage/announce";
 import { banner } from "../usage/display";
 import { useReading } from "../usage/engine";
 import { villageStore } from "../village/store";
+import { useEngineProblem } from "./engineProblem";
+import { endOutage, noteOutage, outageBefore } from "./outage";
 
 /** Failed polls in a row, about half a minute: an engine that restarts is back before that. */
-const DOWN_AFTER = 4;
+const DOWN_AFTER = 7;
 
 interface Notice {
   /** A change of what is wrong changes the id, so a notice that was closed comes back for it. */
@@ -59,20 +61,30 @@ function Standing({ notice, hidden }: { notice: Notice; hidden: boolean }) {
   return null;
 }
 
-/** Whether an engine that has answered before stopped answering. */
+/**
+ * How often in a row the engine did not answer, and whether it had answered before. After a reload
+ * the count goes on with the first poll that fails again.
+ */
 function useEngineDown() {
-  const [failed, setFailed] = useState(0);
+  const [down, setDown] = useState({ failed: 0, answered: false });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- counts the failed polls of the engine store
-  useEffect(
-    () =>
-      villageStore.subscribe(() => {
-        const { error, snapshot } = villageStore.getState();
-        // Without a first answer there is nothing to miss: the village says how to set it up.
-        setFailed((count) => (error === null || !snapshot ? 0 : count + 1));
-      }),
-    [],
-  );
-  return failed >= DOWN_AFTER;
+  useEffect(() => {
+    let failed = 0;
+    const unsubscribe = villageStore.subscribe(() => {
+      const { error, snapshot } = villageStore.getState();
+      if (error === null) endOutage();
+      const before = outageBefore();
+      failed = error === null ? 0 : Math.max(failed, before.failed) + 1;
+      const next = { failed, answered: snapshot !== null || before.answered };
+      noteOutage(next);
+      setDown(next);
+    });
+    return () => {
+      unsubscribe();
+      noteOutage({ failed: 0 });
+    };
+  }, []);
+  return down;
 }
 
 export function EngineNotices() {
@@ -81,7 +93,8 @@ export function EngineNotices() {
   const navigate = useNavigate();
   // The village's own top bar and panel show the same.
   const hidden = useLocation({ select: ({ pathname }) => pathname.startsWith("/village") });
-  const down = useEngineDown();
+  const { failed, answered } = useEngineDown();
+  const problem = useEngineProblem(failed > 0);
   const nudge = useFleetNudge();
   const paused = banner(useReading("usage-pause", UsagePause, 30_000).data, m);
   const autoSwitch = useReading("spend?minutes=60", SpendReport, 15_000).data?.autoSwitch;
@@ -96,20 +109,26 @@ export function EngineNotices() {
   useAccountNoticeToast(accounts);
   useHandoffNotice();
 
-  if (down)
+  // A reason has already waited its half minute. Without a first answer there is nothing to miss,
+  // unless an engine itself says why it waits: the village says how to set one up.
+  if ((problem || failed >= DOWN_AFTER) && (answered || problem?.fromEngine)) {
+    const id = `down:${problem?.id ?? ""}`;
     // The rest is as old as its last answer.
     return (
       <Standing
+        key={id}
         hidden={hidden}
         notice={{
-          id: "down",
-          title: gt`Can't reach the Agentville engine. Retrying…`,
-          detail: gt`Agents, messages and accounts are out of date until it answers.`,
+          id,
+          title: problem?.title ?? gt`Can't reach the Agentville engine. Retrying…`,
+          detail:
+            problem?.step ?? gt`Agents, messages and accounts are out of date until it answers.`,
           action: gt`Village`,
           run: village,
         }}
       />
     );
+  }
   const notices: Notice[] = [];
   if (paused) notices.push({ id: "paused", title: paused, action: gt`Village`, run: village });
   if (nudge) notices.push({ id: nudge.id, title: nudge.text, action: gt`Village`, run: village });

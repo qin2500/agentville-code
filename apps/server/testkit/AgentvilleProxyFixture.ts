@@ -13,6 +13,7 @@ import {
   AuthTerminalReadScope,
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -30,6 +31,7 @@ import * as ServerEnvironment from "../src/environment/ServerEnvironment.ts";
 import * as ServerHttp from "../src/http.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 import * as ManagedPolicy from "../src/policy/ManagedPolicy.ts";
+import * as PortHolder from "../src/process/portHolder.ts";
 
 export const ALL_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
   AuthOrchestrationOperateScope,
@@ -57,6 +59,9 @@ export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
   options: {
     readonly humanSecret?: string;
     readonly config?: Partial<ServerConfig.ServerConfig["Service"]>;
+    /** Asks the system by default, with the engine's lock in `engineDir`. */
+    readonly portHolders?: PortHolder.PortHolders["Service"];
+    readonly engineDir?: string;
   } = {},
 ) {
   const services = yield* Layer.build(
@@ -73,6 +78,20 @@ export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
       ),
       Layer.provideMerge(
         AgentvilleEngine.layerWithBaseUrl(engineUrl).pipe(Layer.provide(FetchHttpClient.layer)),
+      ),
+      Layer.provide(
+        options.portHolders
+          ? Layer.succeed(PortHolder.PortHolders, options.portHolders)
+          : PortHolder.layer.pipe(
+              Layer.provide(NodeServices.layer),
+              // Never the engine folder of the person who runs the tests.
+              Layer.provide(
+                Layer.succeed(HostProcess.Environment, {
+                  ...process.env,
+                  AGENTVILLE_DATA_DIR: options.engineDir ?? "/no-engine-here",
+                }),
+              ),
+            ),
       ),
       Layer.provideMerge(layerAuth),
       Layer.provide(
@@ -134,6 +153,7 @@ export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
             (res) => {
               const chunks: Array<Buffer> = [];
               res.on("data", (chunk: Buffer) => chunks.push(chunk));
+              res.on("error", reject);
               res.on("end", () =>
                 resolve({
                   status: res.statusCode!,

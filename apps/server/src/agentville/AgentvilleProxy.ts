@@ -3,6 +3,7 @@
  * engine trusts its own Origin and `X-Agentville-UI: 1`, so this checks Origin itself, forwards
  * only content headers, and adds the UI header only on routes that opt in.
  */
+import type { EngineStatus } from "@t3tools/agentville-contracts";
 import {
   AuthPreviewOperateScope,
   AuthOrchestrationOperateScope,
@@ -29,7 +30,9 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
+import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
+import * as Stream from "effect/Stream";
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 
@@ -44,6 +47,7 @@ import { deriveAuthClientMetadata } from "../auth/utils.ts";
 import { upstreamWebSocketConstructor } from "../device/DeviceHubProxy.ts";
 import * as ServerConfig from "../config.ts";
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
+import * as PortHolder from "../process/portHolder.ts";
 import { requestUrl } from "../requestUrl.ts";
 import * as AgentvilleEngine from "./AgentvilleEngine.ts";
 import { AGENTVILLE_VIA, AGENTVILLE_VIA_HEADER, ARTIFACT_VIEW_PREFIX } from "./config.ts";
@@ -443,6 +447,16 @@ const engineSearch = (url: URL) => {
   return search.size > 0 ? `?${search.toString()}` : "";
 };
 
+/** An engine may need longer. So after this time we only ask who has its port, again and again. */
+const SLOW_READ = "5 seconds";
+/** All reads that are open share one answer, so they don't add to the work of a slow engine. */
+const SHARED_ANSWER = "2 seconds";
+
+class EnginePortTakenError extends Schema.TaggedError<EnginePortTakenError>()(
+  "EnginePortTakenError",
+  {},
+) {}
+
 const engineDown = () =>
   HttpServerResponse.jsonUnsafe(
     { error: "The Agentville engine is not running or did not answer.", health: "down" },
@@ -454,6 +468,7 @@ const proxyHttp = Effect.fn("AgentvilleProxy.proxyHttp")(function* (
   upstreamUrl: string,
   headers: Record<string, string>,
   contentSecurityPolicy: string,
+  portTaken: Effect.Effect<never, EnginePortTakenError>,
   timeout: Duration.Input = UPSTREAM_TIMEOUT,
 ) {
   const method = request.method;
@@ -461,9 +476,10 @@ const proxyHttp = Effect.fn("AgentvilleProxy.proxyHttp")(function* (
     return refuse(405, "Method not allowed");
   }
   const httpClient = HttpClient.withScope(yield* HttpClient.HttpClient);
+  const reads = method === "GET" || method === "HEAD";
   const upstreamRequest = HttpClientRequest.make(method)(upstreamUrl).pipe(
     HttpClientRequest.setHeaders(headers),
-    method === "GET" || method === "HEAD"
+    reads
       ? (self) => self
       : HttpClientRequest.bodyStream(request.stream, {
           contentType: request.headers["content-type"],
@@ -471,7 +487,11 @@ const proxyHttp = Effect.fn("AgentvilleProxy.proxyHttp")(function* (
   );
   const response = yield* httpClient
     .execute(upstreamRequest)
-    .pipe(Effect.timeout(timeout), Effect.option);
+    .pipe(
+      Effect.timeout(timeout),
+      reads ? Effect.raceFirst(portTaken) : (self) => self,
+      Effect.option,
+    );
   if (Option.isNone(response)) return engineDown();
   const responseHeaders: Record<string, string> = {};
   for (const [name, value] of Object.entries(response.value.headers)) {
@@ -481,7 +501,8 @@ const proxyHttp = Effect.fn("AgentvilleProxy.proxyHttp")(function* (
   responseHeaders["cache-control"] = "no-store";
   responseHeaders["x-content-type-options"] = "nosniff";
   responseHeaders["content-security-policy"] = contentSecurityPolicy;
-  return HttpServerResponse.stream(response.value.stream, {
+  const { stream } = response.value;
+  return HttpServerResponse.stream(reads ? Stream.interruptWhen(stream, portTaken) : stream, {
     status: response.value.status,
     headers: responseHeaders,
     ...(responseHeaders["content-type"] ? { contentType: responseHeaders["content-type"] } : {}),
@@ -546,6 +567,7 @@ const ARTIFACT_CSP = "sandbox allow-scripts";
 const makeProxyHandler = (
   routes: ReadonlyArray<EngineRoute>,
   humanSecretHash: Uint8Array | undefined,
+  portTaken: Effect.Effect<never, EnginePortTakenError>,
 ) => {
   const compiled = compileRoutes(routes);
   return Effect.gen(function* () {
@@ -594,7 +616,14 @@ const makeProxyHandler = (
     const headers = engineRequestHeaders(request, engine.baseUrl, match.route.ui === true);
     const upstreamUrl = `${engine.baseUrl}/api${enginePath}${engineSearch(url.value)}`;
     if (!upgrade) {
-      return yield* proxyHttp(request, upstreamUrl, headers, API_CSP, match.route.timeout);
+      return yield* proxyHttp(
+        request,
+        upstreamUrl,
+        headers,
+        API_CSP,
+        portTaken,
+        match.route.timeout,
+      );
     }
 
     // A revoked session closes its engine terminal too.
@@ -612,17 +641,55 @@ const makeProxyHandler = (
   });
 };
 
-const statusHandler = Effect.gen(function* () {
+/** Pages ask for the status every few seconds; the system is asked less often. */
+const PORT_HOLDER_TTL = "30 seconds";
+
+/** An engine can't say that its port is taken, because it would say so on that port. */
+const makeWithPortHolder = Effect.fnUntraced(function* (baseUrl: string) {
+  const port = Number(new URL(baseUrl).port || 80);
+  const { find, isEngine } = yield* PortHolder.PortHolders;
+  const findRarely = yield* Effect.cachedWithTTL(find(port), PORT_HOLDER_TTL);
+  return Effect.fnUntraced(function* (status: EngineStatus) {
+    if (status.engine !== null || status.health === "ok") return status;
+    const holder = yield* findRarely;
+    if (holder === null && status.health === "down") return status;
+    // Our own engine, starting or too busy to answer, is not another program.
+    if (yield* isEngine(port, holder)) return status;
+    return {
+      ...status,
+      portHolder: { port, name: holder?.name ?? null, pid: holder?.pid ?? null },
+    } satisfies EngineStatus;
+  });
+});
+
+/**
+ * Fails once another program is known to have the engine's port. Such a program can hold a request
+ * for ever, and a browser opens only six connections to us: then not even `_status` gets through.
+ */
+const untilPortTaken = Effect.fn("AgentvilleProxy.untilPortTaken")(function* (
+  status: Effect.Effect<EngineStatus>,
+) {
+  while (true) {
+    yield* Effect.sleep(SLOW_READ);
+    if ((yield* status).portHolder) return yield* new EnginePortTakenError();
+  }
+});
+
+const statusHandler = Effect.fn("agentville.status")(function* (
+  withPortHolder: (status: EngineStatus) => Effect.Effect<EngineStatus>,
+) {
   const request = yield* HttpServerRequest.HttpServerRequest;
   if (!isLocalClientRequest(request)) return refuseRemote();
   const session = yield* authenticateLocal(AuthOrchestrationReadScope);
   if (Option.isNone(session)) return refuseRemote();
   const engine = yield* AgentvilleEngine.AgentvilleEngine;
-  const status = yield* engine.status;
+  const status = yield* withPortHolder(yield* engine.status);
   return HttpServerResponse.jsonUnsafe(status, { headers: { "cache-control": "no-store" } });
 });
 
-const artifactHandler = Effect.gen(function* () {
+const artifactHandler = Effect.fnUntraced(function* (
+  portTaken: Effect.Effect<never, EnginePortTakenError>,
+) {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const url = requestUrl(request);
   if (Option.isNone(url) || !url.value.pathname.startsWith(`${ARTIFACT_VIEW_PREFIX}/`)) {
@@ -643,6 +710,7 @@ const artifactHandler = Effect.gen(function* () {
     upstreamUrl,
     engineRequestHeaders(request, engine.baseUrl, false),
     ARTIFACT_CSP,
+    portTaken,
   );
 });
 
@@ -660,14 +728,18 @@ export const routesLayer = Layer.unwrap(
         Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine),
         Effect.provideService(HttpClient.HttpClient, httpClient),
       );
+    const withPortHolder = yield* makeWithPortHolder(engine.baseUrl);
+    const portTaken = untilPortTaken(
+      yield* Effect.cachedWithTTL(Effect.flatMap(engine.status, withPortHolder), SHARED_ANSWER),
+    );
     return Layer.mergeAll(
-      HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler)),
+      HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler(withPortHolder))),
       HttpRouter.add(
         "*",
         `${AGENTVILLE_ROUTE_PREFIX}/*`,
-        withEngine(makeProxyHandler(ENGINE_ROUTES, desktopHumanSecretHash)),
+        withEngine(makeProxyHandler(ENGINE_ROUTES, desktopHumanSecretHash, portTaken)),
       ),
-      HttpRouter.add("*", `${ARTIFACT_VIEW_PREFIX}/*`, withEngine(artifactHandler)),
+      HttpRouter.add("*", `${ARTIFACT_VIEW_PREFIX}/*`, withEngine(artifactHandler(portTaken))),
     );
   }),
   // Not the server's fetch: that gives up after 5 minutes without an answer, whatever `timeout`
