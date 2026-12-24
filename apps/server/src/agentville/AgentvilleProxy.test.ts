@@ -586,10 +586,28 @@ it("sends X-Agentville-UI only from table entries that explain why", () => {
   ]);
 });
 
-it("waits out a restore, which restarts jobs one at a time", () => {
+it("waits longer than the engine does on every route that may outlast the default", () => {
+  // Each engine wait is written beside its entry in ENGINE_ROUTES.
   expect(
-    AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.timeout).map((entry) => entry.path),
-  ).toEqual(["/restore/run"]);
+    AgentvilleProxy.ENGINE_ROUTES.filter((entry) => entry.timeout)
+      .map((entry) => `${entry.method} ${entry.path} ${String(entry.timeout)}`)
+      .sort(),
+  ).toEqual([
+    "GET /accounts/usage 2 minutes",
+    "POST /account/switch 15 minutes",
+    "POST /accounts/add/finish 1 minute",
+    "POST /accounts/capture 1 minute",
+    "POST /accounts/free-reset 3 minutes",
+    "POST /act/run 2 minutes",
+    "POST /agents/:id/bypass 6 minutes",
+    "POST /gateway/outbox/decide 1 minute",
+    "POST /gateway/route/decide 5 minutes",
+    "POST /handoffs/:id/undo 15 minutes",
+    "POST /pick-folder 11 minutes",
+    "POST /restore/run 15 minutes",
+    "POST /vpn/enabled 1 minute",
+    "POST /vpn/setup 1 minute",
+  ]);
 });
 
 it("rejects a table entry that changes state with a read scope", () => {
