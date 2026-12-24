@@ -37,7 +37,7 @@ If `avcode` reports a server is already running, connect with `avcode pair` or p
 
 ### The `avcode` command in the desktop app
 
-The desktop app bundles `avcode` and sets it up on first launch (manage anytime under **Settings → About → t3 command**). Use **Add to PATH** if needed, then open a new terminal.
+The desktop app bundles `avcode` and sets it up on first launch (manage anytime under **Settings → About → avcode command**). Use **Add to PATH** if needed, then open a new terminal.
 
 - **Open a folder in the running desktop app**: Run `avcode app` (or `avcode app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar.
 

@@ -26,6 +26,13 @@ interface Node {
 const isNode = (value: unknown): value is Node =>
   typeof value === "object" && value !== null && typeof (value as Node).type === "string";
 
+/** GT's `context`, which nobody but a translator reads. */
+const isTranslatorNote = (node: Node): boolean => {
+  const name =
+    node.type === "Property" ? node.key : node.type === "JSXAttribute" ? node.name : undefined;
+  return isNode(name) && /^\$?context$/u.test(String(name.name ?? name.value));
+};
+
 /** Every string and template of a module, with our names' constants written out. */
 function textsOf(file: string, code: string): ReadonlyArray<string> {
   const texts: string[] = [];
@@ -38,7 +45,7 @@ function textsOf(file: string, code: string): ReadonlyArray<string> {
   };
   const visit = (value: unknown): void => {
     if (Array.isArray(value)) return value.forEach(visit);
-    if (!isNode(value)) return;
+    if (!isNode(value) || isTranslatorNote(value)) return;
     if (value.type === "Literal" && typeof value.value === "string") texts.push(value.value);
     if (value.type === "JSXText") texts.push(value.value as string);
     if (value.type === "TemplateLiteral") {
@@ -73,36 +80,41 @@ const rename = (code: string, file: string): string => {
 const upstreamLines = (texts: ReadonlyArray<string>) =>
   texts.flatMap((text) => text.split("\n")).filter((line) => /\bT3 Code\b/u.test(line));
 
-const shipped = NodeChildProcess.spawnSync(
-  "git",
-  [
-    "grep",
-    "--untracked",
-    "-lE",
-    "T3 Code|UPSTREAM_(PRODUCT|CLI)_NAME",
-    "--",
-    "apps/web/src/*.ts",
-    "apps/web/src/*.tsx",
-    "apps/desktop/src/*.ts",
-    "packages/*/src/*.ts",
-    "packages/*/src/*.tsx",
-    ":!packages/agentville-engine",
-    ":!*.test.ts",
-    ":!*.test.tsx",
-    // The phrase table itself, which the step leaves alone.
-    ":!packages/shared/src/agentvilleBrand*.ts",
-  ],
-  { cwd: REPO, encoding: "utf8" },
-).stdout.split("\n");
+/** Files that match `pattern`, without tests, the engine and the step's own phrase table. */
+const filesWith = (pattern: string, ...paths: ReadonlyArray<string>): ReadonlyArray<string> =>
+  NodeChildProcess.spawnSync(
+    "git",
+    [
+      "grep",
+      "--untracked",
+      "-lE",
+      pattern,
+      "--",
+      ...paths,
+      ":!packages/agentville-engine",
+      ":!*.test.ts",
+      ":!*.test.tsx",
+      ":!packages/shared/src/agentvilleBrand*.ts",
+    ],
+    { cwd: REPO, encoding: "utf8" },
+  )
+    .stdout.split("\n")
+    .filter((file) => file !== "");
+
+const RENAMED_SOURCES = [
+  "apps/web/src/*.ts",
+  "apps/web/src/*.tsx",
+  "apps/desktop/src/*.ts",
+  "packages/*/src/*.ts",
+  "packages/*/src/*.tsx",
+];
+
+const shipped = filesWith("T3 Code|UPSTREAM_(PRODUCT|CLI)_NAME", ...RENAMED_SOURCES);
 
 describe("the renaming step of the build", () => {
   it("keeps T3 Code's name wherever a text takes it from the constant", () => {
     const uses = shipped.filter((file) =>
-      file === ""
-        ? false
-        : /UPSTREAM_(?:PRODUCT|CLI)_NAME/u.test(
-            NodeFS.readFileSync(NodePath.join(REPO, file), "utf8"),
-          ),
+      /UPSTREAM_(?:PRODUCT|CLI)_NAME/u.test(NodeFS.readFileSync(NodePath.join(REPO, file), "utf8")),
     );
     expect(uses.length).toBeGreaterThan(1);
     for (const file of uses) {
@@ -112,21 +124,18 @@ describe("the renaming step of the build", () => {
   });
 
   it("leaves no text that names our app where T3 Code is meant", () => {
-    const wrong = shipped
-      .filter((file) => file !== "")
-      .flatMap((file) => {
-        const code = NodeFS.readFileSync(NodePath.join(REPO, file), "utf8");
-        const before = textsOf(file, code).flatMap((text) => text.split("\n"));
-        const after = textsOf(file, rename(code, file)).flatMap((text) => text.split("\n"));
-        return before.flatMap((line, index) => {
-          const namesBoth = line.includes(Identity.AGENTVILLE_CODE_PRODUCT_NAME);
-          // "…an older build or from T3 Code": the other app, without our name beside it.
-          const namesOther = /\bor (?:from )?T3 Code\b/u.test(line);
-          const lost =
-            /\bT3 Code\b/u.test(line) && !/\bT3 Code\b/u.test(after[index] ?? "") ? 1 : 0;
-          return (namesBoth || namesOther) && lost ? [`${file}: ${after[index]}`] : [];
-        });
+    const wrong = shipped.flatMap((file) => {
+      const code = NodeFS.readFileSync(NodePath.join(REPO, file), "utf8");
+      const before = textsOf(file, code).flatMap((text) => text.split("\n"));
+      const after = textsOf(file, rename(code, file)).flatMap((text) => text.split("\n"));
+      return before.flatMap((line, index) => {
+        const namesBoth = line.includes(Identity.AGENTVILLE_CODE_PRODUCT_NAME);
+        // "…an older build or from T3 Code": the other app, without our name beside it.
+        const namesOther = /\bor (?:from )?T3 Code\b/u.test(line);
+        const lost = /\bT3 Code\b/u.test(line) && !/\bT3 Code\b/u.test(after[index] ?? "") ? 1 : 0;
+        return (namesBoth || namesOther) && lost ? [`${file}: ${after[index]}`] : [];
       });
+    });
     expect(wrong, "Write T3 Code's name there as ${UPSTREAM_PRODUCT_NAME}.").toEqual([]);
   });
 
@@ -151,5 +160,110 @@ describe("the renaming step of the build", () => {
     } finally {
       NodeFS.rmSync(directory, { recursive: true, force: true });
     }
+  });
+});
+
+/** Reports go nowhere yet (AGENTVILLE_CODE_REPORT_REPO is null), so nobody reads these. */
+const REPORTS_ARE_OFF = [
+  "apps/server/src/cli/feedback.ts",
+  "apps/server/src/feedback/FeedbackReport.ts",
+  "apps/server/src/mcp/toolkits/feedback/tools.ts",
+  "apps/server/src/triage/triagePrompt.ts",
+];
+
+const INSTALLERS =
+  /(?:\b(?:npx|pnpx|bunx|uvx|pipx|(?:pnpm|yarn|npm) (?:dlx|exec)|(?:npm|pnpm|yarn|bun) (?:i|x|install|add|update|upgrade)|(?:brew|winget|scoop|choco|flatpak|snap|dnf|apt|apt-get|cargo|pip3?) (?:re)?(?:install|upgrade|add)|(?:pacman|yay|paru) -S\w*|(?:docker|podman) (?:run|pull)|curl|wget|iwr|irm|Invoke-WebRequest))\b.*/gu;
+/** `t3` on npm and t3.codes are T3 Code's, and nobody has published an `avcode`. */
+const NOT_OURS =
+  /(?<![\w/.-])(?:t3|t3code|avcode|agentville(?:-code)?)(?:@|(?=[\s`'"]|$))|\bt3\.codes\b/u;
+const DOWNLOADS =
+  /t3\.codes\/(?:install|download)|pingdotgg\/t3code\/(?:releases|archive)|npmjs\.(?:org|com)\/(?:package\/)?t3\b|(?:ghcr\.io|docker\.io|hub\.docker\.com\/r)\/(?:pingdotgg|t3)/u;
+
+const ALLOWED: ReadonlyArray<string> = [
+  // Stops T3 Code's own service, in a message that says so.
+  `apps/desktop/src/backend/DesktopHomeOwner.ts: t3 service uninstall --base-dir "…"`,
+  // The name another agent gives our MCP server.
+  "docs/user/outside-agents.md: codex mcp add t3 --url https://<environment-address>/mcp",
+  // Refuses while we publish nothing (npmRelease.test.ts).
+  "apps/server/src/cloud/npmRelease.ts: https://registry.npmjs.org/t3/…",
+];
+
+interface Shown {
+  readonly file: string;
+  readonly line: string;
+}
+
+/** What a person can read: the sources as the build ships them, the catalogs and the guides. */
+function shownTexts(): ReadonlyArray<Shown> {
+  const read = (file: string) => NodeFS.readFileSync(NodePath.join(REPO, file), "utf8");
+  const lines = (file: string, texts: ReadonlyArray<string>): ReadonlyArray<Shown> =>
+    [...new Set(texts.flatMap((text) => text.split("\n")))].map((line) => ({ file, line }));
+  const catalogText = (value: unknown): string =>
+    typeof value === "string"
+      ? value
+      : typeof value === "object" && value !== null
+        ? Object.values(value).map(catalogText).join("")
+        : "";
+  // Only these can break a rule below, and parsing every source would take minutes.
+  const candidate = "t3|avcode|agentville";
+  const catalogs = ["web", "desktop"].flatMap((app) =>
+    NodeFS.readdirSync(NodePath.join(REPO, `apps/${app}/src/i18n/translations`)).map(
+      (name) => `apps/${app}/src/i18n/translations/${name}`,
+    ),
+  );
+  return [
+    ...filesWith(candidate, ...RENAMED_SOURCES).flatMap((file) =>
+      lines(file, textsOf(file, rename(read(file), file))),
+    ),
+    // The build doesn't rename the server.
+    ...filesWith(candidate, "apps/server/src/*.ts").flatMap((file) =>
+      lines(file, textsOf(file, read(file))),
+    ),
+    ...catalogs.flatMap((file) => {
+      const brand = file.endsWith("/en.json") ? Brand.brandCopy : Brand.brandTranslatedText;
+      const catalog = JSON.parse(read(file)) as Record<string, unknown>;
+      return lines(
+        file,
+        Object.values(catalog).map((value) => catalogText(Brand.brandMessageValue(value, brand))),
+      );
+    }),
+    ...["README.md", ...filesWith(candidate, "docs/user/*.md")].flatMap((file) =>
+      lines(file, [read(file)]),
+    ),
+  ].filter(({ file }) => !REPORTS_ARE_OFF.includes(file));
+}
+
+describe("what a person can read", () => {
+  const texts = shownTexts();
+  const wrong = (test: (line: string) => boolean) =>
+    texts
+      .filter(({ line }) => test(line))
+      .map(({ file, line }) => `${file}: ${line.trim()}`)
+      .filter((found) => !ALLOWED.includes(found));
+  /** "T3 Code's `~/.t3`", said beside our own name, is about T3 Code. */
+  const comparesBoth = (line: string) =>
+    /\bT3 Code\b/u.test(line) && /agentville[- ]code/iu.test(line);
+
+  it("tells nobody to run T3 Code's command or to look in its folder", () => {
+    expect(
+      wrong(
+        (line) =>
+          !comparesBoth(line) &&
+          (line.includes("~/.t3") ||
+            Brand.AGENTVILLE_CLI_BRAND_RULES.some((rule) => line.search(rule.find) !== -1)),
+      ),
+      "Our command is avcode and our folder ~/.agentville-code.",
+    ).toEqual([]);
+  });
+
+  it("tells nobody to fetch a package or a download that isn't ours", () => {
+    expect(
+      wrong(
+        (line) =>
+          DOWNLOADS.test(line) ||
+          [...line.matchAll(INSTALLERS)].some(([command]) => NOT_OURS.test(command)),
+      ),
+      "Name the installed command instead: T3 Code owns `t3` on npm, and we publish nothing.",
+    ).toEqual([]);
   });
 });
