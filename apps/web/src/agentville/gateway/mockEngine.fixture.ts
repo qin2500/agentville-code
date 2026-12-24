@@ -6,7 +6,12 @@ export const START = Date.UTC(2030, 0, 1);
 
 // The engine here is a mocked fetch, so these prove the page's half of the pause; the e2e suite
 // (test/agentville/e2e/gateway.e2e.ts) proves the rest.
-export function mockEngine(mail: { outbox?: object[]; awaiting?: object[] }, pauseStatus = 200) {
+export function mockEngine(
+  mail: { outbox?: object[]; awaiting?: object[] },
+  pauseStatus = 200,
+  /** What other routes answer, and what else `agents` does. */
+  others: Readonly<Record<string, object>> = {},
+) {
   const timers = fakeTimers({ now: START });
   const pauses: { ids: string[]; paused: boolean }[] = [];
   /** What was decided, as "approve first". */
@@ -26,12 +31,14 @@ export function mockEngine(mail: { outbox?: object[]; awaiting?: object[] }, pau
         ],
         ...state,
       };
-      return Response.json({ ...replaySnapshot(), gateway });
+      return Response.json({ ...replaySnapshot(), ...others.agents, gateway });
     }
     if (path === "gateway/outbox/pause") {
       pauses.push(JSON.parse(String(init?.body)));
       return Response.json({ ok: pauseStatus === 200 }, { status: pauseStatus });
     }
+    const other = others[path];
+    if (other) return Response.json(other);
     const { id, key, decision } = JSON.parse(String(init?.body ?? "{}"));
     if (path === "gateway/outbox/hold") {
       decisions.push("hold " + id);

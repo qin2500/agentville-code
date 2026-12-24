@@ -154,6 +154,23 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
   liability (`DesktopFrontendPages.ts`). Those terms don't cover this fork. We need our own text, or none,
   first.
 
+## The message card keeps clear of dialogs (2026-12-24)
+
+- It draws over dialogs, and at the app's start size "Approve and send" lay on the right part of
+  "Switch to …". So it takes the first corner where it covers no button or field of an open dialog:
+  lower right, lower left, upper right, upper left (`gateway/corners.ts`). A control further down a
+  list counts too, wherever scrolling can bring it.
+- With no such corner it folds: per message the title, the subject, two lines of text and the
+  countdown, with Hold, and one Show for all of them. It is 192 px wide then, which fits beside a
+  dialog in a window of 900 px, and its buttons are on the side of the window's edge. Where even that
+  covers something, it takes the corner that covers least, and no button of it lies over a control as
+  long as there is such a corner.
+- It moves when a dialog opens or closes or the window changes size. When the content of a dialog or
+  the card changes, it moves only if it covers a control now.
+- It never moves under the pointer, while a key is held down on it or while somebody types in it. A
+  move leaves the focus alone, and its buttons count as new, so the half second below applies.
+- Show opens all of it, whatever that covers, until a dialog opens or closes.
+
 ## A click only counts on the button it was meant for (2026-12-24)
 
 - A button that sends, decides, restarts, stops or removes something is wrapped in `Deliberate`
