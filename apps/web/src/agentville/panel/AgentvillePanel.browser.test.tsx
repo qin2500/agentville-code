@@ -229,6 +229,18 @@ const cutProjects = (root: Element) =>
     .filter((name) => name.scrollWidth > name.clientWidth)
     .map((name) => name.textContent);
 
+/** Everything in the docked panel that doesn't fit its width. */
+const misfits = (panel: Element) => ({
+  counts: cutCounts(panel),
+  projects: cutProjects(panel),
+  sideways: [...panel.querySelectorAll('#list, [role="tree"]')]
+    .filter((scroller) => scroller.scrollWidth > scroller.clientWidth)
+    .map(
+      (scroller) => `${scroller.id || "tree"}: ${scroller.scrollWidth} > ${scroller.clientWidth}`,
+    ),
+});
+const NOTHING = { counts: [], projects: [], sideways: [] };
+
 /** How many lines a heading's name and total take, without its counts. */
 function headingLines(heading: Element) {
   const words = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
@@ -537,9 +549,9 @@ describe("AgentvillePanel and TopbarCounters", () => {
     await vi.waitFor(() => expect(tooltip()).toBe("DB Lead"));
   });
 
-  it.each([220, 254, 320, 360])(
-    "finding V40: a list of %i px cuts off no count, with every state in three digits",
-    async (width) => {
+  it.each([220, 246, 254, 320, 360].flatMap((width) => [13, 101].map((n) => [width, n] as const)))(
+    "finding V40: a list of %i px cuts off no count and never scrolls sideways, with %i agents in every state",
+    async (width, n) => {
       // The village keeps its 260 px, and the list gets the rest. A wider list is set by hand.
       await page.viewport(width > 320 ? 1500 : width + 260, 900);
       resetPanelState("docked");
@@ -551,9 +563,9 @@ describe("AgentvillePanel and TopbarCounters", () => {
         building: { bucket: "building" },
         resting: { bucket: "resting" },
       };
-      const hundreds = (role: Agent["role"], parentId: string | null) =>
+      const crowd = (role: Agent["role"], parentId: string | null) =>
         Object.entries(states).flatMap(([state, agent]) =>
-          Array.from({ length: 101 }, (_, i) =>
+          Array.from({ length: n }, (_, i) =>
             makeAgent({ ...agent, id: `${role}-${state}-${i}`, role, parentId }),
           ),
         );
@@ -567,8 +579,8 @@ describe("AgentvillePanel and TopbarCounters", () => {
             parentId: chain[level - 1] ?? null,
           }),
         ),
-        ...hundreds("sub", "level-6"),
-        ...hundreds("solo", null),
+        ...crowd("sub", "level-6"),
+        ...crowd("solo", null),
       ];
       const store = createMockAgentsStore({
         snapshot: makeSnapshot(agents),
@@ -585,23 +597,24 @@ describe("AgentvillePanel and TopbarCounters", () => {
       const list = panel.querySelector("#list")!;
       await vi.waitFor(() => expect(panel.getBoundingClientRect().width).toBe(width));
 
-      const all = [101, 101, 101, 101, 101];
-      const crowns = [101, 101, 101, 108, 101];
-      expect(counts(list)).toEqual([crowns, [101, 101, 101, 107, 101], all]);
-      expect(cutCounts(list)).toEqual([]);
+      const all = [n, n, n, n, n];
+      const crowns = [n, n, n, n + 7, n];
+      expect(counts(list)).toEqual([crowns, [n, n, n, n + 6, n], all]);
+      expect(misfits(panel)).toEqual(NOTHING);
       const headings = [...list.querySelectorAll("h2")];
       expect(headings.map((heading) => heading.textContent)).toEqual([
         expect.stringMatching(/^Crowns · 1/),
-        expect.stringMatching(/Solo · 505/),
+        expect.stringContaining(`Solo · ${5 * n}`),
       ]);
       expect(headings.map(headingLines)).toEqual([1, 1]);
 
       // The further down a folded team is, the less room it has for its counts.
-      for (const [level, id] of chain.slice(0, -1).entries()) {
+      for (const [level, id] of chain.entries()) {
         list.querySelector<HTMLElement>(`[data-av-chev][data-id="${id}"]`)!.click();
-        const folded = [101, 101, 101, 106 - level, 101];
-        await vi.waitFor(() => expect(counts(list)).toEqual([crowns, folded, all]));
-        expect(cutCounts(list), `a folded team ${level + 1} levels down`).toEqual([]);
+        // The last one shows the crowd itself, with no team left to fold.
+        const folded = id === chain.at(-1) ? [] : [[n, n, n, n + 5 - level, n]];
+        await vi.waitFor(() => expect(counts(list)).toEqual([crowns, ...folded, all]));
+        expect(misfits(panel), `open ${level + 1} levels down`).toEqual(NOTHING);
       }
       // Yet every level goes in from the one above, the first three as far as ever from 320 px up.
       const lefts = chain.map(
@@ -613,14 +626,12 @@ describe("AgentvillePanel and TopbarCounters", () => {
       );
 
       await screen.getByRole("button", { name: "Tree", exact: true }).click();
-      await vi.waitFor(() => expect(counts(panel)).toEqual([[101, 101, 101, 108]]));
-      expect(cutCounts(panel)).toEqual([]);
-      expect(cutProjects(panel)).toEqual([]);
-      // With the team folded, Solo comes into view. Its counts stand beside "+101 resting".
+      await vi.waitFor(() => expect(counts(panel)).toEqual([[n, n, n, n + 7]]));
+      expect(misfits(panel)).toEqual(NOTHING);
+      // With the team folded, Solo comes into view. Its counts stand beside its resting ones.
       panel.querySelector<HTMLElement>('[data-agent-id="boss"] button')!.click();
-      await vi.waitFor(() => expect(counts(panel)).toContainEqual([101, 101, 101, 101]));
-      expect(cutCounts(panel)).toEqual([]);
-      expect(cutProjects(panel)).toEqual([]);
+      await vi.waitFor(() => expect(counts(panel)).toContainEqual([n, n, n, n]));
+      expect(misfits(panel)).toEqual(NOTHING);
     },
   );
 
