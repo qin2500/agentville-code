@@ -74,12 +74,3 @@ Update T3 Code on the host machine ([Updating T3 Code](./updating.md)).
 | HTTP 408, 429, or 5xx                            | Temporary—wait a few minutes for automatic retry.                                                                             |
 
 After fixing a permanent error, restart the host (`t3 service restart` or restart `t3 serve`). If T3 Code stops when SSH disconnects, see [background-service troubleshooting](./background-service.md#troubleshooting).
-
-## Report a problem
-
-Open an issue on [GitHub](https://github.com/pingdotgg/t3code/issues) with:
-
-- **Copy diagnostics** from the environment's **Details**
-- Output of `t3 connect status` on the host
-- Trace ID (if shown)
-- `~/.t3/userdata/logs/relay-client.ndjson` (tunnel tokens are already stripped)

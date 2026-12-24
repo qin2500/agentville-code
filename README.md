@@ -22,3 +22,4 @@ There are no numbered releases yet. After an update from an earlier build:
 - **`AGENTVILLE_CODE_HOME` chooses the data folder.** `T3CODE_HOME` is T3 Code's, and Agentville Code no longer reads it.
 - **SSH hosts need `avcode`**, in the same version as the app. See [SSH hosts](docs/agentville/DEV.md#ssh-hosts).
 - **On Linux**, set up capturing the active window again in **Settings → SnapShots**. The helper is a separate one from T3 Code's now.
+- **An earlier build's background service left things behind that have T3 Code's name.** Remove them only if you don't use T3 Code's own service. On Windows, run `schtasks /Delete /TN "t3code-%USERDOMAIN%-%USERNAME%"` in a Command Prompt. On Linux, if you turned on its memory protection, run `sudo find /etc/systemd/system ~/.config/systemd -name 90-t3code-protect.conf -delete` and restart the computer.
