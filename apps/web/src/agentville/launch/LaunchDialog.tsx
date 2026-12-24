@@ -640,9 +640,9 @@ function Outcome({
                 <Button
                   onClick={() => {
                     close();
-                    // As "Show in village" in its menu.
+                    // As a link to it: the village flies there, and the list brings it into view.
                     selectAgent(started.id);
-                    window.dispatchEvent(new Event("agentville:reveal"));
+                    window.dispatchEvent(new HashChangeEvent("hashchange"));
                   }}
                 >
                   <T>Show it</T>

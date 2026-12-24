@@ -3,6 +3,9 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { LOOKED } from "../clicks.fixture";
+import { AgentvillePanel } from "../panel/AgentvillePanel";
+import { resetPanelState } from "../panel/fixtures";
+import { usePanelStore } from "../panel/panelStore";
 import { replaySnapshot } from "../village/replay.fixture";
 import { useLaunch } from "./actions";
 import LaunchDialog from "./LaunchDialog";
@@ -208,6 +211,35 @@ it("[parity:B4] a fork names its job and shows it once it is in the list", async
   await done.getByRole("button", { name: "Show it" }).click();
   await vi.waitFor(() => expect(useLaunch.getState().request).toBeNull());
   expect(decodeURIComponent(location.hash)).toBe("#agent=claude-code:copy");
+  history.replaceState(null, "", location.pathname + location.search);
+});
+
+it("[parity:B4] Show it brings the new agent into view in the list, past a filter that hides it", async () => {
+  using engine = engineRunning("feedface");
+  resetPanelState("docked");
+  const panel = usePanelStore.getState;
+  await using screen = await render(
+    <>
+      <div className="flex h-screen">
+        <AgentvillePanel />
+      </div>
+      <LaunchDialog />
+    </>,
+  );
+  const row = () => screen.container.querySelector(`[data-av-row][data-id="${copy.id}"]`);
+  panel().toggleBucketFilter("waiting");
+  panel().setQuery("somebody else");
+  useLaunch.setState({ request: { kind: "fork", agent: lead } });
+  await page.getByRole("button", { name: "Review…" }).click();
+  await page.getByRole("button", { name: "Fork agent" }).click(LOOKED);
+  engine.state.agents = [lead, copy];
+  const done = page.getByRole("dialog", { name: "Forked CI Lead" });
+  await expect.element(done.getByRole("button", { name: "Show it" })).toBeVisible();
+  expect(row()).toBeNull();
+  await done.getByRole("button", { name: "Show it" }).click();
+  await vi.waitFor(() => expect(row()?.getAttribute("aria-current")).toBe("true"));
+  expect(panel().filters.bucket).toBeNull();
+  expect(panel().query).toBe("");
   history.replaceState(null, "", location.pathname + location.search);
 });
 
