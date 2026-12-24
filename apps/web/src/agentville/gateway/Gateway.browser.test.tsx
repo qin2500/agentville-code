@@ -25,9 +25,16 @@ it("[parity:H3] holds once, ignores a stale poll, then approves explicitly", asy
   const onDone = vi.fn();
   const card = <Card item={item} agents={[]} active onDone={onDone} />;
   await using screen = await render(card);
+  const reject = screen.getByRole("button", { name: "Reject" });
+  const place = reject.element().getBoundingClientRect().x;
   await screen.getByRole("button", { name: "Hold" }).click();
   await screen.rerender(<Card item={{ ...item }} agents={[]} active onDone={onDone} />);
   await expect.element(screen.getByText("Held: waits for you")).toBeVisible();
+  const label = screen.getByRole("button", { name: "Held", exact: true });
+  await expect.element(label).toBeDisabled();
+  await expectReadable(label.getByText("Held").element());
+  await expect.element(screen.getByRole("button", { name: "Hold" })).not.toBeInTheDocument();
+  expect(reject.element().getBoundingClientRect().x).toBe(place);
   expect(request).toHaveBeenCalledExactlyOnceWith(
     "/api/agentville/gateway/outbox/hold",
     expect.objectContaining({ method: "POST", body: JSON.stringify({ id: item.id }) }),
@@ -39,6 +46,22 @@ it("[parity:H3] holds once, ignores a stale poll, then approves explicitly", asy
     expect.objectContaining({ body: JSON.stringify({ id: item.id, decision: "approve" }) }),
   );
   await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+});
+it("[parity:H3] says Held only of a message that had a countdown", async () => {
+  const show = (change: Partial<Outgoing>) => (
+    <Card item={{ ...item, ...change }} agents={[]} active onDone={vi.fn()} />
+  );
+  await using screen = await render(show({ autoAt: null, held: true }));
+  const held = screen.getByRole("button", { name: "Held", exact: true });
+  await expect.element(screen.getByText("Held: waits for you")).toBeVisible();
+  await expect.element(held).not.toBeInTheDocument();
+  // Sending by itself was turned on, held elsewhere, and turned off.
+  await screen.rerender(show({}));
+  await expect.element(screen.getByRole("button", { name: "Hold" })).toBeEnabled();
+  await screen.rerender(show({ autoAt: null, held: true }));
+  await expect.element(held).toBeVisible();
+  await screen.rerender(show({ autoAt: null }));
+  await expect.element(held).not.toBeInTheDocument();
 });
 it("[parity:H4] expiry displays sending without sending a browser decision", async () => {
   using request = vi.spyOn(window, "fetch").mockRejectedValue(new Error("Unexpected request"));

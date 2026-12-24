@@ -25,6 +25,7 @@ import {
   resetGlow,
   resetRoute,
   resetSummary,
+  signInEnds,
   watchText,
   WINDOW_MS,
 } from "./logic";
@@ -400,6 +401,31 @@ describe("claude.ai free reset [parity:F16]", () => {
     expect(watchText("not-seen")).toBe("Not seen yet. Check claude.ai");
     expect(watchText(undefined)).toBe("");
     expect(watchText("something-new")).toBe("");
+  });
+
+  const DAY = 24 * 3_600_000;
+  const by = new Date(2030, 11, 28, 12, 0).getTime();
+  const end = by + 3 * DAY;
+
+  it.each([
+    ["too early to say", by - 7 * DAY - 1, null, null],
+    ["7 days before", by - 7 * DAY, "Sign in again by Dec 28, 12:00 PM", false],
+    ["just over 3 days before", by - 3 * DAY - 1, "Sign in again by Dec 28, 12:00 PM", false],
+    ["3 days before", by - 3 * DAY, "Sign in again by Dec 28, 12:00 PM", true],
+    ["in its last days", by, "Sign in again now: this sign-in can end at any time", true],
+    ["at its end", end, "Sign in again now: this sign-in has reached its end date", true],
+  ])("names the end of a sign-in: %s [parity:F2]", (_when, now, text, soon) => {
+    const ends = signInEnds({ by, end }, now);
+    expect(ends?.text ?? null).toBe(text);
+    expect(ends?.soon ?? null).toBe(soon);
+    if (ends)
+      expect(ends.tip).toBe(
+        "Claude Code says this sign-in ends between Dec 28, 12:00 PM and Dec 31, 12:00 PM. Only signing in again moves that.",
+      );
+  });
+
+  it("says nothing about a sign-in whose end is unknown [parity:F2]", () => {
+    expect(signInEnds(undefined, by)).toBeNull();
   });
 
   it("says in the menu item where the reset is spent", () => {

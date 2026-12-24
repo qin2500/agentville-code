@@ -458,6 +458,37 @@ export const needsSignIn = (usage: Pick<AccountUsageEntry, "error"> | null | und
   (typeof usage?.error === "string" &&
     /^(Couldn't refresh the login|Saved login is missing|Not signed in)/.test(usage.error));
 
+const DAY_MS = 24 * 3_600_000;
+const signInDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/**
+ * By when to sign an account in again, from 7 days before; `soon` within the last 3. Null while
+ * it is too early to say, or the date is unknown. English in every language, its date too.
+ */
+export function signInEnds(
+  signIn: SavedAccount["signIn"],
+  now: number,
+): { readonly text: string; readonly tip: string; readonly soon: boolean } | null {
+  if (!signIn || signIn.by - now > 7 * DAY_MS) return null;
+  const { by, end } = signIn;
+  const [from, to] = [signInDate.format(by), signInDate.format(end)];
+  const when =
+    now < by
+      ? `by ${from}`
+      : `now: this sign-in ${now < end ? "can end at any time" : "has reached its end date"}`;
+  return {
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- English for now
+    text: `Sign in again ${when}`,
+    tip: `Claude Code says this sign-in ends between ${from} and ${to}. Only signing in again moves that.`,
+    soon: by - now <= 3 * DAY_MS,
+  };
+}
+
 /**
  * Why the engine put a switch back before it touched a job, from its one English sentence. Null for
  * anything else, whose whole reason is then shown.

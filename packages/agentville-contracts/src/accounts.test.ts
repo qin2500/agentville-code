@@ -34,6 +34,7 @@ describe("accounts contracts", () => {
           weeklyReserve: 20,
           active: true,
           signedIn: true,
+          signIn: { by: 1000, end: 2000 },
         },
       ],
       pool: { available: true },
@@ -61,6 +62,7 @@ describe("accounts contracts", () => {
 
     expect(decoded.active).toBe("acct-a");
     expect(decoded.accounts[0]?.weeklyReserve).toBe(20);
+    expect(decoded.accounts[0]?.signIn).toEqual({ by: 1000, end: 2000 });
     expect(decoded.autoSwitch?.headroom?.left).toBe(61440);
     expect(decoded.resetWatch?.["acct-a"]?.state).toBe("watching");
     expect(decoded).not.toHaveProperty("futureExtraField");

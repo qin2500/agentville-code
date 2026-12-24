@@ -117,6 +117,8 @@ export const SavedAccount = Schema.Struct({
   active: Schema.optionalKey(Schema.Boolean),
   signedIn: Schema.optionalKey(Schema.Boolean),
   provider: Schema.optionalKey(Schema.String),
+  /** When the sign-in ends: between `by` and `end`. Missing while that is unknown. */
+  signIn: Schema.optionalKey(Schema.Struct({ by: Schema.Number, end: Schema.Number })),
 });
 export type SavedAccount = typeof SavedAccount.Type;
 

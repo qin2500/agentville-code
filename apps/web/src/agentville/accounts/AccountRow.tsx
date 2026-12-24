@@ -47,6 +47,7 @@ import {
   resetRoute,
   resetSummary,
   reserveValidation,
+  signInEnds,
   watchText,
   type AccountRowActionId,
 } from "./logic";
@@ -332,6 +333,17 @@ export function AccountRow({
   const reserveCheck = editMode === "reserve" ? reserveValidation(edit?.value ?? "", m) : null;
   const reloginDisabled = busy || adding;
   const renameEmpty = nameMissing && !edit?.value.trim();
+  // An ended sign-in already says so in the usage line.
+  const ends = signedOut ? null : signInEnds(account?.signIn, timestamp);
+  const signInAgain = account ? (
+    <InlineButton
+      aria-label={gt`Sign in again as ${{ name: account.email || account.label }}`}
+      disabled={reloginDisabled}
+      onClick={() => onRelogin?.(id)}
+    >
+      <T>Sign in again</T>
+    </InlineButton>
+  ) : null;
 
   return (
     <li
@@ -546,15 +558,7 @@ export function AccountRow({
               >
                 {usage.error.length > 60 ? `${usage.error.slice(0, 57)}…` : usage.error}
               </SharedTooltipTrigger>
-              {needsSignIn(usage) && account ? (
-                <InlineButton
-                  aria-label={gt`Sign in again as ${{ name: account.email || account.label }}`}
-                  disabled={reloginDisabled}
-                  onClick={() => onRelogin?.(id)}
-                >
-                  <T>Sign in again</T>
-                </InlineButton>
-              ) : null}
+              {signedOut ? signInAgain : null}
             </>
           ) : (
             <>
@@ -611,6 +615,23 @@ export function AccountRow({
           <span className="text-muted-foreground" data-acct-watch="" role="status">
             {watched}
           </span>
+        </div>
+      ) : null}
+
+      {ends ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-3.5 text-2xs">
+          <SharedTooltipTrigger
+            label={ends.tip}
+            render={
+              <span
+                className={ends.soon ? "text-warning-foreground" : "text-muted-foreground"}
+                data-acct-ends={ends.soon ? "soon" : ""}
+              />
+            }
+          >
+            {ends.text}
+          </SharedTooltipTrigger>
+          {signInAgain}
         </div>
       ) : null}
 

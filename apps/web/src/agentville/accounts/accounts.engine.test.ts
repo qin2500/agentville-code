@@ -241,7 +241,10 @@ describe("accounts engine integration (fake home + fake Anthropic)", () => {
       });
 
       const credFile = NodePath.join(s.home.home, ".credentials.json");
-      const credA = anthropic.cred("A");
+      const signInEnd = new Date(2030, 11, 30).getTime();
+      const loginA = JSON.parse(anthropic.cred("A"));
+      loginA.claudeAiOauth.refreshTokenExpiresAt = signInEnd;
+      const credA = JSON.stringify(loginA);
       const credB = anthropic.cred("B");
       NodeFS.writeFileSync(credFile, credA, { mode: 0o600 });
 
@@ -271,6 +274,13 @@ describe("accounts engine integration (fake home + fake Anthropic)", () => {
         expect(NodeFS.readFileSync(credFile, "utf8")).toBe(credA);
 
         const idB = finished.data.account.id;
+        const saved = await s.api.listAccounts();
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        expect(saved.data.accounts.map((a) => [a.id, a.signIn])).toEqual([
+          [captured.data.account.id, { by: signInEnd - 3 * 24 * 3_600_000, end: signInEnd }],
+          [idB, undefined],
+        ]);
         const patched = await s.api.patchAccount(idB, {
           label: "Side job",
           lowPriority: true,

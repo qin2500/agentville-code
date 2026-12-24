@@ -129,9 +129,11 @@ export function Card({
   const { start, read } = useRead(item.body);
   const agent = agents.find((a) => a.id === chosen);
   const current = "id" in item && held ? { ...item, held: true, autoAt: null } : item;
-  const holdable = "id" in current && !!current.autoAt && !current.held;
-  // A held message keeps the space of its Hold button: Reject doesn't slide under the pointer.
-  const [hadHold] = useState(holdable);
+  const onHold = "id" in current && current.held;
+  const holdable = "id" in current && !!current.autoAt && !onHold;
+  // Hold keeps its space once it has been there: Reject doesn't slide under the pointer.
+  const [hadHold, setHadHold] = useState(holdable);
+  if (holdable && !hadHold) setHadHold(true);
   function decide(decision: Decision) {
     if (busy) return;
     setBusy(decision);
@@ -246,16 +248,26 @@ export function Card({
               </button>
             </Deliberate>
           )}
-          {(holdable || hadHold) && (
+          {hadHold && (
             // A countdown may be about to run out, so Hold doesn't wait.
             <Deliberate act="hold" atOnce="article">
               <button
                 type="button"
                 data-hold=""
-                className={holdable ? undefined : "invisible in-data-folded:hidden"}
+                className={cn(
+                  "grid *:[grid-area:1/1]",
+                  onHold
+                    ? "cursor-default text-muted-foreground"
+                    : !holdable && "invisible in-data-folded:hidden",
+                )}
+                disabled={onHold}
                 onClick={() => decide("hold")}
               >
-                <T>Hold</T>
+                <span className={onHold ? "invisible" : undefined}>
+                  <T>Hold</T>
+                </span>
+                {/* oxlint-disable-next-line t3code/no-untranslated-copy -- English for now */}
+                {onHold && <span>Held</span>}
               </button>
             </Deliberate>
           )}

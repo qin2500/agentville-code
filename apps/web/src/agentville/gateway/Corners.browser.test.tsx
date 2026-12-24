@@ -259,6 +259,15 @@ describe("where no corner has room", () => {
     await expect.element(page.getByText("Body of in")).toBeVisible();
   });
 
+  it("[parity:H4] finding D30: a held message says so when folded", async () => {
+    await using card = await open({ outbox: messages(1) });
+    await card.show(<Wide />);
+    clickAt(middle(button("Hold").element()));
+    await expect.element(button("Held")).toBeVisible();
+    expect(whereIsCard()).toEqual({ corner: "bottom-right", folded: true });
+    expect(controlsUnderCard()).toEqual([]);
+  });
+
   it("[parity:H2] finding D30: Show opens all of it until the dialog closes; a double click doesn't minimise it", async () => {
     await using card = await open({ outbox: messages(1) });
     await card.show(<Wide />);

@@ -1461,6 +1461,58 @@ describe("a menu taller than the window", () => {
     await expect.element(finish).toBeInViewport();
   });
 
+  it("names the end of a sign-in a week ahead, and signs in again from there [parity:F2]", async () => {
+    await page.viewport(1000, 600);
+    const DAY = 24 * 3_600_000;
+    const signIns = [
+      undefined,
+      { by: FIXED_NOW + 8 * DAY, end: FIXED_NOW + 11 * DAY },
+      { by: FIXED_NOW + 6 * DAY, end: FIXED_NOW + 9 * DAY },
+      { by: FIXED_NOW + 2 * DAY, end: FIXED_NOW + 5 * DAY },
+      { by: FIXED_NOW - DAY, end: FIXED_NOW + 2 * DAY },
+      { by: FIXED_NOW - 3 * DAY, end: FIXED_NOW },
+    ];
+    const { api, state } = createMockBackend({
+      list: {
+        ...list,
+        accounts: signIns.map((signIn, index) => ({
+          ...list.accounts[0]!,
+          id: `acct${index}`,
+          label: `Account ${index}`,
+          email: `account${index}@example.com`,
+          active: false,
+          signedIn: false,
+          ...(signIn && { signIn }),
+        })),
+      },
+      // This one says so in its usage line.
+      usage: [{ id: "acct5", error: "Login expired — sign in again" }],
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    const line = (index: number) => menu.getByCss(`[data-row="acct${index}"] [data-acct-ends]`);
+    await expect.element(line(2)).toHaveTextContent("Sign in again by Dec 28, 1:05 PM");
+    await expect.element(line(3)).toHaveTextContent("Sign in again by Dec 24, 1:05 PM");
+    await expect
+      .element(line(4))
+      .toHaveTextContent("Sign in again now: this sign-in can end at any time");
+    for (const quiet of [0, 1, 5]) await expect.element(line(quiet)).not.toBeInTheDocument();
+    expect(getComputedStyle(line(3).element()).color).not.toBe(
+      getComputedStyle(line(2).element()).color,
+    );
+    for (const shown of [2, 3, 4]) {
+      await line(shown).hover();
+      await expectReadable(line(shown).element());
+    }
+    await expect
+      .element(page.getByText(/^Claude Code says this sign-in ends between Dec 21, 1:05 PM and/))
+      .toBeVisible();
+    expect(menu.getByRole("button", { name: /^Sign in again as/ }).elements()).toHaveLength(4);
+    await menu.getByRole("button", { name: "Sign in again as account2@example.com" }).click();
+    await expect.element(menu.getByRole("button", { name: "I've logged in" })).toHaveFocus();
+    expect(state.addStarts).toHaveLength(1);
+  });
+
   it("says it in a notice when the menu was closed meanwhile [parity:F3]", async () => {
     const answer = Promise.withResolvers<void>();
     const { api } = createMockBackend({ list, failing: answer.promise });
