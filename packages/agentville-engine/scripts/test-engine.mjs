@@ -46,10 +46,9 @@ try {
     filter: (source) => NodePath.basename(source) !== "node_modules",
   });
   // pnpm installs beside `upstream/`; some tests read `node_modules` by path.
-  NodeFS.symlinkSync(
+  linkPackages(
     NodeURL.fileURLToPath(new URL("../node_modules", import.meta.url)),
     NodePath.join(checkout, "node_modules"),
-    "junction",
   );
   const identity = ["-c", "user.name=test", "-c", "user.email=test@invalid"];
   const steps = [
@@ -78,6 +77,20 @@ try {
   NodeFS.rmSync(temp, { recursive: true, force: true });
 }
 process.exit(status);
+
+/**
+ * Links each installed package by its real path. One link to the whole folder breaks on Windows:
+ * pnpm's own links are relative, and Windows resolves those from the junction, not its target.
+ */
+function linkPackages(from, to) {
+  NodeFS.mkdirSync(to);
+  for (const name of NodeFS.readdirSync(from)) {
+    if (name.startsWith(".")) continue;
+    const [source, target] = [NodePath.join(from, name), NodePath.join(to, name)];
+    if (name.startsWith("@")) linkPackages(source, target);
+    else NodeFS.symlinkSync(NodeFS.realpathSync(source), target, "junction");
+  }
+}
 
 function testFiles() {
   return NodeFS.readdirSync(NodePath.join(checkout, "test"))

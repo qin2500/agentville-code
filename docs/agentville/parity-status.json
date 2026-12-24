@@ -1088,7 +1088,7 @@
       "apps/server/src/agentville/AgentvilleBridge.test.ts",
       ".github/workflows/agentville.yml"
     ],
-    "note": "The `windows` and `windows-package` jobs have not run yet: they need a push. Manual check on a Windows PC: `vp i`, `node scripts/agentville/install-desktop.ts --build`, open Agentville Code from the Start Menu after Start.cmd, pick a folder in New agent, then run Stop.cmd and confirm nothing listens on port 5275. Repeat with AGENTVILLE_WINDOWS_ACTIONS=off and confirm account switching is refused."
+    "note": "The `windows` job passes on windows-latest: the engine's Windows tests, the data folder move, the start, stop and install scripts, and the desktop shell tests. Still open: `windows-package` can't build the app yet. Manual check on a Windows PC: `vp i`, `node scripts/agentville/install-desktop.ts --build`, open Agentville Code from the Start Menu after Start.cmd, pick a folder in New agent, then run Stop.cmd and confirm nothing listens on port 5275. Repeat with AGENTVILLE_WINDOWS_ACTIONS=off and confirm account switching is refused."
   },
   "I13": {
     "status": "done",

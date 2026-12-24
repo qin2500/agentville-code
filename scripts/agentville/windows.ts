@@ -262,7 +262,7 @@ export function installWindowsApp(
       ],
       { ...host.env, ...buildEnv(host.run("cargo", ["--version"]).ok) },
     );
-    if (!built.ok) throw new Error(`The build failed: ${built.output.trim().slice(-600)}`);
+    if (!built.ok) throw new Error(`The build failed:\n${built.output.trim()}`);
   }
   const source = options.appPath ? NodePath.resolve(options.appPath) : findBuiltWindowsApp(host);
   if (source === null || !NodeFS.existsSync(NodePath.join(source, APP_EXE))) {

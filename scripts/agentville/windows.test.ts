@@ -232,6 +232,15 @@ describe("Agentville Code on Windows", () => {
     assert.match(ran[2]!, /^powershell\.exe .*CreateShortcut/);
   });
 
+  it("[parity:I12] shows the whole output of a build that failed", () => {
+    const { host } = fakeHost();
+    const output = `The real cause\n${"    at a stack frame\n".repeat(100)}`;
+    assert.throws(
+      () => installWindowsApp({ build: true }, { ...host, run: () => ({ ok: false, output }) }),
+      /^The build failed:\nThe real cause\n/,
+    );
+  });
+
   it("[parity:I12] quotes the install folder for PowerShell", () => {
     assert.include(
       startMenuShortcutScript(NodePath.join("O'Neil; exit", EXE)),
