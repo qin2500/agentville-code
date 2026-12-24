@@ -1126,52 +1126,70 @@ describe("claude.ai free reset and account notice", () => {
     await expect.element(button).toMatchTextContent("Side");
   });
 
-  it("marks the Account button for a notice until the menu is opened, then clears it [parity:F16]", async () => {
-    const message = "Unused free limit reset. Work: ends Dec 23, 1:05 PM";
-    const clears: Array<unknown> = [];
-    const pageFetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const path = new URL(String(input), "http://127.0.0.1").pathname;
-      if (path === "/api/agentville/notify/clear") {
-        clears.push([init?.method, JSON.parse(String(init?.body))]);
-        return Response.json({ ok: true });
-      }
-      // The engine may still send the notice on the next poll: it stays read.
-      return Response.json({
-        serverTime: FIXED_NOW,
-        counts: {
-          building: 0,
-          stalled: 0,
-          waiting: 0,
-          resting: 0,
-          errors: 0,
-          prompts: 0,
-          continuable: 0,
-        },
-        agents: [],
-        sources: {},
-        warnings: [],
-        accountNotice: { title: "Free limit reset ending soon", message, at: 1, count: 1 },
+  it.each([
+    ["an engine that names no ids", {}, ["agentville:free-reset"]],
+    [
+      "a free reset and a sign-in as one",
+      { ids: ["agentville:sign-in:A", "agentville:free-reset"] },
+      ["agentville:sign-in:A", "agentville:free-reset"],
+    ],
+  ])(
+    "marks the Account button for a notice until the menu is opened, then clears it (%s) [parity:F16]",
+    async (_name, ids, cleared) => {
+      const message = "Unused free limit reset. Work: ends Dec 23, 1:05 PM";
+      // The page remembers what was read, so each notice is newer than the last.
+      const toldAt = cleared.length;
+      const clears: Array<unknown> = [];
+      const pageFetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const path = new URL(String(input), "http://127.0.0.1").pathname;
+        if (path === "/api/agentville/notify/clear") {
+          clears.push([init?.method, JSON.parse(String(init?.body))]);
+          return Response.json({ ok: true });
+        }
+        // The engine may still send the notice on the next poll: it stays read.
+        return Response.json({
+          serverTime: FIXED_NOW,
+          counts: {
+            building: 0,
+            stalled: 0,
+            waiting: 0,
+            resting: 0,
+            errors: 0,
+            prompts: 0,
+            continuable: 0,
+          },
+          agents: [],
+          sources: {},
+          warnings: [],
+          accountNotice: {
+            title: "Free limit reset ending soon",
+            message,
+            at: toldAt,
+            count: 1,
+            ...ids,
+          },
+        });
       });
-    });
-    const { api } = createMockBackend({ list, usage: usage(40) });
-    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+      const { api } = createMockBackend({ list, usage: usage(40) });
+      await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
 
-    const trigger = page.getByCss("[data-acct-trigger]");
-    await expect.element(trigger).toHaveAttribute("data-notice");
-    expect(clears).toEqual([]);
+      const trigger = page.getByCss("[data-acct-trigger]");
+      await expect.element(trigger).toHaveAttribute("data-notice");
+      expect(clears).toEqual([]);
 
-    await trigger.click();
-    await expect.element(page.getByCss("[data-acct-notice]")).toMatchTextContent(message);
-    await expect.element(trigger).not.toHaveAttribute("data-notice");
-    await vi.waitFor(() => expect(clears).toEqual([["POST", { id: "agentville:free-reset" }]]));
+      await trigger.click();
+      await expect.element(page.getByCss("[data-acct-notice]")).toMatchTextContent(message);
+      await expect.element(trigger).not.toHaveAttribute("data-notice");
+      await vi.waitFor(() => expect(clears).toEqual(cleared.map((id) => ["POST", { id }])));
 
-    await userEvent.keyboard("{Escape}");
-    await trigger.click();
-    await expect.element(page.getByCss("[data-acct-menu-pop]")).toBeVisible();
-    await expect.element(page.getByCss("[data-acct-notice]")).not.toBeInTheDocument();
-    expect(clears).toHaveLength(1);
-    pageFetch.mockRestore();
-  });
+      await userEvent.keyboard("{Escape}");
+      await trigger.click();
+      await expect.element(page.getByCss("[data-acct-menu-pop]")).toBeVisible();
+      await expect.element(page.getByCss("[data-acct-notice]")).not.toBeInTheDocument();
+      expect(clears).toHaveLength(cleared.length);
+      pageFetch.mockRestore();
+    },
+  );
 });
 
 describe("adding accounts of two providers", () => {

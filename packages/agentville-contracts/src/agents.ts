@@ -15,7 +15,7 @@ import { AgentBrowser, BrowserOpenRequest } from "./browser.ts";
 import { FleetSummary } from "./fleet.ts";
 import { GatewaySummary } from "./gateway.ts";
 import { AgentHandedOffFrom, AgentHandoff } from "./handoffs.ts";
-import { AgentNotice, LoopState } from "./notify.ts";
+import { AccountNotice, AgentNotice, LoopState } from "./notify.ts";
 import { OpenTarget, TerminalSummary } from "./terminals.ts";
 
 export const AgentBucket = Schema.Literals(["building", "stalled", "waiting", "resting"]);
@@ -263,8 +263,8 @@ const snapshotFields = {
   browsers: Schema.optionalKey(Schema.Array(AgentBrowser)),
   browserOpen: Schema.optionalKey(Schema.Array(BrowserOpenRequest)),
   term: Schema.optionalKey(TerminalSummary),
-  /** A notice for the Account button (a free reset about to end), not tied to an agent. */
-  accountNotice: Schema.optionalKey(Schema.NullOr(AgentNotice)),
+  /** A notice for the Account button (a free reset or a sign-in about to end), not tied to an agent. */
+  accountNotice: Schema.optionalKey(Schema.NullOr(AccountNotice)),
 };
 
 const ReadSnapshot = Schema.Struct({

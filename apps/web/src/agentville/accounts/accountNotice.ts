@@ -1,5 +1,6 @@
 /**
- * The account notice (`accountNotice` in the agents snapshot: a free reset about to end unused).
+ * The account notice (`accountNotice` in the agents snapshot: a free reset about to end unused, a
+ * sign-in about to end).
  * The Account button is marked until its menu is opened, which shows the message and clears it.
  */
 import type { AgentsStore } from "@t3tools/agentville-client";
@@ -11,8 +12,8 @@ import { toastManager } from "~/components/ui/toast";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { villageClient, villageStore } from "../village/store";
 
-/** The notification id the engine keeps the notice under: no agent has it. */
-const ACCOUNT_NOTICE_ID = "agentville:free-reset";
+/** What an engine that names no `ids` keeps the notice under: no agent has it. */
+const FREE_RESET_IDS = ["agentville:free-reset"];
 
 const ClearReply = Schema.Struct({ ok: Schema.Boolean });
 
@@ -59,9 +60,8 @@ export function useAccountNotice(menuOpen: boolean, store: AgentsStore = village
     readAt = notice.at;
     setShown(notice.message);
     // A failed clear is not retried: the next new notice marks the button again, as in legacy.
-    void villageClient
-      .post("notify/clear", { id: ACCOUNT_NOTICE_ID }, ClearReply)
-      .catch(() => undefined);
+    for (const id of notice.ids ?? FREE_RESET_IDS)
+      void villageClient.post("notify/clear", { id }, ClearReply).catch(() => undefined);
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the menu has several ways to open; each takes the notice once

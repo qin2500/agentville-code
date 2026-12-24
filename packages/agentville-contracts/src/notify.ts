@@ -10,6 +10,14 @@ export const AgentNotice = Schema.Struct({
 });
 export type AgentNotice = typeof AgentNotice.Type;
 
+/** The Account button's notice: everything the engine has to say about accounts, as one. */
+export const AccountNotice = Schema.Struct({
+  ...AgentNotice.fields,
+  /** What opening the menu clears. An engine that sends none has only the free reset's notice. */
+  ids: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type AccountNotice = typeof AccountNotice.Type;
+
 /** What the user did with an agent's open loop, keyed by agent id in the snapshot. */
 export const LoopState = Schema.Struct({
   seenAt: Schema.optionalKey(Schema.Number),
