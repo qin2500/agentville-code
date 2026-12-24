@@ -1052,6 +1052,7 @@
       "apps/web/src/components/ChatView.browser.test.tsx",
       "packages/agentville-engine/upstream/test/auto-send.test.mjs",
       "apps/web/src/agentville/doubleClick.browser.test.tsx",
+      "apps/web/src/agentville/deliberateResize.browser.test.tsx",
       "apps/web/src/agentville/gateway/Gateway.popup.browser.test.tsx",
       "apps/web/src/agentville/gateway/Corners.browser.test.tsx",
       "apps/web/src/agentville/gateway/Mailbox.browser.test.tsx"
