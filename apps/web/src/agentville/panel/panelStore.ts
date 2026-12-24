@@ -17,6 +17,7 @@ const VIEW_KEY = "va.view";
 const DENSITY_KEY = "va.density";
 const TEAM_OPEN_KEY = "va.teamOpen";
 const TEAM_OPEN_MAX = 500;
+const AGENT_KEY = "agentville.agent";
 
 function readStorage<T>(key: string, fallback: T): T {
   if (typeof localStorage === "undefined") return fallback;
@@ -52,6 +53,11 @@ function readInitialTeamOpen(): string[] {
   return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === "string") : [];
 }
 
+function readLastAgent(): string | null {
+  const saved = readStorage<unknown>(AGENT_KEY, null);
+  return typeof saved === "string" ? saved : null;
+}
+
 export type ActivePopover = "filters" | "hidden" | "warnings" | null;
 
 export interface PanelStoreState {
@@ -62,6 +68,8 @@ export interface PanelStoreState {
   query: string;
   filters: PanelFilters;
   selectedId: string | null;
+  /** The agent selected when the app was last open, until this page selects or lets go of one. */
+  lastAgentId: string | null;
   teamOpen: ReadonlyArray<string>;
   unrevealed: ReadonlyArray<string>;
   revealKey: string;
@@ -118,6 +126,7 @@ function makeInitialData() {
     query: "",
     filters: { ...EMPTY_FILTERS },
     selectedId: null as string | null,
+    lastAgentId: readLastAgent(),
     teamOpen: readInitialTeamOpen(),
     unrevealed: [] as string[],
     revealKey: "",
@@ -231,7 +240,8 @@ export const usePanelStore = create<PanelStoreState>((set, get) => ({
   },
 
   selectAgent(selectedId) {
-    set({ selectedId });
+    writeStorage(AGENT_KEY, selectedId);
+    set({ selectedId, lastAgentId: null });
   },
 
   toggleTeamOpen(id, isCurrentlyOpen, isRevealed) {

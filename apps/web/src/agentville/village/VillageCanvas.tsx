@@ -8,7 +8,8 @@ import { observeResize } from "../../lib/observeResize";
 import { DockSheet } from "../dock/DockSheet";
 import { activateAgent, switchOpenTerminal } from "../menu/activate";
 import { OPEN_DIALOG, OWNS_KEYS } from "../panel/usePanelKeys";
-import { openAgentMenu, readAgentHash, selectAgent } from "../menu/events";
+import { onAgentHash, readAgentHash, selectAgent } from "../address";
+import { openAgentMenu } from "../menu/events";
 import { openAgentNotice, useNoticeStore, visibleSnapshot } from "../notify/noticeStore";
 import { initialWorld, WorldPicker } from "../worlds/WorldPicker";
 import { useTown, TownConflict } from "../worlds/town";
@@ -226,7 +227,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     const options = { signal: listeners.signal };
     if (!peek) {
       window.addEventListener("agentville:reveal", reveal, options);
-      window.addEventListener("hashchange", reveal, options);
+      onAgentHash(reveal, listeners.signal);
       window.addEventListener("keydown", key, options);
       window.addEventListener("keyup", key, options);
       window.addEventListener("blur", clearTags, options);

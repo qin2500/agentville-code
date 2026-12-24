@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { getClientSettings } from "../../hooks/useSettings";
 import { hasDesktopNotifications } from "../../threadNotifications";
 import { useMux } from "../mux/store";
+import { goToAgent } from "../panel/useAgentHash";
 import { villageStore } from "../village/store";
 import { badgeOf, createAlerts, titlePrefix, type AlertStep } from "./alerts";
 import { chime } from "./chime";
@@ -40,7 +41,7 @@ export function AgentvilleNotifications() {
             window.focus();
             void window.desktopBridge?.revealWindow().catch(() => undefined);
             openAgentNotice(alert.id);
-            void navigate({ to: "/village", hash: `agent=${encodeURIComponent(alert.id)}` });
+            void goToAgent(navigate, alert.id);
           });
         } catch {
           // Some browsers expose Notification but reject desktop presentation.
