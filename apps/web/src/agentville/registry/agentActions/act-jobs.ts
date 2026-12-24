@@ -1,6 +1,7 @@
 import { ActionSuccess } from "@t3tools/agentville-client";
 import { msg, type Msg } from "gt-react";
 import { canOpen, useLaunch } from "../../launch/actions";
+import { openBlock } from "../../menu/activate";
 import { villageClient, villageStore } from "../../village/store";
 import type { AgentAction, AgentActionContext } from "./types";
 
@@ -13,8 +14,7 @@ function external({ agent }: AgentActionContext) {
   return agent.owner !== "t3" && !["subagent", "teammate", "thread"].includes(agent.kind);
 }
 function available({ agent }: AgentActionContext) {
-  const snapshot = villageStore.getState().snapshot;
-  return canOpen(agent) && !!snapshot?.open?.terminal && !snapshot.term?.running.includes(agent.id);
+  return canOpen(agent) && !!villageStore.getState().snapshot?.open?.terminal;
 }
 
 export default [
@@ -23,9 +23,11 @@ export default [
     group: "open",
     label: msg("Open in external terminal"),
     when: available,
+    // In the built-in terminal, say: a second window would be a second client of the same session.
+    blocked: ({ agent }) => openBlock(agent),
     async run(ctx) {
       const agent = villageStore.getState().snapshot?.agents.find((a) => a.id === ctx.agent.id);
-      if (!agent || !available({ ...ctx, agent })) return;
+      if (!agent || !available({ ...ctx, agent }) || openBlock(agent)) return;
       await villageClient.post("open/" + encodeURIComponent(agent.id), {}, ActionSuccess);
     },
   },

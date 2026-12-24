@@ -11,7 +11,7 @@ const inBuiltIn = (agent: Agent) =>
   villageStore.getState().snapshot?.term?.running.includes(agent.id) ?? false;
 
 /** Why no terminal window can open this agent, as legacy `panel.openBlock` decides it. */
-function openBlock(agent: Agent): string | Msg | null {
+export function openBlock(agent: Agent): string | Msg | null {
   if (agent.owner === "t3") return msg("Open its thread instead");
   if (["subagent", "teammate", "thread"].includes(agent.kind)) return msg("Open its lead instead");
   if (agent.neverStarted)

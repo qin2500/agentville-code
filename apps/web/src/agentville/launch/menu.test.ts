@@ -58,6 +58,11 @@ it("[parity:B6] checks current state again after the menu opens", async () => {
   const open = action("open-external");
   await poll(job);
   expect(open.when(ctx)).toBe(true);
+  expect(open.blocked?.(ctx)).toBeNull();
+  // In the built-in terminal it stays in the menu and says why.
+  await poll(job, [job.id]);
+  expect(open.when(ctx)).toBe(true);
+  expect(open.blocked?.(ctx)).toContain("built-in terminal");
   for (const [agent, running] of [
     [{ ...job, reopened: "elsewhere" }, []],
     [job, [job.id]],
