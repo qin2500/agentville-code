@@ -3,6 +3,7 @@
  * engine that does the sending. The gateway and its sender are fakes; nothing leaves the sandbox.
  */
 // oxlint-disable effecttsgo/node-builtin-import -- Playwright test code runs in plain Node.
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
@@ -10,6 +11,7 @@ import type { Page } from "playwright/test";
 
 import type { SandboxEngine } from "../../../../../packages/agentville-engine/testing/sandbox.ts";
 import { expect, openVillage, test, upstreamModule } from "./fixtures.ts";
+import { signInFile } from "./ports.ts";
 
 const SECONDS = 25;
 const { prepareHome } = await upstreamModule<{
@@ -68,12 +70,29 @@ const sent = (engine: SandboxEngine) => {
   return NodeFS.existsSync(file) ? NodeFS.readFileSync(file, "utf8").trim().split("\n") : [];
 };
 const card = (page: Page) => page.getByRole("dialog", { name: "Lead wants to send to robin" });
+// An engine that has just started answers once or twice before it knows its gateway.
 const outbox = async (engine: SandboxEngine) =>
   (
     await engine.json<{
-      gateway: { outbox: { paused: boolean; createdAt: number }[] };
+      gateway: { outbox: { paused: boolean; held: boolean; createdAt: number }[] } | null;
     }>("/agents")
-  ).gateway.outbox;
+  ).gateway?.outbox ?? [];
+
+/** The titles of the notifications the page showed, after `recordNotifications`. */
+const told = (page: Page) => page.evaluate(() => (window as unknown as { told: string[] }).told);
+const recordNotifications = (page: Page) =>
+  page.addInitScript(() => {
+    const told: string[] = [];
+    class Recorded extends EventTarget {
+      static permission = "granted";
+      constructor(title: string) {
+        super();
+        told.push(title);
+      }
+      close() {}
+    }
+    Object.assign(window, { told, Notification: Recorded });
+  });
 
 /** Puts a message in the outbox and starts the engine on it, so its countdown begins now. */
 async function waiting(engine: SandboxEngine) {
@@ -144,4 +163,166 @@ test("[parity:H4] another window shows the engine's pause, and it runs out when 
   await expect(card(other)).toContainText("Sends by itself in", { timeout: 15_000 });
   await expect.poll(async () => (await outbox(engine))[0]?.paused).toBe(false);
   await expect.poll(() => sent(engine), { timeout: 60_000 }).toEqual(["Late invoices"]);
+});
+
+/** The last thread's project, in the folder of an engine that may be gone. */
+let project: string | undefined;
+async function changeProject(page: Page, projectId: string, change: Record<string, unknown>) {
+  const origin = `http://127.0.0.1:${process.env.AVC_E2E_WEB_PORT}`;
+  const response = await page.request.post(`${origin}/api/projects/mutate`, {
+    headers: { origin },
+    data: { commandId: NodeCrypto.randomUUID(), projectId, ...change },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+// The server outlives this file, and its threads would join the next test's agents.
+test.afterAll(async ({ browser, session }) => {
+  if (!project) return;
+  const page = await browser.newPage({ storageState: session });
+  await changeProject(page, project, { type: "project.delete", force: true });
+  await page.close();
+});
+
+/** A thread of the free replay provider, which is the only one on. */
+async function openThread(page: Page, engine: SandboxEngine) {
+  await openVillage(page);
+  if (project) await changeProject(page, project, { type: "project.delete", force: true });
+  const workspaceRoot = NodePath.join(engine.dir, "message-demo");
+  NodeFS.mkdirSync(workspaceRoot);
+  project = NodeCrypto.randomUUID();
+  const create = { type: "project.create", title: "message-demo", workspaceRoot };
+  await changeProject(page, project, create);
+  await page.getByRole("button", { name: "New thread", exact: true }).click();
+  const composer = page.getByRole("textbox").last();
+  await composer.fill("Give me a short tour");
+  await composer.press("Enter");
+  await expect(page.getByText("This turn is a replay.", { exact: false })).toBeVisible({
+    timeout: 60_000,
+  });
+}
+
+const elsewhere: ReadonlyArray<[string, typeof openThread]> = [
+  ["Settings", (page) => page.goto("/settings/general").then(() => undefined)],
+  ["a thread", openThread],
+];
+for (const [name, open] of elsewhere) {
+  test(`[parity:H4] finding D24: a message that arrives on ${name} shows its card and notification, and Hold keeps it`, async ({
+    page,
+    engine,
+  }) => {
+    await recordNotifications(page);
+    await open(page, engine);
+    // The engine's first answer, so that the message below is a new one.
+    await page.waitForResponse("**/api/agentville/agents", { timeout: 90_000 });
+    await waiting(engine);
+    const { createdAt } = (await outbox(engine))[0]!;
+    // Long before it goes, so this fails while the message can still be stopped.
+    await expect(card(page)).toContainText("Sends by itself in", {
+      timeout: createdAt + 15_000 - Date.now(),
+    });
+    await expect(card(page).getByRole("button", { name: "Approve and send" })).toBeVisible();
+    await expect(card(page).getByRole("button", { name: "Reject" })).toBeVisible();
+    await card(page).getByRole("button", { name: "Hold" }).click();
+    await expect(card(page)).toContainText("Held: waits for you");
+    expect(await told(page)).toEqual(["Lead wants to send"]);
+    await expect
+      .poll(() => Date.now() - createdAt, { timeout: 60_000 })
+      .toBeGreaterThan((SECONDS + 6) * 1000);
+    expect(sent(engine)).toEqual([]);
+    await expect(card(page)).toContainText("Held: waits for you");
+  });
+}
+
+test("[parity:H4] two windows on other pages share one notification, and a decision in one clears both", async ({
+  page,
+  context,
+  engine,
+}) => {
+  const other = await context.newPage();
+  await recordNotifications(page);
+  await recordNotifications(other);
+  await other.goto("/settings/agentville");
+  await page.goto("/settings/general");
+  await page.waitForResponse("**/api/agentville/agents", { timeout: 90_000 });
+  await waiting(engine);
+  await expect(card(page)).toHaveCount(1, { timeout: 15_000 });
+  await expect(card(other)).toHaveCount(1);
+  await card(page).getByRole("button", { name: "Reject" }).click();
+  await expect(card(page)).toHaveCount(0);
+  await expect(card(other)).toHaveCount(0);
+  expect([...(await told(page)), ...(await told(other))]).toEqual(["Lead wants to send"]);
+  expect(sent(engine)).toEqual([]);
+});
+
+test("[parity:H4] finding D24: moving between pages keeps the card and its time, and Hold works after the move", async ({
+  page,
+  engine,
+}) => {
+  await recordNotifications(page);
+  await openThread(page, engine);
+  await waiting(engine);
+  await expect(card(page)).toContainText("Sends by itself in", { timeout: 15_000 });
+  const left = async () =>
+    Number(/Sends by itself in (\d+) s/.exec((await card(page).textContent())!)?.[1]);
+  const before = await left();
+  // Links and buttons, so the app stays the same one: a reload would be a new page.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(card(page)).toHaveCount(1);
+  await expect(card(page)).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(card(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Village", exact: true }).click();
+  await expect(page).toHaveURL(/\/village/);
+  await expect(card(page)).toHaveCount(1);
+  expect(await left()).toBeLessThan(before);
+  await card(page).getByRole("button", { name: "Hold" }).click();
+  await expect(card(page)).toContainText("Held: waits for you");
+  await expect.poll(async () => (await outbox(engine))[0]?.held).toBe(true);
+  expect(await told(page)).toEqual(["Lead wants to send"]);
+  expect(sent(engine)).toEqual([]);
+});
+
+test("[parity:H4] a Hold the engine never got is not shown as held, and works once the engine is back", async ({
+  page,
+  engine,
+}) => {
+  await page.goto("/settings/general");
+  await waiting(engine);
+  await expect(card(page)).toContainText("Sends by itself in", { timeout: 15_000 });
+  await engine.stop();
+  await card(page).getByRole("button", { name: "Hold" }).click();
+  await expect(card(page).getByRole("alert")).toContainText("engine is not running");
+  await expect(card(page)).not.toContainText("Held");
+  await engine.start();
+  await card(page).getByRole("button", { name: "Hold" }).click();
+  await expect(card(page)).toContainText("Held: waits for you");
+  await expect.poll(async () => (await outbox(engine))[0]?.held).toBe(true);
+  expect(sent(engine)).toEqual([]);
+});
+
+test.describe("signed out", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test("[parity:H4] finding D24: a message that came before the sign-in shows right after it, with the time really left", async ({
+    page,
+    engine,
+  }) => {
+    await page.goto("/settings/general");
+    const code = page.getByRole("textbox");
+    await expect(code).toBeVisible({ timeout: 90_000 });
+    await waiting(engine);
+    const { createdAt } = (await outbox(engine))[0]!;
+    await expect(card(page)).toHaveCount(0);
+    const file = NodeFS.readFileSync(signInFile(process.env.AVC_E2E_WEB_PORT!), "utf8");
+    await code.fill(NodeFS.readFileSync(file, "utf8").trim());
+    await code.press("Enter");
+    await expect(card(page)).toContainText("Sends by itself in", { timeout: 20_000 });
+    const text = await card(page).textContent();
+    const left = Number(/Sends by itself in (\d+) s/.exec(text!)?.[1]);
+    const really = (createdAt + SECONDS * 1000 - Date.now()) / 1000;
+    expect(Math.abs(left - really)).toBeLessThan(2.5);
+    await card(page).getByRole("button", { name: "Hold" }).click();
+    await expect(card(page)).toContainText("Held: waits for you");
+    expect(sent(engine)).toEqual([]);
+  });
 });

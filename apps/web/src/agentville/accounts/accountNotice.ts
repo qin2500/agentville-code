@@ -20,19 +20,13 @@ const ClearReply = Schema.Struct({ ok: Schema.Boolean });
 let readAt = 0;
 let toastedAt = 0;
 
-export function useAccountNotice(
-  menuOpen: boolean,
-  openMenu: () => void,
-  store: AgentsStore = villageStore,
-) {
-  const gt = useGT();
-  const [shown, setShown] = useState("");
-  const at = useSyncExternalStore(
-    store.subscribe,
-    () => store.getState().snapshot?.accountNotice?.at ?? 0,
-  );
-  const unread = at > readAt;
+const useNoticeAt = (store: AgentsStore) =>
+  useSyncExternalStore(store.subscribe, () => store.getState().snapshot?.accountNotice?.at ?? 0);
 
+/** Tells a new notice once, on whatever page the person is. */
+export function useAccountNoticeToast(openMenu: () => void, store: AgentsStore = villageStore) {
+  const gt = useGT();
+  const at = useNoticeAt(store);
   const announce = useStableCallback(() => {
     const notice = store.getState().snapshot?.accountNotice;
     if (!notice || notice.at <= readAt || notice.at === toastedAt) return;
@@ -44,6 +38,16 @@ export function useAccountNotice(
       actionProps: { children: gt`Accounts`, onClick: openMenu },
     });
   });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- toasts a notice once when a poll of the external store first carries it
+  useEffect(() => {
+    if (at) announce();
+  }, [at, announce]);
+}
+
+export function useAccountNotice(menuOpen: boolean, store: AgentsStore = villageStore) {
+  const [shown, setShown] = useState("");
+  const unread = useNoticeAt(store) > readAt;
 
   /** Opening the menu takes the notice: shown there, and cleared like an agent's. */
   const take = useStableCallback(() => {
@@ -59,11 +63,6 @@ export function useAccountNotice(
       .post("notify/clear", { id: ACCOUNT_NOTICE_ID }, ClearReply)
       .catch(() => undefined);
   });
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- toasts a notice once when a poll of the external store first carries it
-  useEffect(() => {
-    if (at) announce();
-  }, [at, announce]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the menu has several ways to open; each takes the notice once
   useEffect(() => {

@@ -7,6 +7,7 @@ import { useCommandPaletteStore } from "../../commandPaletteStore";
 import { CommandPalette } from "../../components/CommandPalette";
 import { SidebarProvider } from "../../components/ui/sidebar";
 import { useLaunch } from "../launch/actions";
+import { GatewayHost } from "../gateway/GatewayHost";
 import { AgentvillePanel } from "../panel/AgentvillePanel";
 import { usePanelStore } from "../panel/panelStore";
 import HelperMenu from "../registry/topbar/Helper";
@@ -46,6 +47,7 @@ async function village() {
         <AgentvilleLayout panel={<AgentvillePanel onOpenThread={() => {}} />}>
           <div />
         </AgentvilleLayout>
+        <GatewayHost />
       </CommandPalette>
     </SidebarProvider>,
   );

@@ -2,6 +2,7 @@ import * as S from "effect/Schema";
 import { useEffect, useState, type RefObject } from "react";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { useWorkingThreadPopout } from "../../threadPopoutStore";
 import { villageClient } from "../village/store";
 import type { Item, Outgoing } from "./mail";
 
@@ -32,6 +33,8 @@ function resume(item: Outgoing, { resumed }: Clocks): Outgoing {
 export function useHoverPause(target: RefObject<HTMLElement | null>, items: readonly Item[]) {
   const [hovering, hover] = useState(false);
   const [clocks, setClocks] = useState<Clocks>(IDLE);
+  // The pop-up moves to the window the person works in, and the pointer does not come along.
+  const popout = useWorkingThreadPopout();
   const outgoing = items.filter(running);
   const ids = outgoing.map((item) => item.id);
   const waiting = ids.join(" ");
@@ -76,23 +79,27 @@ export function useHoverPause(target: RefObject<HTMLElement | null>, items: read
     const element = target.current;
     if (!element) return;
     const events = new AbortController();
+    const doc = popout?.window.document ?? document;
     // A tap has no leave, so touch never pauses.
     const enter = (event: PointerEvent) => {
-      if (event.pointerType !== "touch" && !document.hidden) hover(true);
+      if (event.pointerType !== "touch" && !doc.hidden) hover(true);
     };
     const options = { signal: events.signal };
     element.addEventListener("pointerenter", enter, options);
     element.addEventListener("pointermove", enter, options);
     element.addEventListener("pointerleave", () => hover(false), options);
-    document.addEventListener(
+    doc.addEventListener(
       "visibilitychange",
       () => {
-        if (document.hidden) hover(false);
+        if (doc.hidden) hover(false);
       },
       options,
     );
-    return () => events.abort();
-  }, [target]);
+    return () => {
+      events.abort();
+      hover(false);
+    };
+  }, [target, popout]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- renews the engine's pause on a timer, and at once when a message arrives under the pointer
   useEffect(() => {

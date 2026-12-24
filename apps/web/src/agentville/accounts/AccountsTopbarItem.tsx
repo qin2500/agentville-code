@@ -76,7 +76,7 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   const [fetchedAt, setFetchedAt] = useState(() => now ?? Date.now());
   const clockNow = now ?? fetchedAt;
 
-  const { notice, noticeUnread } = useAccountNotice(menuOpen, () => setMenuOpen(true));
+  const { notice, noticeUnread } = useAccountNotice(menuOpen);
   // Absent outside the app's router, where there is no thread to open a link beside.
   const router = useRouter({ warn: false });
   const openLink = useOpenLink(null);

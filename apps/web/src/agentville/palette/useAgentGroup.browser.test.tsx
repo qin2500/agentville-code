@@ -118,7 +118,8 @@ describe("Agentville agents in the command palette", () => {
     }
     await using screen = await render(<Probe available={false} />);
     await expect.element(screen.getByText("0 groups")).toBeVisible();
-    expect(request).not.toHaveBeenCalled();
+    // T3 may still be looking for its own environment.
+    expect(request.mock.calls.filter(([url]) => String(url).includes("/agentville/"))).toEqual([]);
     await screen.rerender(<Probe available />);
     await expect.element(screen.getByText("1 groups")).toBeVisible();
   });

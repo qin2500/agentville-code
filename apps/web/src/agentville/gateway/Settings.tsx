@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { T, useGT, useMessages } from "gt-react";
 import { villageClient as client } from "../village/store";
 import { Picker } from "./Picker";
-import { Card, useMail } from "./Card";
+import { useMail } from "./popup";
 import { errorText } from "./mail";
 
 // TERM ships independently. Resolve its stage before asking the engine to start a PTY.
@@ -65,17 +65,19 @@ async function apply(path: SavePath, body: unknown, unavailable: string) {
 export function GatewaySettings({ heading = true }: { heading?: boolean }) {
   const gt = useGT();
   const m = useMessages();
-  const mail = useMail();
+  const answer = useMail();
+  const mail = answer === "unreadable" ? null : answer;
   const [state, setState] = useState<State>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [chosen, choose] = useState("");
   const [about, describe] = useState("");
-  const [done, setDone] = useState<string[]>([]);
   const name = mail?.name;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the engine's gateway state once while the panel is mounted
+  const waiting = mail?.outbox.length ?? 0;
+  const requests = mail?.outbox.map((item) => item.id).join(" ");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the engine's gateway state when the panel opens, and again when a message arrives or is decided
   useEffect(() => {
-    if (!name) return;
+    if (requests === undefined) return;
     const controller = new AbortController();
     void load(controller.signal).then(
       (data) => {
@@ -86,7 +88,7 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
       },
     );
     return () => controller.abort();
-  }, [name]);
+  }, [requests]);
   if (!mail) return null;
   if (!state)
     return error ? (
@@ -99,7 +101,6 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
   const agent = mail.agents.find((a) => a.id === chosen);
   const unavailable = gt`The terminal panel is unavailable.`;
   const failed = gt`Gateway update failed`;
-  const waiting = mail.outbox.filter((item) => !done.includes(item.id)).length;
   function report(cause: unknown) {
     setError(errorText(cause, failed, m));
   }
@@ -150,20 +151,6 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
       {waiting > 0 && (
         <p>{gt`${{ count: waiting }} waiting for your approval. Unless you hold them, they send by themselves after the time set below.`}</p>
       )}
-      {mail.outbox
-        .filter((item) => !done.includes(item.id))
-        .map((item) => (
-          <Card
-            key={item.id}
-            item={item}
-            agents={mail.agents}
-            active
-            onDone={() => {
-              setDone((ids) => [...ids, item.id]);
-              refresh();
-            }}
-          />
-        ))}
       <ul>
         {state.recent.map((i) => (
           <li key={i.id}>
