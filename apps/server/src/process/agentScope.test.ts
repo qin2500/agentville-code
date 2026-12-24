@@ -18,7 +18,7 @@ import * as ServerConfig from "../config.ts";
 import { makeCodexAppServerSpawnCommand } from "../orchestration-v2/Adapters/CodexAdapter.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProviderProcesses from "./providerProcesses.ts";
-import { make, ownedAgentSlice } from "./agentScope.ts";
+import { formerOwnedAgentSlice, make, ownedAgentSlice } from "./agentScope.ts";
 
 const GiB = 1024 ** 3;
 
@@ -44,11 +44,11 @@ const withFakeSystemd = <A, E>(
   // A user manager older than systemd 253 rejects OOMPolicy on scopes.
   {
     oomPolicy = true,
-    leftovers = false,
+    leftovers,
     liveOwner = false,
   }: {
     readonly oomPolicy?: boolean;
-    readonly leftovers?: boolean;
+    readonly leftovers?: (stateDir: string) => string;
     readonly liveOwner?: boolean;
   } = {},
 ) =>
@@ -99,7 +99,7 @@ const withFakeSystemd = <A, E>(
     const fileSystem = yield* FileSystem.FileSystem;
     const { stateDir } = yield* ServerConfig.ServerConfig;
     if (leftovers) {
-      units.set(ownedAgentSlice(stateDir), { activeState: "active", result: "success" });
+      units.set(leftovers(stateDir), { activeState: "active", result: "success" });
     }
     const scope = yield* make.pipe(
       Effect.provideService(ProviderProcesses.ProviderProcesses, { hasOtherLiveOwner: liveOwner }),
@@ -445,7 +445,8 @@ describe("AgentScope service", () => {
         const memoryLimits = () =>
           calls
             .filter(
-              ([, verb, , slice]) => verb === "set-property" && slice === "app-t3code-agents.slice",
+              ([, verb, , slice]) =>
+                verb === "set-property" && slice === "app-agentvillecode-agents.slice",
             )
             .map((args) => args.slice(4));
         yield* launch;
@@ -490,18 +491,61 @@ describe("AgentScope service", () => {
             name: "terminal",
             survivesRestart: true,
           });
-          expect(sliceOf(terminal)).toBe("app-t3code-agents.slice");
+          expect(sliceOf(terminal)).toBe("app-agentvillecode-agents.slice");
           expect(terminal.args).toContain("--no-ask-password");
           expect(terminal.args).toContain("--property=OOMPolicy=stop");
           expect(stopsOf(calls)).toHaveLength(1);
         }),
-      { leftovers: true },
+      { leftovers: ownedAgentSlice },
+    ),
+  );
+
+  it.effect("stops agents that an earlier build of ours left in its slice", () =>
+    withFakeSystemd(
+      ({ calls, stateDir }) =>
+        Effect.sync(() =>
+          expect(stopsOf(calls)).toEqual([["--user", "stop", formerOwnedAgentSlice(stateDir)]]),
+        ),
+      { leftovers: formerOwnedAgentSlice },
+    ),
+  );
+
+  it.effect("never limits, stops or counts T3 Code's agents", () =>
+    withFakeSystemd(({ scope, units, calls, cgroupRoot, stateDir }) =>
+      Effect.gen(function* () {
+        const agent = yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
+        const theirs = "t3code-claude-0123abcd.scope";
+        exitedAgent(units, cgroupRoot, theirs, { populated: true, oomKills: 0 });
+        yield* scope.stop(theirs);
+        units.set("app-agentvillecode-agents.slice", {
+          activeState: "active",
+          result: "success",
+          controlGroup: "/agents",
+        });
+        for (const unit of [theirs, unitOf(agent)]) {
+          NodeFS.mkdirSync(NodePath.join(cgroupRoot, "agents", ownedAgentSlice(stateDir), unit), {
+            recursive: true,
+          });
+        }
+        const counted = yield* scope.controlGroups;
+        expect(counted?.scopes.map(({ path }) => NodePath.basename(path))).toEqual([unitOf(agent)]);
+        // Reading whether our folder left something there is all we do with a slice of that name.
+        const aboutTheirs = calls.filter((args) => args.some((arg) => arg.includes("t3code")));
+        expect(aboutTheirs).toEqual([
+          [
+            "--user",
+            "show",
+            formerOwnedAgentSlice(stateDir),
+            "--property=ActiveState,ControlGroup",
+          ],
+        ]);
+      }),
     ),
   );
 
   it.effect("leaves the slice to another live server sharing this home", () =>
     withFakeSystemd(({ calls }) => Effect.sync(() => expect(stopsOf(calls)).toEqual([])), {
-      leftovers: true,
+      leftovers: ownedAgentSlice,
       liveOwner: true,
     }),
   );
