@@ -25,7 +25,7 @@ import { usageLimitNoticeResetAt } from "@t3tools/shared/orchestrationV2ThreadEr
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
-import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
+import { resolveGitWorktreePath } from "@t3tools/shared/devHome";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -1494,11 +1494,15 @@ const make = Effect.gen(function* () {
     let waiting = false;
     const kept: string[] = [];
     const roots: Array<string> = [];
-    // A git worktree's dev home is seeded from real data, so its threads and any
-    // copied settings can point at the developer's real worktrees.
-    const isWorktreeDevHome =
-      (yield* resolveWorktreeT3Home(config.baseDir)) === path.resolve(config.baseDir);
-    for (const directory of isWorktreeDevHome
+    // A home inside a git worktree can hold copied data, so its threads and settings can point
+    // at the developer's real worktrees. Its folder's name proves nothing: any such home counts.
+    const realBaseDir = yield* fs
+      .realPath(config.baseDir)
+      .pipe(Effect.orElseSucceed(() => config.baseDir));
+    const isInsideGitWorktree =
+      (yield* resolveGitWorktreePath(config.baseDir)) !== undefined ||
+      (yield* resolveGitWorktreePath(realBaseDir)) !== undefined;
+    for (const directory of isInsideGitWorktree
       ? [config.worktreesDir]
       : managedWorktreesDirectories(
           serverSettings,

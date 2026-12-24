@@ -24,6 +24,7 @@ import {
   type StorageCleanupSettings,
   type TerminalSummary,
 } from "@t3tools/contracts";
+import { AGENTVILLE_CODE_HOME_DIR_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ServerConfig from "./config.ts";
 import * as StorageCleanup from "./storageCleanup.ts";
@@ -2808,9 +2809,16 @@ describe("orphan worktree reports", () => {
     ),
   );
 
+  // Any home inside a linked worktree may hold copied data, whatever its folder is called.
   it.live.each([
-    { home: "an installed", worktreeHome: false, customFolderOutcome: "removed" },
-    { home: "a git worktree's dev", worktreeHome: true, customFolderOutcome: "kept" },
+    { home: "an installed", worktreeHome: null, customFolderOutcome: "removed" },
+    {
+      home: "a git worktree's dev",
+      worktreeHome: AGENTVILLE_CODE_HOME_DIR_NAME,
+      customFolderOutcome: "kept",
+    },
+    { home: "a git worktree's T3 Code", worktreeHome: ".t3", customFolderOutcome: "kept" },
+    { home: "a git worktree's nested", worktreeHome: "data/home", customFolderOutcome: "kept" },
   ] as const)(
     "on $home home, a custom worktrees folder ends $customFolderOutcome",
     ({ worktreeHome, customFolderOutcome }) =>
@@ -2820,7 +2828,7 @@ describe("orphan worktree reports", () => {
           const config = yield* ServerConfig.ServerConfig;
           const checkout = yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-dev-checkout-" });
           yield* fs.writeFileString(`${checkout}/.git`, "gitdir: /repo/.git/worktrees/dev\n");
-          const baseDir = worktreeHome ? `${checkout}/.t3` : config.baseDir;
+          const baseDir = worktreeHome === null ? config.baseDir : `${checkout}/${worktreeHome}`;
           const fixture = yield* cleanupFixture().pipe(
             Effect.provideService(ServerConfig.ServerConfig, {
               ...config,
