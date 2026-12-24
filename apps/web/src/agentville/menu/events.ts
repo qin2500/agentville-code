@@ -1,6 +1,7 @@
 import { EngineRequestError, type Agent } from "@t3tools/agentville-client";
 import { isSchemaError } from "effect/Schema";
 import { msg, mSource } from "gt-react";
+import { ServerUnreachableError } from "../engineFetch";
 import { villageFetch } from "../village/store";
 
 export type Offer = { id: string; at?: { x: number; y: number }; edit?: boolean };
@@ -13,8 +14,8 @@ export function openAgentSheet(id: string, edit = false) {
 
 /** Why a request failed, in the engine's own words when it gave any: those are written for people. */
 export function failureReason(error: unknown): string {
-  // What fetch throws when nothing answers.
-  if (error instanceof TypeError) return mSource(msg("The Agentville server isn't reachable."));
+  if (error instanceof ServerUnreachableError)
+    return mSource(msg("The Agentville server isn't reachable."));
   if (error instanceof EngineRequestError) {
     const { body, status } = error;
     if (typeof body === "object" && body !== null && "error" in body) return String(body.error);

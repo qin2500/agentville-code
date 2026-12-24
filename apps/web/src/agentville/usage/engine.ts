@@ -5,7 +5,7 @@ import {
 } from "@t3tools/agentville-client";
 import { msg, mSource } from "gt-react";
 import { useEffect, useState } from "react";
-import { engineFetch } from "../engineFetch";
+import { engineFetch, ServerUnreachableError } from "../engineFetch";
 import { failureReason } from "../menu/events";
 
 const baseUrl = "/api/agentville";
@@ -28,7 +28,10 @@ export async function updateAccount(
 
 /** With the engine off, every section has this under its heading at once: one plain sentence. */
 export function whyUnread(error: unknown) {
-  if (error instanceof TypeError || (error instanceof EngineRequestError && error.status === 503))
+  if (
+    error instanceof ServerUnreachableError ||
+    (error instanceof EngineRequestError && error.status === 503)
+  )
     return mSource(msg("Couldn't reach the Agentville engine."));
   return mSource(msg`Couldn't load this: ${{ reason: failureReason(error) }}`);
 }
