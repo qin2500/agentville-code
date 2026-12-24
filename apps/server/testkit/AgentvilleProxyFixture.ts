@@ -27,6 +27,7 @@ import * as ServerSecretStore from "../src/auth/ServerSecretStore.ts";
 import * as SessionStore from "../src/auth/SessionStore.ts";
 import * as ServerConfig from "../src/config.ts";
 import * as ServerEnvironment from "../src/environment/ServerEnvironment.ts";
+import * as ServerHttp from "../src/http.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 import * as ManagedPolicy from "../src/policy/ManagedPolicy.ts";
 
@@ -53,13 +54,19 @@ const layerAuth = EnvironmentAuth.layer.pipe(
 
 export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
   engineUrl: string,
-  options: { readonly humanSecret?: string } = {},
+  options: {
+    readonly humanSecret?: string;
+    readonly config?: Partial<ServerConfig.ServerConfig["Service"]>;
+  } = {},
 ) {
   const services = yield* Layer.build(
-    HttpRouter.serve(AgentvilleProxy.routesLayer, {
-      disableListenLog: true,
-      disableLogger: true,
-    }).pipe(
+    HttpRouter.serve(
+      AgentvilleProxy.routesLayer.pipe(Layer.provide(ServerHttp.layerBrowserApiCors)),
+      {
+        disableListenLog: true,
+        disableLogger: true,
+      },
+    ).pipe(
       // Not NodeHttpServer.layerTest: its client prefixes every URL with the T3 server's.
       Layer.provideMerge(
         NodeHttpServer.layer(NodeHttp.createServer, { port: 0, host: "127.0.0.1" }),
@@ -73,6 +80,7 @@ export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
           ServerConfig.ServerConfig,
           Effect.map(ServerConfig.ServerConfig, (config) => ({
             ...config,
+            ...options.config,
             ...(options.humanSecret === undefined
               ? {}
               : { desktopHumanSecretHash: hashHumanSecret(options.humanSecret) }),

@@ -25,7 +25,7 @@ Resolve and stage conflicts individually. Use `git merge --abort` to abandon an 
 
 Keep upstream edits small. Add extension points once and put later UI contributions under `apps/web/src/agentville/registry/`. Web paths below are relative to `apps/web/src/` unless fully qualified.
 
-- Server integration adds one layer in `apps/server/src/server.ts`. Preserve the ownership guard in `apps/server/src/provider/ClaudeAuth.ts`.
+- Server integration adds one layer in `apps/server/src/server.ts`, and one case in `layerBrowserApiCors` (`apps/server/src/http.ts`) for `/api/agentville`. Leave the shared lists in `httpCors.ts` as upstream has them. Preserve the ownership guard in `apps/server/src/provider/ClaudeAuth.ts`.
 - Navigation touches `components/sidebar/SidebarChrome.tsx` and `components/sidebar/mainAppLocation.ts`.
 - Commands span `packages/contracts/src/keybindings.ts`, `packages/shared/src/keybindings.ts`, `shortcuts/commandPaletteCommands.ts`, `components/CommandPalette.tsx` and `components/settings/KeybindingsSettings.logic.ts`.
 - Still peeks touch `rightPanelStore.ts` and `components/RightPanelTabs.tsx`. Keep one plugin import in `apps/web/vite.config.ts`.
