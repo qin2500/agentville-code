@@ -17,26 +17,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-ci-deps
-      # check:changed runs the browser tests beside changed files. Same cache key as ci.yml.
-      - name: Resolve Playwright version
-        id: playwright_version
-        run: echo "version=$(node -p "require('./apps/web/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Cache Chromium
-        id: chromium_cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
-      - name: Install Chromium
-        if: steps.chromium_cache.outputs.cache-hit != 'true'
-        run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
-      - name: Install missing Chromium system dependencies
-        run: |
-          browser=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
-          test -n "$browser"
-          if ldd "$browser" | grep '=> not found'; then
-            node apps/web/node_modules/playwright/cli.js install-deps chromium
-          fi
+      # check:changed runs the browser tests beside changed files.
+      - uses: ./.github/actions/setup-agentville-chromium
       - name: Check changes
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -60,7 +42,72 @@ jobs:
         run: vp run test:engine
 
   # `check` runs only the tests beside changed files, and ci.yml is off in this fork, so a change
-  # in a shared package can break desktop tests without a failed run. This runs all of them.
+  # in a shared package could break another package's tests without a failed run. This job and
+  # `desktop` run all of them, split so that each job takes less than about 15 minutes.
+  suites:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      # One failure must not hide another.
+      fail-fast: false
+      matrix:
+        include:
+          - { name: server-1, shard: 1/5 }
+          - { name: server-2, shard: 2/5 }
+          - { name: server-3, shard: 3/5 }
+          - { name: server-4, shard: 4/5 }
+          - { name: server-5, shard: 5/5 }
+          - { name: web-unit, web: unit }
+          - { name: web-browser, web: browser }
+          - { name: packages }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: "false"
+      - uses: ./.github/actions/setup-agentville-chromium
+        if: matrix.web != 'unit'
+      # DirectEndpoints.test.ts asks the cloud metadata address (169.254.169.254) whether this is a
+      # cloud machine. GitHub's runners are, so its expectations hold only on a person's computer.
+      - name: Test the server
+        if: matrix.shard
+        working-directory: apps/server
+        run: vp test run --shard=${{ matrix.shard }} --exclude '**/environment/DirectEndpoints.test.ts'
+      - name: Test the web app
+        if: matrix.web
+        working-directory: apps/web
+        run: vp test run --project ${{ matrix.web }}
+      # Every package with a test script, so a new one is included without a change here. The
+      # mobile apps are left out: this fork does not build them. A loop, because `vp run --filter`
+      # stops at the first package that fails, which would hide what fails in the others.
+      - name: Test the other packages
+        if: matrix.name == 'packages'
+        run: |
+          failed=()
+          for manifest in $(git ls-files '*/package.json' ':!.repos' ':!apps/mobile*' ':!*/vendor/*' ':!*/upstream/*'); do
+            package=$(dirname "$manifest")
+            case "$package" in apps/server | apps/web | apps/desktop) continue ;; esac
+            jq -e .scripts.test "$manifest" > /dev/null || continue
+            echo "::group::$package"
+            (cd "$package" && vp run test) || failed+=("$package")
+            echo "::endgroup::"
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            printf '::error::Tests failed in %s\n' "${failed[@]}"
+            exit 1
+          fi
+      - name: Test the workflow scripts
+        if: matrix.name == 'packages' && !cancelled()
+        run: |
+          python3 -B .github/scripts/stage-preview-bundle.test.py
+          node --test --test-concurrency=2 .github/scripts/*.test.mjs .github/scripts/*.test.cjs
+
   desktop:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -81,6 +128,21 @@ jobs:
       - name: Test the desktop app
         working-directory: apps/desktop
         run: vp test run
+
+  # The runner image has Rust. Same crates as ci.yml.
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: native
+      - name: Check formatting and test
+        run: |
+          for crate in resource-monitor kde-snap-shot hyprland-snap-shot; do
+            cargo fmt --manifest-path "native/$crate/Cargo.toml" -- --check
+            cargo test --locked --manifest-path "native/$crate/Cargo.toml"
+          done
 
   # Windows support (parity I12): the vendored engine's own Windows tests, the fork's launcher and
   # desktop tests, and an engine that boots on the real ConPTY module.
