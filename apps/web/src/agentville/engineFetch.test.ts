@@ -1,16 +1,28 @@
 import type { AgentvilleHumanActionRequest } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+
+// Compiled here, before any test's time limit starts: the first import is slow on a busy machine.
+import "./engineFetch";
+import "./panel/api";
+import "./terminal/transport";
+import "./usage/engine";
 
 const load = async (desktop: "browser" | "app" | "older app") => {
   vi.resetModules();
+  // The desktop page is not on the server's origin, so a relative address never reaches it.
+  const page = desktop === "browser" ? "http://127.0.0.1:3773/" : "agentville-code://app/";
+  const addresses: Array<string> = [];
   const fetched: Array<Request> = [];
   const asked: Array<AgentvilleHumanActionRequest> = [];
   vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
-    fetched.push(new Request(new URL(String(input), "http://127.0.0.1:3773"), init));
+    const url = new URL(String(input), page);
+    addresses.push(url.href);
+    fetched.push(new Request(url, init));
     return new Response("{}", { status: 200 });
   });
   vi.stubGlobal("window", {
-    location: { href: "http://127.0.0.1:3773/", origin: "http://127.0.0.1:3773" },
+    location: { href: page, origin: page.replace(/\/$/, "") },
     ...(desktop === "browser"
       ? {}
       : {
@@ -44,7 +56,7 @@ const load = async (desktop: "browser" | "app" | "older app") => {
         }),
   });
   const { engineFetch } = await import("./engineFetch");
-  return { engineFetch, fetched, asked };
+  return { engineFetch, addresses, fetched, asked };
 };
 
 const DECIDE = "/api/agentville/gateway/outbox/decide";
@@ -71,6 +83,36 @@ describe("engineFetch", () => {
       "Bearer bearer",
       "Bearer bearer",
     ]);
+  });
+
+  it.each(["app", "browser"] as const)(
+    "sends every query from the %s exactly as its caller wrote it",
+    async (where) => {
+      const { addresses } = await load(where);
+      const { searchConversations } = await import("./panel/api");
+      const { engine } = await import("./usage/engine");
+      const { createHttpTerminalTransport, pageEngineHttp } = await import("./terminal/transport");
+      await searchConversations("a+b & c?");
+      await engine.get("spend?minutes=60", Schema.Unknown);
+      const { httpBase, fetch } = pageEngineHttp();
+      await createHttpTerminalTransport({ httpBase, fetch, wsBase: "" }).jobState("a/1", 5);
+      expect(addresses).toEqual([
+        "http://127.0.0.1:3773/api/agentville/search?q=a%2Bb%20%26%20c%3F",
+        "http://127.0.0.1:3773/api/agentville/spend?minutes=60",
+        "http://127.0.0.1:3773/api/agentville/term/a%2F1/job?since=5",
+      ]);
+    },
+  );
+
+  it("never sends a person's decision as an ordinary request because of a query", async () => {
+    const { engineFetch, fetched, asked } = await load("app");
+    await engineFetch(DECIDE + "?x", post);
+    await engineFetch("/api/agentville/accounts/acct-1?a=/term/a1", { method: "DELETE" });
+    expect(asked.map(({ method, path }) => method + path)).toEqual([
+      "POST/gateway/outbox/decide?x",
+      "DELETE/accounts/acct-1?a=/term/a1",
+    ]);
+    expect(fetched).toEqual([]);
   });
 
   it("does not send a decision that was already cancelled", async () => {
