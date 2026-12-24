@@ -3,7 +3,9 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { ToastProvider } from "../../components/ui/toast";
 import { AgentMenu } from "../menu/AgentMenu";
+import { configureEngineActions } from "../mux/actions";
 import { leaves } from "../mux/model";
 import { MuxStage } from "../mux/MuxStage";
 import { openAgentTerminal, resetMux, splitPane, useMux } from "../mux/store";
@@ -227,6 +229,44 @@ it("[parity:B12] marks the agent whose pane has the keyboard, in the list and th
     expect(location.hash).toBe(`#agent=${id}`);
   }
   expect(screen.row("b").getAttribute("aria-current")).not.toBe("true");
+});
+
+it("[parity:B14] opens a plain terminal from the list, or says why it couldn't", async () => {
+  await using screen = await renderAll();
+  const opened: unknown[] = [];
+  let refuse = false;
+  configureEngineActions({
+    popout: async () => ({ _tag: "Unreachable" }),
+    popoutLayout: async () => ({ _tag: "Unreachable" }),
+    openObserver: async () => ({ _tag: "Unreachable" }),
+    openPlain: async (kind, cwd) => {
+      opened.push([kind, cwd]);
+      return refuse
+        ? { _tag: "Refused", status: 409, error: "Too many terminals", closed: false }
+        : { _tag: "Done", value: { id: `shell:${kind}`, kind, name: "Shell", cwd: null } };
+    },
+    end: async () => {},
+  });
+  using _actions = { [Symbol.dispose]: () => configureEngineActions(null) };
+  await using _toasts = await render(
+    <ToastProvider>
+      <span />
+    </ToastProvider>,
+  );
+  const button = (text: string) =>
+    [...screen.container.querySelectorAll("[data-av-panel] button")].find(
+      (item) => item.textContent === text,
+    )!;
+  expect(useMux.getState().open).toBe(false);
+  await userEvent.click(button("+ Terminal"));
+  await vi.waitFor(() => expect(leaves(useMux.getState().layout)).toEqual(["shell:shell"]));
+  refuse = true;
+  await userEvent.click(button("+ Claude"));
+  await expect.element(page.getByText("Couldn't open it: Too many terminals")).toBeVisible();
+  expect(opened).toEqual([
+    ["shell", undefined],
+    ["claude", undefined],
+  ]);
 });
 
 it("[parity:D5] gives focus back to the row when Escape closes a keyboard-opened menu", async () => {

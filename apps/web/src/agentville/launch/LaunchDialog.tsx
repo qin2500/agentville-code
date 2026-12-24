@@ -34,6 +34,7 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 import { selectAgent } from "../address";
 import { Deliberate } from "../deliberate";
 import { failureReason } from "../menu/events";
+import { openPlainPaneFromList } from "../panes/open";
 import { villageClient, villageStore } from "../village/store";
 import { previewAction, runAction, useLaunch, type LaunchRequest } from "./actions";
 import { firstTurn } from "./thread";
@@ -212,6 +213,21 @@ function LaunchForm({ request }: { request: Request }) {
   useEffect(() => {
     if (preview && !busy) submitButton.current?.focus();
   }, [preview, busy]);
+
+  const hasTerminal = villageStore.getState().snapshot?.term?.available;
+  const plain = (kind: "shell" | "claude", label: string, hint: string) => (
+    <Button
+      variant="ghost"
+      title={hint}
+      disabled={busy}
+      onClick={() => {
+        close();
+        void openPlainPaneFromList(kind, folder.trim() || project || undefined);
+      }}
+    >
+      {label}
+    </Button>
+  );
   // A stop that is only being looked up can still be left.
   const locked = busy && (request.kind !== "stop" || !!preview);
 
@@ -475,7 +491,17 @@ function LaunchForm({ request }: { request: Request }) {
                 {error}
               </p>
             )}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
+              {request.kind === "start" && !thread && !preview && hasTerminal && (
+                <>
+                  {plain("shell", gt`Terminal here`, gt`Open a plain terminal in this project`)}
+                  {plain(
+                    "claude",
+                    gt`Claude here`,
+                    gt`Start an interactive Claude Code session in this project, no prompt`,
+                  )}
+                </>
+              )}
               <Button variant="ghost" disabled={locked} onClick={close}>
                 {error && request.kind === "stop" ? <T>Close</T> : <T>Cancel</T>}
               </Button>
