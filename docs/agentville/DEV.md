@@ -126,6 +126,9 @@ nu; with another one, the app asks `sh`). Check from your own machine, the way t
 ssh <host> 'exec "$SHELL" -l -c "avcode --version"'
 ```
 
+Don't set `AGENTVILLE_CODE_HOME` in a profile on that machine. The app starts its server there without it, but an agent's
+own login shell would read it again, and `avcode` run from there would use the other folder.
+
 Without a match, the app says what is missing and leaves nothing on the host.
 
 The environment it opens there is new and empty. Threads that T3 Code has on the host stay in T3 Code. If the

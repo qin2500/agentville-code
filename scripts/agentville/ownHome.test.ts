@@ -87,11 +87,17 @@ it("names T3 Code's folder only where it is expected", () => {
     ":!.agents",
     ":!evals",
   ).filter((line) => !/^[^:]+:\d+:\s*(?:\/\/|\*|\/\*)/u.test(line));
-  const extra = Object.entries(Object.groupBy(lines, (line) => line.slice(0, line.indexOf(":"))))
+  const byFile = Object.groupBy(lines, (line) => line.slice(0, line.indexOf(":")));
+  const extra = Object.entries(byFile)
     .filter(([file, found]) => found!.length !== (ALLOWED_FOLDER[file] ?? 0))
     .flatMap(([, found]) => found);
   expect(
     extra,
     "Use AGENTVILLE_CODE_HOME_DIR_NAME, or add the file to ALLOWED_FOLDER with its reason.",
+  ).toEqual([]);
+  // A search that finds nothing at all would pass above.
+  expect(
+    Object.keys(ALLOWED_FOLDER).filter((file) => !byFile[file]),
+    "No longer found: remove it from ALLOWED_FOLDER, unless the search is broken.",
   ).toEqual([]);
 });
