@@ -213,6 +213,7 @@ it.each([
     expect(w * h).toBeLessThanOrEqual(58 * 43);
     view.village.setCamera({ v: 2, x: x + w / 2, y: y + h / 2, z: 1 });
     view.village.dev.step(0);
+    view.village.setFps(0); // a step drops the frame that was due, and without one the rest is never drawn
     await vi.waitFor(
       () => {
         const sprites = view.village.debug().sprites;
