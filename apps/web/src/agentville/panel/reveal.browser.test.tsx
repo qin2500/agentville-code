@@ -110,6 +110,28 @@ it.each([
   },
 );
 
+it.each([
+  ["Team", "team", 400],
+  ["Tree", "tree", 400],
+  ["the wide Tree", "tree", 800],
+] as const)(
+  "[parity:C4] %s (%s, %i px) that opens for an agent picked beside it opens at that agent",
+  async (_, view, width) => {
+    history.replaceState(null, "", location.pathname + location.search);
+    await using screen = await open(view, "collapsed", width);
+    const agents = teams();
+    screen.come(agents);
+    // What the village does with a list that was put away.
+    state().selectAgent("quiet");
+    state().revealAgent("quiet", agents);
+    state().setPanelMode("docked");
+    await vi.waitFor(() => expect(screen.row("quiet")).toBeTruthy());
+    await screen.expectAt("quiet");
+    expect(screen.list().scrollTop).toBeGreaterThan(0);
+    expect(state().revealId).toBeNull();
+  },
+);
+
 it("[parity:D13] a link to an agent in a folded branch of the Tree unfolds it", async () => {
   history.replaceState(null, "", location.pathname + location.search);
   await using screen = await open("tree", "docked", 400);
@@ -175,6 +197,9 @@ it.each([
     screen.come(teams());
     screen.elsewhere.blur();
     await vi.waitFor(() => expect(screen.row("lead-0")).toBeTruthy());
+    // Team has who needs someone at its top, so from there J would have nothing to scroll.
+    screen.list().scrollTop = screen.list().scrollHeight;
+    expect(screen.list().scrollTop).toBeGreaterThan(0);
     await userEvent.keyboard("j");
     expect(state().selectedId).toBe("failed");
     await screen.expectAt("failed");
