@@ -1,8 +1,10 @@
 /**
  * The keys an engine terminal keeps (B11): Shift+Esc closes, Shift+Enter types ESC CR, ⌘F or
  * Ctrl+Shift+F finds, ⌘K or Ctrl+Shift+K clears the view. Every other key, Esc included, goes to
- * the PTY; copy and paste are the Ghostty surface's own.
+ * the PTY, except that nothing pressed with ⌘ (or the Windows key) does; copy and paste are the
+ * Ghostty surface's own.
  */
+import { isTerminalCopyShortcut } from "@t3tools/terminal-ghostty/surface";
 import { resolveEventKeys, type ShortcutEventLike } from "@t3tools/shared/keybindingMatching";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 
@@ -29,6 +31,28 @@ export function terminalKeyAction(
   if (keys.has("k")) return "clear";
   return null;
 }
+
+/**
+ * Whether the surface acts on this ⌘ key itself: select all, copy with a selection, paste, and the
+ * jump to the top or bottom of the scrollback. It would type any other one into the session.
+ */
+export function surfaceUsesMetaKey(
+  event: ShortcutEventLike & Pick<KeyboardEvent, "code">,
+  surface: { readonly hasSelection: boolean; readonly alternateScreen: boolean },
+  platform: string = navigator.platform,
+): boolean {
+  if (!isMacPlatform(platform) || event.ctrlKey) return false;
+  if (isTerminalCopyShortcut(event, platform)) return surface.hasSelection;
+  const keys = resolveEventKeys(event);
+  if (keys.has("a")) return !event.shiftKey && !event.altKey;
+  if (keys.has("v")) return event.shiftKey || !event.altKey;
+  const jump = event.key === "Home" || event.key === "End";
+  return jump && event.shiftKey && !event.altKey && !surface.alternateScreen;
+}
+
+/** A modifier on its own: the app watches these (it shows its shortcut hints while ⌘ is held). */
+export const isModifierKey = (event: Pick<KeyboardEvent, "key">) =>
+  /^(?:Meta|Shift|Control|Alt|AltGraph|CapsLock|Fn)$/.test(event.key);
 
 /**
  * What the surface sends through `onData` without anyone typing: mouse reports (SGR, urxvt, X10)

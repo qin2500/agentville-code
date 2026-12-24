@@ -190,12 +190,14 @@ it("Ghostty's keys move the focus, the dividers and close a pane; nothing reache
   expect(useMux.getState().focus).toBe("b");
   expect(env.fake.socket("a")!.typed).toEqual([]);
   expect(env.fake.socket("b")!.typed).toEqual([]);
-  // Alone again, the same keys are the terminal's.
+  // Alone again, the same keys are the terminal's: Ctrl+Shift+] is sent, ⌘] sends nothing.
   await vi.waitFor(() =>
     expect(document.activeElement).toBe(screen.container.querySelector("textarea")),
   );
-  await userEvent.keyboard(KEYS.next);
-  await vi.waitFor(() => expect(env.fake.socket("b")!.typed.length).toBeGreaterThan(0));
+  await userEvent.keyboard(`${KEYS.next}x`);
+  await vi.waitFor(() =>
+    expect(env.fake.socket("b")!.typed.join("")).toMatch(mac ? /^x$/ : /^[^x]+x$/),
+  );
 });
 
 /** The stage at the bottom of the app's real shell: its sidebar, rail and window shortcuts. */
@@ -224,10 +226,11 @@ it("[parity:B12] in the app, ⌘[ and ⌘] cycle the panes and never navigate", 
   openAgentTerminal("a", "Alpha");
   await live(env.fake, "a");
   await keyboardIn("a");
-  // One pane: both keys are the terminal's.
+  // One pane: both keys are the terminal's, which sends nothing with ⌘.
   await userEvent.keyboard("{Meta>}[[{/Meta}");
-  await userEvent.keyboard("{Meta>}]{/Meta}");
+  await userEvent.keyboard("{Meta>}]{/Meta}x");
   expect(useMux.getState().focus).toBe("a");
+  await vi.waitFor(() => expect(env.fake.socket("a")!.typed.join("")).toBe("x"));
   await dropAgent(screen.container, "b", "a", 0.9, 0.5);
   await live(env.fake, "b");
   await keyboardIn("b");

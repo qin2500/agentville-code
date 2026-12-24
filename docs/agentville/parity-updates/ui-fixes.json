@@ -1,0 +1,12 @@
+{
+  "B11": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/terminal/EngineTerminalPane.browser.test.tsx",
+      "apps/web/src/agentville/terminal/keys.test.ts",
+      "apps/web/src/agentville/mux/keys.test.ts",
+      "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
+    ],
+    "note": "Typing while scrolled back jumps to the bottom. The app's shortcuts stay quiet in an engine terminal. A selection can start in the first column. Nothing pressed with Cmd or the Windows key reaches the session unless it is a shortcut or a paste, at a prompt and in a full-screen app with the Kitty keyboard; Ctrl keys, Option letters, AltGr and accents still do."
+  }
+}

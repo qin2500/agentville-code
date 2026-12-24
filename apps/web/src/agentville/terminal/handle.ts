@@ -11,7 +11,15 @@ import { terminalThemeFromApp } from "../../components/ThreadTerminalDrawer";
 import { isElectron } from "../../env";
 import { ensureLocalApi } from "../../localApi";
 import { webGhosttyHost } from "../../terminal/ghostty/host";
-import { CLEAR_VIEW, isTypedInput, NEWLINE_INPUT, terminalKeyAction } from "./keys";
+import { muxKeyAction } from "../mux/keys";
+import {
+  CLEAR_VIEW,
+  isModifierKey,
+  isTypedInput,
+  NEWLINE_INPUT,
+  surfaceUsesMetaKey,
+  terminalKeyAction,
+} from "./keys";
 import { TerminalSession, type TerminalGrid } from "./session";
 import type { TerminalTransport } from "./transport";
 
@@ -209,13 +217,35 @@ export class TerminalHandle {
       return false;
     }
     const action = terminalKeyAction(event);
-    if (action === null) return true;
+    if (action === null) return !event.metaKey || this.metaKey(event);
     event.preventDefault();
     event.stopPropagation();
     if (action === "close") this.callbacks.onClose?.();
     else if (action === "newline") this.input(NEWLINE_INPUT);
     else if (action === "find") this.callbacks.onFind?.();
     else this.clearView();
+    return false;
+  }
+
+  /**
+   * Nothing pressed with ⌘ or the Windows key reaches the session, as in any terminal: true only
+   * when the surface acts on the key itself. The app's shortcuts stay out of a terminal; the
+   * browser's own and the app menu's (⌘R, ⌘W, ⌘Q) still work.
+   */
+  private metaKey(event: KeyboardEvent): boolean {
+    const surface = this.surface;
+    // A composition is the text field's: the surface leaves its keys alone.
+    if (!surface || event.isComposing || event.keyCode === 229) return true;
+    const state = {
+      hasSelection: surface.hasSelection(),
+      alternateScreen: surface.isAlternateScreen(),
+    };
+    if (surfaceUsesMetaKey(event, state)) return true;
+    if (isModifierKey(event)) return false;
+    event.stopPropagation();
+    // Off macOS the text field would take the letter. A split key is ours even with one pane: ⌘[
+    // would leave the page.
+    if (!isMacPlatform(navigator.platform) || muxKeyAction(event, 2)) event.preventDefault();
     return false;
   }
 
