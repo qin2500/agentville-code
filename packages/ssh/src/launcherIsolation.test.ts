@@ -222,13 +222,15 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
       }),
     );
 
-    // One of them, T3CODE_TAILSCALE_SERVE, would publish our server on the tailnet.
-    it.effect("gives its programs none of the T3CODE_ variables of the login shell", () =>
+    // T3CODE_TAILSCALE_SERVE would publish our server on the tailnet. AGENTVILLE_CODE_HOME would
+    // send the `avcode` commands of agents there to another folder than the server's.
+    it.effect("gives its programs neither app's variables from the login shell", () =>
       Effect.gen(function* () {
         const env = {
           T3CODE_TAILSCALE_SERVE: "1",
           T3CODE_HOME: "/somewhere/else",
           T3CODE_LONG: "two\nlines",
+          AGENTVILLE_CODE_HOME: "/somewhere/else",
         };
         const host = { avcode: APP_VERSION };
         const launched = runLauncher(yield* captureLauncherFor(RUNNER), {

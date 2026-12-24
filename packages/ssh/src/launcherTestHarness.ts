@@ -288,7 +288,7 @@ fi`,
     executable("date", `[ "$*" = +%s ]\necho $(($(cat "$HOME/clock") / 1000))`);
     executable(
       "nohup",
-      `env | grep '^T3CODE_' >> "$HOME/inherited" || true
+      `env | grep -E '^(T3CODE_|AGENTVILLE_CODE_HOME=)' >> "$HOME/inherited" || true
 printf '%s\\n' "$*" > "$HOME/started-args"
 printf "%s" "$$" > "$HOME/started-server"
 [ "$TEST_SERVER_HANGS" = 1 ] || exit 0
@@ -340,7 +340,7 @@ PATH=/usr/bin:/bin exec ps "$@"`,
     const cli = (name: string, version: string) => `#!/bin/sh
 set -eu
 printf '%s\\n' "$*" >> "$HOME/${name}-calls"
-env | grep '^T3CODE_' >> "$HOME/inherited" || true
+env | grep -E '^(T3CODE_|AGENTVILLE_CODE_HOME=)' >> "$HOME/inherited" || true
 if [ "$1" = --version ]; then cat >/dev/null; printf '${name} v${version}\\n'; exit; fi
 if [ "$1" = auth ]; then printf '{"credential":"${name}"}\\n'; exit; fi
 [ "$1" = __ssh-helper ]
