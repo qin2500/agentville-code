@@ -214,9 +214,10 @@ it("[parity:E6] the panel starts below the top bar, also when the bar wraps to m
 });
 
 /** The panel, open on one tab, with an engine that passes on what agents open. */
-async function panelWithAgents(browsers: object[] = []) {
+async function panelWithAgents(browsers: object[] = [], width?: number) {
   localStorage.removeItem("agentville.browser.expanded");
-  localStorage.removeItem("agentville.browser.width");
+  if (width) localStorage.setItem("agentville.browser.width", String(width));
+  else localStorage.removeItem("agentville.browser.width");
   let request = 0;
   const snapshot = { ...replaySnapshot(), browsers, browserOpen: [] as object[] };
   const acknowledged: string[] = [];
@@ -413,4 +414,93 @@ it("[parity:E6] finding M42: the tab that is shown is in sight in the row of tab
   await screen.getByRole("button", { name: "Collapse browser" }).click();
   await screen.getByRole("button", { name: /^Browser \(/ }).click();
   await vi.waitFor(inSight);
+});
+
+/** The row of tabs, with four tabs of an agent's browser whose titles come with a later answer. */
+async function rowOfTabs(width: number) {
+  await page.viewport(1440, 900);
+  const browser = {
+    id: "b",
+    pid: 1,
+    port: 1,
+    headless: true,
+    agentId: "lead",
+    agentName: "Lead",
+    tabs: [0, 1, 2, 3].map((n) => ({ targetId: `t${n}`, title: `Tab ${n}`, url: at(`${n}`) })),
+  };
+  const panel = await panelWithAgents([browser], width);
+  const tab = (n: number) =>
+    document.querySelectorAll('aside [aria-label="Close tab"]')[n]!.parentElement!;
+  await vi.waitFor(() => expect(panel.tabs()).toHaveLength(4), { timeout: 6_000 });
+  const row = () => tab(0).closest<HTMLElement>(".overflow-x-auto")!;
+  return {
+    panel,
+    row,
+    choose: (n: number) => tab(n).querySelector("button")!.click(),
+    async title(n: number, title: string) {
+      browser.tabs = browser.tabs.map((t, i) => (i === n ? { ...t, title } : t));
+      await vi.waitFor(() => expect(tab(n).textContent).toContain(title), { timeout: 6_000 });
+    },
+    /** How far each end of a tab, close button included, lies outside the row. */
+    outside(n: number) {
+      const [whole, part] = [row(), tab(n)].map((element) => element.getBoundingClientRect());
+      const over = [whole!.left - part!.left, part!.right - whole!.right];
+      return over.map((px) => Math.max(0, Math.round(px)));
+    },
+    [Symbol.asyncDispose]: () => panel[Symbol.asyncDispose](),
+  };
+}
+const LONG = "A page whose title is long and arrives late";
+
+it("[parity:E6] finding M42: the active tab stays in the row, close button included, as titles arrive", async () => {
+  await using tabs = await rowOfTabs(300);
+  expect(document.querySelector("aside")!.offsetWidth).toBe(300);
+  tabs.choose(3);
+  await vi.waitFor(() => expect(tabs.outside(3)).toEqual([0, 0]));
+  await tabs.title(3, LONG);
+  await vi.waitFor(() => expect(tabs.outside(3)).toEqual([0, 0]));
+  // One before it pushes it along.
+  await tabs.title(1, LONG);
+  await vi.waitFor(() => expect(tabs.outside(3)).toEqual([0, 0]));
+});
+
+it("[parity:E6] finding M42: the active tab stays in the row as the panel gets narrower", async () => {
+  await using tabs = await rowOfTabs(640);
+  tabs.choose(3);
+  await vi.waitFor(() => expect(tabs.outside(3)).toEqual([0, 0]));
+  tabs.panel.screen.getByRole("separator", { name: "Resize browser" }).element().focus();
+  await userEvent.keyboard("{Home}");
+  await vi.waitFor(() => expect(document.querySelector("aside")!.offsetWidth).toBe(300));
+  await vi.waitFor(() => expect(tabs.outside(3)).toEqual([0, 0]));
+});
+
+it("[parity:E6] finding M42: a title moves nobody who scrolled the row, and no tab that isn't active", async () => {
+  await using tabs = await rowOfTabs(300);
+  tabs.choose(3);
+  const row = tabs.row();
+  await vi.waitFor(() => expect(row.scrollLeft).toBeGreaterThan(0));
+  const scrolled = new Promise((resolve) =>
+    row.addEventListener("scroll", resolve, { once: true }),
+  );
+  row.scrollLeft = 0;
+  await scrolled;
+  await tabs.title(3, LONG);
+  await tabs.title(3, "Short");
+  expect(row.scrollLeft).toBe(0);
+
+  tabs.choose(0);
+  await tabs.title(3, LONG);
+  await tabs.title(3, "Short");
+  expect(row.scrollLeft).toBe(0);
+});
+
+it("[parity:E6] finding M42: the active tab is in the row again after a terminal covered the panel", async () => {
+  await using tabs = await rowOfTabs(300);
+  tabs.choose(3);
+  await tabs.panel.screen.rerender(<BrowserPanel covered />);
+  await vi.waitFor(() => expect(document.querySelector("aside")).toBeNull());
+  await tabs.panel.screen.rerender(<BrowserPanel covered={false} />);
+  await vi.waitFor(() => expect(tabs.outside(3)).toEqual([0, 0]));
+  await tabs.title(3, LONG);
+  await vi.waitFor(() => expect(tabs.outside(3)).toEqual([0, 0]));
 });

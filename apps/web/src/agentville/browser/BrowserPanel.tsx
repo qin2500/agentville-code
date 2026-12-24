@@ -401,12 +401,37 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
 
   const strip = useRef<HTMLDivElement>(null);
   const activeId = active?.id;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the tab that is shown into the row of tabs
+  // Hidden, the pages stay mounted: a tab switch or collapse must not reload them or lose history.
+  const showing = shown && !covered;
+  const mounted = showing || pages.length > 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the tab that is shown in the row, also as titles arrive and the panel gets narrower
   useEffect(() => {
-    if (!shown || !activeId) return;
-    const tab = strip.current?.querySelector("[aria-pressed=true]")?.parentElement;
-    tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [shown, activeId]);
+    const row = strip.current;
+    const all = row?.firstElementChild;
+    const tab = all?.querySelector("[aria-pressed=true]")?.parentElement;
+    if (!shown || !mounted || !activeId || !row || !tab) return;
+    // Whoever scrolls it away is looking for another tab, and isn't pulled back.
+    let inSight = true;
+    let widths = "";
+    const measure = () => `${row.clientWidth} ${all.clientWidth}`;
+    const keep = () => {
+      widths = measure();
+      if (inSight) tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    const scrolled = () => {
+      // A width that `keep` has yet to see says nothing about what the person did.
+      if (measure() !== widths) return;
+      const [view, at] = [row.getBoundingClientRect(), tab.getBoundingClientRect()];
+      inSight = at.left > view.left - 1 && at.right < view.right + 1;
+    };
+    keep();
+    row.addEventListener("scroll", scrolled);
+    const stop = observeResize([row, all], keep);
+    return () => {
+      row.removeEventListener("scroll", scrolled);
+      stop();
+    };
+  }, [shown, mounted, activeId]);
 
   const nextId = useRef(0);
   const visits = useRef(new Map<string, Visit>());
@@ -527,8 +552,6 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
     show(false);
     toggle.current?.focus();
   }
-  // Hidden, the pages stay mounted: a tab switch or collapse must not reload them or lose history.
-  const showing = shown && !covered;
   const both = !tight && (mode === "docked" || (mode === "full" && peek));
   // Agentville's limits: at most 60%, and the village keeps 360 px where the window allows.
   const rest = both ? MIN_LIST_W + MIN_VILLAGE_W : 40 + 360;
@@ -562,7 +585,7 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
         <T>Browser</T>
         {tabs.length > 0 && ` (${tabs.length})`}
       </button>
-      {(showing || pages.length > 0) && (
+      {mounted && (
         <aside
           hidden={!showing}
           data-browser-expanded={showing && expanded}
@@ -587,22 +610,25 @@ export function BrowserPanel({ covered }: { covered: boolean }) {
             />
           )}
           <div className="flex items-center gap-1 border-b p-1">
-            <div ref={strip} className="flex min-w-0 flex-1 overflow-x-auto">
-              {tabs.map((t) => (
-                <div key={t.id} className="flex shrink-0">
-                  <button
-                    className="max-w-40 truncate aria-pressed:bg-muted"
-                    aria-label={t.title}
-                    aria-pressed={active === t}
-                    onClick={() => select(t.id)}
-                  >
-                    {t.title}
-                  </button>
-                  <button aria-label={gt`Close tab`} onClick={() => close(t.id)}>
-                    ×
-                  </button>
-                </div>
-              ))}
+            <div ref={strip} className="@container min-w-0 flex-1 overflow-x-auto">
+              <div className="flex w-max">
+                {tabs.map((t) => (
+                  // Never wider than the row, or its end and its start couldn't both be in view.
+                  <div key={t.id} className="flex max-w-[100cqw] shrink-0">
+                    <button
+                      className="max-w-40 min-w-0 truncate aria-pressed:bg-muted"
+                      aria-label={t.title}
+                      aria-pressed={active === t}
+                      onClick={() => select(t.id)}
+                    >
+                      {t.title}
+                    </button>
+                    <button aria-label={gt`Close tab`} onClick={() => close(t.id)}>
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
             <button aria-label={gt`New tab`} onClick={() => open("")}>
               +
