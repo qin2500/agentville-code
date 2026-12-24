@@ -2,13 +2,19 @@ import { T, mSource, msg } from "gt-react";
 import { UsageAccounts } from "@t3tools/agentville-client";
 import { updateAccount, useReading } from "../../usage/engine";
 
-export default function Pool() {
+/** `locked`: why this session may not change the accounts, or null. */
+export default function Pool({ locked = null }: { locked?: string | null }) {
   const { data, error, saving, save } = useReading("accounts", UsageAccounts);
   return (
     <section className="space-y-2">
       <h3 className="font-medium">
         <T>Pool and account limits</T>
       </h3>
+      {locked && (
+        <p role="note" className="font-medium">
+          {locked}
+        </p>
+      )}
       {error && <p role="alert">{error} </p>}
       {data && (
         <>
@@ -18,7 +24,9 @@ export default function Pool() {
               ? mSource(msg("Active"))
               : data.pool.available
                 ? mSource(msg("Available"))
-                : mSource(msg("Unavailable"))}{" "}
+                : mSource(msg("Unavailable"))}
+          </p>
+          <p>
             <T>
               The pool only fills gaps when accounts are exhausted. Returning to a personal account
               requires 40% room in both windows.
@@ -31,7 +39,11 @@ export default function Pool() {
             </T>
           </p>
           {data.accounts.map((a) => (
-            <fieldset key={a.id} disabled={saving} className="space-y-1 rounded-md border p-2">
+            <fieldset
+              key={a.id}
+              disabled={saving || locked !== null}
+              className="space-y-1 rounded-md border p-2"
+            >
               <legend>
                 {a.label}
                 {a.orgKind !== "personal" ? mSource(msg(" · Company rules")) : ""}

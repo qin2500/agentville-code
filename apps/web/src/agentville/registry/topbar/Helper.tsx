@@ -1,17 +1,17 @@
 import { T } from "gt-react";
 
+import { Popover, PopoverPopup, PopoverTrigger } from "../../../components/ui/popover";
 import HelperSettingsSection from "../settingsSections/helper";
 
-/** Nothing renders `settingsSections` yet, so the helper switch lives in the village top bar. */
 export default function HelperMenu() {
   return (
-    <details className="relative text-sm">
-      <summary className="cursor-pointer list-none">
+    <Popover>
+      <PopoverTrigger>
         <T>Helper</T>
-      </summary>
-      <div className="absolute right-0 z-50 mt-1 w-72 rounded-md border bg-popover p-3 shadow-md">
+      </PopoverTrigger>
+      <PopoverPopup align="end" width="md">
         <HelperSettingsSection />
-      </div>
-    </details>
+      </PopoverPopup>
+    </Popover>
   );
 }

@@ -483,15 +483,19 @@
     ]
   },
   "D13": {
-    "status": "wip",
+    "status": "done",
     "wp": "MENU",
     "evidence": [
+      "apps/web/src/agentville/palette/useAgentGroup.browser.test.tsx",
+      "apps/web/src/agentville/palette/agentSearch.test.ts",
+      "apps/web/src/components/CommandPalette.browser.test.tsx",
+      "apps/web/src/agentville/panel/panelKeys.browser.test.tsx",
+      "apps/web/test/agentville/e2e/settings.e2e.ts",
       "apps/web/src/agentville/menu/menuParity.browser.test.tsx",
       "apps/web/src/agentville/menu/AgentMenu.browser.test.tsx",
-      "apps/web/src/agentville/panel/panelKeys.browser.test.tsx",
       "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"
     ],
-    "note": "Built and tested: /, \\, F, O, V, B, J/K, +/-/0, Esc and the #agent= link. Decided: Cmd+K/Ctrl+K stays the command palette, and the palette will also find Agentville agents. Open until that search lands with the settings package."
+    "note": "Every key is built and tested: /, \\, F, O, V, B, J/K, +/-/0, Esc and the #agent= link. Cmd/Ctrl+K stays the T3 Code command palette, which now also finds agents by the \"/\" search's rules, up to eight, in their own group below T3's results. Enter selects the agent as a click in the tree does."
   },
   "D14": {
     "status": "done",
@@ -894,10 +898,14 @@
     "status": "done",
     "wp": "PROV",
     "evidence": [
+      "apps/web/src/agentville/settings/settings.engine.test.ts",
+      "apps/web/src/agentville/settings/AgentvilleSettings.browser.test.tsx",
       "apps/web/src/agentville/providers/ProvidersDialog.browser.test.tsx",
+      "apps/web/test/agentville/e2e/settings.e2e.ts",
       "apps/web/src/agentville/providers/model.test.ts",
       "packages/agentville-engine/upstream/test/provider-settings.test.mjs"
-    ]
+    ],
+    "note": "Real engine: default, order, handoff mode and wait survive a restart; with starts off an agent is refused, and the hourly limit stops the second start. Changing these needs a browser session: in the desktop app the section is locked and says so."
   },
   "G7": {
     "status": "done",
@@ -928,10 +936,13 @@
     "status": "done",
     "wp": "GATE",
     "evidence": [
+      "apps/web/src/agentville/settings/settings.engine.test.ts",
+      "apps/web/src/agentville/settings/AgentvilleSettings.browser.test.tsx",
+      "apps/web/test/agentville/e2e/settings.e2e.ts",
       "apps/web/src/agentville/gateway/gateway.engine.test.ts",
       "apps/web/src/agentville/gateway/Gateway.browser.test.tsx"
     ],
-    "note": "Terminal starts with the gateway's own HOME and folder through a fake launcher; no real gateway login used."
+    "note": "Settings: routes and both deadlines survive a restart of the real engine, and a new outgoing message gets the new deadline. Terminal: it starts with the gateway's own HOME and folder through a fake launcher; no real gateway login used."
   },
   "H2": {
     "status": "done",
@@ -1114,10 +1125,14 @@
     "status": "done",
     "wp": "DESK",
     "evidence": [
+      "apps/web/src/agentville/settings/settings.engine.test.ts",
+      "apps/web/src/agentville/settings/AgentvilleSettings.browser.test.tsx",
+      "packages/agentville-engine/upstream/test/helper.test.mjs",
+      "apps/web/test/agentville/e2e/settings.e2e.ts",
       "apps/server/src/agentville/AgentvilleProxy.test.ts",
-      "apps/web/src/agentville/registry/settingsSections/helper.test.ts",
-      "packages/agentville-engine/upstream/test/helper.test.mjs"
-    ]
+      "apps/web/src/agentville/registry/settingsSections/helper.test.ts"
+    ],
+    "note": "Real engine: off by default, and the choice survives a restart. The call count is tested with a fake claude; no real Haiku call was made."
   },
   "J3": {
     "status": "done",

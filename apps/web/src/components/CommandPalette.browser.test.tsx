@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
+import { makeAgent, makeSnapshot } from "../agentville/panel/fixtures";
 import { openCommandPalette } from "../commandPaletteBus";
 import { useCommandPaletteStore } from "../commandPaletteStore";
 import { LAST_USED_PROJECT_STORAGE_KEY } from "../hooks/useHandleNewThread";
@@ -260,5 +261,58 @@ describe("CommandPalette open intents", () => {
 
     await expect.element(option).toHaveAttribute("data-highlighted");
     expect(entities.preloadThreadPullRequestsPanel).toHaveBeenCalled();
+  });
+
+  it("[parity:D13] keeps its own results first and unchanged when Agentville agents match too", async () => {
+    let agents = [makeAgent({ id: "claude-code:other", name: "Unrelated" })];
+    using _engine = vi
+      .spyOn(window, "fetch")
+      .mockImplementation(async () => Response.json(makeSnapshot(agents)));
+    setup({
+      projects: [makeProject("settings-api")],
+      threads: [
+        makeThreadFixture({
+          id: ThreadId.make("settings-thread"),
+          environmentId: EnvironmentId.make("local"),
+          title: "Settings",
+        }),
+      ],
+    });
+    const options = () =>
+      page
+        .getByRole("option")
+        .elements()
+        .map((option) => option.textContent);
+    async function search() {
+      const screen = await render(<CommandPalette>{null}</CommandPalette>);
+      openCommandPalette({ query: "settings" });
+      await expect
+        .element(page.getByRole("option").first())
+        .toMatchTextContent("New thread in settings-api");
+      return screen;
+    }
+
+    let before: ReturnType<typeof options>;
+    {
+      await using _screen = await search();
+      before = options();
+      expect(before.length).toBeGreaterThan(3);
+    }
+    agents = [makeAgent({ id: "claude-code:boss", name: "Settings", bucket: "stalled" })];
+    useCommandPaletteStore.setState(useCommandPaletteStore.getInitialState(), true);
+    await using screen = await search();
+    await expect.element(page.getByRole("option").last()).toMatchTextContent("alpha-app");
+    expect(options().slice(0, -1)).toEqual(before);
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(entities.handleNewThread).toHaveBeenCalled());
+
+    openCommandPalette({ query: "settings" });
+    await page
+      .getByRole("option", { name: /^Settings/ })
+      .first()
+      .click();
+    await vi.waitFor(() =>
+      expect(screen.router?.state.location.pathname).toBe("/local/settings-thread"),
+    );
   });
 });

@@ -5,7 +5,8 @@ import { useGT, useMessages } from "gt-react";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { observeResize } from "../../lib/observeResize";
-import { agentColor, BUCKET_LABEL, ROLE_LABEL, stoppedWhy } from "../panel/model";
+import { agentColor, ROLE_LABEL } from "../panel/model";
+import { useAgentStatus } from "../panel/useAgentStatus";
 import { flushSync } from "react-dom";
 import {
   ago,
@@ -28,6 +29,7 @@ export function AgentTree({
 }: PanelProps) {
   const gt = useGT();
   const m = useMessages();
+  const statusOf = useAgentStatus();
   const terminalOpen = useMux((s) => s.open);
   const prefix = useId();
   const { agents, rank, snapshot, error } = useFleet(store);
@@ -283,20 +285,7 @@ export function AgentTree({
               const a = node?.a;
               const pill = node?.pill ?? group?.pill;
               const expandable = node && (node.collapsed || node.kids.length > 0);
-              const stopped = a ? stoppedWhy(a) : null;
               const color = agentColor(a);
-              const status =
-                stopped !== null
-                  ? stopped
-                    ? gt`Stopped · ${{ why: stopped }}`
-                    : gt`Stopped`
-                  : a?.bucket === "stalled"
-                    ? a.severity === "error"
-                      ? gt`Error`
-                      : a.prompt
-                        ? gt`Needs a click`
-                        : gt`Needs you`
-                    : a && m(BUCKET_LABEL[a.bucket]);
               return (
                 <div
                   role="treeitem"
@@ -364,7 +353,7 @@ export function AgentTree({
                         )}
                         {a && (
                           <div className="truncate text-muted-foreground capitalize">
-                            {status} · {ago((snapshot?.serverTime ?? a.since) - a.since)} ·{" "}
+                            {statusOf(a)} · {ago((snapshot?.serverTime ?? a.since) - a.since)} ·{" "}
                             {m(ROLE_LABEL[a.role])}
                           </div>
                         )}

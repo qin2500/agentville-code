@@ -1,3 +1,4 @@
+import { useAgentGroup } from "../agentville/palette/useAgentGroup";
 import { commands } from "../agentville/registry";
 import { villageAvailable } from "../agentville/prefs";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -669,6 +670,7 @@ function OpenCommandPaletteDialog(props: {
   });
   const currentView = viewStack.at(-1)?.view ?? null;
   const threadSearchQuery = currentView === null && !isActionsOnly ? deferredQuery : "";
+  const agentGroup = useAgentGroup(threadSearchQuery);
   const [previousThreadSearchQuery, setPreviousThreadSearchQuery] = useState(threadSearchQuery);
   if (previousThreadSearchQuery !== threadSearchQuery) {
     setPreviousThreadSearchQuery(threadSearchQuery);
@@ -2131,13 +2133,14 @@ function OpenCommandPaletteDialog(props: {
     for (const command of commands) {
       actionItems.push({
         kind: "action",
-        value: `action:${command.shortcutCommand}`,
+        value: `action:${command.shortcutCommand ?? `agentville-${command.id}`}`,
         searchTerms: ["agentville", "village"],
         title: messages(command.title),
         icon: <HouseIcon className={ITEM_ICON_CLASS} />,
-        shortcutCommand: command.shortcutCommand,
+        ...(command.shortcutCommand && { shortcutCommand: command.shortcutCommand }),
         run: async () => {
           await navigate({ to: command.to });
+          await command.open?.();
         },
       });
     }
@@ -3103,7 +3106,7 @@ function OpenCommandPaletteDialog(props: {
           },
         ];
 
-  let displayedGroups: CommandPaletteView["groups"] = filteredGroups;
+  let displayedGroups: CommandPaletteView["groups"] = [...filteredGroups, ...agentGroup];
   if (newProjectFlow !== null) {
     displayedGroups = [
       ...(newProjectMachineGroup ? [newProjectMachineGroup] : []),
