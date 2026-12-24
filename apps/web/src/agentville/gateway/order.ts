@@ -7,7 +7,7 @@ const due = (item: Item) =>
   ("id" in item ? !item.held && item.autoAt : item.deadline) || Number.POSITIVE_INFINITY;
 
 /** The soonest first. Those in `known` keep the order they have there, a new one goes among them. */
-export function inOrder(items: readonly Item[], known: readonly string[]) {
+function inOrder(items: readonly Item[], known: readonly string[]) {
   const place = new Map(items.map((item) => [item, known.indexOf(idOf(item))]));
   const at = (item: Item) => place.get(item) ?? -1;
   const ordered = items.filter((item) => at(item) >= 0).sort((a, b) => at(a) - at(b));

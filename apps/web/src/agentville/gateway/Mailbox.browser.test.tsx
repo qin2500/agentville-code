@@ -158,6 +158,79 @@ describe("a message carried out by itself says so once", () => {
     expect(told()).toEqual([title]);
   });
 
+  it("[parity:H4] more than three become one, with the number of each and what they were", async () => {
+    let keys = ["a", "b", "c", "d", "e", "f"];
+    using engine = mockEngine({ awaiting: keys.map((key) => judged(key, 1)) });
+    await using _screen = await open();
+    await ready();
+    const results: Record<string, readonly [string, object]> = {
+      a: ["auto-routed", { routedTo: "Lead" }],
+      b: ["auto-rejected", { reason: "Looks like a scam" }],
+      c: ["kept", {}],
+      d: ["failed", { reason: "The agent is gone" }],
+      e: ["auto-routed", { routedTo: "Lead" }],
+      f: ["auto-routed", { routedTo: "Helper" }],
+    };
+    /** These have been carried out now. */
+    async function carriedOut(...done: string[]) {
+      keys = keys.filter((key) => !done.includes(key));
+      engine.state.awaiting = keys.map((key) => judged(key, 1));
+      engine.state.recent = [
+        ...done.map((key) => recent(key, ...results[key]!)),
+        ...engine.state.recent,
+      ];
+      await poll();
+    }
+    const sorted = () => told().toSorted();
+    await carriedOut("a", "b", "c");
+    await vi.waitFor(() =>
+      expect(sorted()).toEqual([
+        "Kept in the mailbox by itself",
+        "Rejected by itself",
+        "Sent to Lead by itself",
+      ]),
+    );
+
+    // One that failed is always said on its own.
+    await carriedOut("d", "e");
+    const failed = "Couldn't be delivered to Lead";
+    await vi.waitFor(() => expect(sorted()).toEqual([failed, "Messages decided without you: 4"]));
+    await expect
+      .element(page.getByText("Sent: 2 · Rejected: 1 · Kept in the mailbox: 1"))
+      .toBeVisible();
+
+    await carriedOut("f");
+    await vi.waitFor(() => expect(sorted()).toEqual([failed, "Messages decided without you: 5"]));
+    const summary = page.getByText("Sent: 3 · Rejected: 1 · Kept in the mailbox: 1");
+    await expect.element(summary).toBeVisible();
+    // It stays until somebody closes it, with all of them in it, the latest first.
+    await vi.advanceTimersByTimeAsync(20_000);
+    await expect.element(summary).toBeVisible();
+    await page.getByRole("button", { name: "Show details" }).click();
+    expect(
+      [...document.querySelectorAll("[data-outcomes] li")].map((li) => li.textContent),
+    ).toEqual([
+      "Sent to Helper by itselfMessage from robin · f",
+      "Sent to Lead by itselfMessage from robin · e",
+      "Kept in the mailbox by itselfMessage from robin · c",
+      "Rejected by itselfMessage from robin · b · Looks like a scam",
+      "Sent to Lead by itselfMessage from robin · a",
+    ]);
+
+    // Closed, the next one stands for itself again.
+    await page
+      .getByRole("dialog", { name: "Messages decided without you: 5" })
+      .getByRole("button", { name: "Dismiss notification" })
+      .click();
+    await vi.waitFor(() => expect(told().join()).not.toContain("without you"));
+    keys = ["g"];
+    engine.state.awaiting = [judged("g", 1)];
+    results.g = ["auto-routed", { routedTo: "Lead" }];
+    await poll();
+    await carriedOut("g");
+    await vi.waitFor(() => expect(told()).toContain("Sent to Lead by itself"));
+  });
+
   it("[parity:H4] says nothing about what a person decided in another window", async () => {
     const outbox = {
       items: [

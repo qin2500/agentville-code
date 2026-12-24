@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { toastManager } from "../../components/ui/toast";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { villageClient, villageStore } from "../village/store";
+import { outcomeToast, useDigest, type Outcome } from "./digest";
 import { destination, title, type Incoming, type Item, type Outgoing } from "./mail";
 import { idOf, itemsOf, mailOf } from "./popup";
 
@@ -40,31 +41,40 @@ const UNDECIDED = ["pending", "approved", "awaiting", "judging", "sending"];
 export function useOutcomes() {
   const gt = useGT();
   const m = useMessages();
-  const say = (type: "info" | "error", outcome: string, ...about: (string | null | undefined)[]) =>
-    void toastManager.add({
-      type,
-      title: outcome,
-      description: about.filter(Boolean).join(" · "),
-      timeout: 0,
-      // Nobody decided, so perhaps nobody is there: it waits until somebody looks at the window.
-      data: { dismissAfterVisibleMs: 10_000 },
-    });
+  const tell = useDigest();
+  function say(
+    item: Item,
+    kind: Outcome["kind"] | "failed",
+    outcome: string,
+    ...details: (string | null | undefined)[]
+  ) {
+    const about = details.filter(Boolean).join(" · ");
+    if (kind === "failed") toastManager.add(outcomeToast("error", outcome, about));
+    else tell({ id: idOf(item), kind, title: outcome, about });
+  }
   const tellIncoming = useStableCallback((item: Incoming, now: Routed) => {
     const about = [title(item, m), item.subject] as const;
     const agent = now.routedTo ?? item.agentName;
     switch (now.routeStatus) {
       case "auto-routed":
-        return say("info", gt`Sent to ${{ agent: String(agent) }} by itself`, ...about, now.reason);
+        return say(
+          item,
+          "sent",
+          gt`Sent to ${{ agent: String(agent) }} by itself`,
+          ...about,
+          now.reason,
+        );
       case "auto-rejected":
-        return say("info", gt`Rejected by itself`, ...about, now.reason);
+        return say(item, "rejected", gt`Rejected by itself`, ...about, now.reason);
       case "kept":
         // Before its time a person kept it, in another window.
         if (item.deadline && item.deadline <= Date.now())
-          say("info", gt`Kept in the mailbox by itself`, ...about, now.reason);
+          say(item, "kept", gt`Kept in the mailbox by itself`, ...about, now.reason);
         return;
       case "failed":
         return say(
-          "error",
+          item,
+          "failed",
           gt`Couldn't be delivered to ${{ agent: String(agent) }}`,
           ...about,
           // The judge's reason for this agent says nothing about the failure.
@@ -74,8 +84,8 @@ export function useOutcomes() {
   });
   const tellOutgoing = useStableCallback((item: Outgoing, now: Sent) => {
     const about = [item.agentName, destination(item, m), item.subject] as const;
-    if (now.status === "failed") say("error", gt`Couldn't be sent`, ...about, now.detail);
-    else if (now.status === "sent" && now.auto) say("info", gt`Sent by itself`, ...about);
+    if (now.status === "failed") say(item, "failed", gt`Couldn't be sent`, ...about, now.detail);
+    else if (now.status === "sent" && now.auto) say(item, "sent", gt`Sent by itself`, ...about);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the engine store: a message that went by itself is only missing from its next answer
   useEffect(() => {
@@ -88,7 +98,7 @@ export function useOutcomes() {
       if (!asked.length) return;
       let items: readonly Sent[];
       try {
-        ({ items } = await villageClient.get("gateway/outbox", Outbox));
+        items = (await villageClient.get("gateway/outbox", Outbox)).items;
       } catch (cause) {
         // Not reachable: again with the next answer. A refusal stays one.
         if (cause instanceof EngineRequestError) for (const item of asked) gone.delete(idOf(item));
