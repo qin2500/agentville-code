@@ -154,6 +154,27 @@ describe.skipIf(isWindows)("running out of usage, through the proxy", () => {
       expect(second! - first!).toBeGreaterThanOrEqual(1_900); // staggered
     }));
 
+  it("ends the pause when the account in use is the first to come back, with an agent still stopped on it [parity:F18] [parity:F19]", () =>
+    withScenario({ accounts: { A: {}, B: {} }, jobs: [ONE, TWO] }, async (s) => {
+      await s.saveAccounts("A", "B");
+      s.job(ONE).working();
+      s.job(TWO).hitLimit("You've hit your session limit");
+      s.accounts.A!.five = 100;
+      s.accounts.B!.five = 100;
+      s.accounts.A!.fiveResetsAt = s.now() + 50 * MINUTE;
+      const state = async () => (await s.call("GET", "/usage-pause")).state;
+      await s.until("the pause", async () => (await state()) === "paused", {
+        within: 10 * MINUTE,
+      });
+      expect(s.signedInAs()).toBe("A");
+
+      await s.until("the resume", async () => (await state()) === "running", { within: HOUR });
+      expect(s.signedInAs()).toBe("A");
+      expect(s.now()).toBeGreaterThan(s.accounts.A!.fiveResetsAt);
+      expect(s.now()).toBeLessThan(s.accounts.B!.fiveResetsAt);
+      for (const id of [ONE, TWO]) expect(texts(s, id).at(-1)).toBe(RESUME);
+    }));
+
   it("does not pause anyone while the pause is turned off [parity:F19]", () =>
     withScenario({ accounts: { A: {} }, jobs: [ONE] }, async (s) => {
       await s.saveAccounts("A");
