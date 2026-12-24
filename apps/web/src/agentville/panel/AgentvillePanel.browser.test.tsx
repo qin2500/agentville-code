@@ -4,6 +4,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import TopbarCounters from "../topbar/counters";
 import { AgentvillePanel } from "./AgentvillePanel";
+import { inTheme, lowestContrast } from "./contrast.fixture";
 import {
   createMockAgentsStore,
   FIXTURE_NOW,
@@ -458,6 +459,30 @@ describe("AgentvillePanel and TopbarCounters", () => {
       );
     });
   });
+
+  it.each(["light", "dark"] as const)(
+    "keeps every word on a row in trouble readable in the %s theme",
+    async (theme) => {
+      resetPanelState("docked");
+      using _theme = inTheme(theme);
+      const store = createMockAgentsStore({
+        snapshot: makeSnapshot(buildFleetAgents()),
+        error: null,
+        updatedAt: FIXTURE_NOW,
+      });
+      await using screen = await render(<TestShell store={store} />, { router: false }); // Contrast test needs no router.
+      const rows = [
+        ...screen.container.querySelectorAll('#list [data-av-row][data-bucket="stalled"]'),
+      ];
+      expect(rows.map((row) => row.getAttribute("data-severity"))).toEqual(
+        expect.arrayContaining(["error", "prompt"]),
+      );
+      for (const row of rows) {
+        const { ratio, text } = lowestContrast(row);
+        expect(ratio, text!).toBeGreaterThan(4.5);
+      }
+    },
+  );
 
   it("keeps stable ordering on updates and holds order while pointer is engaged [parity:D12]", async () => {
     resetPanelState("docked");

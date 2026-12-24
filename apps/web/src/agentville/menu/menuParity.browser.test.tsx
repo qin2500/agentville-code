@@ -7,6 +7,7 @@ import { ToastProvider } from "../../components/ui/toast";
 import { BrowserPanel } from "../browser/BrowserPanel";
 import { closeAgentTerminal, useMux } from "../mux/store";
 import { AgentvillePanel } from "../panel/AgentvillePanel";
+import { inTheme, lowestContrast } from "../panel/contrast.fixture";
 import {
   createMockAgentsStore,
   FIXTURE_NOW,
@@ -77,27 +78,6 @@ async function renderPanel(list: ReadonlyArray<Agent> = agents, { keepHash = fal
   };
 }
 
-/** WCAG contrast of a text colour on layers painted one over the other. */
-function contrast(text: string, ...layers: string[]) {
-  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-  const luminance = () => {
-    const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data, (part) => {
-      const c = part / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-  };
-  const paint = (colour: string) => {
-    context.fillStyle = colour;
-    context.fillRect(0, 0, 1, 1);
-  };
-  layers.forEach(paint);
-  const behind = luminance();
-  paint(text);
-  const front = luminance();
-  return (Math.max(front, behind) + 0.05) / (Math.min(front, behind) + 0.05);
-}
-
 const row = (container: Element, id: string) =>
   container.querySelector<HTMLElement>(`[data-av-row][data-id="${id}"]`);
 const menu = () => document.querySelector<HTMLDialogElement>("dialog[data-av-menu]")!;
@@ -144,21 +124,17 @@ describe("agent menu", () => {
     },
   );
 
-  it.each(["light", "dark"])(
+  it.each(["light", "dark"] as const)(
     "[parity:A10] finding V30: every PR chip is readable in the %s theme",
     async (theme) => {
       resetPanelState("docked");
-      const root = document.documentElement;
-      const dark = root.classList.contains("dark");
-      using _theme = { [Symbol.dispose]: () => void root.classList.toggle("dark", dark) };
-      root.classList.toggle("dark", theme === "dark");
+      using _theme = inTheme(theme);
       await using _screen = await renderPanel();
       openAgentMenu("prs", { x: 10, y: 10 });
       await vi.waitFor(() => expect(menu()?.querySelectorAll("[data-av-pr]")).toHaveLength(4));
       for (const chip of menu().querySelectorAll("[data-av-pr]")) {
-        const { color, backgroundColor } = getComputedStyle(chip);
-        const [popover, muted] = [getComputedStyle(menu()).backgroundColor, backgroundColor];
-        expect(contrast(color, popover, muted), chip.textContent!).toBeGreaterThan(4.5);
+        const { ratio, text } = lowestContrast(chip);
+        expect(ratio, text!).toBeGreaterThan(4.5);
       }
     },
   );

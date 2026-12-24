@@ -10,6 +10,7 @@ import type { createVillage } from "@matthxie/switchboard-city";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { fakeTimers, render } from "../../../test/render";
+import { inTheme, lowestContrast } from "../panel/contrast.fixture";
 import { usePanelStore } from "../panel/panelStore";
 import { VillagePage } from "../shell/VillagePage";
 import "../../index.css";
@@ -64,6 +65,17 @@ it("[parity:C14] [parity:C15] renders visible Replay agents on /village, pauses 
   );
   expect(request).toHaveBeenCalled();
   expect(localStorage.getItem("va.engine2.seed")).toBe("1234567");
+  usePanelStore.getState().selectAgent(agent.id);
+  const tag = await vi.waitFor(() => {
+    const element = canvas.parentElement!.querySelector("[data-village-labels] .tag.sel");
+    if (!element) throw new Error("Waiting for the selected villager's tag");
+    return element;
+  });
+  for (const theme of ["light", "dark"] as const) {
+    using _theme = inTheme(theme);
+    expect(lowestContrast(tag).ratio, theme).toBeGreaterThan(4.5);
+  }
+  usePanelStore.getState().selectAgent(null);
   const labels = canvas.parentElement!.querySelector("button[aria-pressed]")!;
   const previous = labels.getAttribute("aria-pressed");
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" }));

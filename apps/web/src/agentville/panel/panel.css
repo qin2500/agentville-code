@@ -13,6 +13,7 @@
   --av-notice: #3fe0d6;
   --av-notice-bg: color-mix(in srgb, #3fe0d6 15%, var(--background));
   --av-focus: var(--ring, #eaf2ff);
+  --av-tint-muted: color-mix(in oklab, var(--contrast-muted-foreground) 70%, var(--foreground));
   --av-accent: #c96442;
 }
 
@@ -130,6 +131,11 @@
 [data-av-row][data-notice="true"] {
   background: var(--av-notice-bg);
   border-left-color: var(--av-notice);
+}
+
+/* The app's muted text is as low as 4:1 on these tints in the light theme. */
+:is([data-av-row], [data-av-tnode])[data-bucket="stalled"]:not([data-notice="true"]) {
+  --contrast-muted-foreground: var(--av-tint-muted);
 }
 
 [data-av-row][aria-current="true"] {

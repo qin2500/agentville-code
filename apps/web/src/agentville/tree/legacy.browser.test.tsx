@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
+import { inTheme, lowestContrast } from "../panel/contrast.fixture";
 import { AgentTree } from "./AgentTree";
 import { engine, key } from "./legacy.fixture";
 import "../../index.css";
@@ -117,6 +118,14 @@ it("shows each card's state by icon, edge and words, and tints the ones in troub
   // Three tints of their own, and one plain card colour for the rest.
   expect(new Set(states.map((s) => s.background)).size).toBe(4);
   expect(states[3]!.background).toBe(states[5]!.background);
+
+  for (const theme of ["light", "dark"] as const) {
+    using _theme = inTheme(theme);
+    for (const name of names) {
+      const { ratio, text } = lowestContrast(t.card(name)!);
+      expect(ratio, `${name}, ${theme}: ${text}`).toBeGreaterThan(4.5);
+    }
+  }
 
   // Selecting one keeps its tint; the project's heading counts who is awake.
   await t.click("DB Lead");

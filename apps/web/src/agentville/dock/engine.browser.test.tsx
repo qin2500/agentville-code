@@ -8,8 +8,10 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { initialWorld } from "../worlds/WorldPicker";
+import { inTheme, lowestContrast } from "../panel/contrast.fixture";
 import { replaySnapshot } from "../village/replay.fixture";
 import { DockSheet } from "./DockSheet";
+import "../../index.css";
 
 type Box = { x: number; y: number; w: number; h: number };
 type Debug = {
@@ -162,7 +164,12 @@ it("[parity:C13] a tagged ship opens its own PR in the live dock sheet", async (
   const ship = { repo: "demo/dock", agentId: null, agentName: null };
   const summary = {
     ...medium.dock,
-    loading: medium.dock.loading.map((x) => ({ ...x, ...ship, id: x.href.split("/").at(-1) })),
+    loading: medium.dock.loading.map((x) => ({
+      ...x,
+      ...ship,
+      id: x.href.split("/").at(-1),
+      checks: { passed: 1, failed: 1, pending: 0 },
+    })),
     sailed: medium.dock.sailed.map((x) => ({ ...x, ...ship, id: x.href.split("/").at(-1) })),
   };
   const original = window.fetch.bind(window);
@@ -185,6 +192,12 @@ it("[parity:C13] a tagged ship opens its own PR in the live dock sheet", async (
     /^6 loading · \d+ delivered today · 126 delivered in all · Dock level 4$/,
   );
   expect(dialog.querySelectorAll("li")).toHaveLength(12);
+  expect(dialog.textContent).toContain("Checks failing");
+  for (const theme of ["light", "dark"] as const) {
+    using _theme = inTheme(theme);
+    const { ratio, text } = lowestContrast(dialog);
+    expect(ratio, `${theme}: ${text}`).toBeGreaterThan(4.5);
+  }
 });
 
 it.each([
