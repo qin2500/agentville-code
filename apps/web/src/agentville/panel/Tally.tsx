@@ -6,7 +6,7 @@ export function Tally({ tally }: { readonly tally: StatusTallies }) {
   return (
     <span
       data-av-tally
-      className="inline-flex items-center gap-2 text-2xs font-normal tracking-normal normal-case text-muted-foreground"
+      className="inline-flex max-w-full shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs font-normal tracking-normal normal-case text-muted-foreground"
     >
       {tally.error > 0 && (
         <span data-av-tt="error" className="inline-flex items-center gap-1">

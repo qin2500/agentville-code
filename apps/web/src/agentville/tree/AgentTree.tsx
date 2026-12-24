@@ -355,7 +355,9 @@ export function AgentTree({
                     label={a?.name ?? group?.project}
                     render={
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
+                        <div
+                          className={`flex items-center gap-x-1.5 ${group ? "@max-[319px]:flex-wrap" : ""}`}
+                        >
                           {a && <PixelIcon name={a.role} roleIcon />}
                           <span className="truncate">{a?.name ?? group?.project}</span>
                           {a?.important && (

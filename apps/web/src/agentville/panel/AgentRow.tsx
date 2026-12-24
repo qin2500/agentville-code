@@ -290,7 +290,7 @@ function Row({
       {summary && (
         <span
           data-av-tsum=""
-          className="col-span-2 col-start-2 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-2xs text-muted-foreground"
+          className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 overflow-hidden whitespace-nowrap text-2xs text-muted-foreground"
         >
           <span className="sr-only">, </span>
           <span data-av-tsn="" className="shrink-0">

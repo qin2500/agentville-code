@@ -87,6 +87,17 @@
   margin-left: calc(18px + var(--depth, 0) * 16px);
 }
 
+/* In a list narrower than 320 px, border included, each level below the first goes in only a little,
+   so a folded team deep down still has room for its counts. */
+@container (width < 319px) {
+  [data-av-tw] [data-av-row] {
+    padding-left: calc(4px + min(var(--depth, 0), 1) * 16px);
+  }
+  [data-av-kids] {
+    margin-left: calc(18px - min(var(--depth, 0), 1) * 10px);
+  }
+}
+
 [data-av-tnode] {
   isolation: isolate;
 }

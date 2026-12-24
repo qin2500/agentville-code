@@ -2,6 +2,7 @@ import type { Agent } from "@t3tools/agentville-client";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { SharedTooltipProvider } from "../../components/ui/shared-tooltip";
 import TopbarCounters from "../topbar/counters";
 import { AgentRow } from "./AgentRow";
 import { AgentvillePanel } from "./AgentvillePanel";
@@ -192,6 +193,47 @@ function buildFleetAgents(): Agent[] {
     hiddenAgent,
     hiddenChild,
   ];
+}
+
+/** The numbers of each row of counts, from the top. */
+const counts = (root: Element) =>
+  [...root.querySelectorAll("[data-av-tally]")].map((tally) =>
+    [...tally.querySelectorAll("[data-av-num]")].map((number) => Number(number.textContent)),
+  );
+
+/** The counts that reach over an edge of their line, their heading or their card in the tree. */
+const cutCounts = (root: Element) =>
+  [...root.querySelectorAll("[data-av-tt]")]
+    .filter((count) => {
+      const own = count.getBoundingClientRect();
+      const line = count.closest("[data-av-tally]")!.parentElement;
+      return [line, count.closest("h2"), count.closest("[data-av-tnode]")].some((around) => {
+        const box = around?.getBoundingClientRect();
+        return (
+          box &&
+          (own.left < box.left ||
+            own.right > box.right ||
+            own.top < box.top ||
+            own.bottom > box.bottom)
+        );
+      });
+    })
+    .map((count) => count.closest("h2, [data-av-tsum], [data-av-tnode]")!.textContent);
+
+/** How many lines a heading's name and total take, without its counts. */
+function headingLines(heading: Element) {
+  const words = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+  const middles = new Set<number>();
+  while (words.nextNode()) {
+    const node = words.currentNode;
+    if (!node.textContent!.trim() || node.parentElement!.closest("button, [data-av-tally]"))
+      continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const box of range.getClientRects())
+      if (box.width > 1) middles.add(Math.round((box.top + box.bottom) / 2));
+  }
+  return middles.size;
 }
 
 describe("AgentvillePanel and TopbarCounters", () => {
@@ -483,6 +525,78 @@ describe("AgentvillePanel and TopbarCounters", () => {
     expect(line("by-hand")).toContain("Lead · alpha-app");
     expect(line("by-hand")).not.toContain("older copy");
   });
+
+  it.each([220, 254, 320])(
+    "finding V40: a list of %i px cuts off no count, with every state in three digits",
+    async (width) => {
+      // The village keeps its 260 px, and the list gets the rest.
+      await page.viewport(width + 260, 900);
+      resetPanelState("docked");
+      const states: Record<string, Partial<Agent>> = {
+        error: { bucket: "stalled", severity: "error" },
+        stalled: { bucket: "stalled", severity: "attention" },
+        waiting: { bucket: "waiting" },
+        building: { bucket: "building" },
+        resting: { bucket: "resting" },
+      };
+      const hundreds = (role: Agent["role"], parentId: string | null) =>
+        Object.entries(states).flatMap(([state, agent]) =>
+          Array.from({ length: 101 }, (_, i) =>
+            makeAgent({ ...agent, id: `${role}-${state}-${i}`, role, parentId }),
+          ),
+        );
+      const agents = [
+        makeAgent({ id: "boss", role: "boss" }),
+        makeAgent({ id: "lead", role: "lead", parentId: "boss" }),
+        makeAgent({ id: "worker", role: "sub", parentId: "lead" }),
+        makeAgent({ id: "helper", role: "sub", parentId: "worker" }),
+        ...hundreds("sub", "helper"),
+        ...hundreds("solo", null),
+      ];
+      const store = createMockAgentsStore({
+        snapshot: makeSnapshot(agents),
+        error: null,
+        updatedAt: FIXTURE_NOW,
+      });
+      await using screen = await render(
+        <SharedTooltipProvider>
+          <TestShell store={store} />
+        </SharedTooltipProvider>,
+        { router: false }, // Width test needs no router.
+      );
+      const panel = screen.container.querySelector("#panel")!;
+      const list = panel.querySelector("#list")!;
+      await vi.waitFor(() => expect(panel.getBoundingClientRect().width).toBe(width));
+
+      const all = [101, 101, 101, 101, 101];
+      const crowns = [101, 101, 101, 105, 101];
+      expect(counts(list)).toEqual([crowns, [101, 101, 101, 104, 101], all]);
+      expect(cutCounts(list)).toEqual([]);
+      const headings = [...list.querySelectorAll("h2")];
+      expect(headings.map((heading) => heading.textContent)).toEqual([
+        expect.stringMatching(/^Crowns · 1/),
+        expect.stringMatching(/Solo · 505/),
+      ]);
+      expect(headings.map(headingLines)).toEqual([1, 1]);
+
+      // A folded team far down has less room for its counts.
+      for (const id of ["boss", "lead", "worker"]) {
+        const caret = () => list.querySelector<HTMLElement>(`[data-av-chev][data-id="${id}"]`);
+        await vi.waitFor(() => expect(caret()).toBeTruthy());
+        caret()!.click();
+      }
+      await vi.waitFor(() => expect(counts(list)).toEqual([crowns, all, all]));
+      expect(cutCounts(list)).toEqual([]);
+
+      await screen.getByRole("button", { name: "Tree", exact: true }).click();
+      await vi.waitFor(() => expect(counts(panel)).toEqual([[101, 101, 101, 105]]));
+      expect(cutCounts(panel)).toEqual([]);
+      // With the team folded, Solo comes into view. Its counts stand beside "+101 resting".
+      panel.querySelector<HTMLElement>('[data-agent-id="boss"] button')!.click();
+      await vi.waitFor(() => expect(counts(panel)).toContainEqual([101, 101, 101, 101]));
+      expect(cutCounts(panel)).toEqual([]);
+    },
+  );
 
   it("ends the filter list inside a low window, with its last row in reach", async () => {
     resetPanelState("docked");

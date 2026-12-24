@@ -404,9 +404,11 @@ export function DockedTeamView({
 
       {model.crowns.length > 0 && (
         <section data-av-sec="crowns">
-          <h2 className="sticky top-0 z-10 m-0 flex items-center gap-1.5 bg-card px-3 pt-3 pb-1 text-2xs font-semibold tracking-wider uppercase text-muted-foreground">
+          <h2 className="sticky top-0 z-10 m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 bg-card px-3 pt-3 pb-1 text-2xs font-semibold tracking-wider uppercase text-muted-foreground">
             <PixelIcon name="boss" roleIcon tone="waiting" />
-            <T>Crowns</T> ·{" "}
+            <span className="whitespace-nowrap">
+              <T>Crowns</T> ·
+            </span>{" "}
             <span className="tabular-nums text-foreground">{model.crownsCount}</span>
             <Tally tally={model.crownsTally} />
           </h2>
@@ -441,8 +443,11 @@ export function DockedTeamView({
                 {model.soloOpen ? "▾" : "▸"}
               </button>
             )}
-            <span className="inline-flex items-center gap-1.5">
-              <T>Solo</T> · <span className="tabular-nums text-foreground">{model.solosTotal}</span>
+            <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="whitespace-nowrap">
+                <T>Solo</T> ·
+              </span>{" "}
+              <span className="tabular-nums text-foreground">{model.solosTotal}</span>
               <Tally tally={model.solosTally} />
             </span>
           </h2>
