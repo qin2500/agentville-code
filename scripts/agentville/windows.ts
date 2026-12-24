@@ -77,7 +77,8 @@ function engineLogPath(host: Pick<Host, "env" | "homeDir">): string {
   return (
     host.env.AGENTVILLE_ENGINE_LOG?.trim() ||
     NodePath.join(
-      host.env.T3CODE_HOME?.trim() || NodePath.join(host.homeDir, AGENTVILLE_CODE_HOME_DIR_NAME),
+      host.env.AGENTVILLE_CODE_HOME?.trim() ||
+        NodePath.join(host.homeDir, AGENTVILLE_CODE_HOME_DIR_NAME),
       "userdata",
       "logs",
       "agentville-engine.log",

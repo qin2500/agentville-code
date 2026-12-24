@@ -42,29 +42,29 @@
   "1f0546c43b56fda7": "T3 Code will use the Windows backend for this launch and retry WSL the next time the app starts.",
   "1d2cdba7f33a334f": "WSL backend couldn't start",
   "c3833e8fb4e7d79b": "Falling back to the Windows backend so T3 Code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
-  "e165e5cf897d5a44": "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `avcode update`. If the older launcher cannot update, run `avcode service uninstall` and optionally reinstall with `avcode service install` from a current CLI. Use `git pull` if `avcode` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.",
-  "9c92956aee4cbdcf": [
+  "2b95d391846fa3f4": "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `avcode update`. If the older launcher cannot update, run `avcode service uninstall` and optionally reinstall with `avcode service install` from a current CLI. Use `git pull` if `avcode` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.",
+  "e8b52e2dad69e11d": [
     "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `avcode update`. If the older launcher cannot update, run `avcode service uninstall` and optionally reinstall with `avcode service install` from a current CLI. Use `git pull` if `avcode` is missing or outdated, and pass `",
     ["flag"],
-    "` to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` to each command. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server."
   ],
-  "da633553704329ef": ["The T3 Code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."],
-  "8d2a42527fff502b": ["The T3 Code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."],
-  "4289ab3504c07c26": [
+  "af822707653302e9": ["The T3 Code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server."],
+  "830df8cbf0a2a06c": ["The T3 Code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server."],
+  "85d06925c0d681b4": [
     "Another T3 Code server (for example `avcode serve`, or one started over SSH) is using this T3 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server."
   ],
-  "daa8e21a4125697a": [
+  "ef935df517359c2e": [
     "Another T3 Code server (for example `avcode serve`, or one started over SSH) is using this T3 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server."
   ],
   "8d0e24a49eef1cd1": "Check the dev server, then try again.",
   "84da4a267b180590": "Build the web app into this folder. The window reloads when index.html appears.",

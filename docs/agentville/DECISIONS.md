@@ -66,6 +66,13 @@ The server, the desktop app and the SSH launcher prefer port **4773** and look u
 got another port than its saved addresses name, and could be mistaken for the other one. A port that a person
 sets (`--port`, `T3CODE_PORT`) still wins. The dev runner keeps 13773 and 5733.
 
+## Data folder: our own variable (2026-12-23)
+
+`AGENTVILLE_CODE_HOME` chooses where the app, server, CLI and background service keep data; without it, that is
+`~/.agentville-code`. `T3CODE_HOME` is T3 Code's and is never read. If only that one is set, the log says once that it is
+ignored. The exception is an installed background service's own file, where `T3CODE_HOME` names the folder that T3 Code's
+service, or an earlier build of ours, holds.
+
 ## Proposed: engine terminal renderer (TERM-A spike, 2026-12-22)
 
 Proposal, for the owner to accept. PLAN 1.8 asked whether T3's Ghostty surface can draw the engine's

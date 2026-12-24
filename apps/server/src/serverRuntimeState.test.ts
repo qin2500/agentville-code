@@ -419,7 +419,7 @@ describe("server ownership", () => {
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
     );
 
-    // Both apps read T3CODE_HOME, so a value set for T3 Code points this server at its data.
+    // Reached only when someone points this app at T3 Code's folder, by variable or by flag.
     it.effect.each([
       { platform: "darwin", outputs: { "launchctl print": { code: 0 } } },
       {
@@ -465,7 +465,7 @@ describe("server ownership", () => {
           assert.equal(result.failure._tag, "T3CodeBootServiceError");
           assert.equal(Runtime.getErrorExitCode(result.failure), 78);
           assert.include(result.failure.message, t3Home);
-          assert.include(result.failure.message, "without T3CODE_HOME");
+          assert.include(result.failure.message, "without AGENTVILLE_CODE_HOME");
           assert.include(result.failure.message, `t3 service uninstall --base-dir "${t3Home}"`);
           assert.include(
             result.failure.message,

@@ -167,7 +167,7 @@ async function launch(name: string, settings?: object) {
       // macOS finds ~/Library through this, not HOME.
       CFFIXED_USER_HOME: home,
       SHELL: "/bin/sh",
-      T3CODE_HOME: t3Home,
+      AGENTVILLE_CODE_HOME: t3Home,
       T3CODE_TELEMETRY_ENABLED: "false",
       T3CODE_DISABLE_AUTO_UPDATE: "true",
       AGENTVILLE_HEADLESS_TEST: "1",
@@ -560,7 +560,7 @@ try {
   await until("an agent's environment", () => NodeFS.readdirSync(agentDumps).length > 0);
   for (const file of NodeFS.readdirSync(agentDumps)) {
     const dump = NodeFS.readFileSync(NodePath.join(agentDumps, file), "utf8");
-    NodeAssert.match(dump, /T3CODE_HOME=/, "the agent was started by the app's server");
+    NodeAssert.match(dump, /AGENTVILLE_CODE_HOME=/, "the agent was started by the app's server");
     NodeAssert.doesNotMatch(dump, /[0-9a-f]{64}|human/i, file);
   }
   NodeAssert.deepEqual(printed("dialog"), []);

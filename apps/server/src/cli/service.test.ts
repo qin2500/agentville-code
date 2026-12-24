@@ -142,6 +142,35 @@ it.layer(layerTest)("service commands", (it) => {
     }),
   );
 
+  it.effect("install uses this app's folder when only T3 Code's is set, and says so once", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-cli-test-" });
+      const env = { T3CODE_HOME: `${home}/t3` };
+      const { service } = makeTestService({ ...status, installed: false, current: false });
+
+      const lines = yield* Command.runWith(serviceCommand, { version: packageJson.version })([
+        "install",
+      ]).pipe(
+        Effect.andThen(TestConsole.logLines),
+        Effect.provideService(BootService.BootService, service),
+        Effect.provideService(HostProcess.HomeDirectory, home),
+        Effect.provideService(HostProcess.Environment, env),
+        Effect.provide(
+          Layer.mergeAll(
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env })),
+            Layer.fresh(TestConsole.layer),
+          ),
+        ),
+      );
+      expect(yield* fs.exists(`${home}/.agentville-code/service.env`)).toBe(true);
+      expect(yield* fs.exists(env.T3CODE_HOME)).toBe(false);
+      expect(lines.map(String).filter((line) => line.includes("T3CODE_HOME is set"))).toHaveLength(
+        1,
+      );
+    }),
+  );
+
   it.effect.each([
     { label: "this home's service", otherHome: false, removed: [true] },
     { label: "another home's service", otherHome: true, removed: [] },

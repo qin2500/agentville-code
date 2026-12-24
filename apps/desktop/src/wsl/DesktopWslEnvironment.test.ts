@@ -139,9 +139,10 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     };
   };
 
-  const probeFixture = (fixture: ReturnType<typeof createFixture>) =>
+  const probeFixture = (fixture: ReturnType<typeof createFixture>, setup = "") =>
     runShell(
       [
+        setup,
         `export HOME=${sh(`${fixture.work}/home`)}`,
         'export NVM_DIR="$HOME/.nvm" FNM_DIR="$HOME/.fnm" VOLTA_HOME="$HOME/.volta"',
         "bash() { (",
@@ -156,6 +157,14 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
         buildWslRuntimeProbeScript(),
       ].join("\n"),
     );
+
+  it("reports the folder the distro sets for this app, never T3 Code's", () => {
+    const fixture = createFixture();
+    const t3Home = "export T3CODE_HOME=/home/alice/.t3";
+    expect(readField(probeFixture(fixture, t3Home).stdout, "t3Home")).toBe("");
+    const ownHome = `${t3Home} AGENTVILLE_CODE_HOME=/home/alice/avcode`;
+    expect(readField(probeFixture(fixture, ownHome).stdout, "t3Home")).toBe("/home/alice/avcode");
+  });
 
   it("discovers version-managed Node for providers with a standalone runtime", () => {
     const fixture = createFixture();

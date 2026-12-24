@@ -206,7 +206,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             devUrl: undefined,
           }).pipe(
             Effect.provideService(HostProcess.HomeDirectory, "/home/dev"),
-            Effect.map((env) => env.T3CODE_HOME),
+            Effect.map((env) => env.AGENTVILLE_CODE_HOME),
           );
 
         assert.equal(yield* homeFor("~/t3-dev"), path.join("/home/dev", "t3-dev"));
@@ -357,16 +357,18 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             Effect.provideService(HostProcess.WorkingDirectory, input.cwd),
             // No ~/.t3 here, so these runs never seed from this machine's install.
             Effect.provideService(HostProcess.HomeDirectory, NodePath.join(input.cwd, "home")),
-            Effect.provideService(
-              HostProcess.Environment,
-              input.ambientHome === undefined ? {} : { T3CODE_HOME: input.ambientHome },
-            ),
+            Effect.provideService(HostProcess.Environment, {
+              T3CODE_HOME: NodePath.join(input.cwd, "t3-code"),
+              ...(input.ambientHome === undefined
+                ? {}
+                : { AGENTVILLE_CODE_HOME: input.ambientHome }),
+            }),
           );
 
-          return captured?.T3CODE_HOME;
+          return captured?.AGENTVILLE_CODE_HOME;
         });
 
-      it.effect("prefers the worktree .agentville-code over an ambient T3CODE_HOME", () =>
+      it.effect("prefers the worktree .agentville-code over an ambient AGENTVILLE_CODE_HOME", () =>
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const root = yield* makeWorktree;
@@ -376,6 +378,18 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             ambientHome: path.join(root, "ambient-home"),
           });
           assert.equal(home, path.join(path.resolve(root), ".agentville-code"));
+        }).pipe(Effect.scoped),
+      );
+
+      it.effect("ignores T3CODE_HOME outside a worktree", () =>
+        Effect.gen(function* () {
+          const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-devrunner-"));
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => NodeFS.rmSync(root, { recursive: true, force: true })),
+          );
+          const home = yield* spawnedHome({ t3Home: undefined, cwd: root, ambientHome: undefined });
+          // Unset, so the server uses ~/.agentville-code/dev.
+          assert.isUndefined(home);
         }).pipe(Effect.scoped),
       );
 

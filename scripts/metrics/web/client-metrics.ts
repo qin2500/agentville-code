@@ -242,7 +242,12 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
   }
   yield* forge.setupProject(project);
 
-  const dropped = new Set(["T3CODE_HOME", "XDG_CONFIG_HOME", "VITE_HTTP_URL", "VITE_WS_URL"]);
+  const dropped = new Set([
+    "AGENTVILLE_CODE_HOME",
+    "XDG_CONFIG_HOME",
+    "VITE_HTTP_URL",
+    "VITE_WS_URL",
+  ]);
   const env: Record<string, string> = {
     ...Object.fromEntries(
       Object.entries(hostEnvironment).filter(
@@ -253,6 +258,7 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
     USERPROFILE: home,
     PATH: [path.join(baseDir, "bin"), hostEnvironment.PATH ?? ""].join(":"),
     OTEL_SDK_DISABLED: "true",
+    AGENTVILLE_TEST: "1",
     T3CODE_DEV_SEED: "0",
     T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "0",
     ...SCENARIO_MACHINE_ENV,

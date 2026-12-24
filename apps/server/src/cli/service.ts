@@ -1,5 +1,6 @@
 import * as NodeUtil from "node:util";
 
+import { ignoredUpstreamHomeNotice } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -264,6 +265,8 @@ const serviceInstallCommand = Command.make("install", serviceReconcileFlags).pip
     runServiceCommand(
       flags,
       Effect.gen(function* () {
+        const homeNotice = ignoredUpstreamHomeNotice(yield* HostProcess.Environment);
+        if (homeNotice !== undefined) yield* Effect.logWarning(homeNotice);
         const progress = createUpdateProgress();
         const result = yield* reconcileService({
           allowDowngrade: flags.allowDowngrade,

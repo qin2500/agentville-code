@@ -42,29 +42,39 @@
   "1f0546c43b56fda7": "Przy tym uruchomieniu T3 Code użyje backendu Windows i spróbuje ponownie z WSL przy następnym starcie aplikacji.",
   "1d2cdba7f33a334f": "Nie udało się uruchomić backendu WSL",
   "c3833e8fb4e7d79b": "Przechodzimy na backend Windows, aby T3 Code mógł się otworzyć. Po naprawieniu dystrybucji WSL włącz ponownie backend WSL w Ustawienia > Udostępnianie i dostęp.",
-  "e165e5cf897d5a44": "Inny serwer T3 Code, na przykład usługa w tle, korzysta z tego katalogu danych albo jest dla niego skonfigurowana starsza usługa w tle. Zatrzymaj ten serwer lub wykonaj `avcode update`. Jeśli starszy program uruchamiający nie może się zaktualizować, wykonaj `avcode service uninstall`, a opcjonalnie zainstaluj ponownie poleceniem `avcode service install` z aktualnego interfejsu CLI. Użyj `git pull`, jeśli polecenie `avcode` nie istnieje lub jest nieaktualne, i do każdego polecenia przekaż `--base-dir` z katalogiem domowym T3 usługi. Następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem.",
-  "9c92956aee4cbdcf": [
+  "2b95d391846fa3f4": "Inny serwer T3 Code, na przykład usługa w tle, korzysta z tego katalogu danych albo jest dla niego skonfigurowana starsza usługa w tle. Zatrzymaj ten serwer lub wykonaj `avcode update`. Jeśli starszy program uruchamiający nie może się zaktualizować, wykonaj `avcode service uninstall`, a opcjonalnie zainstaluj ponownie poleceniem `avcode service install` z aktualnego interfejsu CLI. Użyj `git pull`, jeśli polecenie `avcode` nie istnieje lub jest nieaktualne, i do każdego polecenia przekaż `--base-dir` z katalogiem domowym T3 usługi. Następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne AGENTVILLE_CODE_HOME i sparować się z uruchomionym serwerem.",
+  "e8b52e2dad69e11d": [
     "Inny serwer T3 Code, na przykład usługa w tle, korzysta z tego katalogu danych albo jest dla niego skonfigurowana starsza usługa w tle. Zatrzymaj ten serwer lub wykonaj `avcode update`. Jeśli starszy program uruchamiający nie może się zaktualizować, wykonaj `avcode service uninstall`, a opcjonalnie zainstaluj ponownie poleceniem `avcode service install` z aktualnego interfejsu CLI. Użyj `git pull`, jeśli polecenie `avcode` nie istnieje lub jest nieaktualne, i do każdego polecenia przekaż `",
     ["flag"],
-    "`. Następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
+    "`. Następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne AGENTVILLE_CODE_HOME i sparować się z uruchomionym serwerem."
   ],
-  "da633553704329ef": ["Usługa w tle T3 Code korzysta z tego katalogu domowego T3 (PID ", ["pid"], ", port ", ["port"], ", wersja ", ["version"], "). Zatrzymaj ją poleceniem `", ["command"], "`, a następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."],
-  "8d2a42527fff502b": ["Usługa w tle T3 Code korzysta z tego katalogu domowego T3 (PID ", ["pid"], ", port ", ["port"], "). Zatrzymaj ją poleceniem `", ["command"], "`, a następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."],
-  "4289ab3504c07c26": [
+  "af822707653302e9": [
+    "Usługa w tle T3 Code korzysta z tego katalogu domowego T3 (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    ", wersja ",
+    ["version"],
+    "). Zatrzymaj ją poleceniem `",
+    ["command"],
+    "`, a następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne AGENTVILLE_CODE_HOME i sparować się z uruchomionym serwerem."
+  ],
+  "830df8cbf0a2a06c": ["Usługa w tle T3 Code korzysta z tego katalogu domowego T3 (PID ", ["pid"], ", port ", ["port"], "). Zatrzymaj ją poleceniem `", ["command"], "`, a następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne AGENTVILLE_CODE_HOME i sparować się z uruchomionym serwerem."],
+  "85d06925c0d681b4": [
     "Inny serwer T3 Code (na przykład `avcode serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego T3 (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", wersja ",
     ["version"],
-    "). Jeśli aplikacja T3 Code na innym komputerze uruchomiła go przez SSH, ta aplikacja zrestartuje go ponownie: usuń lub rozłącz tam to środowisko SSH albo zamknij tę aplikację. Następnie zatrzymaj serwer i otwórz T3 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
+    "). Jeśli aplikacja T3 Code na innym komputerze uruchomiła go przez SSH, ta aplikacja zrestartuje go ponownie: usuń lub rozłącz tam to środowisko SSH albo zamknij tę aplikację. Następnie zatrzymaj serwer i otwórz T3 Code ponownie. Możesz też ustawić oddzielne AGENTVILLE_CODE_HOME i sparować się z uruchomionym serwerem."
   ],
-  "daa8e21a4125697a": [
+  "ef935df517359c2e": [
     "Inny serwer T3 Code (na przykład `avcode serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego T3 (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Jeśli aplikacja T3 Code na innym komputerze uruchomiła go przez SSH, ta aplikacja zrestartuje go ponownie: usuń lub rozłącz tam to środowisko SSH albo zamknij tę aplikację. Następnie zatrzymaj serwer i otwórz T3 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
+    "). Jeśli aplikacja T3 Code na innym komputerze uruchomiła go przez SSH, ta aplikacja zrestartuje go ponownie: usuń lub rozłącz tam to środowisko SSH albo zamknij tę aplikację. Następnie zatrzymaj serwer i otwórz T3 Code ponownie. Możesz też ustawić oddzielne AGENTVILLE_CODE_HOME i sparować się z uruchomionym serwerem."
   ],
   "8d0e24a49eef1cd1": "Sprawdź serwer deweloperski i spróbuj ponownie.",
   "84da4a267b180590": "Zbuduj aplikację webową do tego folderu. Okno przeładuje się, gdy pojawi się index.html.",

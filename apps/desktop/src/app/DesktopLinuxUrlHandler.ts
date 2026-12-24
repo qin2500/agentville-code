@@ -133,7 +133,9 @@ export function renderAppImageUrlHandler(input: {
     `exe=${shellWord(input.executablePath)}`,
     `pid=${input.pid}`,
     ...(Option.isSome(input.t3Home)
-      ? [`[ -n "$T3CODE_HOME" ] || export T3CODE_HOME=${shellWord(input.t3Home.value)}`]
+      ? [
+          `[ -n "$AGENTVILLE_CODE_HOME" ] || export AGENTVILLE_CODE_HOME=${shellWord(input.t3Home.value)}`,
+        ]
       : []),
     'if [ -O "/proc/$pid" ] && [ "$(readlink "/proc/$pid/exe")" = "$exe" ]; then',
     '  mount="/proc/$pid/root${exe%/*}"',

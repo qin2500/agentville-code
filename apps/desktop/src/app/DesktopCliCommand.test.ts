@@ -346,7 +346,13 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
         const linuxHome = yield* fs.makeTempDirectoryScoped();
         const aliasDir = `${linuxHome}/alias`;
         const distroPath = `${aliasDir}:${linuxHome}/.local/bin:/usr/bin:/bin`;
-        const distroEnv = { HOME: linuxHome, PATH: distroPath, WSL_DISTRO_NAME: "Ubuntu" };
+        const distroEnv = {
+          HOME: linuxHome,
+          PATH: distroPath,
+          WSL_DISTRO_NAME: "Ubuntu",
+          // T3 Code's, for the launcher to ignore.
+          T3CODE_HOME: `${linuxHome}/.t3`,
+        };
         for (const profile of [".profile", ".zprofile"]) {
           yield* fs.writeFileString(path.join(linuxHome, profile), "echo 'Welcome to Ubuntu'\n");
         }

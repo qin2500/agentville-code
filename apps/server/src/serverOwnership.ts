@@ -81,7 +81,7 @@ export class BootServiceUpdatingError extends Schema.TaggedError<BootServiceUpda
   }
 }
 
-/** T3 Code and Agentville Code both read `T3CODE_HOME`, so one can be pointed at the other's data. */
+/** `AGENTVILLE_CODE_HOME` and `--base-dir` can point at the data of a T3 Code installed beside this app. */
 export class T3CodeBootServiceError extends Schema.TaggedError<T3CodeBootServiceError>()(
   "T3CodeBootServiceError",
   { baseDir: Schema.String, unitPath: Schema.String, stopCommand: Schema.String },
@@ -89,7 +89,7 @@ export class T3CodeBootServiceError extends Schema.TaggedError<T3CodeBootService
   override readonly [Runtime.errorExitCode] = SERVER_EXIT_CODE_STATE_DIR_OWNED;
 
   override get message(): string {
-    return `T3 Code's background service is set up for ${this.baseDir}, and two servers on one data directory can lose threads. To keep both apps, start Agentville Code without T3CODE_HOME and \`--base-dir\`, or with a different directory. To use this directory here, first run \`t3 service uninstall --base-dir "${this.baseDir}"\`. If \`t3\` is no longer installed, run \`${this.stopCommand}\` and delete "${this.unitPath}". No server was stopped.`;
+    return `T3 Code's background service is set up for ${this.baseDir}, and two servers on one data directory can lose threads. To keep both apps, start Agentville Code without AGENTVILLE_CODE_HOME and \`--base-dir\`, or with a different directory. To use this directory here, first run \`t3 service uninstall --base-dir "${this.baseDir}"\`. If \`t3\` is no longer installed, run \`${this.stopCommand}\` and delete "${this.unitPath}". No server was stopped.`;
   }
 }
 
@@ -137,20 +137,18 @@ interface BootServiceNames {
   readonly unitFile: string;
 }
 
-const BOOT_SERVICES: ReadonlyArray<BootServiceNames> = [
-  {
-    ownApp: true,
-    plistFile: BOOT_SERVICE_PLIST_FILE,
-    launchdLabel: BOOT_SERVICE_LAUNCHD_LABEL,
-    unitFile: BOOT_SERVICE_UNIT_FILE,
-  },
-  {
-    ownApp: false,
-    plistFile: `${T3_CODE_LAUNCHD_SERVICE_LABEL}.plist`,
-    launchdLabel: T3_CODE_LAUNCHD_SERVICE_LABEL,
-    unitFile: `${T3_CODE_BOOT_SERVICE_NAME}.service`,
-  },
-];
+const OWN_BOOT_SERVICE: BootServiceNames = {
+  ownApp: true,
+  plistFile: BOOT_SERVICE_PLIST_FILE,
+  launchdLabel: BOOT_SERVICE_LAUNCHD_LABEL,
+  unitFile: BOOT_SERVICE_UNIT_FILE,
+};
+const T3_CODE_BOOT_SERVICE: BootServiceNames = {
+  ownApp: false,
+  plistFile: `${T3_CODE_LAUNCHD_SERVICE_LABEL}.plist`,
+  launchdLabel: T3_CODE_LAUNCHD_SERVICE_LABEL,
+  unitFile: `${T3_CODE_BOOT_SERVICE_NAME}.service`,
+};
 
 interface InstalledBootService {
   readonly ownApp: boolean;
@@ -256,7 +254,7 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
 );
 
 const bootServicesForStateDir = Effect.fn("bootServicesForStateDir")(function* (stateDir: string) {
-  const services = yield* Effect.forEach(BOOT_SERVICES, (names) =>
+  const services = yield* Effect.forEach([OWN_BOOT_SERVICE, T3_CODE_BOOT_SERVICE], (names) =>
     bootServiceForStateDir(stateDir, names),
   );
   return services.filter((service) => service !== undefined);
@@ -352,6 +350,17 @@ export const isOtherServerOnBaseDir = (baseDir: string, stateDir: string): boole
       isServerOwnershipHeld(NodePath.join(candidate, "server-runtime.json"))
     );
   });
+
+/**
+ * Fails for a home that T3 Code's background service serves, for a command that changes the
+ * database without `acquireServerOwnership`: that service's older servers hold no lock.
+ */
+export const refuseT3CodeServiceHome = Effect.fn("refuseT3CodeServiceHome")(function* (
+  statePath: string,
+) {
+  const service = yield* bootServiceForStateDir(NodePath.dirname(statePath), T3_CODE_BOOT_SERVICE);
+  if (service !== undefined) yield* checkBootService(service);
+}, Effect.provide(ProcessRunner.layer));
 
 /** Hold only the ownership lock until the scope closes, without claiming the runtime state. */
 export const holdServerOwnershipLock = Effect.fn("holdServerOwnershipLock")(function* (

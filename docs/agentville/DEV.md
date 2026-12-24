@@ -158,6 +158,14 @@ Use the built-in `Replay (dev)` provider for zero-cost local iteration. Until th
 
 Internal workspace package names (`@t3tools/*`) and environment variable names (`T3CODE_*`) are kept intact to minimize upstream merge friction.
 
+The one exception is the data folder. `AGENTVILLE_CODE_HOME` chooses it, and the app never reads `T3CODE_HOME`: someone who set
+that for T3 Code would otherwise have both apps in one folder. Nor do its own processes pass `T3CODE_HOME` to each other, because
+an inherited value would look the same as one the app had set. After an upstream merge, `scripts/agentville/ownHome.test.ts` names
+every new line that uses it. Change those to `AGENTVILLE_CODE_HOME`.
+
+Under a test or check run (`VITEST`, `AGENTVILLE_TEST=1` or `AGENTVILLE_HEADLESS_TEST=1`) the server refuses to open your own
+`~/.agentville-code`. Give the run a temporary folder with `AGENTVILLE_CODE_HOME` or `--base-dir`.
+
 ## Verification
 
 Use focused checks during iteration rather than repo-wide test runs:
