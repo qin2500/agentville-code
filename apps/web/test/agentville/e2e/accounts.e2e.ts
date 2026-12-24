@@ -10,6 +10,7 @@ import type { Locator, Page } from "playwright/test";
 
 import type { SandboxEngine } from "../../../../../packages/agentville-engine/testing/sandbox.ts";
 import { api, expect, test, upstreamModule, LOOKED } from "./fixtures.ts";
+import { addGateway, card, sent, waiting } from "./gatewayHome.ts";
 
 interface Account {
   readonly email: string;
@@ -136,6 +137,53 @@ test.describe("the pool and the stored login", () => {
     expect(NodeFS.readFileSync(settings, "utf8")).toContain(home.TOKEN);
     await dialog(page).getByRole("button", { name: "Done" }).click();
     await expect(dialog(page)).toHaveCount(0);
+  });
+});
+
+test.describe("while a message waits", () => {
+  const accounts = accountsHome({ A: { email: "work@example.com", five: 12, week: 40 } });
+  test.use({
+    engineHome: {
+      make: async (dir: string) => {
+        const env = await accounts.make(dir);
+        addGateway(dir, 0);
+        return env;
+      },
+    },
+    engineEnv: { FAKE_REPLY: "ok" },
+    viewport: { width: 1100, height: 780 }, // the window the desktop app starts with
+  });
+
+  test("[parity:H2] [parity:F6] finding D30: a click on Switch switches the account and sends nothing", async ({
+    page,
+    engine,
+  }) => {
+    signIn(engine, anthropic.cred("A"));
+    await waiting(engine, ["First", "Second", "Third"]);
+    await open(page);
+    await expect(card(page)).toHaveCount(3, { timeout: 30_000 });
+    await trigger(page).click();
+    await switchFrom(
+      menu(page).locator('[data-row="personal"]'),
+      "Switch to your personal account",
+    );
+    await expect(dialog(page)).toContainText("2 background jobs restart with full context");
+    // The mouse itself, on the right part of the button: whatever lies on top takes the click.
+    const button = dialog(page).getByRole("button", { name: "Switch to Personal" });
+    let box = { x: 0, y: 0, width: 0, height: 0 };
+    const stands = async () => {
+      const before = box;
+      box = (await button.boundingBox())!;
+      return box.x === before.x && box.y === before.y;
+    };
+    await expect.poll(stands).toBe(true);
+    await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2, LOOKED);
+    await expect
+      .poll(async () => ({ title: await heading(page).textContent(), sent: sent(engine) }), {
+        timeout: 30_000,
+      })
+      .toEqual({ title: "Now on your personal account", sent: [] });
+    await expect(card(page)).toHaveCount(3);
   });
 });
 
