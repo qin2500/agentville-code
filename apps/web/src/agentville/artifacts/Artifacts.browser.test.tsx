@@ -3,6 +3,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { BrowserPanel } from "../browser/BrowserPanel";
+import { useBrowser } from "../browser/browserStore";
 import { replaySnapshot } from "../village/replay.fixture";
 import { Artifacts } from "./Artifacts";
 
@@ -65,6 +66,7 @@ async function mount(
     },
     { signal: listening.signal },
   );
+  useBrowser.setState(useBrowser.getInitialState(), true);
   const screen = await render(
     <>
       <BrowserPanel covered={false} />

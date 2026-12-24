@@ -10,6 +10,7 @@ import type { createVillage } from "@matthxie/switchboard-city";
 import { expect, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../../test/render";
+import { useBrowser } from "../../browser/browserStore";
 import { GatewayHost } from "../../gateway/GatewayHost";
 import { usePanelStore } from "../../panel/panelStore";
 import { VillagePage } from "../../shell/VillagePage";
@@ -185,6 +186,7 @@ export const button = (canvas: Canvas, name: string) =>
 // Every test starts from a browser that has never opened the village.
 export function setup() {
   usePeekStore.getState().setOpen(false);
+  useBrowser.setState(useBrowser.getInitialState(), true);
   localStorage.clear();
   history.replaceState(history.state, "", location.pathname + location.search);
 }

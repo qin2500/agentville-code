@@ -5,8 +5,13 @@ import { render, stubGlobal } from "../../../test/render";
 import { replaySnapshot } from "../village/replay.fixture";
 import { openTerminalLink } from "../terminal/handle";
 import { BrowserPanel } from "./BrowserPanel";
+import { useBrowser } from "./browserStore";
+
+/** As after a reload: the tabs last as long as the page, and so from one test to the next. */
+const fresh = () => useBrowser.setState(useBrowser.getInitialState(), true);
 
 it("[parity:E6] [parity:E8] [parity:E9] opens queued, terminal and page URLs in the same collapsible panel", async () => {
+  fresh();
   const url = location.origin + "/favicon.ico";
   const snapshot = {
     ...replaySnapshot(),
@@ -45,6 +50,7 @@ it("[parity:E6] [parity:E8] [parity:E9] opens queued, terminal and page URLs in 
 });
 
 it("[parity:E6] keeps its width and expanded state, and says why an address cannot open", async () => {
+  fresh();
   await page.viewport(1440, 900);
   localStorage.removeItem("agentville.browser.width");
   localStorage.removeItem("agentville.browser.expanded");
@@ -73,6 +79,7 @@ it("[parity:E6] keeps its width and expanded state, and says why an address cann
   await first.getByRole("button", { name: "Expand browser" }).click();
   expect(panel()!.dataset.browserExpanded).toBe("true");
   await first.unmount();
+  fresh();
   await using again = await render(<BrowserPanel covered={false} />);
   await again.getByRole("button", { name: "Browser" }).click();
   expect(panel()!.dataset.browserExpanded).toBe("true");
@@ -96,6 +103,7 @@ it("[parity:E9] a terminal link enters the panel in the desktop app only", async
 });
 
 it("[parity:E6] a tab keeps its history and its page through a switch and a collapse; closing frees it", async () => {
+  fresh();
   localStorage.removeItem("agentville.browser.expanded");
   const url = location.origin + "/favicon.ico";
   using _fetch = vi
@@ -149,6 +157,7 @@ it("[parity:E6] a tab keeps its history and its page through a switch and a coll
 });
 
 it("[parity:E6] an agent's live tab streams only while it is on screen", async () => {
+  fresh();
   class Socket {
     static readonly OPEN = 1;
     static readonly all: Socket[] = [];
@@ -194,6 +203,7 @@ it("[parity:E6] an agent's live tab streams only while it is on screen", async (
 });
 
 it("[parity:E6] the panel starts below the top bar, also when the bar wraps to more rows", async () => {
+  fresh();
   using _fetch = vi
     .spyOn(window, "fetch")
     .mockImplementation(async () => Response.json(replaySnapshot()));
@@ -218,6 +228,7 @@ async function panelWithAgents(browsers: object[] = [], width?: number) {
   localStorage.removeItem("agentville.browser.expanded");
   if (width) localStorage.setItem("agentville.browser.width", String(width));
   else localStorage.removeItem("agentville.browser.width");
+  fresh();
   let request = 0;
   const snapshot = { ...replaySnapshot(), browsers, browserOpen: [] as object[] };
   const acknowledged: string[] = [];
@@ -390,6 +401,95 @@ it("[parity:E9] nor does it take an agent's live browser from somebody who contr
   await vi.waitFor(() =>
     expect(panel.tabs()).toEqual(["Lead", "Other", "*Third", "Live: Example"]),
   );
+});
+
+/** Another page of the app takes the place of the village, and the panel's with it. */
+const elsewhere = ({ screen }: Awaited<ReturnType<typeof panelWithAgents>>) =>
+  screen.rerender(<p>Settings</p>);
+const backInVillage = ({ screen }: Awaited<ReturnType<typeof panelWithAgents>>) =>
+  screen.rerender(<BrowserPanel covered={false} />);
+
+it("[parity:E6] finding M112: another page of the app leaves the tabs as they were", async () => {
+  await using panel = await panelWithAgents();
+  const { screen } = panel;
+  await screen.getByRole("textbox", { name: "Address or search" }).fill(at("mine"));
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(panel.frame()).toBe(at("mine")));
+  (document.activeElement as HTMLElement).blur();
+  for (const url of ["a", "b"]) {
+    await panel.agentOpens({ agent: "Lead", url });
+    await vi.waitFor(() => expect(panel.frame()).toBe(at(url)));
+  }
+  await elsewhere(panel);
+  expect(document.querySelector("aside")).toBeNull();
+  await backInVillage(panel);
+  expect(panel.tabs()).toEqual([location.host, "*Lead"]);
+  expect(panel.frame()).toBe(at("b"));
+
+  // The way back is still there, and the agent's next page still finds its tab.
+  await screen.getByRole("button", { name: "Back" }).click();
+  await vi.waitFor(() => expect(panel.frame()).toBe(at("a")));
+  await panel.agentOpens({ agent: "Lead", url: "c" });
+  await vi.waitFor(() => expect(panel.frame()).toBe(at("c")));
+  expect(panel.tabs()).toEqual([location.host, "*Lead"]);
+
+  // A new tab is one of its own.
+  await screen.getByRole("button", { name: "New tab", exact: true }).click();
+  await vi.waitFor(() => expect(panel.tabs()).toEqual([location.host, "Lead", "*New tab"]));
+  await screen.getByRole("button", { name: location.host }).first().click();
+  await vi.waitFor(() => expect(panel.frame()).toBe(at("mine")));
+
+  // Put away, it stays away.
+  await screen.getByRole("button", { name: "Collapse browser" }).click();
+  await elsewhere(panel);
+  await backInVillage(panel);
+  const toggle = screen.getByRole("button", { name: "Browser (3)" });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  expect(panel.frame()).toBe(at("mine"));
+});
+
+it("[parity:E6] finding M112: of an agent's live tabs, the closed ones stay closed and the ended ones go", async () => {
+  const sockets: { readyState: number }[] = [];
+  class Socket {
+    static readonly OPEN = 1;
+    readyState = 1;
+    constructor() {
+      sockets.push(this);
+    }
+    send() {}
+    close() {
+      this.readyState = 3;
+    }
+  }
+  using _socket = stubGlobal("WebSocket", Socket);
+  const streaming = () => sockets.filter(({ readyState }) => readyState === 1).length;
+  const tab = (name: string) => ({ targetId: name, url: "https://example.com/", title: name });
+  const chrome = { id: "chrome", pid: 1, port: 1, headless: true, agentId: "a", agentName: "Live" };
+  const live = { ...chrome, tabs: [tab("closed"), tab("ended"), tab("stays")] };
+  await using panel = await panelWithAgents([live]);
+  const { screen } = panel;
+  await vi.waitFor(() => expect(panel.tabs()).toHaveLength(3), { timeout: 6_000 });
+  await screen.getByRole("button", { name: "Close tab" }).first().click();
+  await screen.getByRole("button", { name: "Live: ended" }).click();
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["*Live: ended", "Live: stays"]));
+  await vi.waitFor(() => expect(streaming()).toBe(1));
+
+  await elsewhere(panel);
+  expect(streaming()).toBe(0);
+  live.tabs = [tab("closed"), tab("stays"), tab("new")];
+  await backInVillage(panel);
+  await vi.waitFor(() => expect(panel.tabs()).toEqual(["*Live: stays", "Live: new"]));
+  await vi.waitFor(() => expect(streaming()).toBe(1));
+
+  // The last ones closed as well: nothing brings them back.
+  for (let left = 2; left; left--)
+    await screen.getByRole("button", { name: "Close tab" }).first().click();
+  await elsewhere(panel);
+  await backInVillage(panel);
+  const toggle = screen.getByRole("button", { name: "Browser", exact: true });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(streaming()).toBe(0);
 });
 
 it("[parity:E6] finding M42: the tab that is shown is in sight in the row of tabs", async () => {

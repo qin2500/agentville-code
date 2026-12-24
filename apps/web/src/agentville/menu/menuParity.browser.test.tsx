@@ -5,6 +5,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { ToastProvider } from "../../components/ui/toast";
 import { BrowserPanel } from "../browser/BrowserPanel";
+import { useBrowser } from "../browser/browserStore";
 import { closeAgentTerminal, useMux } from "../mux/store";
 import { AgentvillePanel } from "../panel/AgentvillePanel";
 import { inTheme, lowestContrast } from "../panel/contrast.fixture";
@@ -57,6 +58,7 @@ async function renderPanel(list: ReadonlyArray<Agent> = agents, { keepHash = fal
   });
   const store = createMockAgentsStore({ snapshot, error: null, updatedAt: FIXTURE_NOW });
   const spy = vi.spyOn(villageStore, "getState").mockReturnValue(store.getState());
+  useBrowser.setState(useBrowser.getInitialState(), true);
   const screen = await render(
     <AgentsStoreContext value={store}>
       <div className="flex h-screen">
