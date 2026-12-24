@@ -42,11 +42,11 @@
   "1f0546c43b56fda7": "O T3 Code vai usar o backend do Windows nesta execução e tentar o WSL de novo na próxima vez que o app iniciar.",
   "1d2cdba7f33a334f": "O backend do WSL não pôde iniciar",
   "c3833e8fb4e7d79b": "Usando o backend do Windows para que o T3 Code possa abrir. Reative o backend do WSL em Configurações > Compartilhamento e acesso quando a distro do WSL for corrigida.",
-  "2b95d391846fa3f4": "Outro servidor do T3 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `avcode update`. Se o inicializador mais antigo não conseguir atualizar, execute `avcode service uninstall` e, se quiser, reinstale com `avcode service install` a partir de uma CLI atual. Use `git pull` se o `avcode` estiver ausente ou desatualizado e passe `--base-dir` com o T3 home do serviço em cada comando. Depois, reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução.",
-  "e8b52e2dad69e11d": [
-    "Outro servidor do T3 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `avcode update`. Se o inicializador mais antigo não conseguir atualizar, execute `avcode service uninstall` e, se quiser, reinstale com `avcode service install` a partir de uma CLI atual. Use `git pull` se o `avcode` estiver ausente ou desatualizado e passe `",
-    ["flag"],
-    "` em cada comando. Depois, reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução."
+  "1fb6e0169b250a16": "Outro servidor do T3 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor. Para remover o serviço, execute `avcode service uninstall` e passe `--base-dir` com o T3 home do serviço. Depois, reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução.",
+  "316c1448b0b0689a": [
+    "Outro servidor do T3 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor. Para remover o serviço, execute `",
+    ["command"],
+    "`. Depois, reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução."
   ],
   "17fd82f12e03c8c4": [
     "O serviço em segundo plano do ",

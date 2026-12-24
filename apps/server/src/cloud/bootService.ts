@@ -16,7 +16,7 @@ import { CliError } from "effect/cli";
 import { HttpClient } from "effect/http";
 import * as Schema from "effect/Schema";
 
-import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
+import { CLI_RELEASE_BASE_URL_ENV, cliReleasesAvailable } from "@t3tools/shared/cliRelease";
 
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -61,6 +61,7 @@ import {
 } from "./serviceProtocol.ts";
 
 import {
+  AGENTVILLE_CODE_NO_SERVICE_MESSAGE,
   AGENTVILLE_CODE_BOOT_SERVICE_NAME,
   AGENTVILLE_CODE_LAUNCHD_SERVICE_LABEL,
 } from "@t3tools/shared/agentvilleCodeIdentity";
@@ -865,6 +866,20 @@ export class BootServiceBaseDirUnsupportedError extends Schema.TaggedError<BootS
   }
 }
 
+/** Said before any question or write; the install would refuse only after both. */
+export class BootServiceNeedsReleaseError extends Schema.TaggedError<BootServiceNeedsReleaseError>()(
+  "BootServiceNeedsReleaseError",
+  {},
+) {
+  override get message(): string {
+    return AGENTVILLE_CODE_NO_SERVICE_MESSAGE;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
 export type BootServiceError =
   | BootServiceUnsupportedError
   | BootServiceBaseDirUnsupportedError
@@ -879,6 +894,8 @@ export type BootServiceError =
 export interface BootServiceStatus {
   readonly supported: boolean;
   readonly installed: boolean;
+  /** Set when a new service has no published release to run. */
+  readonly needsRelease?: true;
   readonly current: boolean;
   readonly installedVersion?: string;
   readonly installedBaseDir?: string;
@@ -1920,7 +1937,14 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       return { supported: false, installed: false, current: false, unitPath, logPath };
     }
     if (!(yield* fs.exists(unitPath))) {
-      return { supported: true, installed: false, current: false, unitPath, logPath };
+      return {
+        supported: true,
+        installed: false,
+        ...(cliReleasesAvailable() ? {} : { needsRelease: true as const }),
+        current: false,
+        unitPath,
+        logPath,
+      };
     }
     const runtimeCurrent = (paths: PinnedRuntimePaths) =>
       Effect.all([

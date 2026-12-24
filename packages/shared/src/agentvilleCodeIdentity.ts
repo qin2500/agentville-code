@@ -37,7 +37,8 @@ export function ignoredUpstreamHomeNotice(
 
 /**
  * The GitHub `owner/name` whose releases this fork may install. `null` until the fork publishes its
- * own, and every release download fails closed. Upstream's releases are never a fallback.
+ * own, and every release download fails closed. Upstream's releases are never a fallback. Before it
+ * names one, `npmRelease.ts` needs another place to ask: the npm package `t3` is upstream's.
  */
 export let AGENTVILLE_CODE_RELEASE_REPO: string | null = null;
 
@@ -91,3 +92,6 @@ export const AGENTVILLE_CODE_USER_GUIDES_URL =
   "https://github.com/qin2500/agentville-code/blob/HEAD/docs/user";
 export const AGENTVILLE_CODE_NO_RELEASES_MESSAGE =
   "Agentville Code updates from its git checkout (see docs/agentville/DEV.md). It does not download releases.";
+/** The service runs a published release, so nothing offers it while `AGENTVILLE_CODE_RELEASE_REPO` is null. */
+export const AGENTVILLE_CODE_NO_SERVICE_MESSAGE =
+  "The background service runs a published release, and Agentville Code has none yet. Keep `avcode serve` open in a terminal instead, or `avcode serve --lan` for your other devices.";

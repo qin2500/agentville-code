@@ -1,4 +1,7 @@
-import { AGENTVILLE_CODE_CLI_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
+import {
+  AGENTVILLE_CODE_CLI_NAME,
+  AGENTVILLE_CODE_NO_SERVICE_MESSAGE,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -278,6 +281,12 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     (yield* CliState.readCliDesiredCloudLink) &&
     (yield* CliState.readCliDesiredLinkMode) === "publish_only";
   const plan = planRoutes({ ...before, installed: before.service.installed }, flags);
+  if (
+    before.service.needsRelease === true &&
+    (plan.ask.length > 0 || plan.routes.connect || plan.routes.lan)
+  ) {
+    return yield* new BootService.BootServiceNeedsReleaseError();
+  }
   const interactive = !flags.yes && interactiveTerminal();
   let routes = plan.routes;
   if (plan.ask.length > 0 && interactive) {
@@ -643,7 +652,7 @@ export const statusCommand = Command.make("status", {
       yield* Console.log(
         setup.service.otherBaseDir !== undefined
           ? `This machine\n${formatSetup(setup, hints)}`
-          : `This machine\n${formatSetup(setup, hints)}\n\nChange access: \`${hints.up}\`.`,
+          : `This machine\n${formatSetup(setup, hints)}\n\n${setup.service.needsRelease === true ? AGENTVILLE_CODE_NO_SERVICE_MESSAGE : `Change access: \`${hints.up}\`.`}`,
       );
     }),
   ),

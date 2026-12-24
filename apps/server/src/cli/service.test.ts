@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import { AGENTVILLE_CODE_NO_SERVICE_MESSAGE } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -139,6 +140,72 @@ it.layer(layerTest)("service commands", (it) => {
       expect(lines.map(String).filter((line) => line.includes("other devices"))).toEqual(
         input.installed ? [] : [`Run \`${up.command}\` to choose how your other devices reach it.`],
       );
+    }),
+  );
+
+  it.effect("install says what is missing while there is no release, and writes nothing", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-cli-test-" });
+      const { service, installOptions } = makeTestService({
+        ...status,
+        installed: false,
+        current: false,
+        needsRelease: true,
+      });
+
+      const error = yield* Command.runWith(serviceCommand, { version: packageJson.version })([
+        "install",
+        "--base-dir",
+        baseDir,
+      ]).pipe(
+        Effect.provideService(BootService.BootService, service),
+        Effect.provideService(HostProcess.Environment, {}),
+        Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+        Effect.flip,
+      );
+      expect(error).toMatchObject({
+        _tag: "BootServiceNeedsReleaseError",
+        message: AGENTVILLE_CODE_NO_SERVICE_MESSAGE,
+      });
+      expect(installOptions).toEqual([]);
+      expect(yield* fs.exists(`${baseDir}/service.env`)).toBe(false);
+    }),
+  );
+
+  it.effect.each([
+    { label: "offers the install once there is a release", needsRelease: false },
+    { label: "says what is missing while there is none", needsRelease: true },
+  ])("status without a service $label", (input) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-cli-test-" });
+      const { service } = makeTestService({
+        ...status,
+        installed: false,
+        current: false,
+        ...(input.needsRelease ? { needsRelease: true as const } : {}),
+      });
+
+      const output = yield* Command.runWith(serviceCommand, { version: packageJson.version })([
+        "status",
+        "--base-dir",
+        baseDir,
+      ]).pipe(
+        Effect.andThen(TestConsole.logLines),
+        Effect.map((lines) => lines.join("\n")),
+        Effect.provideService(BootService.BootService, service),
+        Effect.provideService(HostProcess.Environment, {}),
+        Effect.provide(
+          Layer.mergeAll(
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+            Layer.fresh(TestConsole.layer),
+          ),
+        ),
+      );
+      expect(output).toContain("Status: not installed");
+      expect(output.includes("service install")).toBe(!input.needsRelease);
+      expect(output.includes(AGENTVILLE_CODE_NO_SERVICE_MESSAGE)).toBe(input.needsRelease);
     }),
   );
 

@@ -42,11 +42,11 @@
   "1f0546c43b56fda7": "T3 Code utilisera le backend Windows pour ce lancement et réessaiera WSL au prochain démarrage de l’app.",
   "1d2cdba7f33a334f": "Le backend WSL n’a pas pu démarrer",
   "c3833e8fb4e7d79b": "Retour au backend Windows pour que T3 Code puisse s’ouvrir. Réactivez le backend WSL depuis Paramètres > Partage et accès une fois la distribution WSL réparée.",
-  "2b95d391846fa3f4": "Un autre serveur T3 Code, comme le service en arrière-plan, utilise ce répertoire de données, ou un ancien service en arrière-plan est configuré pour lui. Arrêtez ce serveur ou essayez `avcode update`. Si l’ancien lanceur ne peut pas se mettre à jour, exécutez `avcode service uninstall` puis, si besoin, réinstallez avec `avcode service install` depuis une CLI à jour. Utilisez `git pull` si `avcode` est absent ou obsolète, et passez `--base-dir` avec le home T3 du service à chaque commande. Rouvrez ensuite T3 Code. Vous pouvez aussi définir un AGENTVILLE_CODE_HOME distinct et vous appairer avec le serveur en cours d’exécution.",
-  "e8b52e2dad69e11d": [
-    "Un autre serveur T3 Code, comme le service en arrière-plan, utilise ce répertoire de données, ou un ancien service en arrière-plan est configuré pour lui. Arrêtez ce serveur ou essayez `avcode update`. Si l’ancien lanceur ne peut pas se mettre à jour, exécutez `avcode service uninstall` puis, si besoin, réinstallez avec `avcode service install` depuis une CLI à jour. Utilisez `git pull` si `avcode` est absent ou obsolète, et passez `",
-    ["flag"],
-    "` à chaque commande. Rouvrez ensuite T3 Code. Vous pouvez aussi définir un AGENTVILLE_CODE_HOME distinct et vous appairer avec le serveur en cours d’exécution."
+  "1fb6e0169b250a16": "Un autre serveur T3 Code, comme le service en arrière-plan, utilise ce répertoire de données, ou un ancien service en arrière-plan est configuré pour lui. Arrêtez ce serveur. Pour retirer le service, exécutez `avcode service uninstall` et passez `--base-dir` avec le home T3 du service. Rouvrez ensuite T3 Code. Vous pouvez aussi définir un AGENTVILLE_CODE_HOME distinct et vous appairer avec le serveur en cours d’exécution.",
+  "316c1448b0b0689a": [
+    "Un autre serveur T3 Code, comme le service en arrière-plan, utilise ce répertoire de données, ou un ancien service en arrière-plan est configuré pour lui. Arrêtez ce serveur. Pour retirer le service, exécutez `",
+    ["command"],
+    "`. Rouvrez ensuite T3 Code. Vous pouvez aussi définir un AGENTVILLE_CODE_HOME distinct et vous appairer avec le serveur en cours d’exécution."
   ],
   "17fd82f12e03c8c4": [
     "Le service en arrière-plan de ",

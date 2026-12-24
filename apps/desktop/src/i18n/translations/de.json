@@ -42,11 +42,11 @@
   "1f0546c43b56fda7": "T3 Code verwendet für diesen Start das Windows-Backend und versucht es beim nächsten App-Start erneut mit WSL.",
   "1d2cdba7f33a334f": "Das WSL-Backend konnte nicht starten",
   "c3833e8fb4e7d79b": "Es wird auf das Windows-Backend ausgewichen, damit T3 Code sich öffnen kann. Aktiviere das WSL-Backend unter Einstellungen > Freigabe & Zugriff wieder, sobald die WSL-Distribution repariert ist.",
-  "2b95d391846fa3f4": "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server oder versuche `avcode update`. Wenn der ältere Launcher sich nicht aktualisieren kann, führe `avcode service uninstall` aus und installiere ihn optional mit `avcode service install` aus einer aktuellen CLI neu. Verwende `git pull`, wenn `avcode` fehlt oder veraltet ist, und übergib jedem Befehl `--base-dir` mit dem T3-Home des Dienstes. Öffne T3 Code dann erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln.",
-  "e8b52e2dad69e11d": [
-    "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server oder versuche `avcode update`. Wenn der ältere Launcher sich nicht aktualisieren kann, führe `avcode service uninstall` aus und installiere ihn optional mit `avcode service install` aus einer aktuellen CLI neu. Verwende `git pull`, wenn `avcode` fehlt oder veraltet ist, und übergib jedem Befehl `",
-    ["flag"],
-    "`. Öffne T3 Code dann erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln."
+  "1fb6e0169b250a16": "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server. Um den Dienst zu entfernen, führe `avcode service uninstall` aus und übergib `--base-dir` mit dem T3-Home des Dienstes. Öffne T3 Code dann erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln.",
+  "316c1448b0b0689a": [
+    "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server. Um den Dienst zu entfernen, führe `",
+    ["command"],
+    "` aus. Öffne T3 Code dann erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln."
   ],
   "17fd82f12e03c8c4": [
     "Der Hintergrunddienst von ",

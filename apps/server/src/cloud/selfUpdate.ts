@@ -7,6 +7,7 @@ import {
   type ServerSelfUpdateProgressStage,
   type ServerSelfUpdateResult,
 } from "@t3tools/contracts";
+import { AGENTVILLE_CODE_NO_RELEASES_MESSAGE } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -25,6 +26,7 @@ import { HttpClient } from "effect/http";
 import {
   CLI_RELEASE_BASE_URL_ENV,
   cliReleaseChannelOf,
+  cliReleasesAvailable,
   crossesReleaseTrack,
 } from "@t3tools/shared/cliRelease";
 
@@ -215,7 +217,9 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     const launcherProtocol = launcher.protocol;
     if (capability === null || launcherProtocol === undefined) {
       return yield* failWith(
-        "Remote updates require the T3 Code background service. Run `avcode service install` on the server machine.",
+        cliReleasesAvailable(releaseBaseUrl)
+          ? "Remote updates require the T3 Code background service. Run `avcode service install` on the server machine."
+          : AGENTVILLE_CODE_NO_RELEASES_MESSAGE,
       );
     }
 

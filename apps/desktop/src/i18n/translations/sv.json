@@ -42,11 +42,11 @@
   "1f0546c43b56fda7": "T3 Code använder Windows-backend för den här starten och försöker med WSL igen nästa gång appen startar.",
   "1d2cdba7f33a334f": "WSL-backend kunde inte starta",
   "c3833e8fb4e7d79b": "Faller tillbaka på Windows-backend så att T3 Code kan öppnas. Aktivera WSL-backend igen i Inställningar > Delning och åtkomst när WSL-distributionen är åtgärdad.",
-  "2b95d391846fa3f4": "En annan T3 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `avcode update`. Om den äldre startaren inte kan uppdatera kör du `avcode service uninstall` och installerar eventuellt om med `avcode service install` från ett aktuellt CLI. Använd `git pull` om `avcode` saknas eller är inaktuellt, och skicka med `--base-dir` med tjänstens T3-hemkatalog till varje kommando. Öppna sedan T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs.",
-  "e8b52e2dad69e11d": [
-    "En annan T3 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `avcode update`. Om den äldre startaren inte kan uppdatera kör du `avcode service uninstall` och installerar eventuellt om med `avcode service install` från ett aktuellt CLI. Använd `git pull` om `avcode` saknas eller är inaktuellt, och skicka med `",
-    ["flag"],
-    "` till varje kommando. Öppna sedan T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."
+  "1fb6e0169b250a16": "En annan T3 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern. Om du vill ta bort tjänsten kör du `avcode service uninstall` och skickar med `--base-dir` med tjänstens T3-hemkatalog. Öppna sedan T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs.",
+  "316c1448b0b0689a": [
+    "En annan T3 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern. Om du vill ta bort tjänsten kör du `",
+    ["command"],
+    "`. Öppna sedan T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."
   ],
   "17fd82f12e03c8c4": [
     "Bakgrundstjänsten för ",

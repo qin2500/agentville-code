@@ -236,11 +236,11 @@ export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
   baseDir === null
     ? m(
         msg(
-          "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `avcode update`. If the older launcher cannot update, run `avcode service uninstall` and optionally reinstall with `avcode service install` from a current CLI. Use `git pull` if `avcode` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.",
+          "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server. To remove the service, run `avcode service uninstall`, and pass `--base-dir` with the service's T3 home. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.",
         ),
       )
     : m(
-        msg`Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try \`avcode update\`. If the older launcher cannot update, run \`avcode service uninstall\` and optionally reinstall with \`avcode service install\` from a current CLI. Use \`git pull\` if \`avcode\` is missing or outdated, and pass \`${{ flag: `--base-dir "${baseDir}"` }}\` to each command. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.`,
+        msg`Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server. To remove the service, run \`${{ command: `avcode service uninstall --base-dir "${baseDir}"` }}\`. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.`,
       );
 
 /**

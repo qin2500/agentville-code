@@ -21,6 +21,7 @@ There are no numbered releases yet. After an update from an earlier build:
 - **You sign in once more** in the browser and the app, because the session cookies have our own names now.
 - **`AGENTVILLE_CODE_HOME` chooses the data folder.** `T3CODE_HOME` is T3 Code's, and Agentville Code no longer reads it.
 - **Don't copy `~/.t3` into `~/.agentville-code`.** Both apps would then manage the same threads, and this app's cleanup could delete the checkpoints that T3 Code keeps in your repositories.
+- **No background service yet.** It runs a published release, and there is none, so `avcode up`, `avcode service install` and `avcode update` do nothing but say so. Leave the app open, or run `avcode serve` in a terminal.
 - **SSH hosts need `avcode`**, in the same version as the app. See [SSH hosts](docs/agentville/DEV.md#ssh-hosts).
 - **On Linux**, set up capturing the active window again in **Settings → SnapShots**. The helper is a separate one from T3 Code's now.
 - **An earlier build's background service left things behind that have T3 Code's name.** Remove them only if you don't use T3 Code's own service. On Windows, run `schtasks /Delete /TN "t3code-%USERDOMAIN%-%USERNAME%"` in a Command Prompt. On Linux, if you turned on its memory protection, run `sudo find /etc/systemd/system ~/.config/systemd -name 90-t3code-protect.conf -delete` and restart the computer. A service of ours from an earlier build may not start again, because its installed copy has the old launcher. Remove it with `avcode service uninstall`.

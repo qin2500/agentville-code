@@ -395,7 +395,7 @@ describe("server ownership", () => {
           assert.equal(result.failure._tag, "OlderBootServiceError");
           assert.equal(Runtime.getErrorExitCode(result.failure), 78);
           assert.include(result.failure.message, t3Home);
-          assert.include(result.failure.message, "avcode update");
+          assert.include(result.failure.message, "avcode service uninstall --base-dir");
           assert.include(result.failure.message, "avcode service restart");
           assert.include(result.failure.message, "No server was stopped");
         }

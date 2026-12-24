@@ -66,7 +66,7 @@ export class OlderBootServiceError extends Schema.TaggedError<OlderBootServiceEr
   override readonly [Runtime.errorExitCode] = SERVER_EXIT_CODE_STATE_DIR_OWNED;
 
   override get message(): string {
-    return `A T3 Code background service set up for ${this.baseDir} may still run a release without the ownership lock. On that machine, try \`avcode update\` and let it restart (or run \`avcode service restart\` if the update is already installed). If the older launcher cannot update, run \`avcode service uninstall\`, then reinstall with \`avcode service install\` from a current CLI. You can also leave the service uninstalled. Pass \`--base-dir ${this.baseDir}\` to each command, and use \`git pull\` if \`avcode\` is not installed or is outdated. Then retry. No server was stopped.`;
+    return `A T3 Code background service set up for ${this.baseDir} may still run a release without the ownership lock. On that machine, remove it with \`avcode service uninstall --base-dir ${this.baseDir}\`, then retry. No server was stopped.`;
   }
 }
 

@@ -18,6 +18,8 @@ See [Install Agentville Code](./install.md#command-line) for how to get the comm
 
 ## Background service and updates
 
+> The background service runs a published release, and Agentville Code has none yet. Until then `avcode up`, `avcode service install` and `avcode update` only say so and change nothing. Use `avcode serve --lan` for your other devices.
+
 | Command                   | Description                                                                                                                                         |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `avcode service`          | Manage the background service (`install`, `status`, `restart`, `uninstall`, `protect [--undo]`). See [Background service](./background-service.md). |

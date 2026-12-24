@@ -42,11 +42,11 @@
   "1f0546c43b56fda7": "T3 Code will use the Windows backend for this launch and retry WSL the next time the app starts.",
   "1d2cdba7f33a334f": "WSL backend couldn't start",
   "c3833e8fb4e7d79b": "Falling back to the Windows backend so T3 Code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
-  "2b95d391846fa3f4": "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `avcode update`. If the older launcher cannot update, run `avcode service uninstall` and optionally reinstall with `avcode service install` from a current CLI. Use `git pull` if `avcode` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.",
-  "e8b52e2dad69e11d": [
-    "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `avcode update`. If the older launcher cannot update, run `avcode service uninstall` and optionally reinstall with `avcode service install` from a current CLI. Use `git pull` if `avcode` is missing or outdated, and pass `",
-    ["flag"],
-    "` to each command. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server."
+  "1fb6e0169b250a16": "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server. To remove the service, run `avcode service uninstall`, and pass `--base-dir` with the service's T3 home. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.",
+  "316c1448b0b0689a": [
+    "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server. To remove the service, run `",
+    ["command"],
+    "`. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server."
   ],
   "17fd82f12e03c8c4": [
     ["upstream"],
