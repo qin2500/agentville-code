@@ -324,6 +324,26 @@ describe("Agentville command palette commands", () => {
     await expect.element(page.getByRole("radio").first()).toBeChecked();
   });
 
+  it("keeps the name of a fork out of a new agent", async () => {
+    using _engine = engine();
+    await page.viewport(1400, 900);
+    await using _screen = await village();
+    const agent = await vi.waitFor(() => {
+      const first = villageStore.getState().snapshot?.agents[0];
+      if (!first) throw new Error("Waiting for the agents");
+      return first;
+    });
+    const name = page.getByRole("textbox", { name: "Name (optional)" });
+    useLaunch.setState({ request: { kind: "fork", agent } });
+    await name.fill("Second try");
+    await run("New agent");
+    await expect.element(dialog("New agent")).toBeVisible();
+    await expect.element(name).toHaveValue("");
+    useLaunch.setState({ request: { kind: "fork", agent } });
+    await expect.element(dialog("Fork agent")).toBeVisible();
+    await expect.element(name).toHaveValue("Second try");
+  });
+
   it("keeps a new name, not the role the agent had when Edit was open", async () => {
     const snapshot = snapshotFixture();
     using requests = engine(snapshot);
