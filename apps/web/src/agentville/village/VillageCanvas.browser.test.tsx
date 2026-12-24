@@ -78,10 +78,21 @@ it("[parity:C14] [parity:C15] renders visible Replay agents on /village, pauses 
   usePanelStore.getState().selectAgent(null);
   const labels = canvas.parentElement!.querySelector("button[aria-pressed]")!;
   const previous = labels.getAttribute("aria-pressed");
+  const look = () => {
+    const { color, backgroundColor } = getComputedStyle(labels);
+    return color + backgroundColor;
+  };
+  const first = look();
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" }));
   await vi.waitFor(() => expect(labels.getAttribute("aria-pressed")).not.toBe(previous));
+  expect(look()).not.toBe(first);
+  // The full panel hides the village; B still switches its labels.
+  usePanelStore.getState().setPanelMode("full");
+  await vi.waitFor(() => expect(canvas.getClientRects()).toHaveLength(0));
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" }));
   await vi.waitFor(() => expect(labels.getAttribute("aria-pressed")).toBe(previous));
+  usePanelStore.getState().setPanelMode("docked");
+  await vi.waitFor(() => expect(canvas.getClientRects()).not.toHaveLength(0));
   const zen = labels.nextElementSibling as HTMLButtonElement;
   zen.click();
   await vi.waitFor(() => expect(zen.getAttribute("aria-pressed")).toBe("true"));
