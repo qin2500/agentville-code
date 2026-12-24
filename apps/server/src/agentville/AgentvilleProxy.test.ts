@@ -1590,6 +1590,30 @@ it.live("gives an engine that is only slow its time, healthy or too busy to say 
   }),
 );
 
+it.live("asks a slow engine once a round, however many reads are open", () =>
+  Effect.gen(function* () {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const { engine, issue, send } = yield* makeFixture({
+      engineSilent: true,
+      answersAfter: promise,
+      // Comes 2 seconds after the question, so every other question of this round is there by then.
+      portHolders: {
+        ...OTHER_PROGRAM,
+        isEngine: () =>
+          Effect.sync(() => {
+            resolve();
+            return true;
+          }),
+      },
+    });
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    const read = send("/api/agentville/agents", { token: session.token });
+    const answers = yield* Effect.all([read, read, read, read, read], { concurrency: 5 });
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200]);
+    expect(engine.seen.filter(({ url }) => url === "/api/engine")).toHaveLength(1);
+  }),
+);
+
 it.live("never gives up a write, because the other side may have done it", () =>
   Effect.gen(function* () {
     const { promise, resolve } = Promise.withResolvers<void>();

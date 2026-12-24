@@ -427,6 +427,8 @@ const engineSearch = (url: URL) => {
 
 /** An engine may need longer. So after this time we only ask who has its port, again and again. */
 const SLOW_READ = "5 seconds";
+/** All reads that are open share one answer, so they don't add to the work of a slow engine. */
+const SHARED_ANSWER = "2 seconds";
 
 class EnginePortTakenError extends Schema.TaggedError<EnginePortTakenError>()(
   "EnginePortTakenError",
@@ -701,7 +703,9 @@ export const routesLayer = Layer.unwrap(
     const { desktopHumanSecretHash } = yield* ServerConfig.ServerConfig;
     const withEngine = Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine);
     const withPortHolder = yield* makeWithPortHolder(engine.baseUrl);
-    const portTaken = untilPortTaken(Effect.flatMap(engine.status, withPortHolder));
+    const portTaken = untilPortTaken(
+      yield* Effect.cachedWithTTL(Effect.flatMap(engine.status, withPortHolder), SHARED_ANSWER),
+    );
     return Layer.mergeAll(
       HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler(withPortHolder))),
       HttpRouter.add(
