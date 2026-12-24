@@ -255,6 +255,44 @@ describe("DesktopHomeOwner.homeOwnedMessage", () => {
     assert.notInclude(message, "Another ");
   });
 
+  const ownedBy = (app: string | undefined, serviceManaged = false) =>
+    DesktopHomeOwner.homeOwnedMessage(
+      Option.some({ ...(app !== undefined && { app }), pid: 24684, port: 3773, serviceManaged }),
+      "/srv/t3",
+    );
+
+  it("names another app by the name in its record", () => {
+    const message = ownedBy("some-other-code");
+    assert.match(message, /^An app named "some-other-code" is using .*\(PID 24684, port 3773\)/u);
+    assert.include(message, "This app doesn't stop it.");
+    assert.notInclude(message, "older build");
+    assert.notMatch(message, /^T3 Code/u);
+
+    const service = ownedBy("some-other-code", true);
+    assert.match(service, /^The background service of an app named "some-other-code" is using /u);
+    // We don't know that app's command, and ours or T3 Code's would not stop it.
+    assert.notInclude(service, "service uninstall");
+  });
+
+  it("names no app when the record has no name", () => {
+    assert.match(ownedBy(undefined), /^T3 Code, or an older build of /u);
+    assert.match(ownedBy(undefined, true), /^T3 Code's background service, /u);
+  });
+
+  it("shows a name from another app's file as short, plain text", () => {
+    const named = (app: string) => /^An app named "(.*?)" is using /u.exec(ownedBy(app))?.[1];
+    assert.strictEqual(named("  a\r\nb\u0000\u001b[31m\u202ec\u200b\u2028d  "), "a b [31m c d");
+    assert.strictEqual(named("<b>{pid}</b> ${x} %s"), "<b>{pid}</b> ${x} %s");
+    assert.strictEqual(named("x".repeat(40)), "x".repeat(40));
+    assert.strictEqual(named("x".repeat(100_000)), `${"x".repeat(40)}…`);
+    // Cut between characters, not inside one.
+    assert.strictEqual(named("a" + "\u{1f600}".repeat(60)), `a${"\u{1f600}".repeat(39)}…`);
+    for (const app of ["", " \n\t", "\u0000\u202e\u200b", "\ud800", "--", "\"'`"]) {
+      assert.strictEqual(ownedBy(app), ownedBy(undefined), JSON.stringify(app));
+      assert.strictEqual(ownedBy(app, true), ownedBy(undefined, true), JSON.stringify(app));
+    }
+  });
+
   it("names a known home when no owner is recorded, and stays generic when the home is unknown", () => {
     assert.include(
       DesktopHomeOwner.unknownHomeOwnerMessage("/home/me/.t3"),

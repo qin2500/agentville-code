@@ -247,7 +247,7 @@
       "apps/web/src/agentville/fleet/broadcast.browser.test.tsx",
       "apps/web/src/agentville/doubleClick.browser.test.tsx"
     ],
-    "note": "Real engine: delivered, unconfirmed and failed in one send; changed set and 51 recipients refused. A second click on Review, 0 to 450 ms later, does not send, also where Send comes up exactly under it."
+    "note": "Real engine: delivered, unconfirmed and failed in one send; changed set and 51 recipients refused. A second click on Review, 0 to 450 ms later, does not send, also where Send comes up exactly under it. Escape in the review goes back to the text and keeps it."
   },
   "B18": {
     "status": "done",
@@ -570,7 +570,7 @@
       "apps/web/src/agentville/notify/alerts.test.ts",
       "apps/server/src/agentville/AgentvilleProxy.test.ts"
     ],
-    "note": "notify.mjs and agentville notify against the real engine."
+    "note": "notify.mjs and agentville notify against the real engine. A notice for the agent in whose terminal the keyboard is counts as read."
   },
   "E5": {
     "status": "done",
@@ -589,7 +589,7 @@
       "apps/web/src/agentville/browser/DesktopTab.browser.test.tsx",
       "apps/web/src/agentville/browser/model.test.ts"
     ],
-    "note": "Tabs keep history and page over a switch or collapse, live tabs stream only while visible, refused addresses say why, the panel starts below a wrapped top bar. The desktop view is proven against a stand-in for Electron's webview. Manual check in the desktop app: open two pages, go to a second address in each, switch tabs, collapse and reopen (nothing reloads), back, forward, reload, resize, expand, open externally, then restart and see width and expanded state kept."
+    "note": "Tabs keep history and page over a switch or collapse, live tabs stream only while visible, refused addresses say why, the panel starts below a wrapped top bar. The desktop view is proven against a stand-in for Electron's webview. A page that can't load says why, with Try again; the tab that is shown is in sight. Manual check in the desktop app: open http://127.0.0.1:1 and press Try again, open two pages, go to a second address in each, switch tabs, collapse and reopen (nothing reloads), back, forward, reload, resize, expand, open externally, then restart and see width and expanded state kept."
   },
   "E7": {
     "status": "done",
@@ -609,9 +609,10 @@
     "wp": "BROWSE",
     "evidence": [
       "apps/web/src/agentville/browser/BrowserPanel.browser.test.tsx",
-      "apps/web/src/agentville/browser/model.test.ts"
+      "apps/web/src/agentville/browser/model.test.ts",
+      "apps/web/src/agentville/browser/DesktopTab.browser.test.tsx"
     ],
-    "note": "Manual check in the desktop app: double-click or Cmd-click a link in an agent terminal and click a link on a page; both open in the panel. In a web page terminal links open a new tab; other page links still go to the panel iframe, which many sites refuse (legacy web opened a new tab)."
+    "note": "An agent's pages share one tab until the person uses it, and never take the view or the keyboard from somebody working in the panel. Manual check in the desktop app: double-click or Cmd-click a link in an agent terminal and click a link on a page; both open in the panel. In a web page terminal links open a new tab; other page links still go to the panel iframe, which many sites refuse (legacy web opened a new tab)."
   },
   "E10": {
     "status": "done",
@@ -991,9 +992,10 @@
       "apps/web/src/agentville/gateway/Corners.browser.test.tsx",
       "apps/web/test/agentville/e2e/gateway.e2e.ts",
       "apps/web/src/agentville/gateway/Gateway.popup.browser.test.tsx",
-      "packages/agentville-engine/upstream/test/gateway-mail.test.mjs"
+      "packages/agentville-engine/upstream/test/gateway-mail.test.mjs",
+      "apps/web/src/agentville/gateway/Mailbox.browser.test.tsx"
     ],
-    "note": "The pop-up is drawn once for the whole app and stays usable over app and native dialogs and in full screen. It keeps clear of the controls of dialogs: another corner, or folded to the text, the countdown, Hold and Show."
+    "note": "The pop-up is drawn once for the whole app and stays usable over app and native dialogs and in full screen. It keeps clear of the controls of dialogs: another corner, or folded to the text, the countdown, Hold and Show. The soonest deadline is on top. Tab leads from the top bar into it and Escape folds it."
   },
   "H3": {
     "status": "done",
@@ -1017,9 +1019,10 @@
       "packages/agentville-engine/upstream/test/auto-send.test.mjs",
       "apps/web/src/agentville/doubleClick.browser.test.tsx",
       "apps/web/src/agentville/gateway/Gateway.popup.browser.test.tsx",
-      "apps/web/src/agentville/gateway/Corners.browser.test.tsx"
+      "apps/web/src/agentville/gateway/Corners.browser.test.tsx",
+      "apps/web/src/agentville/gateway/Mailbox.browser.test.tsx"
     ],
-    "note": "A waiting message shows its card, its time and one notification on every page, not only the village. Two windows share the notification and the decision. Whether the time should start only once the card is seen is the owner's open decision (DECISIONS.md). A click counts once the message has been under the pointer for half a second; Hold works at once. A window that opens onto a waiting message leaves the notification to one that was there before. It does not move while the pointer is on it, and after a move its buttons count as new."
+    "note": "A waiting message shows its card, its time and one notification on every page, not only the village. Two windows share the notification and the decision. Whether the time should start only once the card is seen is the owner's open decision (DECISIONS.md). A click counts once the message has been under the pointer for half a second; Hold works at once. A window that opens onto a waiting message leaves the notification to one that was there before. It does not move while the pointer is on it, and after a move its buttons count as new. A message nobody decided on says once whether it was sent, rejected or kept by itself, and why, or that it failed."
   },
   "H5": {
     "status": "done",

@@ -120,6 +120,17 @@ text left in English. For the owner to decide: change that rule to "translate in
   its name tag, as it does from the docked panel. A later resize, and the first fit when nobody
   asked for an agent, work as in Agentville.
 
+## When a village counts as in view (2026-12-24)
+
+- `village/visibility.ts` watches with two thresholds, 0 and just above it. A village laid out before
+  it has room, or right at the window's edge, is reported as touching with none of it in view, and
+  with one threshold the browser says nothing more when it then comes into view.
+- That is all it cures. A window that was hidden, covered or minimised while the page loaded was never
+  a cause of an empty village: in a really hidden window it drew in 24 of 24 cases without this change
+  as well as with it.
+- The other way to an empty village, pictures that were asked for once and never came, ended with
+  switchboard-city 0.1.14: they come in the same file as the village.
+
 ## Messages reach the person on every page (2026-12-23)
 
 - `AgentvilleHost` stands beside the router's pages in `AppRoot`. It draws the gateway's pop-up once
@@ -142,6 +153,18 @@ text left in English. For the owner to decide: change that rule to "translate in
   `createdAt`, and would count from a new "seen" time that the page reports. The page would report it
   in `GatewayHost`, where a new message arrives, once the card is drawn in a visible window.
 
+## The Browser panel (2026-12-24)
+
+- A page that can't load says so in the panel, with its address, what went wrong in plain words, "Try
+  again" and "Open in your own browser". Agentville leaves the panel white. This works in the desktop
+  app only: a browser doesn't tell a page why a frame stayed empty.
+- One agent's pages share one tab, with Back between them; Agentville opens a tab for each. The tab
+  is the person's as soon as they type an address into it or go into the page: a sign-in or a form
+  they are filling in must not be replaced. The agent's next page gets a new tab then. The engine
+  passes on the agent's name only, so two agents of the same name share a tab.
+- While the keyboard is in the address field or in a page, what an agent opens gets its tab in the
+  background. Agentville switches to it, and the rest of what is typed goes nowhere.
+
 ## What still points at T3 Code (2026-12-23)
 
 - **Reports are off.** Triage, agent feedback, bug report links and the star prompt act on T3 Code's public
@@ -163,6 +186,12 @@ text left in English. For the owner to decide: change that rule to "translate in
     moves away from upstream's.
   - Turning off "Provider update checks" stops the download. Our own copy would need someone to keep it
     current, so for now we use theirs.
+
+## A notice is read where its agent is (2026-12-24)
+
+A notice for the agent in whose terminal the keyboard is counts as read: the title and the row lose
+it, and the row keeps its text while the terminal is open. Agentville leaves it until the agent is
+opened again. A terminal that is only on screen, or in a window without the focus, doesn't count.
 
 ## Before anyone outside gets a build
 
@@ -189,6 +218,22 @@ text left in English. For the owner to decide: change that rule to "translate in
 - The settings page is a dialog too, although it doesn't look like one, so the card folds there as
   well: Hold at once, everything else after Show. One rule for every dialog is easier to understand
   than an exception.
+
+## What becomes of a waiting message (2026-12-24)
+
+- The message with the soonest deadline is on top, in both kinds; one that waits for the person comes
+  last. While the pointer or the keyboard is in the pop-up no card changes its place, a new one takes
+  its place among them.
+- A message that nobody decided on says once what became of it: sent, rejected or kept by itself, with
+  the judge's reason, or not delivered. The toast stays until the window has been looked at for ten
+  seconds, because nobody may be there. What a person decided, here or in another window, says
+  nothing more. A failed send does, since its card is gone with the next answer.
+- Up to three such toasts stand on their own. From the fourth on they are one, with the number sent,
+  rejected and kept, and every message under "Show details". It stays until it is closed: no other
+  page lists them, the settings show the last three outgoing ones only. A failure is always its own.
+- Tab leads from "Messages" in the top bar into the pop-up, and from its end back to the bar. Escape
+  folds the pop-up and keeps a note being written. In the review of a message to agents, Escape goes
+  back to the text; before, it closed the dialog and the text was lost.
 
 ## A click only counts on the button it was meant for (2026-12-24)
 

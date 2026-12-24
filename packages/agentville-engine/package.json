@@ -7,7 +7,7 @@
     "vendor-check": "node scripts/vendor-check.mjs"
   },
   "dependencies": {
-    "@matthxie/switchboard-city": "git+https://github.com/matthxie/switchboard-city.git#v0.1.13",
+    "@matthxie/switchboard-city": "git+https://github.com/matthxie/switchboard-city.git#v0.1.14",
     "@xterm/addon-serialize": "^0.14.0",
     "@xterm/headless": "^6.0.0",
     "node-pty": "^1.2.0-beta.15",
