@@ -12,3 +12,13 @@ See the [upstream repository](https://github.com/pingdotgg/t3code). The source c
 - Your threads, settings and sign-ins stay on your computer, in `~/.agentville-code`.
 - The app talks to the AI providers and code hosts that you sign in to, with your own accounts. Their policies apply, and so do the settings of the agents you run.
 - On its own it checks this repository for updates and downloads public lists: AI models, their prices, and the newest versions of the agents. These requests carry nothing about you. To stop the checks for models and agent versions, turn off **Settings → Maintenance → Provider update checks**.
+
+## Release notes
+
+There are no numbered releases yet. After an update from an earlier build:
+
+- **The default port moved from 3773 to 4773**, so that Agentville Code and T3 Code can run side by side. An address you saved with the old port, such as on a paired phone, needs the new one. A port you set yourself with `--port` or `T3CODE_PORT` stays.
+- **You sign in once more** in the browser and the app, because the session cookies have our own names now.
+- **`AGENTVILLE_CODE_HOME` chooses the data folder.** `T3CODE_HOME` is T3 Code's, and Agentville Code no longer reads it.
+- **SSH hosts need `avcode`**, in the same version as the app. See [SSH hosts](docs/agentville/DEV.md#ssh-hosts).
+- **On Linux**, set up capturing the active window again in **Settings → SnapShots**. The helper is a separate one from T3 Code's now.

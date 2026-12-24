@@ -57,13 +57,16 @@ On a machine it reaches over SSH, Agentville Code uses `~/.agentville-code` and 
   can take it first. A launch without such a record fails.
 - **Known limit:** the app keeps using an open tunnel as long as anything answers through it. It doesn't yet
   check that the answer comes from the same environment, so if our server stops and another program takes its
-  port, the app talks to that program until the tunnel closes. Comparing the environment ID follows later.
+  port, the app talks to that program until the tunnel closes. Comparing the environment ID follows later. **It
+  has to be fixed before we support hosts that several people share**, where that program can be someone else's.
+- **Not tested:** SSH to a macOS host. The checks ran against Linux, and against the launch script on macOS.
 
 ## Port 4773, not T3 Code's 3773 (2026-12-23)
 
 The server, the desktop app and the SSH launcher prefer port **4773** and look upward from there
 (`AGENTVILLE_CODE_DEFAULT_PORT`). Upstream prefers 3773. With the same default, whichever app started second
-got another port than its saved addresses name, and could be mistaken for the other one. A port that a person
+got another port than its saved addresses name, and could be mistaken for the other one. Addresses saved with the
+old port, such as on paired phones, need the new one; the README's release notes say so. A port that a person
 sets (`--port`, `T3CODE_PORT`) still wins. The dev runner keeps 13773 and 5733.
 
 ## Data folder: our own variable (2026-12-23)
