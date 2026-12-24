@@ -615,6 +615,8 @@ const artifactHandler = Effect.gen(function* () {
     return refuse(405, "Method not allowed");
   }
   if (!isLocalClientRequest(request)) return refuseRemote();
+  // An artifact is agent-written and knows its own address: a ticket there would open all the others.
+  if (url.value.searchParams.has("wsTicket")) return refuse(401, "An artifact takes no ticket.");
   const session = yield* authenticateLocal(AuthOrchestrationReadScope);
   if (Option.isNone(session)) return refuseRemote();
   const engine = yield* AgentvilleEngine.AgentvilleEngine;

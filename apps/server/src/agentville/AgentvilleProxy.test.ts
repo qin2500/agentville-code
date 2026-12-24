@@ -1396,13 +1396,13 @@ it("contains no code that could start or signal an engine process", () => {
   }
 });
 
-it.live("serves artifacts with sandbox allow-scripts in place of the engine's policy", () =>
+it.live("serves artifacts sandboxed, to a signed-in request and never to a ticket", () =>
   Effect.gen(function* () {
-    const { engine, auth, issue, send } = yield* makeFixture();
+    const { engine, auth, issue, issueBrowser, cookie, send } = yield* makeFixture();
     const session = yield* issue([AuthOrchestrationReadScope]);
-    const { ticket } = yield* auth.issueWebSocketTicket(session, { use: "media" });
-    const wsTicket = encodeURIComponent(Redacted.value(ticket));
-    const response = yield* send(`/artifact-view/abc/index.html?v=2&wsTicket=${wsTicket}`, {
+    const browser = yield* issueBrowser([AuthOrchestrationReadScope]);
+    const signedIn = { headers: { cookie: cookie(browser.token) } };
+    const response = yield* send("/artifact-view/abc/index.html?v=2&dpop=proof", {
       token: session.token,
       headers: { "x-agentville-ui": "1" },
     });
@@ -1419,11 +1419,23 @@ it.live("serves artifacts with sandbox allow-scripts in place of the engine's po
         .status,
     ).toBe(405);
     expect((yield* send("/artifact-view/abc/index.html")).status).toBe(401);
+    expect((yield* send("/artifact-view/abc/files/logo.png", signedIn)).status).toBe(200);
 
-    // The page knows its own address, so it holds this ticket. Its opaque origin reads nothing.
-    const { ticket: held } = yield* auth.issueWebSocketTicket(session, { use: "media" });
-    const taken = `/api/agentville/agents?wsTicket=${encodeURIComponent(Redacted.value(held))}`;
-    const read = yield* send(taken, { headers: { origin: "null" } });
+    // A page knows its own address, so a ticket there would open every other artifact to it.
+    const { ticket } = yield* auth.issueWebSocketTicket(session, { use: "media" });
+    const wsTicket = encodeURIComponent(Redacted.value(ticket));
+    const before = engine.seen.length;
+    for (const options of [{}, { token: session.token }, signedIn]) {
+      const held = yield* send(`/artifact-view/abc/index.html?wsTicket=${wsTicket}`, options);
+      expect(held.status).toBe(401);
+      expect(held.body).not.toContain("artifact</p>");
+    }
+    expect(engine.seen.length).toBe(before);
+
+    // The engine's routes take the ticket. A page with an opaque origin still reads nothing there.
+    const read = yield* send(`/api/agentville/agents?wsTicket=${wsTicket}`, {
+      headers: { origin: "null" },
+    });
     expect(read.status).toBe(200);
     expect(corsHeaders(read)).toEqual({});
   }),
