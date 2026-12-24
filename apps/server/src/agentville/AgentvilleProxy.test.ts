@@ -180,7 +180,7 @@ it.live("strips client credentials and x-agentville-* headers and sets the engin
     const response = yield* send(`/api/agentville/agents?x=1&wsTicket=${wsTicket}&dpop=proof`, {
       token: session.token,
       headers: {
-        cookie: "t3_session=abc; other=1",
+        cookie: "agentville_code_session=abc; other=1",
         dpop: "proof",
         "x-agentville-ui": "1",
         "x-agentville-bridge-token": "stolen",

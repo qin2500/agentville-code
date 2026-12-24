@@ -1,6 +1,6 @@
 import { hashContent } from "gt-i18n/internal";
 
-import { brandMessageValue, brandText, brandTranslatedText } from "./agentvilleBrand.ts";
+import { brandCopy, brandMessageValue, brandTranslatedText } from "./agentvilleBrand.ts";
 
 /**
  * A GT catalog maps each message's hash to its translation. The key is the hash of the English
@@ -22,7 +22,7 @@ function hashOf(source: unknown, format: (typeof FORMATS)[number]): string {
 
 /**
  * The keys that branded English source hashes to, by original key. Each entry is the hash of the
- * English source after `brandText`, in the format its original key was made in. A message with
+ * English source after `brandCopy`, in the format its original key was made in. A message with
  * context, a length limit or a review flag hashes with that metadata, which `en.json` does not keep;
  * its alias is left out and it is listed in `unmatched`.
  */
@@ -33,7 +33,7 @@ export function brandedCatalogAliases(english: GtCatalog): {
   const aliases = new Map<string, string>();
   const unmatched: string[] = [];
   for (const [key, source] of Object.entries(english)) {
-    const branded = brandMessageValue(source, brandText);
+    const branded = brandMessageValue(source, brandCopy);
     if (branded === source) continue;
     const format = FORMATS.find((candidate) => hashOf(source, candidate) === key);
     if (format === undefined) {

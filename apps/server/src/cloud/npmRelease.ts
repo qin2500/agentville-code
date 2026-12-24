@@ -3,7 +3,8 @@ import {
   ServerNpmReleaseInput,
   type ServerNpmRelease,
 } from "@t3tools/contracts";
-import { npmReleaseDatabaseMigration } from "@t3tools/shared/cliRelease";
+import { AGENTVILLE_CODE_NO_RELEASES_MESSAGE } from "@t3tools/shared/agentvilleCodeIdentity";
+import { cliReleasesAvailable, npmReleaseDatabaseMigration } from "@t3tools/shared/cliRelease";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
@@ -126,6 +127,10 @@ export const make = Effect.fn("NpmRelease.make")(function* () {
           () => new ServerNpmReleaseError({ reason: "Invalid release version or track." }),
         ),
       );
+      // The npm package `t3` is upstream's, and its versions are not ours.
+      if (!cliReleasesAvailable()) {
+        return yield* new ServerNpmReleaseError({ reason: AGENTVILLE_CODE_NO_RELEASES_MESSAGE });
+      }
       return yield* Cache.get(cache, spec);
     }),
   });

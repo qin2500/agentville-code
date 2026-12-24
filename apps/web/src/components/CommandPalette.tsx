@@ -6,6 +6,7 @@ import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../i18n/messages";
 import { ThreadContextDragGhost } from "./chat/ThreadContextDragGhost";
 import { threadPullRequestLinkMode } from "@t3tools/client-runtime/thread-pull-request-compatibility";
+import { AGENTVILLE_CODE_REPORT_REPO } from "@t3tools/shared/agentvilleCodeIdentity";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 
 import {
@@ -974,6 +975,7 @@ function OpenCommandPaletteDialog(props: {
   const currentProjectId = activeThread?.projectId ?? activeDraftThread?.projectId ?? null;
   const scratchTargetEnvironmentId = scratchEnvironmentId(currentProjectEnvironmentId);
   const supportsTriage = (environmentId: EnvironmentId | null) =>
+    AGENTVILLE_CODE_REPORT_REPO !== null &&
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
       ?.environment.capabilities.triage === true;
   const triageEnvironmentId = pickTriageEnvironment({

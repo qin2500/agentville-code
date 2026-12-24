@@ -1,6 +1,8 @@
 # Product usage data and diagnostics
 
-Choose **Off**, **Minimal** (the default), or **Full** for telemetry. Usage events do not include prompts, responses or file contents. You can include conversation text in an [agent feedback](#agent-feedback) report that you preview and approve.
+**Agentville Code sends no usage events, error reports or feedback.** Telemetry is off and has no address to send to. **Settings → General → Privacy & telemetry** appears only when a connected computer has one, from `T3CODE_TELEMETRY_HOST`. The rest of this page is T3 Code's description of what its levels send. T3 Code's services, retention times and contact address below don't apply to Agentville Code.
+
+Choose **Off**, **Minimal** (the default), or **Full** for telemetry. Usage events do not include prompts, responses or file contents.
 
 Change the level in **Settings → General → Privacy & telemetry** in the web and desktop apps. Settings lists a computer only when its level differs from this device. The mobile app has no level: the computer a phone is connected to sends the usage events, at that computer's level.
 
@@ -8,7 +10,7 @@ Change the level in **Settings → General → Privacy & telemetry** in the web 
 
 - **Minimal** sends [individual usage events](#what-minimal-sends) with hashed IDs. [T3 Connect diagnostics](#separate-diagnostics) are also on.
 - **Full** adds [custom model names and more diagnostics](#what-full-adds), such as crash and performance reports. A custom model name [can reveal a private deployment](#what-full-can-reveal). Full takes effect as soon as you select it.
-- [**Off**](#turning-telemetry-off) stops usage events, automatic error reports, connection diagnostics and agent feedback delivery. T3 Code sends no event when you turn telemetry off. The mobile app's own reports have [separate switches](#separate-diagnostics).
+- [**Off**](#turning-telemetry-off) stops usage events, automatic error reports and connection diagnostics. T3 Code sends no event when you turn telemetry off. The mobile app's own reports have [separate switches](#separate-diagnostics).
 
 ### What Minimal sends
 
@@ -106,21 +108,7 @@ Email [privacy@t3.tools](mailto:privacy@t3.tools) to ask for a copy of your data
 - the contents of the `anonymous-id` file from each computer that runs T3 Code,
 - your T3 Connect account email, if you signed in.
 
-We use these IDs to find your usage events. Mobile crash reports, connection traces and agent feedback reports do not carry these IDs, so we may not be able to find those reports.
-
-## Agent feedback
-
-Ask your agent to report a T3 Code bug or missing capability to the T3 team. Choose how reports are sent in **Settings → Maintenance → Agent feedback**.
-
-- **When I ask** (default) shows you a report when you ask for one. Nothing is sent until you approve it.
-- **Off** disables feedback tools and `t3 feedback`.
-- **Automatic** also lets agents report T3 Code problems on their own. These reports can include the problem kind, tool or command name, error code, provider, and model. They exclude report and conversation text. This mode enables `t3 feedback` CLI reporting (up to 10 reports per hour).
-
-A report you approve contains what the agent expected, what happened, and any workaround (up to 300 characters each), plus an outline of recent turns without their text. If you select **Include the conversation**, it also contains up to 16 KB of conversation text. A report sent without a card contains only the problem kind, the tool or command name, the error code when known, and the provider and model.
-
-Before saving a report, T3 Code tries to remove your home folder, username, hostname, workspace paths, branch, project title, Git remotes, and secret-like strings. This is best effort, so read the preview. Reports are sent without your install ID or host details.
-
-T3 Code keeps a copy of each report on your machine. See them with `t3 feedback list [--json]`. Reports leave your machine only while telemetry is Minimal or Full. When it is Off, the card says the report was not sent.
+We use these IDs to find your usage events. Mobile crash reports and connection traces do not carry these IDs, so we may not be able to find those reports.
 
 ## Agent activity for mobile notifications
 

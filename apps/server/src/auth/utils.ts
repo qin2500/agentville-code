@@ -17,7 +17,8 @@ import * as Mac from "effect/crypto/Mac";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Result from "effect/Result";
 
-const SESSION_COOKIE_NAME = "t3_session";
+// T3 Code on the same host keeps its own `t3_session` cookies: browsers share cookies across ports.
+const SESSION_COOKIE_NAME = "agentville_code_session";
 
 /** Cookies span ports; use separate names for servers sharing a hostname. */
 export function resolveSessionCookieName(input: {

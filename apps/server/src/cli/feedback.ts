@@ -14,6 +14,7 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
 import {
+  agentFeedbackModeOf,
   FEEDBACK_CLI_CLIENT_LABEL,
   FEEDBACK_OFF_MESSAGE,
   FeedbackInput,
@@ -70,8 +71,8 @@ const listReports = Effect.fn("cli.feedback.listReports")(function* (flags: CliA
   });
   return yield* Effect.gen(function* () {
     // Settings first, from the file alone, so Off never opens the database.
-    const { agentFeedback } = yield* ServerSettings.readServerSettingsFromDisk;
-    if (agentFeedback.mode === "off") return yield* new FeedbackOffError({});
+    const settings = yield* ServerSettings.readServerSettingsFromDisk;
+    if (agentFeedbackModeOf(settings) === "off") return yield* new FeedbackOffError({});
     const { dbPath } = yield* ServerConfig.ServerConfig;
     const fs = yield* FileSystem.FileSystem;
     if (!(yield* fs.exists(dbPath))) return [];

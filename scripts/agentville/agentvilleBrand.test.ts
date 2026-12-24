@@ -39,6 +39,25 @@ describe("brandSource", () => {
     );
   });
 
+  it("names the CLI in commands and code elements, and keeps t3 where it is a value", () => {
+    const code = [
+      'import { x } from "@t3tools/shared/x";',
+      "const hint = gt`Run \\`t3 connect link\\` on the host.`;",
+      "const row = <T>Use <code>t3</code> from any terminal.</T>;",
+      'const own = agent.owner === "t3";',
+      "const script = 'command -v t3';",
+    ].join("\n");
+    expect(brand(code)).toBe(
+      [
+        'import { x } from "@t3tools/shared/x";',
+        "const hint = gt`Run \\`avcode connect link\\` on the host.`;",
+        "const row = <T>Use <code>avcode</code> from any terminal.</T>;",
+        'const own = agent.owner === "t3";',
+        "const script = 'command -v t3';",
+      ].join("\n"),
+    );
+  });
+
   it("brands TypeScript before its types are stripped", () => {
     const code = 'const message: string = ("T3 Code is shutting down." as string)!;';
     expect(brand(code, "Broker.ts")).toBe(

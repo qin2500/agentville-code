@@ -1,4 +1,5 @@
 import {
+  AGENTVILLE_CODE_BOOT_SERVICE_NAME,
   AGENTVILLE_CODE_CLI_NAME,
   AGENTVILLE_CODE_CLI_WINDOWS_NAME,
   AGENTVILLE_CODE_NO_RELEASES_MESSAGE,
@@ -353,7 +354,7 @@ const updateFlags = {
   ...projectLocationFlags,
   channel: Flag.Literals("channel", CLI_RELEASE_CHANNELS).pipe(
     Flag.withDescription(
-      "Release channel to follow. Defaults to the channel this t3 was published on.",
+      "Release channel to follow. Defaults to the channel this avcode was published on.",
     ),
     Flag.optional,
   ),
@@ -388,7 +389,7 @@ export const updateCommand = Command.make("update", {
   version: versionArgument,
 }).pipe(
   Command.withDescription(
-    "Download a newer t3 and switch this machine to it, including the background service when one is installed.",
+    "Download a newer avcode and switch this machine to it, including the background service when one is installed.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
@@ -433,7 +434,10 @@ const belongsToBootService = Effect.fn("cli.update.belongs_to_boot_service")(fun
   const runner = yield* ProcessRunner.ProcessRunner;
   if (platform === "linux") {
     const cgroup = yield* fs.readFileString(`/proc/${pid}/cgroup`).pipe(Effect.option);
-    return Option.isSome(cgroup) && cgroup.value.includes("/t3code.service");
+    return (
+      Option.isSome(cgroup) &&
+      cgroup.value.includes(`/${AGENTVILLE_CODE_BOOT_SERVICE_NAME}.service`)
+    );
   }
   if (platform === "darwin") {
     const parent = yield* runner
@@ -639,7 +643,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
                 ? error
                 : new PinnedRuntimePreflightBlockedError({
                     version: targetVersion,
-                    reason: `t3@${targetVersion} could not confirm it supports this database (its check exited with code ${error.exitCode}), so t3 did not switch to it.`,
+                    reason: `t3@${targetVersion} could not confirm it supports this database (its check exited with code ${error.exitCode}), so avcode did not switch to it.`,
                   }),
             ),
         }),

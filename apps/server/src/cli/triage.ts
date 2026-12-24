@@ -4,6 +4,10 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeReadlinePromises from "node:readline/promises";
 
+import {
+  AGENTVILLE_CODE_NO_REPORTS_MESSAGE,
+  AGENTVILLE_CODE_REPORT_REPO,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 import { isCommandAvailable, resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -59,6 +63,15 @@ const TRIAGE_AGENTS: ReadonlyArray<TriageAgent> = [
 
 const resolveAgentStateDir = (agent: TriageAgent) =>
   process.env[agent.stateDirEnv]?.trim() || NodePath.join(NodeOS.homedir(), agent.defaultStateDir);
+
+export class TriageUnavailableError extends Schema.TaggedError<TriageUnavailableError>()(
+  "TriageUnavailableError",
+  {},
+) {
+  override get message(): string {
+    return AGENTVILLE_CODE_NO_REPORTS_MESSAGE;
+  }
+}
 
 export class TriageAgentUnavailableError extends Schema.TaggedError<TriageAgentUnavailableError>()(
   "TriageAgentUnavailableError",
@@ -210,6 +223,7 @@ export const triageCommand = Command.make("triage", {
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
+      if (AGENTVILLE_CODE_REPORT_REPO === null) return yield* new TriageUnavailableError();
       // Triage is a user-facing feature: always the userdata state, never dev.
       const explicitBaseDir = Option.getOrUndefined(flags.baseDir);
       const envHome = yield* Config.String("T3CODE_HOME").pipe(Config.option);

@@ -66,6 +66,7 @@ import {
   type McpProviderSessionTools,
 } from "@t3tools/provider-core/server/mcpSession";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { agentFeedbackModeOf } from "../feedback/FeedbackReport.ts";
 import * as McpGateway from "../mcp/McpGateway.ts";
 import { agentTools, resolveAgentTools } from "../mcp/resolveAgentTools.ts";
 import {
@@ -603,7 +604,7 @@ export const layerWithOptions = (
       const agentFeedbackMode = Option.isNone(serverSettings)
         ? Effect.succeed("off" as const)
         : serverSettings.value.getSettings.pipe(
-            Effect.map((settings) => settings.agentFeedback.mode),
+            Effect.map(agentFeedbackModeOf),
             Effect.orElseSucceed(() => "off" as const),
           );
       const mcpProjectFor = (settings: ServerSettingsValue, thread: OrchestrationV2AppThread) => ({

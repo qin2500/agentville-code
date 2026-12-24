@@ -1,6 +1,10 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
+import { afterEach, beforeEach, expect, it } from "@effect/vitest";
 import { ServerNpmReleaseError } from "@t3tools/contracts";
+import {
+  AGENTVILLE_CODE_NO_RELEASES_MESSAGE,
+  setAgentvilleCodeReleaseRepoForTesting,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -50,6 +54,25 @@ const makeService = Effect.fnUntraced(function* (
     }),
   );
 }, Effect.provide(NodeServices.layer));
+
+// Upstream's lookup, for a build that has releases of its own.
+beforeEach(() => setAgentvilleCodeReleaseRepoForTesting("example/app"));
+afterEach(() => setAgentvilleCodeReleaseRepoForTesting(null));
+
+it.effect("asks no registry about upstream's package while we publish no releases", () =>
+  Effect.gen(function* () {
+    setAgentvilleCodeReleaseRepoForTesting(null);
+    for (const npmInstalled of [true, false]) {
+      const service = yield* makeService(
+        () => Effect.die("must not run npm"),
+        HttpClient.make(() => Effect.die("must not ask the public registry")),
+        npmInstalled,
+      );
+      const error = yield* service.get({ spec: "latest" }).pipe(Effect.flip);
+      expect(error.reason).toBe(AGENTVILLE_CODE_NO_RELEASES_MESSAGE);
+    }
+  }),
+);
 
 it.effect.each([
   {

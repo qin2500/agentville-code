@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   AGENTVILLE_CODE_CLI_NAME,
   AGENTVILLE_CODE_PRODUCT_NAME,
+  AGENTVILLE_CODE_REPORT_REPO,
 } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
@@ -172,7 +173,7 @@ interface LazySubcommandDescriptor {
 function makeSubcommandEntries(
   cloudEnabled: boolean,
 ): ReadonlyArray<CliSubcommand | LazySubcommandDescriptor> {
-  return [
+  const entries: ReadonlyArray<CliSubcommand | LazySubcommandDescriptor> = [
     helpCommand,
     {
       name: "acp-mcp-bridge",
@@ -276,7 +277,7 @@ function makeSubcommandEntries(
     {
       name: "update",
       description:
-        "Download a newer t3 and switch this machine to it, including the background service when one is installed.",
+        "Download a newer avcode and switch this machine to it, including the background service when one is installed.",
       load: () => import("./cli/update.ts").then((m) => m.updateCommand),
     },
     {
@@ -287,7 +288,7 @@ function makeSubcommandEntries(
     {
       name: "uninstall",
       description:
-        "Remove t3 from this machine: the background service, the launcher, and every downloaded version. Your projects and threads are kept.",
+        "Remove avcode from this machine: the background service, the launcher, and every downloaded version. Your projects and threads are kept.",
       load: () => import("./cli/uninstall.ts").then((m) => m.uninstallCommand),
     },
     serviceLauncherCommand,
@@ -347,6 +348,10 @@ function makeSubcommandEntries(
         }
       : connectUnavailableCommand,
   ];
+  // Both send a problem report, which has no place to go yet.
+  return AGENTVILLE_CODE_REPORT_REPO === null
+    ? entries.filter(({ name }) => name !== "feedback" && name !== "triage")
+    : entries;
 }
 
 function isLazyDescriptor(

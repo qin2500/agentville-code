@@ -43,6 +43,7 @@ import {
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
 import { isMissingExecutable } from "@t3tools/source-control-core/server/discovery";
+import { AGENTVILLE_CODE_GIT_IDENTITY } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { quoteGitPatchPath, unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { parseGitfileTarget } from "../project/worktreeContainer.ts";
@@ -1304,13 +1305,6 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
   const excludedPathspecs = (excludePaths: ReadonlyArray<string> | undefined) =>
     (excludePaths ?? []).map((relativePath) => `:(exclude,literal)${relativePath}`);
 
-  const checkpointIdentity: NodeJS.ProcessEnv = {
-    GIT_AUTHOR_NAME: "T3 Code",
-    GIT_AUTHOR_EMAIL: "t3code@users.noreply.github.com",
-    GIT_COMMITTER_NAME: "T3 Code",
-    GIT_COMMITTER_EMAIL: "t3code@users.noreply.github.com",
-  };
-
   const captureIndexes = CheckpointCaptureIndex.make(execute, fileSystem, path);
 
   // Index files known to hold no assume-unchanged or skip-worktree entry, by the checksum Git
@@ -1660,10 +1654,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         GIT_ALTERNATE_OBJECT_DIRECTORIES: quotedObjects.startsWith('"')
           ? quotedObjects
           : `"${quotedObjects}"`,
-        GIT_AUTHOR_NAME: "T3 Code",
-        GIT_AUTHOR_EMAIL: "t3code@users.noreply.github.com",
-        GIT_COMMITTER_NAME: "T3 Code",
-        GIT_COMMITTER_EMAIL: "t3code@users.noreply.github.com",
+        ...AGENTVILLE_CODE_GIT_IDENTITY,
         // Any command on the scratch index can run the clean filter, not just add.
         ...VcsProcess.gitConfigEnv(hostEnv, "lfs.storage", privateLfs, hostPlatform),
       };
@@ -2708,8 +2699,8 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           ],
           env:
             input.seenAt === undefined
-              ? checkpointIdentity
-              : { ...checkpointIdentity, GIT_COMMITTER_DATE: `@${input.seenAt} +0000` },
+              ? AGENTVILLE_CODE_GIT_IDENTITY
+              : { ...AGENTVILLE_CODE_GIT_IDENTITY, GIT_COMMITTER_DATE: `@${input.seenAt} +0000` },
         });
         yield* execute({
           operation,

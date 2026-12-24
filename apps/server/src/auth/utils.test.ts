@@ -4,6 +4,7 @@ import {
   deriveAuthClientMetadata,
   isDirectRouteRequest,
   isTailscalePeerRequest,
+  resolveLegacySessionCookieName,
   resolveSessionCookieName,
 } from "./utils.ts";
 
@@ -122,8 +123,8 @@ describe("session cookie isolation", () => {
       development: true,
     });
 
-    expect(first).toMatch(/^t3_session_5775_[a-f0-9]{12}$/);
-    expect(second).toMatch(/^t3_session_5775_[a-f0-9]{12}$/);
+    expect(first).toMatch(/^agentville_code_session_5775_[a-f0-9]{12}$/);
+    expect(second).toMatch(/^agentville_code_session_5775_[a-f0-9]{12}$/);
     expect(first).not.toBe(second);
   });
 
@@ -146,8 +147,27 @@ describe("session cookie isolation", () => {
       development: false,
     });
 
-    expect(first).toMatch(/^t3_session_[a-f0-9]{12}$/);
-    expect(second).toMatch(/^t3_session_[a-f0-9]{12}$/);
+    expect(first).toMatch(/^agentville_code_session_[a-f0-9]{12}$/);
+    expect(second).toMatch(/^agentville_code_session_[a-f0-9]{12}$/);
     expect(first).not.toBe(second);
+  });
+
+  it.each([
+    ["the desktop app", "desktop", "127.0.0.1"],
+    ["a loopback server", "web", "127.0.0.1"],
+    ["a server on the network", "web", "192.168.1.50"],
+  ] as const)("never names T3 Code's cookie for %s", (_label, mode, host) => {
+    const input = {
+      mode,
+      port: 3773,
+      host,
+      instanceKey: "/srv/one",
+      environmentId: "environment-one",
+      development: false,
+    };
+    const names = [resolveSessionCookieName(input), resolveLegacySessionCookieName(input)];
+
+    // Reading or expiring `t3_session` would sign the person out of T3 Code on that host.
+    for (const name of names) expect(name ?? "").not.toMatch(/^t3_/);
   });
 });

@@ -78,6 +78,9 @@ it("updates explicitly and removes only its helper", async () => {
   await setup.perform("install-hyprland-helper");
   const unrelated = NodePath.join(paths.dataHome, "keep.txt");
   await NodeFSP.writeFile(unrelated, "keep");
+  const theirs = NodePath.join(paths.dataHome, "t3code/hyprland-capture/t3-hyprland-snap-shot");
+  await NodeFSP.mkdir(NodePath.dirname(theirs), { recursive: true });
+  await NodeFSP.writeFile(theirs, "T3 Code");
   await NodeFSP.writeFile(paths.bundle, "update");
   expect((await setup.state()).status).toBe("update-required");
   await setup.perform("install-hyprland-helper");
@@ -85,6 +88,7 @@ it("updates explicitly and removes only its helper", async () => {
   await setup.perform("remove-hyprland-helper");
   expect((await setup.state()).status).toBe("not-installed");
   expect(await NodeFSP.readFile(unrelated, "utf8")).toBe("keep");
+  expect(await NodeFSP.readFile(theirs, "utf8")).toBe("T3 Code");
 });
 it("updates a helper left stale by an app update before capturing", async () => {
   await setup.perform("install-hyprland-helper");

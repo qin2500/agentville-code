@@ -781,6 +781,8 @@ export const ServerTelemetryStatus = Schema.Struct({
    * Nothing leaves the host until then. Not a saved choice and not a lock.
    */
   paused: Schema.optionalKey(Schema.Boolean),
+  /** Agentville Code: true when usage events have an address to go to, which needs T3CODE_TELEMETRY_HOST. */
+  hasAddress: Schema.optionalKey(Schema.Boolean),
 });
 export type ServerTelemetryStatus = typeof ServerTelemetryStatus.Type;
 
@@ -911,10 +913,10 @@ export const TRIAGE_PROMPT_FILE_NAME = "triage-playbook.md";
 
 export class ServerPrepareTriageError extends Schema.TaggedError<ServerPrepareTriageError>()(
   "ServerPrepareTriageError",
-  { cause: Schema.optional(Schema.Defect()) },
+  { cause: Schema.optional(Schema.Defect()), reason: Schema.optional(Schema.String) },
 ) {
   override get message(): string {
-    return "Could not write the triage session files.";
+    return this.reason ?? "Could not write the triage session files.";
   }
 }
 

@@ -4,14 +4,15 @@ import {
   GITHUB_STAR_PROMPT_DISMISSED_KEY,
   GITHUB_STAR_PROMPT_IDLE_MS,
   GITHUB_STAR_PROMPT_SENT_KEY,
-  GITHUB_STAR_PROMPT_URL,
   githubStarPromptRepository,
+  githubStarPromptUrl,
   isStarPromptDismissed,
   isWaitingForServerSettings,
   starPromptServersToStamp,
   type StarPromptServer,
 } from "@t3tools/client-runtime/github-star-prompt";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { AGENTVILLE_CODE_REPORT_REPO } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -154,7 +155,7 @@ function showStarPrompt(environmentId: EnvironmentId, m: M) {
   const openInBrowser = () => {
     close();
     void readLocalApi()
-      ?.shell.openExternal(GITHUB_STAR_PROMPT_URL)
+      ?.shell.openExternal(githubStarPromptUrl())
       .catch(() => undefined);
   };
   const starInPlace = async () => {
@@ -246,7 +247,7 @@ function waitForIdle() {
 // The server's GitHub account stands in for the user's; it may not be theirs on a shared server.
 const starInput = (environmentId: EnvironmentId) => ({
   environmentId,
-  input: githubStarPromptRepository,
+  input: githubStarPromptRepository(),
 });
 
 async function alreadyStarred(environmentId: EnvironmentId) {
@@ -275,6 +276,7 @@ async function starRepository(environmentId: EnvironmentId) {
  * or once the environment's GitHub account starred the repo.
  */
 export async function recordPromptSent(environmentId: EnvironmentId): Promise<void> {
+  if (AGENTVILLE_CODE_REPORT_REPO === null) return;
   if (shownThisSession || promptCheckInFlight || isDismissedAnywhere()) return;
   try {
     const sent = (getLocalStorageItem(SENT_KEY, Schema.Number) ?? 0) + 1;

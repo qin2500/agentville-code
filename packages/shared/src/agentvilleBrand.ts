@@ -1,3 +1,5 @@
+import { AGENTVILLE_CODE_CLI_NAME } from "./agentvilleCodeIdentity.ts";
+
 /**
  * Product names the build swaps in user-visible text (apps/web/vite/agentvilleBrand.ts). Each rule
  * needs "T3" then a space, a hyphen or the end of the text, so identifiers, paths, URLs, env names,
@@ -70,6 +72,48 @@ export const AGENTVILLE_BRAND_RULES: ReadonlyArray<AgentvilleBrandRule> = [
   },
 ];
 
+/** Any `t3` that stands alone as a word, not as part of a path, a package, a flag or a branch name. */
+const CLI_WORD = String.raw`(?<![\w./@:$-])t3(?![\w./:@-])`;
+
+/** Text to look at before parsing a module: the product name, or `t3` as a word. */
+export const AGENTVILLE_BRAND_CANDIDATE = new RegExp(String.raw`T3|${CLI_WORD}`);
+
+/**
+ * The CLI's name. `t3` is also a wire value ("t3" owns a credential), a git branch prefix and part
+ * of shell scripts the desktop app sends to a host, so English names the phrases it is copy in.
+ */
+export const AGENTVILLE_CLI_BRAND_RULES: ReadonlyArray<AgentvilleBrandRule> = [
+  {
+    find: /(?<![\w./@:$-])t3(?= (?:app|auth|browser|connect|doctor|environment|feedback|install|mcp|pair|policy|project|serve|service|status|theme|thread|trace|triage|uninstall|up|update|usage|workflow)\b)/g,
+    replace: AGENTVILLE_CODE_CLI_NAME,
+    why: "A command to run in a terminal.",
+  },
+  {
+    find: /(?<=`)t3(?=\\?`)/g,
+    replace: AGENTVILLE_CODE_CLI_NAME,
+    why: "The CLI, quoted as code. A template literal writes the closing backtick with a backslash.",
+  },
+  {
+    find: /(?<![\w./@:$-])t3(?= (?:commands?|launcher)\b)/g,
+    replace: AGENTVILLE_CODE_CLI_NAME,
+    why: "The t3 command and its launcher.",
+  },
+  {
+    find: /\b([Ii]nstall(?:ed)?|[Rr]emove|[Aa]dd(?:ed)?|[Rr]ecord|[Ss]top|[Rr]estart|[Aa]nother) t3(?![\w./:@-])/g,
+    replace: `$1 ${AGENTVILLE_CODE_CLI_NAME}`,
+    why: "Settings and update messages that say what happens to the command.",
+  },
+];
+
+/** Every `t3` word in a translation is the CLI, apart from t3.chat's old name and search words. */
+const CLI_TRANSLATION_RULE: AgentvilleBrandRule = {
+  find: new RegExp(String.raw`${CLI_WORD}(?! (?:chat|team)\b)`, "g"),
+  replace: AGENTVILLE_CODE_CLI_NAME,
+  why: "The CLI's name in any sentence of a translation.",
+};
+/** The branch prefix example: "For example, t3 or t3/ produces t3/add-search." */
+const BRANCH_PREFIX_EXAMPLE = /\bt3\/add-search\b/;
+
 /**
  * Extra rules for translated catalogs, applied after the English rules. Other languages join the
  * name with a hyphen (de "T3-Thread", sv "T3-tråd") or put it after the noun (fr "fil T3").
@@ -89,19 +133,33 @@ function applyRules(text: string, rules: ReadonlyArray<AgentvilleBrandRule>): st
 }
 
 function isKept(text: string): boolean {
-  return !text.includes("T3") || ATTRIBUTION.test(text) || AGENTVILLE_BRAND_KEPT_LITERALS.has(text);
+  return (
+    !AGENTVILLE_BRAND_CANDIDATE.test(text) ||
+    ATTRIBUTION.test(text) ||
+    AGENTVILLE_BRAND_KEPT_LITERALS.has(text)
+  );
 }
 
 /** Swaps T3 product names in English text. Returns `text` itself when nothing changes. */
 export function brandText(text: string): string {
   if (isKept(text)) return text;
-  return applyRules(text, AGENTVILLE_BRAND_RULES);
+  return applyRules(applyRules(text, AGENTVILLE_BRAND_RULES), AGENTVILLE_CLI_BRAND_RULES);
+}
+
+/**
+ * `brandText` for text that is always copy: JSX text and the English catalogs. There a lone `t3`,
+ * as in `<code>t3</code>`, is the CLI and not a value.
+ */
+export function brandCopy(text: string): string {
+  const branded = brandText(text);
+  return branded.trim() === "t3" ? branded.replace("t3", AGENTVILLE_CODE_CLI_NAME) : branded;
 }
 
 /** Swaps T3 product names in a translation, in any catalog language. */
 export function brandTranslatedText(text: string): string {
   if (isKept(text)) return text;
-  return applyRules(applyRules(text, AGENTVILLE_BRAND_RULES), AGENTVILLE_BRAND_TRANSLATION_RULES);
+  const named = applyRules(brandText(text), AGENTVILLE_BRAND_TRANSLATION_RULES);
+  return BRANCH_PREFIX_EXAMPLE.test(named) ? named : applyRules(named, [CLI_TRANSLATION_RULE]);
 }
 
 /**

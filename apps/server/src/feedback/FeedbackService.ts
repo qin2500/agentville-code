@@ -16,6 +16,7 @@ import * as Providers from "../provider/ProviderRegistry.ts";
 import * as Settings from "../serverSettings.ts";
 import { providerDimensions } from "../telemetry/ProviderDimensions.ts";
 import {
+  agentFeedbackModeOf,
   FEEDBACK_AWAITING_APPROVAL_NOTE,
   type FeedbackAwaitingApproval,
   type FeedbackInput,
@@ -89,9 +90,11 @@ const make = Effect.fn("FeedbackService.make")(function* (
     input: FeedbackInput,
     caller: FeedbackCaller,
   ) {
-    const { agentFeedback } = yield* settings.getSettings.pipe(Effect.mapError(storageError));
+    const mode = agentFeedbackModeOf(
+      yield* settings.getSettings.pipe(Effect.mapError(storageError)),
+    );
     // Early, so a refused report shows no card; storing applies the rule again under the lock.
-    yield* Store.allowedBy(agentFeedback.mode, input.userRequested, caller.source);
+    yield* Store.allowedBy(mode, input.userRequested, caller.source);
     const subject = resolveFeedbackSubject(input.subject, mcpToolNames());
     if (input.userRequested && caller.threadId === undefined) {
       return yield* new FeedbackApprovalError({});

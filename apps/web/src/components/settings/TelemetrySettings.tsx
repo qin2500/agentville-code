@@ -17,7 +17,7 @@ import { useState, useSyncExternalStore } from "react";
 
 import { useClientSettingsHydrationStatus } from "~/hooks/useSettings";
 import { primaryTelemetryLockAtom, telemetryFleet } from "~/lib/telemetryFleet";
-import { PRIVACY_POLICY_URL } from "../../legalLinks";
+import { PRIVACY_URL } from "../../legalLinks";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -260,7 +260,7 @@ export function TelemetrySettings() {
               : m(TIER_DESCRIPTIONS[tier])}{" "}
           <a
             className="underline underline-offset-2 hover:text-foreground"
-            href={PRIVACY_POLICY_URL}
+            href={PRIVACY_URL}
             target="_blank"
             rel="noreferrer noopener"
           >

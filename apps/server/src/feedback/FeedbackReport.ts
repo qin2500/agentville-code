@@ -1,4 +1,9 @@
-import { AgentFeedbackKind, AgentFeedbackTrace } from "@t3tools/contracts";
+import { AgentFeedbackKind, type AgentFeedbackMode, AgentFeedbackTrace } from "@t3tools/contracts";
+import {
+  AGENTVILLE_CODE_CLI_NAME,
+  AGENTVILLE_CODE_NO_REPORTS_MESSAGE,
+  AGENTVILLE_CODE_REPORT_REPO,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -12,7 +17,9 @@ export const FEEDBACK_TRACE_TURNS = 5;
 
 const reportFields = {
   kind: AgentFeedbackKind,
-  subject: Schema.String.annotate({ description: "T3 tool name, `t3` command, or `general`." }),
+  subject: Schema.String.annotate({
+    description: `T3 tool name, \`${AGENTVILLE_CODE_CLI_NAME}\` command, or \`general\`.`,
+  }),
   expected: FeedbackText,
   actual: FeedbackText,
   workaround: FeedbackText.annotate({ description: "What you did instead, or empty." }),
@@ -79,9 +86,17 @@ export class FeedbackOffError extends Schema.TaggedError<FeedbackOffError>()(
   {},
 ) {
   override get message() {
-    return FEEDBACK_OFF_MESSAGE;
+    return AGENTVILLE_CODE_REPORT_REPO === null
+      ? AGENTVILLE_CODE_NO_REPORTS_MESSAGE
+      : FEEDBACK_OFF_MESSAGE;
   }
 }
+
+/** The mode in force: off while this build has no place for reports, whatever the setting says. */
+export const agentFeedbackModeOf = (settings: {
+  readonly agentFeedback: { readonly mode: AgentFeedbackMode };
+}): AgentFeedbackMode =>
+  AGENTVILLE_CODE_REPORT_REPO === null ? "off" : settings.agentFeedback.mode;
 
 export type FeedbackSource = "mcp" | "cli";
 
@@ -133,7 +148,7 @@ export class FeedbackStorageError extends Schema.TaggedError<FeedbackStorageErro
 /** The MCP client label `t3 feedback` signs in with, so its reports count as `cli`. */
 export const FEEDBACK_CLI_CLIENT_LABEL = "t3 feedback cli";
 
-/** Listed `t3` command paths a report may name. */
+/** Listed command paths a report may name, as upstream lists them: this app's CLI has another name. */
 const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3",
   "t3 help",
@@ -227,7 +242,7 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 connect request cancel",
   "t3 connect status",
   "t3 connect unlink",
-];
+].map((command) => command.replace("t3", AGENTVILLE_CODE_CLI_NAME));
 
 export type FeedbackInput = typeof FeedbackInput.Type;
 export type FeedbackReport = typeof FeedbackReport.Type;
@@ -248,7 +263,7 @@ export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>
 };
 
 /**
- * The stored subject: a T3 tool, a `t3` command, or `general` for anything else. An agent names
+ * The stored subject: a T3 tool, a command of this app's CLI, or `general` for anything else. An agent names
  * what it had trouble with, such as a bundled CLI; refusing that loses the report, and storing it
  * would send its free text.
  */

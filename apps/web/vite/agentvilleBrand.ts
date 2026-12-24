@@ -5,7 +5,9 @@ import { parseSync, type Plugin } from "vite-plus";
 import { Rolldown } from "vite-plus/pack";
 
 import {
+  AGENTVILLE_BRAND_CANDIDATE,
   AGENTVILLE_BRAND_KEPT_LITERALS,
+  brandCopy,
   brandText,
 } from "../../../packages/shared/src/agentvilleBrand.ts";
 import {
@@ -215,7 +217,7 @@ export interface BrandedSource {
  * Returns undefined when nothing changes or the module does not parse.
  */
 export function brandSource(code: string, filename: string): BrandedSource | undefined {
-  if (!code.includes("T3")) return undefined;
+  if (!AGENTVILLE_BRAND_CANDIDATE.test(code)) return undefined;
   const parsed = parseSync(stripQuery(filename), code);
   if (parsed.errors.length > 0) return undefined;
   const program = parsed.program as unknown as Node;
@@ -224,7 +226,8 @@ export function brandSource(code: string, filename: string): BrandedSource | und
   let changed = false;
   forEachText(program, (node, cooked) => {
     if (AGENTVILLE_BRAND_KEPT_LITERALS.has(cooked) || names.has(cooked)) return;
-    const brandedCooked = brandText(cooked);
+    const brand = node.type === "JSXText" ? brandCopy : brandText;
+    const brandedCooked = brand(cooked);
     if (brandedCooked === cooked) return;
     const [start, end] = textRange(code, node);
     const written = code.slice(start, end);
@@ -234,7 +237,7 @@ export function brandSource(code: string, filename: string): BrandedSource | und
       changed = true;
       return;
     }
-    const branded = brandText(written);
+    const branded = brand(written);
     if (branded === written) return;
     output.overwrite(start, end, branded);
     changed = true;

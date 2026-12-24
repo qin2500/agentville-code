@@ -1,3 +1,4 @@
+import { ACP_CLIENT } from "@t3tools/shared/agentvilleCodeIdentity";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 import {
   ProviderSetupError,
@@ -147,7 +148,7 @@ export const makeAcpRegistryAuth = Effect.fn("makeAcpRegistryAuth")(function* (o
               fs: { readTextFile: false, writeTextFile: false },
               terminal: false,
             },
-            clientInfo: { name: "t3-code-provider-auth", version: "0.0.0" },
+            clientInfo: { name: `${ACP_CLIENT.name}-provider-auth`, version: "0.0.0" },
           }).pipe(Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner))),
         );
         return yield* Effect.service(AcpRuntime.AcpSessionRuntime).pipe(Effect.provide(context));

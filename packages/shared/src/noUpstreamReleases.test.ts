@@ -8,6 +8,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   AGENTVILLE_CODE_NO_RELEASES_MESSAGE,
   AGENTVILLE_CODE_RELEASE_REPO,
+  AGENTVILLE_CODE_REPORT_REPO,
   AGENTVILLE_CODE_UPSTREAM_REPO,
 } from "./agentvilleCodeIdentity.ts";
 import {
@@ -24,15 +25,12 @@ const read = (file: string) => NodeFS.readFileSync(NodePath.join(root, file), "u
 /** Files that may name upstream, none of them to download a release. */
 const MAY_NAME_UPSTREAM = [
   "packages/shared/src/agentvilleCodeIdentity.ts",
-  // Source, docs, and issue links.
+  // Source and docs links.
   "apps/marketing/src/lib/site.ts",
   "apps/web/src/components/settings/MultipleAccountsNote.tsx",
   "apps/web/src/components/workflows/WorkflowInbox.tsx",
-  "apps/web/src/lib/bootError.ts",
   "packages/contracts/src/environmentHttp.ts",
-  "packages/client-runtime/src/githubStarPrompt.ts",
-  "packages/client-runtime/src/threadRowPreviewThreads.ts",
-  "apps/server/src/triage/TriageService.ts",
+  // Upstream's triage playbook, which only a build with a report repository hands to an agent.
   "apps/server/src/triage/triagePrompt.ts",
   // The provider model list, data read from the upstream source tree.
   "apps/server/src/provider/ModelManifest.ts",
@@ -78,25 +76,69 @@ describe("upstream releases", () => {
     expect(named.filter((file) => !MAY_NAME_UPSTREAM.includes(file))).toEqual([]);
   });
 
-  it("lets only tests set a release repository", () => {
-    const callers = NodeChildProcess.execFileSync(
+  // Reports and stars act on someone else's public project with the person's own account.
+  it("gets no issue, star or report from a build of ours", () => {
+    expect(AGENTVILLE_CODE_REPORT_REPO).toBeNull();
+    const naming = MAY_NAME_UPSTREAM.filter((file) =>
+      new RegExp(`${AGENTVILLE_CODE_UPSTREAM_REPO}/(issues|stargazers|discussions)`, "i").test(
+        read(file),
+      ),
+    );
+    expect(naming).toEqual(["apps/server/src/triage/triagePrompt.ts"]);
+  });
+
+  // T3 Code's site, installers and phone app are not ours to send people to.
+  it("is not what the app links to", () => {
+    const linking = NodeChildProcess.execFileSync(
       "git",
       [
         "grep",
         "--untracked",
-        "-l",
-        "setAgentvilleCodeReleaseRepoForTesting",
+        "-lIE",
+        "https://([a-z.]*t3\\.codes|apps\\.apple\\.com|play\\.google\\.com)|npmjs\\.org/t3/",
         "--",
-        "apps",
-        "packages",
-        "scripts",
+        "apps/web/src",
+        "apps/desktop/src",
+        "apps/server/src",
+        "packages/*/src/*",
+        ":!packages/agentville-engine",
         ":!*.test.ts",
         ":!*.test.tsx",
       ],
       { cwd: root, encoding: "utf8" },
     );
-    expect(callers.trim()).toBe("packages/shared/src/agentvilleCodeIdentity.ts");
+    expect(linking.trim().split("\n").toSorted()).toEqual([
+      // The custom frontend window's guide and terms, which DECISIONS.md lists as unsettled.
+      "apps/desktop/src/window/DesktopFrontendPages.ts",
+      // Asked only once we publish releases.
+      "apps/server/src/cloud/npmRelease.ts",
+      // The schema's name in a t3.json, a file both apps read.
+      "packages/contracts/src/t3ProjectFile.ts",
+    ]);
   });
+
+  it.each(["setAgentvilleCodeReleaseRepoForTesting", "setAgentvilleCodeReportRepoForTesting"])(
+    "lets only tests call %s",
+    (setter) => {
+      const callers = NodeChildProcess.execFileSync(
+        "git",
+        [
+          "grep",
+          "--untracked",
+          "-l",
+          setter,
+          "--",
+          "apps",
+          "packages",
+          "scripts",
+          ":!*.test.ts",
+          ":!*.test.tsx",
+        ],
+        { cwd: root, encoding: "utf8" },
+      );
+      expect(callers.trim()).toBe("packages/shared/src/agentvilleCodeIdentity.ts");
+    },
+  );
 
   it.each(["scripts/install.sh", "scripts/install.ps1"])("%s exits before installing", (script) => {
     const source = read(script);

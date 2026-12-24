@@ -4,6 +4,11 @@ import * as NodeOS from "node:os";
 
 import { expect, it } from "@effect/vitest";
 import {
+  AGENTVILLE_CODE_NO_REPORTS_MESSAGE,
+  setAgentvilleCodeReportRepoForTesting,
+} from "@t3tools/shared/agentvilleCodeIdentity";
+import { beforeEach } from "vite-plus/test";
+import {
   type AgentFeedbackMode,
   CommandId,
   EventId,
@@ -221,6 +226,8 @@ const stubAdapter: ProviderAdapter.ProviderAdapter["Service"] = {
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: () => Effect.die("FeedbackService.test does not open provider sessions"),
 };
+
+beforeEach(() => setAgentvilleCodeReportRepoForTesting("example/agentville-code"));
 
 type CardRecord = Extract<
   Parameters<Threads.ThreadManagementService["Service"]["dispatch"]>[0],
@@ -578,6 +585,25 @@ const requested = { ...input, userRequested: true };
 const decodeFeedbackInput = Schema.decodeUnknownSync(FeedbackInput);
 const fromThread = { source: "mcp" as const, threadId };
 
+it.effect("stores and sends nothing, whatever the setting says, without a report repository", () =>
+  withHarness(({ setMode, events, shownCards }) =>
+    Effect.gen(function* () {
+      setAgentvilleCodeReportRepoForTesting(null);
+      yield* setMode("auto");
+      const feedback = yield* Feedback.FeedbackService;
+
+      for (const report of [input, requested]) {
+        const error = yield* Effect.flip(feedback.submit(report, fromThread));
+        expect(error.message).toBe(AGENTVILLE_CODE_NO_REPORTS_MESSAGE);
+      }
+
+      expect((yield* Effect.flip(listFeedbackReports))._tag).toBe("FeedbackOffError");
+      expect(yield* shownCards).toEqual([]);
+      expect(yield* Ref.get(events)).toEqual([]);
+    }),
+  ),
+);
+
 it.effect("stores nothing and fails when agent feedback is off", () =>
   withHarness(({ setMode, events }) =>
     Effect.gen(function* () {
@@ -633,14 +659,14 @@ it.effect("scrubs the caller's private values and sends only the event contract"
       expect(closed.conversationTrace).toBeUndefined();
 
       yield* Ref.set(telemetry, true);
-      const sent = yield* feedback.submit({ ...input, subject: "t3 thread show" }, fromThread);
+      const sent = yield* feedback.submit({ ...input, subject: "avcode thread show" }, fromThread);
       expect("sent" in sent && sent.sent).toBe(true);
       expect(yield* Ref.get(events)).toEqual([
         [
           "agent.feedback",
           {
             kind: "bug",
-            subject: "t3 thread show",
+            subject: "avcode thread show",
             userRequested: false,
             trace: null,
             source: "mcp",
@@ -681,7 +707,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
         { subject: "t3_thread_read", userRequested: false, sent: false, threadId: null },
         { subject: "t3_thread_read", userRequested: false, sent: true, threadId },
         { subject: "general", userRequested: false, sent: true, threadId: null },
-        { subject: "t3 thread show", userRequested: false, sent: true, threadId },
+        { subject: "avcode thread show", userRequested: false, sent: true, threadId },
         { subject: "t3_thread_read", userRequested: true, sent: false, threadId },
       ]);
     }),
