@@ -21,7 +21,7 @@ it("goes on where it was before the reload, and waits again only after the engin
   state.down = "never writes";
   state.status = { engine: null, health: "down", portHolder };
   await using _screen = await open();
-  await later(8);
+  await later(12);
   const reason = page.getByText("The program on port 5275 doesn't answer: python3 (process 42).");
   await expect.element(reason).toBeVisible();
 

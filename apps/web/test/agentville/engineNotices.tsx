@@ -10,8 +10,14 @@ export const START = Date.UTC(2030, 0, 1);
 /** Another program on the engine's port: it answers with an error, never, or never to the end. */
 export type Down = "refuses" | "never writes" | "never ends";
 
-/** Requests that hang until the page gives them up, the program behind them quits, or an answer comes. */
-function holdRequests() {
+/** After this long our server knows who has the port, and gives up what another program holds. */
+const GIVEN_UP_MS = 9_000;
+
+/**
+ * Requests that hang until our server gives them up because `isTaken`, the program behind them
+ * quits, or an answer comes.
+ */
+function holdRequests(isTaken: () => boolean) {
   const held = new Set<{
     readonly fail: (reason: unknown) => void;
     readonly answer?: () => void;
@@ -27,12 +33,18 @@ function holdRequests() {
         return new Promise((resolve, reject) => {
           held.add({ fail: reject, answer: () => resolve(respond()) });
           signal?.addEventListener("abort", () => reject(signal.reason));
+          setTimeout(() => {
+            if (isTaken()) resolve(Response.json({ error: "Not running" }, { status: 503 }));
+          }, GIVEN_UP_MS);
         });
       const body = new ReadableStream({
         start(stream) {
           const fail = (reason: unknown) => stream.error(reason);
           held.add({ fail });
           signal?.addEventListener("abort", () => fail(signal.reason));
+          setTimeout(() => {
+            if (isTaken()) fail(new TypeError("network error"));
+          }, GIVEN_UP_MS);
         },
       });
       return new Response(body, { headers: { "content-type": "application/json" } });
@@ -59,7 +71,7 @@ export function engine() {
     autoSwitch: { enabled: true, last: null as object | null, blocked: null as object | null },
     snapshot: {} as object,
   };
-  const requests = holdRequests();
+  const requests = holdRequests(() => "portHolder" in state.status);
   const respond = (path: string) => {
     if (path === "agents") return Response.json({ ...replaySnapshot(), ...state.snapshot });
     if (path === "usage-pause") return Response.json(state.pause);

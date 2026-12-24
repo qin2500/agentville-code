@@ -153,6 +153,7 @@ export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
             (res) => {
               const chunks: Array<Buffer> = [];
               res.on("data", (chunk: Buffer) => chunks.push(chunk));
+              res.on("error", reject);
               res.on("end", () =>
                 resolve({
                   status: res.statusCode!,

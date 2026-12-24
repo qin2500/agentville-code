@@ -17,8 +17,6 @@ export const AGENTS_HIDDEN_POLL_MS = 15_000;
 export const AGENTS_MAX_BACKOFF_MS = 5_000;
 /** A request older than this is dropped, so one hung response can't stop the polling. */
 export const AGENTS_REQUEST_TIMEOUT_MS = 30_000;
-/** After this long without an answer, we ask whether one can still come. */
-export const AGENTS_SLOW_MS = 5_000;
 
 export interface AgentsState {
   /** The last good snapshot; kept while later polls fail. */
@@ -44,11 +42,6 @@ export interface AgentsStore {
 export interface AgentsStoreOptions {
   readonly client: EngineClient;
   readonly visibility?: PollVisibility;
-  /**
-   * Whether another program took the request. It may hold it until the timeout, so then the request
-   * is given up at once. An engine that is only slow gets its full time.
-   */
-  readonly takenByAnother?: (signal: AbortSignal) => Promise<boolean>;
 }
 
 /** `document.visibilityState`; always visible where there is no document. */
@@ -64,7 +57,6 @@ const documentVisibility: PollVisibility = {
 export function createAgentsStore({
   client,
   visibility = documentVisibility,
-  takenByAnother,
 }: AgentsStoreOptions): AgentsStore {
   let state: AgentsState = { snapshot: null, error: null, updatedAt: null };
   const listeners = new Set<() => void>();
@@ -97,17 +89,6 @@ export function createAgentsStore({
       () => controller.abort(new Error("Engine request timed out")),
       AGENTS_REQUEST_TIMEOUT_MS,
     );
-    let settled = false;
-    let slow: ReturnType<typeof setTimeout> | undefined;
-    const askWhenSlow = (taken: NonNullable<typeof takenByAnother>) => {
-      slow = setTimeout(async () => {
-        const isTaken = await taken(controller.signal).catch(() => false);
-        if (settled) return;
-        if (isTaken) controller.abort(new Error("Another program has the engine's port"));
-        else askWhenSlow(taken);
-      }, AGENTS_SLOW_MS);
-    };
-    if (takenByAnother) askWhenSlow(takenByAnother);
     let next: AgentsState;
     try {
       const snapshot = await client.get("agents", AgentsSnapshot, { signal: controller.signal });
@@ -115,9 +96,7 @@ export function createAgentsStore({
     } catch (error) {
       next = { ...state, error };
     } finally {
-      settled = true;
       clearTimeout(timeout);
-      clearTimeout(slow);
     }
     // Everyone unsubscribed while this was running (and maybe subscribed again): drop the answer.
     if (inFlight !== controller) return;

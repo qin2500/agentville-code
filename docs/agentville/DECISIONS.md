@@ -258,8 +258,9 @@ opened again. A terminal that is only on screen, or in a window without the focu
   program's name and process id, for a signed-in page on this computer. A command line can hold keys, so it is never read.
 - The engine's lock says which process it is. So a busy or starting engine is never shown as another program.
 - Nobody sees a reason in the first half minute, because the engine may still be starting.
-- A program can hold the list's request without ever answering. After 5 seconds without an answer the page asks our
-  server, and gives the request up only when that names another program. An engine that is only slow gets its full time.
+- A program can hold a request without ever answering, and a browser opens only six connections to our server. Then not
+  even `_status` gets through. So while a read is open our server asks every 5 seconds who has the port, and gives the
+  read up once that is another program. An engine that is only slow gets its full time, and so does every write.
 - Someone without an engine may use that port for something else. On other pages this reason shows only after an engine has
   answered once.
 - The desktop app tells each reason once, and again only after the engine has run in between.
