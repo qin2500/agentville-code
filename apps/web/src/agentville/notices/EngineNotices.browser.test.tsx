@@ -65,7 +65,47 @@ async function open() {
   await go("/settings/general");
   return { go, [Symbol.asyncDispose]: () => screen[Symbol.asyncDispose]() };
 }
-const later = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+/** Second by second, because the answers come in real time. */
+const later = (seconds: number) =>
+  act(async () => {
+    for (let second = 0; second < seconds; second++) await vi.advanceTimersByTimeAsync(1000);
+  });
+
+const refusedBy = (code: string, holder?: object) => ({
+  health: "refused",
+  engine: {
+    engine: "agentville",
+    state: "refused",
+    version: "1.0.0",
+    apiVersion: 1,
+    owner: "agentville",
+    pid: 7,
+    port: 5275,
+    startedAt: START,
+    features: [],
+    refusal: { code, message: "The engine's own words", ...(holder && { holder }) },
+  },
+});
+
+// First, because the store keeps the last answer: no engine has answered yet.
+it("an engine that waits says so before its first answer, another program on its port doesn't", async () => {
+  using state = engine();
+  state.down = true;
+  state.status = {
+    engine: null,
+    health: "refused",
+    portHolder: { port: 5275, name: "python3", pid: 42 },
+  };
+  await using _screen = await open();
+  await later(60);
+  expect(page.getByText("Another program has port 5275", { exact: false }).elements()).toEqual([]);
+  state.status = refusedBy("locked", { pid: 99, owner: "agentville" });
+  await later(6);
+  await expect
+    .element(page.getByText("Another Agentville engine is already running (process 99)."))
+    .toBeVisible();
+  expect(page.getByText("The engine's own words", { exact: false }).elements()).toEqual([]);
+});
 
 it("[parity:F19] agents paused for lack of usage are named on every page but the village, until they resume", async () => {
   using state = engine();
@@ -141,22 +181,6 @@ it("an engine that stops answering is reported once, and not for a short restart
   await expect.element(warning).not.toBeInTheDocument();
 });
 
-const refusedBy = (code: string, holder?: object) => ({
-  health: "refused",
-  engine: {
-    engine: "agentville",
-    state: "refused",
-    version: "1.0.0",
-    apiVersion: 1,
-    owner: "agentville",
-    pid: 7,
-    port: 5275,
-    startedAt: START,
-    features: [],
-    refusal: { code, message: "The engine's own words", ...(holder && { holder }) },
-  },
-});
-
 it("says why the engine doesn't run, comes back for another reason and goes when it answers", async () => {
   using state = engine();
   await using _screen = await open();
@@ -195,25 +219,6 @@ it("says why the engine doesn't run, comes back for another reason and goes when
   expect([...seen].filter((text) => text.includes("Can't reach the Agentville engine"))).toEqual(
     [],
   );
-});
-
-it("an engine that waits says so before its first answer, another program on its port doesn't", async () => {
-  using state = engine();
-  state.down = true;
-  state.status = {
-    engine: null,
-    health: "refused",
-    portHolder: { port: 5275, name: "python3", pid: 42 },
-  };
-  await using _screen = await open();
-  await later(60);
-  expect(page.getByText("Another program has port 5275", { exact: false }).elements()).toEqual([]);
-  state.status = refusedBy("locked", { pid: 99, owner: "agentville" });
-  await later(6);
-  await expect
-    .element(page.getByText("Another Agentville engine is already running (process 99)."))
-    .toBeVisible();
-  expect(page.getByText("The engine's own words", { exact: false }).elements()).toEqual([]);
 });
 
 it("[parity:F16] the account notice is told once on another page and leads to the accounts", async () => {

@@ -1420,7 +1420,7 @@ it.live(
 
       const other = yield* makeFixture({ engineText: "<html>not agentville</html>", portHolders });
       const refused = yield* other.send("/api/agentville/_status");
-      expect(refused.status).toBe(403);
+      expect(refused.status).toBe(401);
       expect(refused.body).not.toContain("python3");
       expect(asked).toBe(0);
 
@@ -1487,6 +1487,7 @@ it.live("names a program that has the port and never answers, without its comman
           [
             "-e",
             "const s = require('node:net').createServer().listen(0, '127.0.0.1', () => console.log(s.address().port))",
+            "--",
             "--api-key=not-for-the-page",
           ],
           { stdio: ["ignore", "pipe", "ignore"] },
@@ -1496,9 +1497,10 @@ it.live("names a program that has the port and never answers, without its comman
     );
     const port = yield* Effect.promise(
       () =>
-        new Promise<number>((resolve) =>
-          program.stdout.once("data", (data: Buffer) => resolve(Number(data.toString()))),
-        ),
+        new Promise<number>((resolve, reject) => {
+          program.stdout.once("data", (data: Buffer) => resolve(Number(data.toString())));
+          program.once("exit", (code) => reject(new Error(`The program ended with ${code}`)));
+        }),
     );
     const { issue, send } = yield* makeFixture({ engineUrl: `http://127.0.0.1:${port}` });
     const session = yield* issue([AuthOrchestrationReadScope]);
