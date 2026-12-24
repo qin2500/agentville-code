@@ -13305,7 +13305,7 @@
   "62ddca6aaff6b841": ["Não foi possível verificar: ", { "i": 1, "v": "v" }],
   "d07dc6daa597b3ac": "Trocando… mostrar progresso",
   "a87f649a2e3fa8d9": ["Gemini (Antigravity) · ", { "i": 1, "v": "v" }],
-  "a04b1208b5498ec7": ["esgotada até", " ", { "i": 1, "v": "v" }],
+  "8ec6e7f4d3aeb98c": ["esgotada até ", { "i": 1, "v": "v" }],
   "8712f83bba3c0cde": ["Entrar como ", { "i": 1, "v": "v" }, " · etapa 2 de 2"],
   "48fd7d9334042984": "Adicionar conta · etapa 2 de 2",
   "0e5d4129d3fa933d": ["Uma janela de ", { "i": 1, "v": "v" }, " está executando", " ", { "t": "code", "i": 2, "c": { "i": 3, "v": "v" } }, "."],

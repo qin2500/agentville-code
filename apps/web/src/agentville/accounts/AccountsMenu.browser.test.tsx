@@ -1132,6 +1132,21 @@ describe("adding accounts of two providers", () => {
     ]);
   });
 
+  it("names the day when Gemini is not back today [parity:F2]", async () => {
+    const until = new Date(2035, 0, 3, 7).getTime();
+    const { api } = createMockBackend({
+      list: {
+        ...list,
+        byProvider: { gemini: { ...list.byProvider!.gemini!, exhausted: { until } } },
+      },
+    });
+    await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
+    await page.getByCss("[data-acct-trigger]").click();
+    await expect
+      .element(menu.getByCss('[data-provider="gemini"]'))
+      .toMatchTextContent("out until Wed");
+  });
+
   it("signs a Gemini account in again with Gemini, not Claude [parity:F2]", async () => {
     const { state, api } = createMockBackend({
       list: { ...list, adding: true },

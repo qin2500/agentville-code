@@ -16,6 +16,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
+import { time } from "../usage/display";
 import { AccountRow, type RowEditState } from "./AccountRow";
 import { MenuError, type MenuErrorState } from "./MenuError";
 import {
@@ -637,13 +638,7 @@ export function AccountsMenu({
                 {geminiGroup.exhausted ? (
                   <span className="ml-auto font-normal normal-case tracking-normal">
                     <T>
-                      out until{" "}
-                      <Var>
-                        {new Date(geminiGroup.exhausted.until).toLocaleTimeString([], {
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })}
-                      </Var>
+                      out until <Var>{time(geminiGroup.exhausted.until)}</Var>
                     </T>
                   </span>
                 ) : null}

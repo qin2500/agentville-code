@@ -14,6 +14,8 @@ import type {
 } from "@t3tools/agentville-client";
 import { mSource, msg, type M } from "gt-react";
 
+import { time } from "../usage/display";
+
 export type MessageResolver = M;
 
 export const LOGIN_CMD = "claude auth login";
@@ -497,25 +499,27 @@ export function formatApiError(
   return error.message;
 }
 
-/** Why the engine can't switch accounts by itself; too big a login has its own text. `menu` adds what to do there. */
+/**
+ * Why the engine can't switch accounts by itself; too big a login has its own text. `pool`: said in
+ * a menu that offers the pool, which the engine never takes by itself.
+ */
 export function blockedText(
   blocked: { readonly why?: string | null | undefined; readonly until?: number | null | undefined },
   resolve: MessageResolver = mSource,
-  menu = false,
+  pool = false,
 ): string {
   const at = Number(blocked.until);
   let reason = String(blocked.why || resolve(msg("no account to switch to"))).replace(
     /[.\s]+$/,
     "",
   );
-  if (menu && blocked.why === "all accounts low") {
+  if (pool && blocked.why === "all accounts low") {
     reason = resolve(
       msg`${{ reason }} (the pool was not chosen; switch to it by hand from this menu if you want it)`,
     );
   }
   if (at > 0) {
-    const time = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    reason = resolve(msg`${{ reason }} · resumes ~${{ time }}`);
+    reason = resolve(msg`${{ reason }} · resumes ~${{ time: time(at) }}`);
   }
   return resolve(msg`Auto-switch can't move: ${{ reason }}`);
 }
@@ -528,7 +532,8 @@ export function computeTrouble(
 ): { readonly text: string; readonly blocked?: boolean } {
   const blocked = list?.autoSwitch?.blocked;
   if (blocked && blocked.reason !== "too_big") {
-    return { text: blockedText(blocked, resolve, true), blocked: true };
+    const pool = list.pool.available && currentId !== "pool";
+    return { text: blockedText(blocked, resolve, pool), blocked: true };
   }
   if (!currentId) return { text: "" };
   const reading = usage.get(currentId);

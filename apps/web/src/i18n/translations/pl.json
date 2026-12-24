@@ -14126,7 +14126,7 @@
   "62ddca6aaff6b841": ["Nie udało się sprawdzić: ", { "i": 1, "v": "v" }],
   "d07dc6daa597b3ac": "Przełączanie… pokaż postęp",
   "a87f649a2e3fa8d9": ["Gemini (Antigravity) · ", { "i": 1, "v": "v" }],
-  "a04b1208b5498ec7": ["wyczerpane do", " ", { "i": 1, "v": "v" }],
+  "8ec6e7f4d3aeb98c": ["wyczerpane do ", { "i": 1, "v": "v" }],
   "8712f83bba3c0cde": ["Zaloguj się jako ", { "i": 1, "v": "v" }, " · krok 2 z 2"],
   "48fd7d9334042984": "Dodaj konto · krok 2 z 2",
   "0e5d4129d3fa933d": ["Okno ", { "i": 1, "v": "v" }, " wykonuje", " ", { "t": "code", "i": 2, "c": { "i": 3, "v": "v" } }, "."],
