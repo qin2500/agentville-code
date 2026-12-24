@@ -1,15 +1,21 @@
 /**
  * The one poller of `/api/agents`. It runs only while something is subscribed: every 2 s while the
- * document is visible, every 15 s while hidden, and at most 5 s after a failure.
+ * document is visible, every 15 s while hidden, and at most 5 s after a failure. A hidden page with
+ * a gateway also asks every 3 s which outgoing messages wait, and for the agents once one is new.
  * `subscribe` and `getState` fit React's `useSyncExternalStore`.
  */
 // oxlint-disable effecttsgo/global-date, effecttsgo/global-timers -- plain browser code, no Effect runtime.
-import { AgentsSnapshot } from "@t3tools/agentville-contracts";
+import { AgentsSnapshot, GatewayOutbox } from "@t3tools/agentville-contracts";
 
 import type { EngineClient } from "./client.ts";
 
 export const AGENTS_VISIBLE_POLL_MS = 2_000;
 export const AGENTS_HIDDEN_POLL_MS = 15_000;
+/** The agents are megabytes, too much for every few seconds all night; the outbox is not. */
+export const OUTBOX_HIDDEN_POLL_MS = 3_000;
+/** The engine may answer with the agents it read before the message came, so ask again soon. */
+const LATE_POLL_MS = 1_000;
+const LATE_POLLS = 10;
 /**
  * An outgoing message can be held only on the card that shows it, by default for 15 s. So the page
  * must be back soon after the engine, hidden or not. It is on this computer: a try costs nothing.
@@ -67,6 +73,10 @@ export function createAgentsStore({
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: AbortController | undefined;
   let stopWatching: (() => void) | undefined;
+  let looking: AbortController | undefined;
+  /** Waiting messages that the snapshot lacks, with how often it was asked for them. */
+  let missing = new Map<string, number>();
+  let late = false;
 
   const delay = () => {
     if (failures > 0)
@@ -76,16 +86,38 @@ export function createAgentsStore({
 
   const schedule = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => void poll(), delay());
+    const looks = failures === 0 && !visibility.isVisible() && state.snapshot?.gateway;
+    timer = looks
+      ? setTimeout(() => void look(), late ? LATE_POLL_MS : OUTBOX_HIDDEN_POLL_MS)
+      : setTimeout(() => void poll(), delay());
   };
 
-  const publish = (next: AgentsState) => {
-    state = next;
-    for (const listener of listeners) listener();
-  };
+  /** Asks for the agents only when they are due or lack a message that waits to go out. */
+  async function look(): Promise<void> {
+    const { signal } = (looking = new AbortController());
+    late = false;
+    let answered = true;
+    try {
+      const { items } = await client.get("gateway/outbox", GatewayOutbox, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(AGENTS_HIDDEN_POLL_MS)]),
+      });
+      const shown = new Set(state.snapshot?.gateway?.outbox.map((item) => item.id));
+      const lacks = items.filter((item) => item.status === "pending" && !shown.has(item.id));
+      missing = new Map(lacks.map(({ id }) => [id, (missing.get(id) ?? 0) + 1]));
+      late = [...missing.values()].some((polls) => polls <= LATE_POLLS);
+    } catch {
+      answered = false; // Then the next poll is soon enough.
+    }
+    if (signal.aborted) return;
+    const due = (state.updatedAt ?? 0) + AGENTS_HIDDEN_POLL_MS - Date.now();
+    if (late || due <= 0) void poll();
+    else if (answered) schedule();
+    else timer = setTimeout(() => void poll(), due);
+  }
 
   async function poll(): Promise<void> {
     clearTimeout(timer);
+    looking?.abort();
     const controller = new AbortController();
     inFlight = controller;
     const timeout = setTimeout(
@@ -105,8 +137,9 @@ export function createAgentsStore({
     if (inFlight !== controller) return;
     inFlight = undefined;
     failures = next.error === null ? 0 : failures + 1;
+    state = next;
     schedule();
-    publish(next);
+    for (const listener of listeners) listener();
   }
 
   const onVisibilityChange = () => {
@@ -118,6 +151,7 @@ export function createAgentsStore({
 
   const stop = () => {
     clearTimeout(timer);
+    looking?.abort();
     const running = inFlight;
     inFlight = undefined;
     running?.abort();
