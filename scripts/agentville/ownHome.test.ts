@@ -73,7 +73,7 @@ it("names T3 Code's folder only where it is expected", () => {
   // `.t3` as a part of a path in a string: ".t3", "~/.t3/…" and `${home}/.t3/…`, but not t3.json.
   const lines = grep(
     "-nE",
-    String.raw`["'\`/]\.t3["'\`/]`,
+    `["'\`/]\\.t3["'\`/]`,
     "--",
     "*.ts",
     "*.tsx",
