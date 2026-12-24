@@ -381,6 +381,67 @@ describe("AgentvilleDesktopEngine", () => {
     ),
   );
 
+  it.effect("names the silent program that a restart can't get past, once", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fake = yield* Effect.acquireRelease(
+          Effect.promise(() => startFakeEngineServer()),
+          (server) => Effect.promise(() => server.close()),
+        );
+        const homeDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "av-desk-silent-"));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => NodeFS.rmSync(homeDir, { recursive: true, force: true })),
+        );
+        const { port } = new URL(fake.baseUrl);
+        const taken = `Another program has port ${port}, which the Agentville engine needs. Quit python3 (process 812). The engine then starts by itself.`;
+        const told = Effect.fnUntraced(function* (input: {
+          readonly lsof: string;
+          readonly dialogResponse: number;
+        }) {
+          const harness = makeTestHarness({
+            baseUrl: fake.baseUrl,
+            homeDirectory: homeDir,
+            env: { [AGENTVILLE_LAUNCHD_LABEL_ENV]: "local.agentville.server" },
+            ...input,
+          });
+          fake.setMode("down");
+          return yield* Effect.gen(function* () {
+            const engine = yield* AgentvilleDesktopEngine.AgentvilleDesktopEngine;
+            const after: number[] = [];
+            for (let probe = 0; probe < 12; probe++) {
+              yield* engine.checkHealthTransition;
+              after.push(harness.dialogs.length);
+            }
+            // The first dialog offers the restart.
+            const reasons = harness.dialogs.slice(1);
+            return {
+              reasons: reasons.map(({ message, detail }) => `${message} ${detail}`),
+              after,
+            };
+          }).pipe(Effect.provide(harness.fullLayer));
+        });
+
+        const held = { lsof: "p812\ncpython3\nf5\n", dialogResponse: 0 };
+        assert.deepStrictEqual(yield* told(held), {
+          reasons: [taken],
+          // The restart after the second probe, the reason three probes later.
+          after: [0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2],
+        });
+        // Nobody asked for a restart, or nobody is known to have the port.
+        assert.deepStrictEqual((yield* told({ ...held, dialogResponse: 1 })).reasons, []);
+        assert.deepStrictEqual((yield* told({ ...held, lsof: "" })).reasons, []);
+        // Our own engine has it, busy or stuck.
+        const engineDir = NodePath.join(homeDir, ".config", "agentville");
+        NodeFS.mkdirSync(engineDir, { recursive: true });
+        NodeFS.writeFileSync(
+          NodePath.join(engineDir, "engine.lock"),
+          JSON.stringify({ pid: 812, port: Number(port) }),
+        );
+        assert.deepStrictEqual((yield* told(held)).reasons, []);
+      }),
+    ),
+  );
+
   it.effect("never takes its own engine for another program, however that answers", () =>
     Effect.scoped(
       Effect.gen(function* () {

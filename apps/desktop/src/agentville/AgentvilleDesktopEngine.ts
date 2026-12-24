@@ -112,6 +112,8 @@ interface HealthTrackerState {
   readonly refusal: string | null;
   readonly consecutiveRefusals: number;
   readonly told: ReadonlyArray<string>;
+  /** Silent probes since a restart was asked for, or null. */
+  readonly downsAfterRestart: number | null;
 }
 const NOTHING_WRONG: HealthTrackerState = {
   consecutiveDowns: 0,
@@ -119,6 +121,7 @@ const NOTHING_WRONG: HealthTrackerState = {
   refusal: null,
   consecutiveRefusals: 0,
   told: [],
+  downsAfterRestart: null,
 };
 
 const make = Effect.gen(function* () {
@@ -253,6 +256,7 @@ const make = Effect.gen(function* () {
           { concurrency: "unbounded" },
         );
         if (exitCode === 0) {
+          yield* Ref.update(trackerRef, (current) => ({ ...current, downsAfterRestart: 0 }));
           return {
             ok: true,
             command: formatted,
@@ -361,9 +365,12 @@ const make = Effect.gen(function* () {
 
   /**
    * The same words as in the village and the list (apps/web notices/engineProblem.ts). Null when our
-   * own engine has the port after all.
+   * own engine has the port after all, and when `silent` leaves open whether anything has it.
    */
-  const explainRefusal = Effect.fnUntraced(function* (refusal: DesktopEngineRefusal) {
+  const explainRefusal = Effect.fnUntraced(function* (
+    refusal: DesktopEngineRefusal,
+    silent: boolean,
+  ) {
     if (refusal.reason === "newer-data") {
       return {
         message: m(msg("A newer version of Agentville wrote this data.")),
@@ -386,7 +393,7 @@ const make = Effect.gen(function* () {
     const isEngine = yield* engineHasPort(lockFile, Number(port), holder?.pid ?? null).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
     );
-    if (isEngine) return null;
+    if (isEngine || (silent && !holder)) return null;
     const program =
       holder &&
       (holder.name
@@ -402,9 +409,10 @@ const make = Effect.gen(function* () {
 
   const showRefusal = Effect.fn("agentville.desktop.showRefusal")(function* (
     refusal: DesktopEngineRefusal,
+    silent = false,
   ) {
     if (headless || (yield* Ref.get(desktopState.quitting))) return;
-    const explanation = yield* explainRefusal(refusal);
+    const explanation = yield* explainRefusal(refusal, silent);
     if (!explanation) return;
     yield* electronDialog
       .showMessageBox({
@@ -420,8 +428,9 @@ const make = Effect.gen(function* () {
     const { health, refusal } = yield* probe;
     // One missed probe is a launchd restart or a slow reply, so wait for a second one. A reason
     // waits longer: an engine that starts while the old one stops is refused for a moment.
-    const shouldPrompt = yield* Ref.modify(trackerRef, (current): [boolean, HealthTrackerState] => {
-      if (health === "ok") return [false, NOTHING_WRONG];
+    type Prompt = "restart" | "reason" | "port" | null;
+    const prompt = yield* Ref.modify(trackerRef, (current): [Prompt, HealthTrackerState] => {
+      if (health === "ok") return [null, NOTHING_WRONG];
       if (health === "refused") {
         const reason = refusal?.reason ?? null;
         const consecutiveRefusals =
@@ -431,24 +440,33 @@ const make = Effect.gen(function* () {
           consecutiveRefusals >= REFUSALS_BEFORE_PROMPT &&
           !current.told.includes(reason);
         const told = prompt ? [...current.told, reason] : current.told;
-        return [prompt, { ...NOTHING_WRONG, refusal: reason, consecutiveRefusals, told }];
+        return [
+          prompt ? "reason" : null,
+          { ...NOTHING_WRONG, refusal: reason, consecutiveRefusals, told },
+        ];
       }
       const consecutiveDowns = current.consecutiveDowns + 1;
-      const prompt = consecutiveDowns >= DOWNS_BEFORE_PROMPT && !current.promptedForOutage;
+      const offer = consecutiveDowns >= DOWNS_BEFORE_PROMPT && !current.promptedForOutage;
+      // A restart can't help while another program has the port, so then the app says that.
+      const downsAfterRestart =
+        current.downsAfterRestart === null ? null : current.downsAfterRestart + 1;
+      const port =
+        downsAfterRestart === REFUSALS_BEFORE_PROMPT && !current.told.includes("port-taken");
       return [
-        prompt,
+        offer ? "restart" : port ? "port" : null,
         {
           consecutiveDowns,
-          promptedForOutage: current.promptedForOutage || prompt,
+          promptedForOutage: current.promptedForOutage || offer,
           refusal: null,
           consecutiveRefusals: 0,
-          told: current.told,
+          told: port ? [...current.told, "port-taken"] : current.told,
+          downsAfterRestart,
         },
       ];
     });
-    if (shouldPrompt) {
-      yield* refusal ? showRefusal(refusal) : offerRestartDialog();
-    }
+    if (prompt === "restart") yield* offerRestartDialog();
+    else if (prompt === "port") yield* showRefusal({ reason: "port-taken" }, true);
+    else if (prompt === "reason" && refusal) yield* showRefusal(refusal);
     return health;
   });
 

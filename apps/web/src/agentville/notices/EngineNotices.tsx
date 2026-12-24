@@ -18,6 +18,7 @@ import { banner } from "../usage/display";
 import { useReading } from "../usage/engine";
 import { villageStore } from "../village/store";
 import { useEngineProblem } from "./engineProblem";
+import { endOutage, noteOutage, outageBefore } from "./outage";
 
 /** Failed polls in a row, about half a minute: an engine that restarts is back before that. */
 const DOWN_AFTER = 4;
@@ -59,21 +60,30 @@ function Standing({ notice, hidden }: { notice: Notice; hidden: boolean }) {
   return null;
 }
 
-/** How often in a row the engine did not answer, and whether it had answered before. */
+/**
+ * How often in a row the engine did not answer, and whether it had answered before. After a reload
+ * the count goes on with the first poll that fails again.
+ */
 function useEngineDown() {
-  const [failed, setFailed] = useState(0);
-  const [answered, setAnswered] = useState(false);
+  const [down, setDown] = useState({ failed: 0, answered: false });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- counts the failed polls of the engine store
-  useEffect(
-    () =>
-      villageStore.subscribe(() => {
-        const { error, snapshot } = villageStore.getState();
-        setFailed((count) => (error === null ? 0 : count + 1));
-        setAnswered(snapshot !== null);
-      }),
-    [],
-  );
-  return { failed, answered };
+  useEffect(() => {
+    let failed = 0;
+    const unsubscribe = villageStore.subscribe(() => {
+      const { error, snapshot } = villageStore.getState();
+      if (error === null) endOutage();
+      const before = outageBefore();
+      failed = error === null ? 0 : Math.max(failed, before.failed) + 1;
+      const next = { failed, answered: snapshot !== null || before.answered };
+      noteOutage(next);
+      setDown(next);
+    });
+    return () => {
+      unsubscribe();
+      noteOutage({ failed: 0 });
+    };
+  }, []);
+  return down;
 }
 
 export function EngineNotices() {

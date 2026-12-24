@@ -10,6 +10,7 @@ import { useSyncExternalStore } from "react";
 
 import type { MessageResolver } from "../../i18n/messages";
 import { villageClient, villageStore } from "../village/store";
+import { noteOutage, takeSince } from "./outage";
 
 const ASK_AGAIN_MS = 5_000;
 /** An engine may take this long to start, so before that there is no reason to show. */
@@ -105,7 +106,9 @@ function createStatusStore() {
         const ok = next?.health === "ok";
         const back = ok && last?.health !== "ok";
         last = next;
-        failingSince = ok ? null : (failingSince ?? Date.now());
+        const since = takeSince();
+        failingSince = ok ? null : (failingSince ?? since ?? Date.now());
+        noteOutage({ since: failingSince });
         // By itself, the list may wait up to a minute before it looks again. Its answer ends what is
         // shown; without the reason, that would first say for a moment that nobody answers.
         if (back) villageStore.refresh();
@@ -129,6 +132,7 @@ function createStatusStore() {
         asking?.abort();
         asking = undefined;
         last = shown = failingSince = null;
+        noteOutage({ since: null });
       };
     },
   };

@@ -216,5 +216,8 @@ text left in English. For the owner to decide: change that rule to "translate in
 - Someone without an engine may use that port for something else. On other pages this reason shows only after an engine has
   answered once.
 - The desktop app tells each reason once, and again only after the engine has run in between.
+- After "Restart Engine" the app reloads the page. The page takes what it knew of the outage along, for half a minute at
+  most, so the wait and the reason don't begin again. If a silent program still has the port three probes later, the app
+  names it once, because the restart couldn't help.
 - A test's engine that waits for its port fails at once, with the engine's words. Tests take ports from below the range
   that the system hands out by itself.
