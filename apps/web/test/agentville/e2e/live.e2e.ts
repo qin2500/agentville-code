@@ -64,7 +64,7 @@ test("rename, role and hide are made in the page, kept by the engine and undone 
   await page.locator("#btn-hidden").click();
   await page.getByRole("button", { name: "Unhide Renamed Solo" }).click();
   await expect(row(page, id)).toBeVisible();
-  await expect.poll(saved(engine.dataDir)).not.toContain('"hidden"');
+  await expect.poll(saved(engine.dataDir)).toContain('"hidden": false');
 });
 
 test("an agent can be moved under a lead and forced to the top level [parity:A6]", async ({

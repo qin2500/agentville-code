@@ -166,7 +166,8 @@ export function HiddenAgentsPopover({
     setBusyId(key);
     setError(null);
     for (const id of ids) {
-      const result = await patchAgentOverride(id, { hidden: null });
+      // Not null, which leaves an older copy to the engine: it hides that one by itself.
+      const result = await patchAgentOverride(id, { hidden: false });
       if (!result.ok) {
         setBusyId(null);
         setError(

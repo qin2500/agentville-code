@@ -85,6 +85,6 @@ export default [
     group: "manage",
     label: msg({ context: "Agent menu" })`Show in village again` as Msg,
     when: ({ agent }) => agent.hidden,
-    run: ({ agent }) => patchAgent(agent.id, { hidden: null }),
+    run: ({ agent }) => patchAgent(agent.id, { hidden: false }),
   },
 ] satisfies readonly AgentAction[];

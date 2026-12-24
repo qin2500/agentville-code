@@ -271,8 +271,23 @@ describe("the row's own menu button [parity:D5]", () => {
     await expect.element(toast).toBeVisible();
     expect(usePanelStore.getState().selectedId).toBeNull();
     await page.getByRole("button", { name: "Undo" }).click();
-    await vi.waitFor(() => expect(bodies).toEqual([{ hidden: true }, { hidden: null }]));
+    await vi.waitFor(() => expect(bodies).toEqual([{ hidden: true }, { hidden: false }]));
     await expect.element(toast).not.toBeInTheDocument();
+  });
+
+  it("shows an older copy again, which the engine hides until it is told not to", async () => {
+    resetPanelState("docked");
+    const bodies: unknown[] = [];
+    using _fetch = vi.spyOn(window, "fetch").mockImplementation(async (_url, init) => {
+      if (init?.method === "PATCH") bodies.push(JSON.parse(String(init.body)));
+      return Response.json({});
+    });
+    const older = makeAgent({ id: "older", live: false, hidden: true, replacedBy: "prs" });
+    await using _screen = await renderPanel([...agents, older]);
+    openAgentMenu("older", { x: 10, y: 10 });
+    await vi.waitFor(() => expect(menu()?.querySelector('[data-cm="unhide"]')).toBeTruthy());
+    menu().querySelector<HTMLElement>('[data-cm="unhide"]')!.click();
+    await vi.waitFor(() => expect(bodies).toEqual([{ hidden: false }]));
   });
 });
 

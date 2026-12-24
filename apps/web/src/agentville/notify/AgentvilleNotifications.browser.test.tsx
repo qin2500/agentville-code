@@ -200,7 +200,7 @@ it("[parity:E5] hiding an agent offers Undo, which shows it again", async () => 
     .element(screen.getByText("Orchid hidden. Find it under “1 hidden” at the top of the list."))
     .toBeVisible();
   await screen.getByRole("button", { name: "Undo" }).click();
-  await vi.waitFor(() => expect(patches).toEqual([{ hidden: true }, { hidden: null }]));
+  await vi.waitFor(() => expect(patches).toEqual([{ hidden: true }, { hidden: false }]));
 });
 
 it("[parity:E5] runs a toast's action once", async () => {

@@ -454,7 +454,7 @@ describe("AgentvillePanel and TopbarCounters", () => {
         "/api/agentville/overrides/hidden-lead",
         expect.objectContaining({
           method: "PATCH",
-          body: JSON.stringify({ hidden: null }),
+          body: JSON.stringify({ hidden: false }),
         }),
       );
     });
