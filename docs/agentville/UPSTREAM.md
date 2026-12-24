@@ -1,5 +1,10 @@
 # Maintaining the Agentville fork
 
+## A new checkout
+
+Run `gh repo set-default qin2500/agentville-code` once. Without it, `gh` and the app send pull requests from this
+checkout to T3 Code's repository, because this one is a fork of it.
+
 ## Weekly release merge
 
 Start with a clean checkout. Verify that `upstream` points to `pingdotgg/t3code` and `origin` to the fork. Keep `main` an exact mirror of `upstream/main` through a separate fast-forward mirror sync. Stop on divergence and investigate. Never commit fork work or merge commits to `main`.
@@ -52,6 +57,7 @@ Keep the upstream files tracked. After review disable these workflows in the for
 `agentville.yml` runs on every push to `agentville` and on pull requests to it:
 
 - `check`: formatting, lint and types of the changed files, the tests beside them, and the engine's tests.
+- `e2e-1` to `e2e-3`: the end-to-end tests in `apps/web/test/agentville/e2e`, with a real engine and server.
 - `server-1` to `server-5`, `web-unit`, `web-browser`, `desktop`, `packages`: every test in the repository, whatever
   changed. `packages` finds the packages by their `test` script, so an upstream merge that adds one needs no change here.
   If a job gets close to 15 minutes, add a shard.
@@ -66,7 +72,6 @@ What no workflow runs:
   whether it is on a cloud machine. GitHub's runners are, so the test's expectations don't hold there. Run it on your own
   computer after an upstream merge: `cd apps/server && vp test run src/environment/DirectEndpoints.test.ts`.
 - The mobile apps' tests. This fork doesn't build them.
-- The end-to-end tests in `apps/web/test/agentville/e2e` (`vp run test:agentville` in `apps/web`).
 
 ## Parity evidence
 

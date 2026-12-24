@@ -42,8 +42,8 @@ jobs:
         run: vp run test:engine
 
   # `check` runs only the tests beside changed files, and ci.yml is off in this fork, so a change
-  # in a shared package could break another package's tests without a failed run. This job and
-  # `desktop` run all of them, split so that each job takes less than about 15 minutes.
+  # in a shared package could break another package's tests without a failed run. This job, `e2e`
+  # and `desktop` run all of them, split so that each job takes less than about 15 minutes.
   suites:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
@@ -107,6 +107,30 @@ jobs:
         run: |
           python3 -B .github/scripts/stage-preview-bundle.test.py
           node --test --test-concurrency=2 .github/scripts/*.test.mjs .github/scripts/*.test.cjs
+
+  # A real engine and server, one test at a time, so this is split by machine.
+  e2e:
+    name: e2e-${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: "false"
+      - uses: ./.github/actions/setup-agentville-chromium
+      - name: Test the app end to end
+        working-directory: apps/web
+        run: vp run test:agentville --shard=${{ matrix.shard }}/3
 
   desktop:
     runs-on: ubuntu-24.04
