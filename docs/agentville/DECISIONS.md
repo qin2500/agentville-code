@@ -230,6 +230,10 @@ opened again. A terminal that is only on screen, or in a window without the focu
 - It never moves under the pointer, while a key is held down on it or while somebody types in it. A
   move leaves the focus alone, and its buttons count as new, so the half second below applies.
 - Show opens all of it, whatever that covers, until a dialog opens or closes.
+- In the village it ends below the top bar, which has several rows in a narrow window, and the text
+  scrolls while the buttons of the message stay at its lower edge. It doesn't get lower than 224 px:
+  where the bar leaves less, it folds. The bar is not one of the things it moves away from, as it
+  would then be folded all the time in a window of 800 px.
 - The settings page is a dialog too, although it doesn't look like one, so the card folds there as
   well: Hold at once, everything else after Show. One rule for every dialog is easier to understand
   than an exception.

@@ -41,7 +41,8 @@ function Popup({
       ref={root}
       id="gw-popup"
       aria-label={label}
-      className="max-h-[80vh] max-w-[calc(100vw-24px)] overflow-auto overscroll-contain rounded-xl border bg-popover text-sm text-popover-foreground shadow-xl wrap-anywhere"
+      // It ends below the village's bar. Its least height is in corners.ts too, where it folds.
+      className="max-h-[min(80vh,max(var(--least),calc(100dvh-var(--village-bar-end,0px)-24px)))] [--least:224px] in-data-folded:[--least:112px] max-w-[calc(100vw-24px)] scroll-py-12 overflow-auto overscroll-contain rounded-xl border bg-popover text-sm text-popover-foreground shadow-xl wrap-anywhere"
       onKeyDown={(event) => {
         tabOutOfPopup(event);
         if (event.key !== "Escape" || event.nativeEvent.isComposing || !onEscape) return;

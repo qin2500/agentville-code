@@ -126,7 +126,7 @@ export function Card({
     <article
       role="dialog"
       aria-label={title(item, m)}
-      className="grid gap-2 border-t p-3 in-data-folded:gap-1 in-data-folded:py-2 in-data-folded:text-xs"
+      className="flex flex-col gap-2 border-t p-3 pb-0 in-data-folded:gap-1 in-data-folded:pt-2 in-data-folded:text-xs"
     >
       <strong>{title(item, m)}</strong>
       {incoming && (
@@ -142,7 +142,7 @@ export function Card({
       >
         {item.body}
       </pre>
-      <fieldset disabled={!!busy} className="grid min-w-0 gap-2">
+      <fieldset disabled={!!busy} className="contents">
         {incoming && (
           <div className="grid gap-2 in-data-folded:hidden">
             <span>{agent ? gt`Going to ${{ agent: agent.name }}` : gt`No agent chosen yet`}</span>
@@ -173,7 +173,8 @@ export function Card({
             <T>Sending…</T>
           </span>
         )}
-        <div className="flex items-center gap-3 in-data-folded:justify-end in-data-left:justify-start! in-data-folded:[&>:not([data-hold])]:hidden">
+        {/* In view as long as any of the message is: the text scrolls behind them. */}
+        <div className="sticky bottom-0 flex items-center gap-3 bg-popover pb-3 in-data-folded:justify-end in-data-folded:pb-2 in-data-left:justify-start! in-data-folded:[&>:not([data-hold])]:hidden">
           <Deliberate act="send">
             <button
               type="button"

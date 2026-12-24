@@ -21,6 +21,8 @@ const CORNERS = [
   { top: true, left: false },
   { top: true, left: true },
 ];
+/** Its least height, see GatewayHost, with the space around it. */
+const LOW = 224 + 24;
 /** A button of the pop-up over a dialog's control is worse than covering any number of them. */
 const BUTTON_OVER_CONTROL = 1e6;
 
@@ -56,14 +58,16 @@ const area = ({ left, top, right, bottom }: Box) => (right - left) * (bottom - t
 const visible = (element: Element) => element.checkVisibility({ visibilityProperty: true });
 
 /**
- * Moves `layer` to the first corner where it covers no control of a dialog. Where there is none it
- * folds (`data-folded`), and in the last resort takes the corner that covers least.
+ * Moves `layer` to the first corner where it covers no control of a dialog. Where there is none, or
+ * no height for it, it folds (`data-folded`), and in the last resort takes the corner that covers least.
  */
 export class Corners {
   private dialogs: readonly Element[] = [];
   private view = "";
   /** Somebody asked for the whole pop-up, whatever it covers. */
   private unfolded = false;
+  /** The village's bar leaves too little height for all of it. */
+  private low = false;
   private pointed = false;
   private pressed = false;
   private waiting = false;
@@ -116,7 +120,7 @@ export class Corners {
     this.unfolded = true;
     const best = this.best();
     this.go(best);
-    this.unfolded = best.cost > 0;
+    this.unfolded = this.low || best.cost > 0;
   }
 
   /** Somebody points at it, holds a key on it or types in it: it moves once they are done. */
@@ -140,7 +144,9 @@ export class Corners {
       (dialog) => !this.layer.contains(dialog) && visible(dialog),
     );
     const { innerWidth, innerHeight } = doc.defaultView!;
-    const view = `${innerWidth} ${innerHeight}`;
+    const bar = parseFloat(doc.body.style.getPropertyValue("--village-bar-end"));
+    const low = innerHeight - bar < LOW;
+    const view = `${innerWidth} ${innerHeight} ${low}`;
     const news =
       view !== this.view ||
       dialogs.length !== this.dialogs.length ||
@@ -150,6 +156,7 @@ export class Corners {
     if (this.waiting) return;
     if (news) {
       this.view = view;
+      this.low = low;
       this.dialogs = dialogs;
       this.unfolded = false;
       this.changes.disconnect();
@@ -186,7 +193,7 @@ export class Corners {
   private best() {
     const controls = this.controls();
     let best: (Place & { readonly cost: number }) | undefined;
-    for (const folded of this.unfolded ? [false] : [false, true]) {
+    for (const folded of this.unfolded ? [false] : this.low ? [true] : [false, true]) {
       if (folded) best = undefined;
       for (const corner of CORNERS) {
         const place = { ...corner, folded };

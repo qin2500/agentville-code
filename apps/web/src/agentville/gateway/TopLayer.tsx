@@ -83,6 +83,8 @@ export function TopLayer({ children }: { children: ReactNode }) {
     // A dialog opens and closes by its attribute, or leaves the page with the layer inside it.
     const observer = new MutationObserver(place);
     observer.observe(doc, { subtree: true, childList: true, attributeFilter: ["open", "hidden"] });
+    // The end of the village's bar.
+    observer.observe(doc.body, { attributeFilter: ["style"] });
     doc.addEventListener("fullscreenchange", onFullscreen);
     return () => {
       observer.disconnect();
