@@ -62,3 +62,12 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
   or ⌘/Ctrl-click, as in legacy. Differences: on Windows and Linux, Ctrl+C with a selection
   copies (T3's rule) where legacy sent an interrupt; there is no "↓ Latest" button (the surface
   has its own scrollbar); and legacy's opt-in WebGL renderer has no counterpart (Canvas 2D only).
+
+## Deliberate differences from Agentville
+
+- **"Show in village" always flies to the agent** (C4, 2026-12-23). In Agentville the resize that
+  makes room for the village fits the whole island again, so from the full panel the camera stays
+  on the island and never reaches the agent. That is a bug there, not something to match. Here the
+  camera leaves after the new size is fitted, from every way in, and stops at 2x on the agent with
+  its name tag, as it does from the docked panel. A later resize, and the first fit when nobody
+  asked for an agent, work as in Agentville.

@@ -8,5 +8,15 @@
       "apps/web/src/agentville/mux/MuxStage.browser.test.tsx"
     ],
     "note": "Typing while scrolled back jumps to the bottom. The app's shortcuts stay quiet in an engine terminal. A selection can start in the first column. Nothing pressed with Cmd or the Windows key reaches the session unless it is a shortcut or a paste, at a prompt and in a full-screen app with the Kitty keyboard; Ctrl keys, Option letters, AltGr and accents still do."
+  },
+  "C4": {
+    "status": "done",
+    "evidence": [
+      "apps/web/src/agentville/village/showInVillage.browser.test.tsx",
+      "apps/web/src/agentville/village/parity.browser.test.tsx",
+      "apps/web/src/agentville/village/realEngine.browser.test.tsx",
+      "apps/web/src/agentville/village/VillageCanvas.browser.test.tsx"
+    ],
+    "note": "Click and list selection both ways, right-click menu, Alt name tags; selection, menu and names also on the real vendored engine's fleet. Show in village flies to the agent from every way in, on purpose unlike Agentville (DECISIONS.md)."
   }
 }
