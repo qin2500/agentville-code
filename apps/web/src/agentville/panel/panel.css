@@ -226,7 +226,7 @@ body:has([role="separator"][data-resizing="true"]) :is(iframe, webview) {
 /* Agentville drew these tones for a dark panel. As text on the light theme they fall as low as
    1.6:1, so light gets deeper shades of the same hues. A row with a notice is dark in both themes. */
 [data-av-tone="stalled"] {
-  color: #8a5a00;
+  color: #805300;
 }
 [data-av-tone="error"] {
   color: #b42318;
@@ -247,7 +247,8 @@ body:has([role="separator"][data-resizing="true"]) :is(iframe, webview) {
   color: var(--av-stalled);
 }
 :is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="error"] {
-  color: var(--av-error);
+  /* As text a little lighter: the red alone is 4.39:1 on the row of a yellow agent. */
+  color: color-mix(in srgb, var(--av-error) 90%, white);
 }
 :is(.dark, [data-av-row][data-notice="true"]) [data-av-tone="waiting"] {
   color: var(--av-waiting);

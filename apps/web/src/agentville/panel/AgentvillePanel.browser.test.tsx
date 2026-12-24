@@ -579,6 +579,47 @@ describe("AgentvillePanel and TopbarCounters", () => {
     },
   );
 
+  it.each(
+    (["light", "dark"] as const).flatMap((theme) =>
+      (["docked", "full"] as const).map((mode) => [theme, mode] as const),
+    ),
+  )(
+    "finding S1: keeps the age of a stopped agent of any colour readable in the %s theme, %s [parity:A9]",
+    async (theme, mode) => {
+      using _theme = inTheme(theme);
+      await page.viewport(1440, 2000);
+      resetPanelState(mode);
+      const stopped: Record<string, Partial<Agent>> = {
+        error: { severity: "error" },
+        prompt: { severity: "attention", prompt: "permission" },
+        stalled: { severity: "attention" },
+      };
+      const agents = Object.keys(AGENT_COLOR).flatMap((color) =>
+        Object.entries(stopped).map(([state, agent]) =>
+          makeAgent({
+            ...agent,
+            id: `${state} ${color}`,
+            bucket: "stalled",
+            role: "solo",
+            color,
+            since: FIXTURE_NOW - 60 * MIN_MS,
+          }),
+        ),
+      );
+      const store = createMockAgentsStore({
+        snapshot: makeSnapshot(agents),
+        error: null,
+        updatedAt: FIXTURE_NOW,
+      });
+      await using screen = await render(<TestShell store={store} />, { router: false }); // Contrast test needs no router.
+      const list = screen.container.querySelector("#list")!;
+      expect(list.querySelectorAll("[data-av-row]")).toHaveLength(agents.length);
+      const { ratio, text, element } = await lowestContrast(list);
+      const row = element.closest("[data-av-row]")?.getAttribute("data-agent-id");
+      expect(ratio, `${row}: ${text}`).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
   it("keeps stable ordering on updates and holds order while pointer is engaged [parity:D12]", async () => {
     resetPanelState("docked");
     const a1 = makeAgent({
