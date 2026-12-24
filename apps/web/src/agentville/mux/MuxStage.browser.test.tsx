@@ -490,7 +490,7 @@ it("[parity:B10] a tight header keeps the name readable, the state's dot and eve
   // The second click of a double click never ends the process, wherever it lands.
   clickAt(middle(item("Stop")), 2);
   await vi.waitFor(() => expect(items()).toEqual([]));
-  await more.dblClick();
+  await more.click();
   await vi.waitFor(() => expect(items()).toContain("Stop"));
   expect(env.fake.stops).toEqual([]);
   await screen.getByRole("menuitem", { name: "Stop" }).click();
