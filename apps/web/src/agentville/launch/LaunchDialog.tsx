@@ -197,6 +197,8 @@ function LaunchForm({ request }: { request: Request }) {
   return (
     <Dialog
       open
+      // A click beside it loses nothing that was typed.
+      disablePointerDismissal={request.kind !== "stop"}
       onOpenChange={(open) => {
         if (!open && !busy) close();
       }}

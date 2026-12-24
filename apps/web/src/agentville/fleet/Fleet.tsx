@@ -62,6 +62,8 @@ export default function Fleet() {
       )}
       <Dialog
         open={!!view}
+        // A click beside a message loses nothing that was typed.
+        disablePointerDismissal={view === "one" || view === "many"}
         onOpenChange={(value) => {
           if (!value) open(undefined);
         }}
