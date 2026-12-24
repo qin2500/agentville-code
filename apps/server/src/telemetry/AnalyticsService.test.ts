@@ -53,6 +53,8 @@ interface Harness {
   readonly statuses?: ReadonlyArray<number>;
   /** The first send waits for this before the endpoint answers it. */
   readonly holdFirstSend?: Effect.Effect<void>;
+  /** Where the host sends events. */
+  readonly host?: string;
 }
 
 /** Runs `program` against the service and returns every batch it posted. */
@@ -60,7 +62,7 @@ const sentBy = <E>(
   program: (
     analytics: AnalyticsService.AnalyticsService["Service"],
   ) => Effect.Effect<void, E, never>,
-  { env = {}, policy, settings = {}, statuses = [204], holdFirstSend }: Harness = {},
+  { env = {}, policy, settings = {}, statuses = [204], holdFirstSend, host }: Harness = {},
 ) =>
   Effect.gen(function* () {
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
@@ -81,7 +83,7 @@ const sentBy = <E>(
               ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-" }),
               ConfigProvider.layer(
                 ConfigProvider.fromUnknown({
-                  T3CODE_TELEMETRY_HOST: "http://localhost",
+                  T3CODE_TELEMETRY_HOST: host ?? "http://localhost",
                   // A name its user chose; only the family may leave the machine.
                   WSL_DISTRO_NAME: "Acme-Client-Secret-Ubuntu",
                 }),
@@ -358,6 +360,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
           assert.equal(yield* explicit("full", "2026-03-01T00:00:00.000Z"), "off");
         }),
       { settings: { telemetryTierUpdatedAt: "2026-02-01T00:00:00.000Z" } },
+    ),
+  );
+
+  // Settings shows a level only for a host that has an address.
+  it.effect.each([
+    { host: "http://localhost", hasAddress: true },
+    { host: " ", hasAddress: undefined },
+  ])("says whether it has an address to send to ($host)", ({ host, hasAddress }) =>
+    sentBy(
+      (analytics) =>
+        Effect.map(analytics.status, (status) => assert.equal(status.hasAddress, hasAddress)),
+      { host },
     ),
   );
 

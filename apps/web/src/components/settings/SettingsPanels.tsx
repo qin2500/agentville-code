@@ -2,6 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
+import { telemetryHasAddressAtom } from "~/lib/telemetryFleet";
 import { TelemetrySettings } from "./TelemetrySettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
@@ -885,6 +886,7 @@ export function GeneralSettingsPanel() {
   const lastEnabledProjectGroupingMode = useRef<SidebarProjectGroupingMode>(
     readLastEnabledProjectGroupingMode(),
   );
+  const hasTelemetryAddress = useAtomValue(telemetryHasAddressAtom);
   const languageValue = SUPPORTED_LOCALES.includes(settings.language)
     ? settings.language
     : SYSTEM_LANGUAGE;
@@ -1325,9 +1327,11 @@ export function GeneralSettingsPanel() {
         />
       </SettingsSection>
 
-      <SettingsSection id="privacy" title={gt`Privacy & telemetry`}>
-        <TelemetrySettings />
-      </SettingsSection>
+      {hasTelemetryAddress ? (
+        <SettingsSection id="privacy" title={gt`Privacy & telemetry`}>
+          <TelemetrySettings />
+        </SettingsSection>
+      ) : null}
     </SettingsPageContainer>
   );
 }

@@ -205,6 +205,10 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
         );
 
         const packed = yield* handoff.pack({ cwd: sparseLaptop, handoffId: "sparse", outDir });
+        assert.equal(
+          yield* sh(sparseLaptop, ["log", "-1", "--format=%an, %cn: %s", packed.snapshot!]),
+          "Agentville Code, Agentville Code: Agentville Code handoff sparse",
+        );
         const worktree = path.join(root, "sparse-worktree");
         yield* handoff.apply({
           repoRoot: sparseBox,

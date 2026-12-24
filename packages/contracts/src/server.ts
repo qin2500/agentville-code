@@ -781,6 +781,8 @@ export const ServerTelemetryStatus = Schema.Struct({
    * Nothing leaves the host until then. Not a saved choice and not a lock.
    */
   paused: Schema.optionalKey(Schema.Boolean),
+  /** Agentville Code: true when usage events have an address to go to, which needs T3CODE_TELEMETRY_HOST. */
+  hasAddress: Schema.optionalKey(Schema.Boolean),
 });
 export type ServerTelemetryStatus = typeof ServerTelemetryStatus.Type;
 

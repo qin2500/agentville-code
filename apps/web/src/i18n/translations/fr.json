@@ -7054,7 +7054,7 @@
   "9d83a31eea8780ee": [["count", "plural", { "one": [["count"], " dossier"], "other": [["count"], " dossiers"] }]],
   "e91952ce5869d80c": "maintenant",
   "216ab7514aea1d61": "Commencer sans agent",
-  "60393792506c70f2": ["T3 Code n’envoie aucune donnée d’utilisation, sauf si vous l’activez dans les Réglages. Pour en savoir plus, consultez les", " ", { "t": "a", "i": 1, "c": "notes de confidentialité" }, "."],
+  "6c3401f888c7e647": ["T3 Code n’envoie aucune donnée d’utilisation, sauf si vous définissez une adresse pour cela. Pour en savoir plus, consultez les", " ", { "t": "a", "i": 1, "c": "notes de confidentialité" }, "."],
   "80ca81d7ac9ff5ad": ["Consultez les", " ", { "t": "a", "i": 1, "c": "notes de confidentialité" }, "."],
   "3ea437f214bc0c1d": "Retour",
   "f77d000c0710f066": "Activer",

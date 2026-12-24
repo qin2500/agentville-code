@@ -7569,7 +7569,7 @@
   "9d83a31eea8780ee": [["count", "plural", { "few": [["count"], " foldery"], "many": [["count"], " folderów"], "one": [["count"], " folder"], "other": [["count"], " folderów"] }]],
   "e91952ce5869d80c": "teraz",
   "216ab7514aea1d61": "Rozpocznij bez agenta",
-  "60393792506c70f2": ["T3 Code nie wysyła danych o użytkowaniu, chyba że włączysz to w Ustawieniach. Szczegóły zawierają", " ", { "t": "a", "i": 1, "c": "informacje o prywatności" }, "."],
+  "6c3401f888c7e647": ["T3 Code nie wysyła danych o użytkowaniu, chyba że ustawisz na nie adres. Szczegóły zawierają", " ", { "t": "a", "i": 1, "c": "informacje o prywatności" }, "."],
   "80ca81d7ac9ff5ad": ["Zobacz", " ", { "t": "a", "i": 1, "c": "informacje o prywatności" }, "."],
   "3ea437f214bc0c1d": "Wstecz",
   "f77d000c0710f066": "Włącz",
