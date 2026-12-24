@@ -2,7 +2,7 @@
  * Where a real server keeps its data: in this app's folder whatever is set for T3 Code, and never in
  * the account's own folder during a test run.
  */
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch -- starts the real server as a child process and talks to it over HTTP.
+// oxlint-disable effecttsgo/node-builtin-import -- starts the real server as a child process.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterAll, describe, expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -41,6 +41,7 @@ describe("the server's data folder", () => {
     const home = NodeFS.mkdtempSync(NodePath.join(root, "home-"));
     const t3 = NodePath.join(home, "t3");
     const port = await freePort();
+    const record = NodePath.join(home, folder, "userdata/server-runtime.json");
     let output = "";
     const server = NodeChildProcess.spawn(
       process.execPath,
@@ -67,16 +68,14 @@ describe("the server's data folder", () => {
         stream.on("data", (chunk: Buffer) => (output += chunk.toString()));
       }
       await vi.waitFor(
-        async () => {
+        () => {
           if (server.exitCode !== null) throw new Error(`The server exited:\n${output}`);
-          // Any answer will do: a checkout without a web build has no page to serve.
-          await fetch(`http://127.0.0.1:${port}/`);
+          // It comes only after the server answers.
+          if (!NodeFS.existsSync(record)) throw new Error(`No runtime record yet:\n${output}`);
         },
         { timeout: 60_000, interval: 250 },
       );
-      expect(NodeFS.existsSync(NodePath.join(home, folder, "userdata/server-runtime.json"))).toBe(
-        true,
-      );
+      expect(JSON.parse(NodeFS.readFileSync(record, "utf8"))).toMatchObject({ port });
       expect(NodeFS.existsSync(t3)).toBe(false);
       expect(output.split("T3CODE_HOME is set").length - 1).toBe(notices);
     } finally {
