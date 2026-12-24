@@ -17,9 +17,11 @@ import {
 } from "@t3tools/shared/agentvilleHumanActions";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import {
@@ -1402,26 +1404,111 @@ it.live("reports down and answers 503 when nothing listens, and never starts an 
   }),
 );
 
-it.live("names a program that has the port and never answers", () =>
+it.live(
+  "asks who has the port only for a signed-in page without an engine, and not every time",
+  () =>
+    Effect.gen(function* () {
+      let asked = 0;
+      const portHolders = {
+        find: () => Effect.sync(() => ({ name: "python3", pid: 40 + ++asked })),
+        isEngine: () => Effect.succeed(false),
+      };
+      const engine = yield* makeFixture({ portHolders });
+      const reader = yield* engine.issue([AuthOrchestrationReadScope]);
+      yield* engine.send("/api/agentville/_status", { token: reader.token });
+      expect(asked).toBe(0);
+
+      const other = yield* makeFixture({ engineText: "<html>not agentville</html>", portHolders });
+      const refused = yield* other.send("/api/agentville/_status");
+      expect(refused.status).toBe(403);
+      expect(refused.body).not.toContain("python3");
+      expect(asked).toBe(0);
+
+      const session = yield* other.issue([AuthOrchestrationReadScope]);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const status = yield* other.send("/api/agentville/_status", { token: session.token });
+        expect(JSON.parse(status.body).portHolder).toEqual({
+          port: Number(new URL(other.engine.origin).port),
+          name: "python3",
+          pid: 41,
+        });
+      }
+      expect(asked).toBe(1);
+    }),
+);
+
+it.live("leaves the name out when the system doesn't say who has the port", () =>
   Effect.gen(function* () {
-    const silent = yield* Effect.acquireRelease(
-      Effect.promise(
-        () =>
-          new Promise<NodeNet.Server>((resolve) => {
-            const server = NodeNet.createServer().listen(0, "127.0.0.1", () => resolve(server));
-          }),
-      ),
-      (server) => Effect.sync(() => server.close()),
+    const { engine, issue, send } = yield* makeFixture({
+      engineText: "<html>not agentville</html>",
+      portHolders: { find: () => Effect.succeed(null), isEngine: () => Effect.succeed(false) },
+    });
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    const status = yield* send("/api/agentville/_status", { token: session.token });
+    expect(JSON.parse(status.body).portHolder).toEqual({
+      port: Number(new URL(engine.origin).port),
+      name: null,
+      pid: null,
+    });
+  }),
+);
+
+it.live("never takes the engine itself for another program", () =>
+  Effect.gen(function* () {
+    const engineDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "agentville-lock-"));
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => NodeFS.rmSync(engineDir, { recursive: true, force: true })),
     );
-    const { port } = silent.address() as NodeNet.AddressInfo;
+    // Listens, and is too busy to answer the way an engine does.
+    const { engine, issue, send } = yield* makeFixture({ engineText: "{}", engineDir });
+    const port = Number(new URL(engine.origin).port);
+    const session = yield* issue([AuthOrchestrationReadScope]);
+    const status = send("/api/agentville/_status", { token: session.token });
+    NodeFS.writeFileSync(
+      NodePath.join(engineDir, "engine.lock"),
+      JSON.stringify({ pid: process.pid, owner: "agentville", port }),
+    );
+    expect(JSON.parse((yield* status).body)).toEqual({ engine: null, health: "refused" });
+    // The lock of an engine that is gone.
+    NodeFS.writeFileSync(
+      NodePath.join(engineDir, "engine.lock"),
+      JSON.stringify({ pid: process.pid + 1, owner: "agentville", port }),
+    );
+    expect(JSON.parse((yield* status).body).portHolder.pid).toBe(process.pid);
+  }),
+);
+
+it.live("names a program that has the port and never answers, without its command line", () =>
+  Effect.gen(function* () {
+    const program = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        NodeChildProcess.spawn(
+          process.execPath,
+          [
+            "-e",
+            "const s = require('node:net').createServer().listen(0, '127.0.0.1', () => console.log(s.address().port))",
+            "--api-key=not-for-the-page",
+          ],
+          { stdio: ["ignore", "pipe", "ignore"] },
+        ),
+      ),
+      (child) => Effect.sync(() => child.kill()),
+    );
+    const port = yield* Effect.promise(
+      () =>
+        new Promise<number>((resolve) =>
+          program.stdout.once("data", (data: Buffer) => resolve(Number(data.toString()))),
+        ),
+    );
     const { issue, send } = yield* makeFixture({ engineUrl: `http://127.0.0.1:${port}` });
     const session = yield* issue([AuthOrchestrationReadScope]);
     const status = yield* send("/api/agentville/_status", { token: session.token });
     expect(JSON.parse(status.body)).toEqual({
       engine: null,
       health: "down",
-      portHolder: { port, name: expect.any(String), pid: process.pid },
+      portHolder: { port, name: expect.any(String), pid: program.pid },
     });
+    expect(status.body).not.toContain("not-for-the-page");
   }),
 );
 

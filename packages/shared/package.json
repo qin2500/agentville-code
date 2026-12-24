@@ -142,6 +142,7 @@
     "./devHome": "./src/devHome.ts",
     "./agentvilleBrand": "./src/agentvilleBrand.ts",
     "./agentvilleCodeIdentity": "./src/agentvilleCodeIdentity.ts",
+    "./agentvilleEngineLock": "./src/agentvilleEngineLock.ts",
     "./agentvilleHumanActions": "./src/agentvilleHumanActions.ts",
     "./devProxy": "./src/devProxy.ts",
     "./usageMerge": "./src/usageMerge.ts",

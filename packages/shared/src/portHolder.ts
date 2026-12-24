@@ -6,22 +6,12 @@ export interface PortHolder {
 }
 
 /**
- * Goes through a shell for its limit: macOS lsof closes every descriptor up to it, and Node raises
- * it to the hard limit, which children inherit.
+ * By its full path and without a shell. `-F pc` asks for the process id and the program's name only:
+ * a command line can hold keys.
  */
-export const lsofPortHolderCommand = (port: number) => ({
-  command: "/bin/sh",
-  args: [
-    "-c",
-    'ulimit -n 256 2>/dev/null; exec lsof "$@"',
-    "lsof",
-    "-nP",
-    "-w",
-    `-iTCP:${port}`,
-    "-sTCP:LISTEN",
-    "-F",
-    "pc",
-  ],
+export const lsofPortHolderCommand = (platform: NodeJS.Platform, port: number) => ({
+  command: platform === "darwin" ? "/usr/sbin/lsof" : "/usr/bin/lsof",
+  args: ["-nP", "-w", `-iTCP:${port}`, "-sTCP:LISTEN", "-F", "pc"],
 });
 
 /** `lsof -F pc` prints a process as `p<pid>`, then `c<name>`. Null when it found none. */

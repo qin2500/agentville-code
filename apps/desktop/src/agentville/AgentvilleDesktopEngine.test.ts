@@ -134,7 +134,7 @@ function makeTestHarness(options: {
           pid: ChildProcessSpawner.ProcessId(99999),
           stdin: undefined as never,
           stdout:
-            command.command === "/bin/sh" && options.lsof
+            command.command.endsWith("/lsof") && options.lsof
               ? Stream.succeed(new TextEncoder().encode(options.lsof))
               : Stream.empty,
           stderr: stderr ? Stream.succeed(new TextEncoder().encode(stderr)) : Stream.empty,
@@ -338,8 +338,9 @@ describe("AgentvilleDesktopEngine", () => {
 
         yield* Effect.gen(function* () {
           const engine = yield* AgentvilleDesktopEngine.AgentvilleDesktopEngine;
-          // Only once is a restart in which the old engine hasn't let go yet.
+          // Twice, 15 seconds apart: the engine may still be starting.
           fake.setMode("locked");
+          assert.strictEqual(yield* engine.checkHealthTransition, "refused");
           assert.strictEqual(yield* engine.checkHealthTransition, "refused");
           fake.setMode("running");
           assert.strictEqual(yield* engine.checkHealthTransition, "ok");
@@ -350,19 +351,11 @@ describe("AgentvilleDesktopEngine", () => {
             "Another Agentville engine is already running (process 99). Quit that one. This engine then starts by itself.";
           const newer =
             "A newer version of Agentville wrote this data. Update Agentville Code, then restart its engine.";
-          for (const mode of [
-            "other-program",
-            "other-program",
-            "other-program",
-            "locked",
-            "locked",
-            "other-program",
-            "other-program",
-            "newer-data",
-            "newer-data",
-          ] as const) {
+          for (const mode of ["other-program", "locked", "other-program", "newer-data"] as const) {
             fake.setMode(mode);
-            assert.strictEqual(yield* engine.checkHealthTransition, "refused");
+            for (let probe = 0; probe < 4; probe++) {
+              assert.strictEqual(yield* engine.checkHealthTransition, "refused");
+            }
           }
           assert.deepStrictEqual(told(), [taken, locked, newer]);
           assert.deepStrictEqual(harness.dialogs[0]?.buttons, ["OK"]);
@@ -371,21 +364,50 @@ describe("AgentvilleDesktopEngine", () => {
           fake.setMode("running");
           yield* engine.checkHealthTransition;
           fake.setMode("locked");
-          yield* engine.checkHealthTransition;
-          yield* engine.checkHealthTransition;
+          for (let probe = 0; probe < 3; probe++) yield* engine.checkHealthTransition;
           assert.deepStrictEqual(told(), [taken, locked, newer, locked]);
 
           // A reason this app doesn't know: the engine's own words are not shown.
           fake.setMode("refused");
-          yield* engine.checkHealthTransition;
-          yield* engine.checkHealthTransition;
+          for (let probe = 0; probe < 3; probe++) yield* engine.checkHealthTransition;
           assert.strictEqual(harness.dialogs.length, 4);
         }).pipe(Effect.provide(harness.fullLayer));
         // It asked who has the port, and restarted or stopped nothing.
         assert.deepStrictEqual(
           harness.spawned.map(({ command }) => command),
-          ["/bin/sh"],
+          ["/usr/sbin/lsof"],
         );
+      }),
+    ),
+  );
+
+  it.effect("never takes its own engine for another program, however that answers", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fake = yield* Effect.acquireRelease(
+          Effect.promise(() => startFakeEngineServer()),
+          (server) => Effect.promise(() => server.close()),
+        );
+        const homeDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "av-desk-own-"));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => NodeFS.rmSync(homeDir, { recursive: true, force: true })),
+        );
+        const engineDir = NodePath.join(homeDir, ".config", "agentville");
+        NodeFS.mkdirSync(engineDir, { recursive: true });
+        NodeFS.writeFileSync(
+          NodePath.join(engineDir, "engine.lock"),
+          JSON.stringify({ pid: 812, port: Number(new URL(fake.baseUrl).port) }),
+        );
+        for (const lsof of ["p812\ncnode\nf5\n", ""]) {
+          const harness = makeTestHarness({ baseUrl: fake.baseUrl, homeDirectory: homeDir, lsof });
+          fake.setMode("other-program");
+          yield* Effect.gen(function* () {
+            const engine = yield* AgentvilleDesktopEngine.AgentvilleDesktopEngine;
+            for (let probe = 0; probe < 4; probe++) yield* engine.checkHealthTransition;
+          }).pipe(Effect.provide(harness.fullLayer));
+          assert.strictEqual(harness.spawned.length, 1);
+          assert.deepStrictEqual(harness.dialogs, []);
+        }
       }),
     ),
   );

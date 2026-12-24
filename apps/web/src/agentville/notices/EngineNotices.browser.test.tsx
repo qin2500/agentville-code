@@ -167,8 +167,11 @@ it("says why the engine doesn't run, comes back for another reason and goes when
     health: "refused",
     portHolder: { port: 5275, name: "python3", pid: 42 },
   };
-  await later(35);
   const taken = page.getByText("Another program has port 5275, which the Agentville engine needs.");
+  // Our own engine may still be starting.
+  await later(25);
+  expect(taken.elements()).toEqual([]);
+  await later(15);
   await expect.element(taken).toBeVisible();
   await expect
     .element(page.getByText("Quit python3 (process 42). The engine then starts by itself."))

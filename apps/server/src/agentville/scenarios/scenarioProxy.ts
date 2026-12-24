@@ -67,7 +67,13 @@ const proxyCall = Effect.fn("proxyCall")(function* (engineUrl: string) {
       Layer.provideMerge(
         AgentvilleEngine.layerWithBaseUrl(engineUrl).pipe(Layer.provide(FetchHttpClient.layer)),
       ),
-      Layer.provide(PortHolder.layer.pipe(Layer.provide(NodeServices.layer))),
+      // The scenarios' engine always runs, so nobody asks who has its port.
+      Layer.provide(
+        Layer.succeed(PortHolder.PortHolders, {
+          find: Effect.fn("PortHolders.find")(() => Effect.succeed(null)),
+          isEngine: Effect.fn("PortHolders.isEngine")(() => Effect.succeed(true)),
+        }),
+      ),
       Layer.provideMerge(layerAuth),
       Layer.provide(layerConfig),
       Layer.provideMerge(FetchHttpClient.layer),

@@ -12,6 +12,7 @@ import {
   type BridgeClientMessage,
 } from "@t3tools/agentville-contracts";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts";
+import { engineHome } from "@t3tools/shared/agentvilleEngineLock";
 import { DateTime, Effect, Exit, FileSystem, Layer, Path, Schema, Stream } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { WebSocket } from "undici";
@@ -163,14 +164,7 @@ function tokenPath() {
   const env = process.env;
   return (
     env.AGENTVILLE_ENGINE_BRIDGE_TOKEN ||
-    NodePath.join(
-      env.AGENTVILLE_DATA_DIR ||
-        NodePath.join(
-          env.XDG_CONFIG_HOME || NodePath.join(NodeOS.homedir(), ".config"),
-          "agentville",
-        ),
-      ENGINE_BRIDGE_TOKEN_FILE,
-    )
+    NodePath.join(engineHome(env, NodeOS.homedir(), NodePath.join), ENGINE_BRIDGE_TOKEN_FILE)
   );
 }
 

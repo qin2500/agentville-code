@@ -12,6 +12,8 @@ import type { MessageResolver } from "../../i18n/messages";
 import { villageClient, villageStore } from "../village/store";
 
 const ASK_AGAIN_MS = 5_000;
+/** An engine may take this long to start, so before that there is no reason to show. */
+const STARTING_MS = 30_000;
 
 export interface EngineProblem {
   /** Another cause has another id. */
@@ -88,9 +90,11 @@ export function engineProblem(
       };
 }
 
-/** Our server's status, asked every few seconds while something subscribes. */
+/** Our server's status once an engine had time to start, asked while something subscribes. */
 function createStatusStore() {
-  let status: EngineStatus | null = null;
+  let last: EngineStatus | null = null;
+  let shown: EngineStatus | null = null;
+  let failingSince: number | null = null;
   let asking: AbortController | undefined;
   const listeners = new Set<() => void>();
   async function ask({ signal }: AbortController) {
@@ -98,18 +102,24 @@ function createStatusStore() {
       if (document.visibilityState !== "hidden") {
         const next = await villageClient.get("_status", EngineStatus, { signal }).catch(() => null);
         if (signal.aborted) return;
-        const back = next?.health === "ok" && status?.health !== "ok";
-        status = next;
+        const ok = next?.health === "ok";
+        const back = ok && last?.health !== "ok";
+        last = next;
+        failingSince = ok ? null : (failingSince ?? Date.now());
         // By itself, the list may wait up to a minute before it looks again. Its answer ends what is
         // shown; without the reason, that would first say for a moment that nobody answers.
         if (back) villageStore.refresh();
-        else for (const listener of listeners) listener();
+        else {
+          const waited = failingSince !== null && Date.now() - failingSince >= STARTING_MS;
+          shown = waited ? next : null;
+          for (const listener of listeners) listener();
+        }
       }
       await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
     }
   }
   return {
-    getState: () => status,
+    getState: () => shown,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       if (!asking) void ask((asking = new AbortController()));
@@ -118,7 +128,7 @@ function createStatusStore() {
         if (listeners.size > 0) return;
         asking?.abort();
         asking = undefined;
-        status = null;
+        last = shown = failingSince = null;
       };
     },
   };

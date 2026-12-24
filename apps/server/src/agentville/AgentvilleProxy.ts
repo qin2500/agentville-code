@@ -596,28 +596,37 @@ const makeProxyHandler = (
   });
 };
 
+/** Pages ask for the status every few seconds; the system is asked less often. */
+const PORT_HOLDER_TTL = "30 seconds";
+
 /** An engine can't say that its port is taken, because it would say so on that port. */
-const withPortHolder = Effect.fnUntraced(function* (status: EngineStatus, baseUrl: string) {
+const makeWithPortHolder = Effect.fnUntraced(function* (baseUrl: string) {
   const port = Number(new URL(baseUrl).port || 80);
-  const holder = yield* (yield* PortHolder.PortHolders).find(port);
-  if (holder === null && status.health === "down") return status;
-  return {
-    ...status,
-    portHolder: { port, name: holder?.name ?? null, pid: holder?.pid ?? null },
-  } satisfies EngineStatus;
+  const { find, isEngine } = yield* PortHolder.PortHolders;
+  const findRarely = yield* Effect.cachedWithTTL(find(port), PORT_HOLDER_TTL);
+  return Effect.fnUntraced(function* (status: EngineStatus) {
+    if (status.engine !== null || status.health === "ok") return status;
+    const holder = yield* findRarely;
+    if (holder === null && status.health === "down") return status;
+    // Our own engine, starting or too busy to answer, is not another program.
+    if (yield* isEngine(port, holder)) return status;
+    return {
+      ...status,
+      portHolder: { port, name: holder?.name ?? null, pid: holder?.pid ?? null },
+    } satisfies EngineStatus;
+  });
 });
 
-const statusHandler = Effect.gen(function* () {
+const statusHandler = Effect.fn("agentville.status")(function* (
+  withPortHolder: (status: EngineStatus) => Effect.Effect<EngineStatus>,
+) {
   const request = yield* HttpServerRequest.HttpServerRequest;
   if (!isLocalClientRequest(request)) return refuseRemote();
   const session = yield* authenticateLocal(AuthOrchestrationReadScope);
   if (Option.isNone(session)) return refuseRemote();
   const engine = yield* AgentvilleEngine.AgentvilleEngine;
-  const status = yield* engine.status;
-  return HttpServerResponse.jsonUnsafe(
-    status.engine === null ? yield* withPortHolder(status, engine.baseUrl) : status,
-    { headers: { "cache-control": "no-store" } },
-  );
+  const status = yield* withPortHolder(yield* engine.status);
+  return HttpServerResponse.jsonUnsafe(status, { headers: { "cache-control": "no-store" } });
 });
 
 const artifactHandler = Effect.gen(function* () {
@@ -653,13 +662,9 @@ export const routesLayer = Layer.unwrap(
     const engine = yield* AgentvilleEngine.AgentvilleEngine;
     const { desktopHumanSecretHash } = yield* ServerConfig.ServerConfig;
     const withEngine = Effect.provideService(AgentvilleEngine.AgentvilleEngine, engine);
-    const portHolders = yield* PortHolder.PortHolders;
+    const withPortHolder = yield* makeWithPortHolder(engine.baseUrl);
     return Layer.mergeAll(
-      HttpRouter.add(
-        "GET",
-        AGENTVILLE_STATUS_PATH,
-        withEngine(statusHandler).pipe(Effect.provideService(PortHolder.PortHolders, portHolders)),
-      ),
+      HttpRouter.add("GET", AGENTVILLE_STATUS_PATH, withEngine(statusHandler(withPortHolder))),
       HttpRouter.add(
         "*",
         `${AGENTVILLE_ROUTE_PREFIX}/*`,

@@ -2,6 +2,7 @@
  * Attach-only desktop Agentville engine service (parity I1, I2, I4, I7).
  * Never spawns or supervises the engine; restarts ask launchd (`launchctl kickstart -k`).
  */
+import { engineHasPort, engineLockFile } from "@t3tools/shared/agentvilleEngineLock";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { lsofPortHolderCommand, parseLsofPortHolder } from "@t3tools/shared/portHolder";
 import * as Context from "effect/Context";
@@ -98,6 +99,8 @@ const PROBE_TIMEOUT = Duration.seconds(2);
 const HEALTH_POLL_INTERVAL = Duration.seconds(15);
 const RESTART_COMMAND_TIMEOUT = Duration.seconds(10);
 const DOWNS_BEFORE_PROMPT = 2;
+/** Half a minute: an engine may take that long to start. */
+const REFUSALS_BEFORE_PROMPT = 3;
 const PORT_HOLDER_TIMEOUT = Duration.seconds(5);
 
 const { logInfo, logWarning } = makeComponentLogger("agentville-desktop-engine");
@@ -105,14 +108,16 @@ const { logInfo, logWarning } = makeComponentLogger("agentville-desktop-engine")
 interface HealthTrackerState {
   readonly consecutiveDowns: number;
   readonly promptedForOutage: boolean;
-  /** The reason the last probe gave, and the ones already told since the engine last ran. */
+  /** The reason of the last probes, how many gave it, and the ones told since the engine ran. */
   readonly refusal: string | null;
+  readonly consecutiveRefusals: number;
   readonly told: ReadonlyArray<string>;
 }
 const NOTHING_WRONG: HealthTrackerState = {
   consecutiveDowns: 0,
   promptedForOutage: false,
   refusal: null,
+  consecutiveRefusals: 0,
   told: [],
 };
 
@@ -131,6 +136,7 @@ const make = Effect.gen(function* () {
   const baseUrl = resolveAgentvilleEngineBaseUrl(env);
   const launchdLabel = resolveLaunchdLabel(env);
   const headless = isHeadlessTestEnv(env);
+  const lockFile = engineLockFile(env, environment.homeDirectory, environment.path.join);
   const trackerRef = yield* Ref.make(NOTHING_WRONG);
   const probe: Effect.Effect<DesktopEngineProbeResult> = Effect.gen(function* () {
     const response = yield* httpClient.execute(
@@ -332,13 +338,13 @@ const make = Effect.gen(function* () {
     return "restarted";
   });
 
-  /** Null also on Windows, and when the system doesn't tell this user. */
+  /** Null also on Windows, and when the system doesn't tell this user. It asks once per dialog. */
   const findPortHolder = (port: number) =>
     environment.platform === "win32"
       ? Effect.succeed(null)
       : Effect.scoped(
           Effect.gen(function* () {
-            const { command, args } = lsofPortHolderCommand(port);
+            const { command, args } = lsofPortHolderCommand(environment.platform, port);
             const handle = yield* spawner.spawn(
               ChildProcess.make(command, args, {
                 stdin: "ignore",
@@ -353,7 +359,10 @@ const make = Effect.gen(function* () {
           Effect.orElseSucceed(() => null),
         );
 
-  /** The same words as in the village and the list (apps/web notices/engineProblem.ts). */
+  /**
+   * The same words as in the village and the list (apps/web notices/engineProblem.ts). Null when our
+   * own engine has the port after all.
+   */
   const explainRefusal = Effect.fnUntraced(function* (refusal: DesktopEngineRefusal) {
     if (refusal.reason === "newer-data") {
       return {
@@ -374,6 +383,10 @@ const make = Effect.gen(function* () {
     }
     const port = new URL(baseUrl).port || "80";
     const holder = yield* findPortHolder(Number(port));
+    const isEngine = yield* engineHasPort(lockFile, Number(port), holder?.pid ?? null).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+    );
+    if (isEngine) return null;
     const program =
       holder &&
       (holder.name
@@ -391,11 +404,13 @@ const make = Effect.gen(function* () {
     refusal: DesktopEngineRefusal,
   ) {
     if (headless || (yield* Ref.get(desktopState.quitting))) return;
+    const explanation = yield* explainRefusal(refusal);
+    if (!explanation) return;
     yield* electronDialog
       .showMessageBox({
         type: "warning",
         title: m(msg("Agentville Engine Not Running")),
-        ...(yield* explainRefusal(refusal)),
+        ...explanation,
         buttons: [m(msg("OK"))],
       })
       .pipe(Effect.ignore);
@@ -403,16 +418,20 @@ const make = Effect.gen(function* () {
 
   const checkHealthTransition: Effect.Effect<DesktopEngineHealth> = Effect.gen(function* () {
     const { health, refusal } = yield* probe;
-    // One missed probe is a launchd restart or a slow reply, so wait for a second one. The same goes
-    // for a reason: an engine that starts while the old one stops is refused for a moment.
+    // One missed probe is a launchd restart or a slow reply, so wait for a second one. A reason
+    // waits longer: an engine that starts while the old one stops is refused for a moment.
     const shouldPrompt = yield* Ref.modify(trackerRef, (current): [boolean, HealthTrackerState] => {
       if (health === "ok") return [false, NOTHING_WRONG];
       if (health === "refused") {
         const reason = refusal?.reason ?? null;
+        const consecutiveRefusals =
+          reason === current.refusal ? current.consecutiveRefusals + 1 : 1;
         const prompt =
-          reason !== null && reason === current.refusal && !current.told.includes(reason);
+          reason !== null &&
+          consecutiveRefusals >= REFUSALS_BEFORE_PROMPT &&
+          !current.told.includes(reason);
         const told = prompt ? [...current.told, reason] : current.told;
-        return [prompt, { ...NOTHING_WRONG, refusal: reason, told }];
+        return [prompt, { ...NOTHING_WRONG, refusal: reason, consecutiveRefusals, told }];
       }
       const consecutiveDowns = current.consecutiveDowns + 1;
       const prompt = consecutiveDowns >= DOWNS_BEFORE_PROMPT && !current.promptedForOutage;
@@ -422,6 +441,7 @@ const make = Effect.gen(function* () {
           consecutiveDowns,
           promptedForOutage: current.promptedForOutage || prompt,
           refusal: null,
+          consecutiveRefusals: 0,
           told: current.told,
         },
       ];

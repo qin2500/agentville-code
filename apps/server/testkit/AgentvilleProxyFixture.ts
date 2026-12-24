@@ -13,6 +13,7 @@ import {
   AuthTerminalReadScope,
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -58,6 +59,9 @@ export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
   options: {
     readonly humanSecret?: string;
     readonly config?: Partial<ServerConfig.ServerConfig["Service"]>;
+    /** Asks the system by default, with the engine's lock in `engineDir`. */
+    readonly portHolders?: PortHolder.PortHolders["Service"];
+    readonly engineDir?: string;
   } = {},
 ) {
   const services = yield* Layer.build(
@@ -75,7 +79,20 @@ export const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (
       Layer.provideMerge(
         AgentvilleEngine.layerWithBaseUrl(engineUrl).pipe(Layer.provide(FetchHttpClient.layer)),
       ),
-      Layer.provide(PortHolder.layer.pipe(Layer.provide(NodeServices.layer))),
+      Layer.provide(
+        options.portHolders
+          ? Layer.succeed(PortHolder.PortHolders, options.portHolders)
+          : PortHolder.layer.pipe(
+              Layer.provide(NodeServices.layer),
+              // Never the engine folder of the person who runs the tests.
+              Layer.provide(
+                Layer.succeed(HostProcess.Environment, {
+                  ...process.env,
+                  AGENTVILLE_DATA_DIR: options.engineDir ?? "/no-engine-here",
+                }),
+              ),
+            ),
+      ),
       Layer.provideMerge(layerAuth),
       Layer.provide(
         Layer.effect(
