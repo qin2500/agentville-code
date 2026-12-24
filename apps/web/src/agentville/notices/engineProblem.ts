@@ -98,10 +98,12 @@ function createStatusStore() {
       if (document.visibilityState !== "hidden") {
         const next = await villageClient.get("_status", EngineStatus, { signal }).catch(() => null);
         if (signal.aborted) return;
-        // By itself, the list may wait up to a minute before it looks again.
-        if (next?.health === "ok" && status && status.health !== "ok") villageStore.refresh();
+        const back = next?.health === "ok" && status?.health !== "ok";
         status = next;
-        for (const listener of listeners) listener();
+        // By itself, the list may wait up to a minute before it looks again. Its answer ends what is
+        // shown; without the reason, that would first say for a moment that nobody answers.
+        if (back) villageStore.refresh();
+        else for (const listener of listeners) listener();
       }
       await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
     }

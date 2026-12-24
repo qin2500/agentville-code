@@ -180,11 +180,18 @@ it("says why the engine doesn't run, comes back for another reason and goes when
   await later(6);
   const newer = page.getByText("A newer version of Agentville wrote this data.");
   await expect.element(newer).toBeVisible();
+  const seen = new Set<string>();
+  const watch = new MutationObserver(() => seen.add(document.body.textContent ?? ""));
+  watch.observe(document.body, { childList: true, characterData: true, subtree: true });
   state.down = false;
   state.status = { engine: null, health: "ok" };
   // Far less than the minute that the list would wait after so many failures.
   await later(6);
   await expect.element(newer).not.toBeInTheDocument();
+  watch.disconnect();
+  expect([...seen].filter((text) => text.includes("Can't reach the Agentville engine"))).toEqual(
+    [],
+  );
 });
 
 it("an engine that waits says so before its first answer, another program on its port doesn't", async () => {

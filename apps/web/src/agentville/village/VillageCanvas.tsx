@@ -7,8 +7,8 @@ import { icon } from "../../../../../packages/agentville-engine/upstream/web/src
 import { observeResize } from "../../lib/observeResize";
 import { DockSheet } from "../dock/DockSheet";
 import { activateAgent, switchOpenTerminal } from "../menu/activate";
-import { openedAgent } from "../panel/useAgentHash";
 import { useEngineProblem } from "../notices/engineProblem";
+import { openedAgent } from "../panel/useAgentHash";
 import { OPEN_DIALOG, OWNS_KEYS } from "../panel/usePanelKeys";
 import { onAgentHash, readAgentHash, selectAgent } from "../address";
 import { openAgentMenu } from "../menu/events";

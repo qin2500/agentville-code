@@ -3,6 +3,7 @@
  * engine trusts its own Origin and `X-Agentville-UI: 1`, so this checks Origin itself, forwards
  * only content headers, and adds the UI header only on routes that opt in.
  */
+import type { EngineStatus } from "@t3tools/agentville-contracts";
 import {
   AuthPreviewOperateScope,
   AuthOrchestrationOperateScope,
@@ -13,7 +14,6 @@ import {
   AuthTerminalReadScope,
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
-import type { EngineStatus } from "@t3tools/agentville-contracts";
 import type { ServerAuthSessionMethod } from "@t3tools/contracts";
 import { AGENTVILLE_API_PREFIX } from "@t3tools/shared/agentvilleHumanActions";
 import * as Mac from "effect/crypto/Mac";
