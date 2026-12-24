@@ -380,7 +380,9 @@ test("[parity:H4] finding D24: moving between pages keeps the card and its time,
   await page.getByRole("button", { name: "Village", exact: true }).click();
   await expect(page).toHaveURL(/\/village/);
   await expect(card(page)).toHaveCount(1);
-  expect(await left()).toBeLessThan(before);
+  // Not started again, and still running: the moves alone can take less than a second.
+  expect(await left()).toBeLessThanOrEqual(before);
+  await expect.poll(left).toBeLessThan(before);
   await card(page).getByRole("button", { name: "Hold" }).click();
   await expect(card(page)).toContainText("Held: waits for you");
   await expect.poll(async () => (await outbox(engine))[0]?.held).toBe(true);
