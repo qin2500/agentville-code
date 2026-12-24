@@ -284,6 +284,32 @@ describe("server ownership", () => {
     }).pipe(Effect.provide(layerOwnership)),
   );
 
+  // Until the new server publishes its own, the old one would name a dead server's PID under a lock
+  // that is held, and another process can have that PID by now.
+  it.effect("removes the record of a crashed server when it takes the lock", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-owner-crashed-" });
+      const statePath = path.join(root, "server-runtime.json");
+      const state = yield* makeState;
+      for (const left of [{ ownerId: "crashed" }, { app: undefined, pid: 0 }]) {
+        yield* ServerRuntimeState.persistServerRuntimeState({
+          path: statePath,
+          state: { ...state, ...left },
+        });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const owner = yield* ServerOwnership.acquireServerOwnership(statePath);
+            assert.isFalse(yield* fs.exists(statePath));
+            yield* owner.publish(state);
+            assert.isTrue(yield* fs.exists(statePath));
+          }),
+        );
+      }
+    }).pipe(Effect.provide(layerOwnership)),
+  );
+
   describe("beside an installed boot service", () => {
     it.effect.each([3, SERVICE_LAUNCHER_PROTOCOL] as const)(
       "reserves the home between children during a protocol %i update",

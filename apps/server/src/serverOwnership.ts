@@ -419,6 +419,8 @@ export const acquireServerOwnership = Effect.fn("acquireServerOwnership")(functi
   }
   // Recheck under the lock. A launcher can mark an update pending while we wait for its child.
   yield* Effect.forEach(services, checkBootService, { discard: true });
+  // A crashed server's record, whose PID another process can have by now, is not this server's.
+  yield* clearPersistedServerRuntimeState(statePath);
 
   yield* Effect.gen(function* () {
     let lost = lock.replacedDuringAcquire;
