@@ -906,8 +906,9 @@ it.live("lets the app's own pages use every method across origins, and no other 
       ["GET", "/api/agentville/agents"],
       ["POST", "/api/agentville/term/a1"],
       ["PUT", "/api/agentville/world-plan"],
-      ["PATCH", "/api/agentville/overrides/codex%3Aa1"],
-      ["DELETE", "/api/agentville/term/a1"],
+      // A thread's id is free text, so it can hold either kind of slash.
+      ["PATCH", "/api/agentville/overrides/t3%3Alocal%3Aa%2Fb"],
+      ["DELETE", "/api/agentville/term/t3%3Alocal%3Aa%5Cb"],
     ] as const;
     for (const { mode, config, pages, others } of CORS_MODES) {
       const { engine, issue, send } = yield* makeFixture({ config });
@@ -969,7 +970,7 @@ it.live("keeps person-only decisions from the desktop page's own token", () =>
   }),
 );
 
-it.live("answers for the engine only on its plain paths, and as before everywhere else", () =>
+it.live("answers for the engine on every path below its prefix, and as before elsewhere", () =>
   Effect.gen(function* () {
     const [origin] = DESKTOP_RENDERER_ORIGINS;
     const shared = {
@@ -988,11 +989,24 @@ it.live("answers for the engine only on its plain paths, and as before everywher
         "/api/agentville/agents",
         "/api/agentville?next=1",
         "/api/agentville/agents?next=//x%2F..%2Fy",
+        "/api/agentville//agents",
+        "/api/agentville/..\\environment",
+        "/api/agentville/a%2Fb",
+        "/api/agentville/a%5cb",
+        "/api/agentville/..",
+        "/api/agentville/.",
+        "/api/agentville/../environment",
+        "/api/agentville/./agents",
+        "/api/agentville/%2e%2E/environment",
+        "/api/agentville/.%2e/environment",
+        "/api/agentville/..%2Fenvironment",
       ]) {
         expect(yield* answer(path), `${path}, ${mode}`).toEqual({
           ...ENGINE_PREFLIGHT,
           "access-control-allow-origin": origin,
         });
+        // The proxy says why it refuses. A path that goes elsewhere gets the router's empty 404.
+        expect((yield* send(path)).body, path).not.toBe("");
       }
       for (const path of [
         "/api/agentvilleX",
@@ -1005,18 +1019,7 @@ it.live("answers for the engine only on its plain paths, and as before everywher
         "/api/Agentville/agents",
         "//api/agentville/agents",
         "/api//agentville/agents",
-        "/api/agentville//agents",
         "/api/agentville\\agents",
-        "/api/agentville/..\\environment",
-        "/api/agentville/a%2Fb",
-        "/api/agentville/a%5cb",
-        "/api/agentville/..",
-        "/api/agentville/.",
-        "/api/agentville/../environment",
-        "/api/agentville/./agents",
-        "/api/agentville/%2e%2E/environment",
-        "/api/agentville/.%2e/environment",
-        "/api/agentville/..%2Fenvironment",
         "/api/x/../agentville/agents",
         "/api/environment?next=/api/agentville/agents",
         "/artifact-view/a/index.html",

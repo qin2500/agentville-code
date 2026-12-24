@@ -16,9 +16,6 @@ export const agentvilleApiCors = (devOrigins: ReadonlyArray<string>) =>
     maxAge: 600,
   });
 
-/** The router also accepts other letter case, doubled slashes and escapes; this does not. */
+/** Of the path as sent: the router never resolves dots, so all of these reach the proxy. */
 export const isAgentvilleApiPath = (path: string | undefined) =>
-  path !== undefined &&
-  (path === AGENTVILLE_API_PREFIX || path.startsWith(`${AGENTVILLE_API_PREFIX}/`)) &&
-  !/\/\/|%2f|%5c/i.test(path) &&
-  new URL(path, "http://localhost").pathname === path;
+  path === AGENTVILLE_API_PREFIX || path?.startsWith(`${AGENTVILLE_API_PREFIX}/`) === true;
