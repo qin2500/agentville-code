@@ -14,26 +14,22 @@ const sent = (fetch: ReturnType<typeof fakeFetch>) => {
 };
 
 describe("createEngineClient", () => {
-  it("joins the base URL and path, and never marks a get", async () => {
+  it("joins the base URL and path", async () => {
     const fetch = fakeFetch();
     const client = createEngineClient({ baseUrl: "/api/agentville/", fetch });
     await expect(client.get("/agents", Ok)).resolves.toEqual({ ok: true });
     expect(sent(fetch).url).toBe("/api/agentville/agents");
     expect(sent(fetch).init.method).toBe("GET");
-    expect(sent(fetch).headers.has("X-Agentville-UI")).toBe(false);
   });
 
-  it("marks a post only when the caller passes operate", async () => {
-    for (const operate of [undefined, false, true]) {
-      const fetch = fakeFetch();
-      const client = createEngineClient({ baseUrl: "http://127.0.0.1:1/api", fetch });
-      await client.post("notify/clear", { id: "a" }, Ok, operate === undefined ? {} : { operate });
-      const { init, headers } = sent(fetch);
-      expect(init.method).toBe("POST");
-      expect(init.body).toBe('{"id":"a"}');
-      expect(headers.get("Content-Type")).toBe("application/json");
-      expect(headers.get("X-Agentville-UI")).toBe(operate ? "1" : null);
-    }
+  it("posts JSON", async () => {
+    const fetch = fakeFetch();
+    const client = createEngineClient({ baseUrl: "http://127.0.0.1:1/api", fetch });
+    await client.post("notify/clear", { id: "a" }, Ok);
+    const { init, headers } = sent(fetch);
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe('{"id":"a"}');
+    expect(headers.get("Content-Type")).toBe("application/json");
   });
 
   it("reports the status and the engine's message", async () => {

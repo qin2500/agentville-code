@@ -1,4 +1,7 @@
-import { AGENTVILLE_API_PREFIX } from "@t3tools/shared/agentvilleHumanActions";
+import {
+  AGENTVILLE_API_PREFIX,
+  AGENTVILLE_PAGE_HEADERS,
+} from "@t3tools/shared/agentvilleHumanActions";
 import { HttpMiddleware } from "effect/http";
 
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
@@ -12,7 +15,7 @@ export const agentvilleApiCors = (devOrigins: ReadonlyArray<string>) =>
   HttpMiddleware.cors({
     allowedOrigins: [...DESKTOP_RENDERER_ORIGINS, ...devOrigins],
     allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allowedHeaders: ["authorization", "content-type"],
+    allowedHeaders: AGENTVILLE_PAGE_HEADERS,
     maxAge: 600,
   });
 
