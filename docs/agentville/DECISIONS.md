@@ -170,6 +170,9 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
 - It never moves under the pointer, while a key is held down on it or while somebody types in it. A
   move leaves the focus alone, and its buttons count as new, so the half second below applies.
 - Show opens all of it, whatever that covers, until a dialog opens or closes.
+- The settings page is a dialog too, although it doesn't look like one, so the card folds there as
+  well: Hold at once, everything else after Show. One rule for every dialog is easier to understand
+  than an exception.
 
 ## A click only counts on the button it was meant for (2026-12-24)
 
