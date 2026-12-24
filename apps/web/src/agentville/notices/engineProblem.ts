@@ -108,7 +108,7 @@ function createStatusStore() {
         last = next;
         failingSince = ok ? null : (failingSince ?? outageBefore().since ?? Date.now());
         noteOutage({ since: failingSince });
-        // By itself, the list may wait up to a minute before it looks again. Its answer ends what is
+        // By itself, the list may wait 5 s before it looks again. Its answer ends what is
         // shown; without the reason, that would first say for a moment that nobody answers.
         if (back) villageStore.refresh();
         else {

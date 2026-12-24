@@ -21,7 +21,7 @@ import { useEngineProblem } from "./engineProblem";
 import { endOutage, noteOutage, outageBefore } from "./outage";
 
 /** Failed polls in a row, about half a minute: an engine that restarts is back before that. */
-const DOWN_AFTER = 4;
+const DOWN_AFTER = 7;
 
 interface Notice {
   /** A change of what is wrong changes the id, so a notice that was closed comes back for it. */

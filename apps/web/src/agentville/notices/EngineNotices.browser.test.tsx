@@ -127,7 +127,6 @@ it("says why the engine doesn't run, comes back for another reason and goes when
   const watch = new MutationObserver(() => seen.add(document.body.textContent ?? ""));
   watch.observe(document.body, { childList: true, characterData: true, subtree: true });
   state.recover();
-  // Far less than the minute that the list would wait after so many failures.
   await later(6);
   await expect.element(newer).not.toBeInTheDocument();
   watch.disconnect();
