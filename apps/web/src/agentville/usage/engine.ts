@@ -15,7 +15,13 @@ export async function updateAccount(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(change),
   });
-  if (!result.ok) throw new Error("Could not update this account (" + result.status + ")");
+  if (result.ok) return;
+  const body = (await result.json().catch(() => null)) as { readonly error?: unknown } | null;
+  throw new Error(
+    typeof body?.error === "string"
+      ? body.error
+      : "Could not update this account (" + result.status + ")",
+  );
 }
 
 export function useReading<A>(

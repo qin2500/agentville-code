@@ -143,15 +143,17 @@ async function stop(child: NodeChildProcess.ChildProcess) {
 
 const base = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: home, TMPDIR: NodeOS.tmpdir() };
 
-/** Starts the app with its own data folders, in this folder's `name`. */
-async function launch(name: string, settings: object) {
+/** Starts the app with its own data folders, in this folder's `name`, or again without `settings`. */
+async function launch(name: string, settings?: object) {
   const t3Home = NodePath.join(home, name, "t3");
   NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
   // An install that already ran, so the app does not add its command to a folder on PATH.
-  NodeFS.writeFileSync(
-    NodePath.join(t3Home, "userdata/desktop-settings.json"),
-    `${JSON.stringify(settings)}\n`,
-  );
+  if (settings) {
+    NodeFS.writeFileSync(
+      NodePath.join(t3Home, "userdata/desktop-settings.json"),
+      `${JSON.stringify(settings)}\n`,
+    );
+  }
   const app = start(
     executable!,
     [
@@ -460,17 +462,25 @@ try {
         .catch(() => "")) === "undefinedundefined" || undefined,
   );
 
-  // The page's own button, through the web client.
-  await village.evaluate(`[...document.querySelectorAll("button")]
-    .find((button) => button.textContent.trim() === "New agent").click()`);
-  await until("the picked folder", () =>
-    village.evaluate(`(() => {
-      const browse = [...document.querySelectorAll("button")]
-        .find((button) => button.textContent.trim() === "Browse…");
-      if (browse && !window.browsed) { window.browsed = true; browse.click(); }
-      return [...document.querySelectorAll("input")]
-        .some((input) => input.value === ${JSON.stringify(home)});
-    })()`),
+  /** Uses the page's own button, through the web client, until the page has `shown` the answer. */
+  const browse = (what: string, shown: string, page = village) =>
+    until(what, () =>
+      page
+        .evaluate(`(() => {
+          for (const name of ["New agent", "Browse…"]) {
+            const button = [...document.querySelectorAll("button")]
+              .find((button) => button.textContent.trim() === name);
+            if (!button || button.dataset.clicked) continue;
+            button.dataset.clicked = "yes";
+            button.click();
+          }
+          return ${shown} || undefined;
+        })()`)
+        .catch(() => undefined),
+    );
+  await browse(
+    "the picked folder",
+    `[...document.querySelectorAll("input")].some((input) => input.value === ${JSON.stringify(home)})`,
   );
 
   // The pointer over a waiting message stops its countdown until it leaves.
@@ -525,6 +535,7 @@ try {
   const custom = NodePath.join(home, "custom-frontend");
   NodeFS.mkdirSync(custom);
   NodeFS.writeFileSync(NodePath.join(custom, "index.html"), "<title>custom</title><p>custom</p>");
+  NodeFS.writeFileSync(NodePath.join(custom, "worker.js"), "");
   const second = await launch("second", { customFrontend: { directory: custom } });
   const page = await attach(await second.target("page", "agentville-code://app/"));
   const title = () => page.evaluate("document.title").catch(() => undefined);
@@ -532,8 +543,47 @@ try {
   const decide = `${bridge}({ method: "POST", path: "/gateway/outbox/decide", body: "{}" })`;
   const decided = () => relayed.filter((item) => item.path === "/gateway/outbox/decide").length;
   const before = decided();
-  const ownPageOnly = /Only Agentville Code's own page may do this/;
-  NodeAssert.match((await settled(decide, page)).error, ownPageOnly);
+  const refused = (
+    { value }: { readonly value?: { status: number; body: string } },
+    how: RegExp,
+  ) => {
+    NodeAssert.equal(value?.status, 403, JSON.stringify(value));
+    NodeAssert.match(JSON.parse(value.body).error, how);
+    NodeAssert.equal(decided(), before, "nothing reached the engine");
+  };
+  refused(await settled(decide, page), /Restore the bundled frontend, then restart the app/);
+
+  // A service worker would stay for the app's own page, even after a restart.
+  NodeAssert.equal(
+    await page.evaluate(`(async () => navigator.serviceWorker.register("/worker.js"))()
+      .then(() => "registered", () => "refused")`),
+    "refused",
+  );
+
+  // Its pop-out cannot become the app's page, but it stays until the next page has arrived, and
+  // plants a script there.
+  const planted = `window.planted = ${decide}
+    .then((value) => ({ value }), (error) => ({ error: String(error) }))`;
+  const plant = `const custom = opener.document;
+    const timer = setInterval(() => {
+      if (opener.document === custom || !opener.desktopBridge) return;
+      const script = opener.document.createElement("script");
+      script.textContent = ${JSON.stringify(planted)};
+      opener.document.documentElement.append(script);
+      clearInterval(timer);
+    });`;
+  const popoutUrl = await page.evaluate(`(async () => {
+    await window.desktopBridge.allowThreadPopout("popout");
+    const popout = window.open("about:blank", "popout", "popup");
+    popout.location.href = location.href;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const script = popout.document.createElement("script");
+    script.textContent = ${JSON.stringify(plant)};
+    popout.document.head.append(script);
+    return popout.location.href;
+  })()`);
+  NodeAssert.equal(popoutUrl, "about:blank");
+
   await page.evaluate(`window.stay = (event) => event.preventDefault();
     window.addEventListener("beforeunload", window.stay);
     void window.desktopBridge.restoreBundledFrontend()`);
@@ -544,14 +594,31 @@ try {
   });
   await NodeTimersPromises.setTimeout(1_000);
   NodeAssert.equal(await title(), "custom", "the custom page is still there");
-  NodeAssert.match((await settled(decide, page)).error, ownPageOnly);
-  NodeAssert.equal(decided(), before);
+  refused(await settled(decide, page), /Restart the app to use this/);
+
+  // The app's own page is back in that window, with the pop-out's script in it.
   await page
     .evaluate(`window.removeEventListener("beforeunload", window.stay); location.reload()`)
     .catch(() => undefined);
+  const answer = await until("the pop-out's script", () =>
+    page.evaluate("window.planted").catch(() => undefined),
+  );
+  refused(answer, /Restart the app to use this/);
+  refused(await settled(decide, page), /Restart the app to use this/);
+  await page.evaluate(`location.hash = "#/village"`);
+  await browse(
+    "the page to say what to do",
+    `document.body.textContent.includes("Restart the app to use this")`,
+    page,
+  );
+  NodeAssert.equal(relayed.filter((item) => item.path === "/pick-folder").length, 2);
+
+  // And a restart does what the page says.
+  await stop(second.app.child);
+  const again = await launch("second");
+  const own = await attach(await again.target("page", "agentville-code://app/"));
   await until("the app's own page to decide", async () => {
-    if ((await title()) === "custom") return undefined;
-    const answer = await settled(decide, page).catch(() => undefined);
+    const answer = await settled(decide, own).catch(() => undefined);
     return answer?.value?.status === undefined ? undefined : true;
   });
   // On a busy machine the answer can come after the deadline, and the loop asks again.

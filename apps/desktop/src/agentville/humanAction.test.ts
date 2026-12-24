@@ -27,38 +27,64 @@ const frame = (url: string, parent: unknown = null): DesktopIpcInvokeEvent => ({
 });
 const DECIDE = { method: "POST", path: "/gateway/outbox/decide", body: '{"id":"m1"}' };
 
-type Step = "request" | "load" | "custom frontend" | "bundled frontend";
+const CUSTOM: DesktopCustomFrontend.CustomFrontendSource = { assetDirectory: "/custom" };
 
-/** The app window, as the page tracker sees it from Electron's events. */
-const layerWindow = (history: ReadonlyArray<Step>) => {
-  let current: DesktopCustomFrontend.CustomFrontendSource | undefined;
-  const contents = Object.assign(new NodeEvents.EventEmitter(), { id: 1 });
-  const take: Record<Step, () => void> = {
-    request: () =>
-      contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false }),
-    load: () => contents.emit("did-navigate"),
-    "custom frontend": () => (current = { assetDirectory: "/custom" }),
-    "bundled frontend": () => (current = undefined),
-  };
-  return AgentvilleOwnPage.layer.pipe(
+/** The app's windows, numbered from 1, as Electron's events and the frontend setting show them. */
+class Windows {
+  current: DesktopCustomFrontend.CustomFrontendSource | undefined;
+  private readonly changed = new Set<() => void>();
+  private readonly opened: Array<NodeEvents.EventEmitter> = [];
+  private created: (event: unknown, contents: unknown) => void = () => {};
+
+  readonly layer = AgentvilleOwnPage.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
         Layer.succeed(DesktopCustomFrontend.DesktopCustomFrontend, {
-          current: () => current,
-        } as DesktopCustomFrontend.DesktopCustomFrontend["Service"]),
+          current: () => this.current,
+          onChange: (listener: () => void) => Effect.sync(() => void this.changed.add(listener)),
+        } as unknown as DesktopCustomFrontend.DesktopCustomFrontend["Service"]),
         Layer.succeed(ElectronApp.ElectronApp, {
-          on: (_event: string, created: (event: unknown, opened: unknown) => void) =>
-            Effect.sync(() => {
-              created({}, contents);
-              for (const step of history) take[step]();
-            }),
+          on: (_event: string, created: typeof this.created) =>
+            Effect.sync(() => void (this.created = created)),
         } as unknown as ElectronApp.ElectronApp["Service"]),
       ),
     ),
   );
-};
 
-const CUSTOM: ReadonlyArray<Step> = ["request", "load", "custom frontend", "request", "load"];
+  open() {
+    const contents = new NodeEvents.EventEmitter();
+    this.opened.push(contents);
+    this.created({}, Object.assign(contents, { id: this.opened.length }));
+    return this;
+  }
+  /** `window.open` in the page of `opener`. */
+  openFrom(opener: number) {
+    this.open();
+    this.opened[opener - 1]!.emit("did-create-window", { webContents: this.opened.at(-1) });
+    return this;
+  }
+  startLoad(id: number) {
+    this.opened[id - 1]!.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    return this;
+  }
+  finishLoad(id: number) {
+    this.opened[id - 1]!.emit("did-navigate");
+    return this;
+  }
+  load(id: number) {
+    return this.startLoad(id).finishLoad(id);
+  }
+  use(frontend: DesktopCustomFrontend.CustomFrontendSource | undefined, notify = true) {
+    this.current = frontend;
+    if (notify) for (const listener of this.changed) listener();
+    return this;
+  }
+}
+
+const BUNDLED = undefined;
+const RESTART = "A custom frontend was open in this window. Restart the app to use this.";
+const RESTORE =
+  "A custom frontend can't do this. Restore the bundled frontend, then restart the app.";
 
 const run = (
   request: unknown,
@@ -66,18 +92,19 @@ const run = (
   options: {
     readonly secret?: string | null;
     readonly httpBaseUrl?: string;
-    /** What the window went through before the page asked. */
-    readonly history?: ReadonlyArray<Step>;
+    /** What the app's windows went through before the page asked. By default one window opened. */
+    readonly history?: (windows: Windows) => Windows;
     readonly offline?: boolean;
   } = {},
 ) => {
   const sent: Array<HttpClientRequest.HttpClientRequest> = [];
   const secret = options.secret === undefined ? SECRET : options.secret;
+  const windows = new Windows();
   const layer = Layer.mergeAll(
     Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
       isDevelopment: false,
     } as DesktopEnvironment.DesktopEnvironment["Service"]),
-    layerWindow(options.history ?? ["request", "load"]),
+    windows.layer,
     Layer.succeed(DesktopLocalEnvironmentAuth.DesktopLocalEnvironmentAuth, {
       getBearerToken: Effect.succeed("bearer"),
     }),
@@ -113,7 +140,10 @@ const run = (
       }),
     ),
   );
-  return humanAction.handler(request, event).pipe(
+  return Effect.gen(function* () {
+    (options.history ?? ((opened) => opened.open().load(1)))(windows);
+    return yield* humanAction.handler(request, event);
+  }).pipe(
     Effect.provide(layer),
     Effect.exit,
     Effect.map((exit) => ({ exit, sent })),
@@ -155,27 +185,6 @@ describe("the page's person-only decisions", () => {
     ["another host of the app's scheme", DECIDE, frame("agentville-code://other/")],
     ["a frame that is gone", DECIDE, { sender: { id: 1 }, senderFrame: null }],
     ["no event", DECIDE, undefined],
-    ["another window", DECIDE, { ...frame(APP_PAGE), sender: { id: 2 } }],
-    ["a window that loaded nothing", DECIDE, frame(APP_PAGE), { history: [] }],
-    ["a custom frontend", DECIDE, frame(APP_PAGE), { history: CUSTOM }],
-    [
-      "a custom frontend's page that stays when the bundled frontend is restored",
-      DECIDE,
-      frame(APP_PAGE),
-      { history: [...CUSTOM, "bundled frontend", "request"] },
-    ],
-    [
-      "a custom frontend's page that arrives after the bundled frontend is restored",
-      DECIDE,
-      frame(APP_PAGE),
-      { history: [...CUSTOM, "request", "bundled frontend", "load"] },
-    ],
-    [
-      "a custom frontend's page that was asked for as the bundled one",
-      DECIDE,
-      frame(APP_PAGE),
-      { history: ["request", "custom frontend", "load", "bundled frontend"] },
-    ],
     ["a route for any client", { method: "POST", path: "/gateway/outbox/hold" }, frame(APP_PAGE)],
     ["a terminal", { method: "POST", path: "/term/a1" }, frame(APP_PAGE)],
     ["a path that leaves the list", { method: "DELETE", path: "/accounts/.." }, frame(APP_PAGE)],
@@ -191,10 +200,68 @@ describe("the page's person-only decisions", () => {
     }),
   );
 
-  it.effect("sends again once the bundled page has replaced a custom frontend's", () =>
+  const inWindow = (id: number) => ({ ...frame(APP_PAGE), sender: { id } });
+  const spoiled: ReadonlyArray<readonly [string, number, string, (windows: Windows) => Windows]> = [
+    ["a custom frontend's page", 1, RESTORE, (app) => app.open().load(1).use(CUSTOM).load(1)],
+    [
+      "a custom frontend's page that stays when the bundled frontend is restored",
+      1,
+      RESTART,
+      (app) => app.open().load(1).use(CUSTOM).load(1).use(BUNDLED),
+    ],
+    [
+      "the bundled page once it has replaced a custom frontend's, whose pop-out can script it",
+      1,
+      RESTART,
+      (app) => app.open().load(1).use(CUSTOM).load(1).use(BUNDLED).load(1),
+    ],
+    [
+      "the bundled page when a saved custom frontend started, without a notice, while it loaded",
+      1,
+      RESTART,
+      (app) => app.open().startLoad(1).use(CUSTOM, false).finishLoad(1).use(BUNDLED).load(1),
+    ],
+    [
+      "the bundled page in a window that opened while a custom frontend was in use",
+      1,
+      RESTART,
+      (app) => app.use(CUSTOM).open().use(BUNDLED).load(1),
+    ],
+    [
+      "the bundled page when it refused to make way for a custom frontend",
+      1,
+      RESTART,
+      (app) => app.open().load(1).use(CUSTOM).use(BUNDLED),
+    ],
+    [
+      "a new window that the custom frontend's page opened",
+      2,
+      RESTART,
+      (app) => app.open().load(1).use(CUSTOM).load(1).use(BUNDLED).openFrom(1).load(2),
+    ],
+  ];
+  it.effect.each(spoiled)(
+    "refuses %s, says what to do, and sends nothing",
+    ([, id, error, history]) =>
+      Effect.gen(function* () {
+        const { exit, sent } = yield* run(DECIDE, inWindow(id), { history });
+        assert.deepEqual(
+          exit,
+          Exit.succeed({
+            status: 403,
+            contentType: "application/json",
+            body: JSON.stringify({ error }),
+          }),
+        );
+        assert.lengthOf(sent, 0);
+      }),
+  );
+
+  it.effect("sends again from a new window once the bundled frontend is restored", () =>
     Effect.gen(function* () {
-      const { exit, sent } = yield* run(DECIDE, frame(APP_PAGE), {
-        history: [...CUSTOM, "bundled frontend", "request", "load"],
+      const { exit, sent } = yield* run(DECIDE, inWindow(2), {
+        history: (app) =>
+          app.open().load(1).use(CUSTOM).load(1).use(BUNDLED).load(1).open().load(2),
       });
       assert.isTrue(Exit.isSuccess(exit));
       assert.lengthOf(sent, 1);

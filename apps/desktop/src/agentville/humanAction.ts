@@ -18,11 +18,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import { msg } from "gt-i18n";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopLocalEnvironmentAuth from "../backend/DesktopLocalEnvironmentAuth.ts";
 import { getDesktopUrl } from "../electron/ElectronProtocol.ts";
+import { m } from "../i18n/messages.ts";
 import * as IpcChannels from "../ipc/channels.ts";
 import { type DesktopIpcInvokeEvent, makeIpcMethod } from "../ipc/DesktopIpc.ts";
 import * as AgentvilleOwnPage from "./ownPage.ts";
@@ -68,6 +70,22 @@ const isTopFrameOf = (event: DesktopIpcInvokeEvent, applicationUrl: string) => {
   );
 };
 
+/** An answer rather than an error, so the page shows it to the person like one of the engine's. */
+const refusal = (page: "custom" | "spoiled") => ({
+  status: 403,
+  contentType: "application/json",
+  body: JSON.stringify({
+    error:
+      page === "custom"
+        ? m(
+            msg(
+              "A custom frontend can't do this. Restore the bundled frontend, then restart the app.",
+            ),
+          )
+        : m(msg("A custom frontend was open in this window. Restart the app to use this.")),
+  }),
+});
+
 export const humanAction = makeIpcMethod({
   channel: IpcChannels.AGENTVILLE_HUMAN_ACTION_CHANNEL,
   payload: AgentvilleHumanActionRequest,
@@ -75,14 +93,12 @@ export const humanAction = makeIpcMethod({
   handler: Effect.fn("desktop.agentville.humanAction")(function* (request, event) {
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
     const ownPage = yield* AgentvilleOwnPage.AgentvilleOwnPage;
-    // A custom frontend is served from the app's origin, but it is not the app's own page.
-    if (
-      event === undefined ||
-      !ownPage.isShownIn(event.sender) ||
-      !isTopFrameOf(event, getDesktopUrl(environment.isDevelopment))
-    ) {
+    if (event === undefined || !isTopFrameOf(event, getDesktopUrl(environment.isDevelopment))) {
       return yield* new AgentvilleHumanActionRefusedError({ reason: "sender" });
     }
+    // A custom frontend is served from the app's origin, but it is not the app's own page.
+    const page = ownPage.pageIn(event.sender);
+    if (page !== "own") return refusal(page);
     if (!isAgentvilleHumanAction(request.method, request.path)) {
       return yield* new AgentvilleHumanActionRefusedError({ reason: "route" });
     }

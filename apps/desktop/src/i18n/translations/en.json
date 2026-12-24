@@ -169,6 +169,8 @@
   "54a2c988e7b9590b": "Copy Link Address",
   "6b2c16fbd26e0fd9": "Open Link in New Tab",
   "c185d8b11e76c235": "Open in Default Browser",
+  "c669b49e4a04328f": "A custom frontend can't do this. Restore the bundled frontend, then restart the app.",
+  "4c4bab770d102a09": "A custom frontend was open in this window. Restart the app to use this.",
   "f3ff0e3448460f67": "Force Reload",
   "27887a295c8c4ffa": "Toggle Developer Tools",
   "dd0d11e600a7b1c0": "Use Custom Frontend…",

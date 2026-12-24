@@ -169,6 +169,8 @@
   "54a2c988e7b9590b": "Kopiuj adres linku",
   "6b2c16fbd26e0fd9": "Otwórz link w nowej karcie",
   "c185d8b11e76c235": "Otwórz w domyślnej przeglądarce",
+  "c669b49e4a04328f": "Własny frontend nie może tego zrobić. Przywróć wbudowany frontend, a następnie uruchom aplikację ponownie.",
+  "4c4bab770d102a09": "W tym oknie był otwarty własny frontend. Uruchom aplikację ponownie, aby z tego skorzystać.",
   "f3ff0e3448460f67": "Wymuś odświeżenie",
   "27887a295c8c4ffa": "Przełącz narzędzia deweloperskie",
   "dd0d11e600a7b1c0": "Użyj własnego interfejsu…",

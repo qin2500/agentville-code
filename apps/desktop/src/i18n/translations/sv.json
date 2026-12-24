@@ -169,6 +169,8 @@
   "54a2c988e7b9590b": "Kopiera länkadress",
   "6b2c16fbd26e0fd9": "Öppna länken i ny flik",
   "c185d8b11e76c235": "Öppna i standardwebbläsaren",
+  "c669b49e4a04328f": "Ett anpassat gränssnitt kan inte göra detta. Återställ det medföljande gränssnittet och starta sedan om appen.",
+  "4c4bab770d102a09": "Ett anpassat gränssnitt var öppet i det här fönstret. Starta om appen för att använda detta.",
   "f3ff0e3448460f67": "Tvinga omladdning",
   "27887a295c8c4ffa": "Växla utvecklarverktyg",
   "dd0d11e600a7b1c0": "Använd anpassat gränssnitt…",

@@ -214,7 +214,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
             current: () => undefined,
             start: Effect.void,
           }),
-          Layer.succeed(AgentvilleOwnPage.AgentvilleOwnPage, { isShownIn: () => true }),
+          Layer.succeed(AgentvilleOwnPage.AgentvilleOwnPage, { pageIn: () => "own" }),
           Layer.mock(BrowserImport.BrowserImport, {}),
           Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {}),
           Layer.mock(DesktopBackendConfiguration.DesktopBackendConfiguration, {}),
