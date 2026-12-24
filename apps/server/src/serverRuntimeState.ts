@@ -4,6 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { AGENTVILLE_CODE_RUNTIME_RECORD_APP } from "@t3tools/shared/agentvilleCodeIdentity";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { formatHostForUrl, isWildcardHost } from "@t3tools/shared/hostClassification";
 import packageJson from "../package.json" with { type: "json" };
@@ -17,6 +18,8 @@ export const RuntimeConnectTunnel = Schema.Struct({
 
 export const PersistedServerRuntimeState = Schema.Struct({
   version: Schema.Literal(1),
+  // Absent from T3 Code's servers and from older builds of ours.
+  app: Schema.optional(Schema.String),
   pid: Schema.Int,
   ownerId: Schema.optional(Schema.String),
   host: Schema.optional(Schema.String),
@@ -79,6 +82,7 @@ export const makePersistedServerRuntimeState = (input: {
 }): Effect.Effect<PersistedServerRuntimeState> =>
   Effect.map(DateTime.now, (now) => ({
     version: 1,
+    app: AGENTVILLE_CODE_RUNTIME_RECORD_APP,
     pid: process.pid,
     ...(input.config.host ? { host: input.config.host } : {}),
     ...(input.config.privateNetworkOnly ? { privateNetworkOnly: true } : {}),
