@@ -128,7 +128,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
     it.effect("prefers a port of its own, not T3 Code's", () =>
       Effect.gen(function* () {
         const script = yield* captureLauncherFor(RUNNER);
-        assert.match(script, /pick-port "\$PORT_FILE" 4773 /u);
+        assert.match(script, /pick-port "\$PORT_FILE" "4773" /u);
         assert.notInclude(script, "3773");
       }),
     );
