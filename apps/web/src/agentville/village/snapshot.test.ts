@@ -1,7 +1,7 @@
 import { toSnapshot } from "@matthxie/switchboard-city/adapters/agentville";
-import { agentsStore } from "@t3tools/agentville-client";
 import { expect, it, vi } from "vite-plus/test";
 import { replaySnapshot } from "./replay.fixture";
+import { villageStore } from "./store";
 
 it("[parity:C9] reads Replay metadata through the proxy and applies the engine's hidden-agent filter", async () => {
   const payload = replaySnapshot();
@@ -15,14 +15,14 @@ it("[parity:C9] reads Replay metadata through the proxy and applies the engine's
   });
   using request = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(payload));
   const ready = Promise.withResolvers<void>();
-  const stop = agentsStore.subscribe(ready.resolve);
+  const stop = villageStore.subscribe(ready.resolve);
   try {
     await ready.promise;
     expect(request).toHaveBeenCalledWith(
       "/api/agentville/agents",
       expect.objectContaining({ method: "GET" }),
     );
-    const { snapshot, error } = agentsStore.getState();
+    const { snapshot, error } = villageStore.getState();
     expect(error).toBeNull();
     expect(snapshot?.agents[0]).toMatchObject({
       owner: "t3",

@@ -4,7 +4,7 @@
  * `baseUrl` stands for the engine's `/api`: `/api/agentville` through the Agentville Code
  * server, or `http://127.0.0.1:5275/api` against the engine itself.
  */
-// oxlint-disable effecttsgo/global-fetch, effecttsgo/extends-native-error -- a Promise client, no Effect runtime.
+// oxlint-disable effecttsgo/extends-native-error -- a Promise client, no Effect runtime.
 import * as Schema from "effect/Schema";
 
 /** The engine refuses a change without it. The server proxy decides whether a caller may send it. */
@@ -12,7 +12,8 @@ const OPERATE_HEADER = "X-Agentville-UI";
 
 export interface EngineClientOptions {
   readonly baseUrl: string;
-  readonly fetch?: typeof globalThis.fetch;
+  /** No default: a plain fetch works in a browser and never reaches the server on desktop. */
+  readonly fetch: typeof globalThis.fetch;
 }
 
 export interface EngineRequestOptions {
@@ -58,10 +59,9 @@ export class EngineRequestError extends Error {
 
 export function createEngineClient(options: EngineClientOptions): EngineClient {
   const base = options.baseUrl.replace(/\/+$/, "");
+  const send = options.fetch;
 
   async function request<A>(path: string, schema: EngineSchema<A>, init: RequestInit): Promise<A> {
-    // Looked up per call, and never detached from `globalThis`: browsers reject a bare reference.
-    const send = options.fetch ?? ((input, sendInit) => globalThis.fetch(input, sendInit));
     const response = await send(`${base}/${path.replace(/^\/+/, "")}`, init);
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => undefined);

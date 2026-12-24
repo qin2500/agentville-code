@@ -1,6 +1,5 @@
 import { importPlan } from "./plan";
-import { agentsStore, createAgentsStore, createEngineClient } from "@t3tools/agentville-client";
-import { isElectron } from "../../env";
+import { createAgentsStore, createEngineClient } from "@t3tools/agentville-client";
 import { engineFetch } from "../engineFetch";
 
 export const villageFetch: typeof fetch = (path, init) =>
@@ -10,7 +9,7 @@ export const villageClient = createEngineClient({
   baseUrl: "/api/agentville",
   fetch: villageFetch,
 });
-export const villageStore = isElectron ? createAgentsStore({ client: villageClient }) : agentsStore;
+export const villageStore = createAgentsStore({ client: villageClient });
 
 export async function loadPlan(signal: AbortSignal) {
   try {

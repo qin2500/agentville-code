@@ -13,6 +13,8 @@ declare module "@matthxie/switchboard-city" {
       menu(id: string, at: { x: number; y: number }): void;
       activate(id: string, at: { x: number; y: number }): void;
       openPanel?(href?: string | null): void;
+      /** After each frame. */
+      render?(): void;
     },
     options: {
       elements: {

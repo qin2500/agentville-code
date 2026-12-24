@@ -25,7 +25,7 @@ import { usageLimitNoticeResetAt } from "@t3tools/shared/orchestrationV2ThreadEr
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
-import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
+import { pointsAtLinkedWorktree } from "@t3tools/shared/devHome";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -1483,8 +1483,41 @@ const make = Effect.gen(function* () {
       );
   });
 
+  // Looks past the nearest repository, which can be a submodule of a worktree or a clone inside one.
+  const isUnderGitWorktree = Effect.fn("StorageCleanup.isUnderGitWorktree")(function* (
+    start: string,
+  ) {
+    for (let directory = path.resolve(start); ; directory = path.dirname(directory)) {
+      const gitPath = path.join(directory, ".git");
+      const isWorktree = yield* fs.stat(gitPath).pipe(
+        Effect.flatMap(({ type }) =>
+          type === "Directory"
+            ? Effect.succeed(false)
+            : Effect.map(fs.readFileString(gitPath), (contents) =>
+                /^\s*gitdir:\s*\S/mu.test(contents)
+                  ? pointsAtLinkedWorktree(contents, path)
+                  : undefined,
+              ),
+        ),
+        Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
+        // One that can't be read, or names no folder, may still be a worktree's.
+        Effect.orElseSucceed(() => undefined),
+      );
+      if (isWorktree !== false) return true;
+      if (path.dirname(directory) === directory) return false;
+    }
+  });
+  // A home inside a git worktree can hold copied data, so its threads, settings and records can
+  // point at the developer's real worktrees and repositories. Its folder's name proves nothing.
+  const homeMayHoldCopiedData = Effect.fn("StorageCleanup.homeMayHoldCopiedData")(function* () {
+    if (yield* isUnderGitWorktree(config.baseDir)) return true;
+    const realBaseDir = yield* fs.realPath(config.baseDir).pipe(Effect.option);
+    return Option.isNone(realBaseDir) || (yield* isUnderGitWorktree(realBaseDir.value));
+  });
+
   const cleanWorktrees = Effect.fn("StorageCleanup.cleanWorktrees")(function* (
     serverSettings: ServerSettings,
+    mayHoldCopiedData: boolean,
     now: number,
     entries: StorageCleanupReportEntry[],
     trigger: StorageCleanupReport["trigger"],
@@ -1494,11 +1527,7 @@ const make = Effect.gen(function* () {
     let waiting = false;
     const kept: string[] = [];
     const roots: Array<string> = [];
-    // A git worktree's dev home is seeded from real data, so its threads and any
-    // copied settings can point at the developer's real worktrees.
-    const isWorktreeDevHome =
-      (yield* resolveWorktreeT3Home(config.baseDir)) === path.resolve(config.baseDir);
-    for (const directory of isWorktreeDevHome
+    for (const directory of mayHoldCopiedData
       ? [config.worktreesDir]
       : managedWorktreesDirectories(
           serverSettings,
@@ -1510,7 +1539,11 @@ const make = Effect.gen(function* () {
         Effect.flatMap((exists) => (exists ? fs.realPath(directory) : Effect.succeed(null))),
         Effect.orElseSucceed(() => null),
       );
-      if (root !== null && !isFilesystemRoot(root, path)) roots.push(root);
+      if (root === null || isFilesystemRoot(root, path)) continue;
+      // The home's own folder can be a link to the real one.
+      if (mayHoldCopiedData && !root.startsWith(`${yield* fs.realPath(config.baseDir)}${path.sep}`))
+        continue;
+      roots.push(root);
     }
     const scratchRoot = yield* fs
       .realPath(scratchFolderRoot(config.baseDir, path))
@@ -2920,10 +2953,11 @@ const make = Effect.gen(function* () {
     const serverSettings = yield* settingsService.getSettings;
     const settings = serverSettings.storageCleanup;
     const entries: StorageCleanupReportEntry[] = [];
-    yield* cleanCheckpointRefs().pipe(
+    const mayHoldCopiedData = yield* homeMayHoldCopiedData();
+    yield* (mayHoldCopiedData ? Effect.void : cleanCheckpointRefs()).pipe(
       Effect.catch((cause) => Effect.logWarning("checkpoint ref cleanup failed", { cause })),
     );
-    yield* retryLeftovers(entries).pipe(
+    yield* (mayHoldCopiedData ? Effect.void : retryLeftovers(entries)).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {
           entries.push({
@@ -2943,7 +2977,13 @@ const make = Effect.gen(function* () {
         }),
       ),
     );
-    const deletedWorktrees = yield* cleanWorktrees(serverSettings, now, entries, trigger).pipe(
+    const deletedWorktrees = yield* cleanWorktrees(
+      serverSettings,
+      mayHoldCopiedData,
+      now,
+      entries,
+      trigger,
+    ).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {
           entries.push({

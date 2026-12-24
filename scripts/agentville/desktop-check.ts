@@ -453,6 +453,41 @@ try {
     })()`),
     ["undefined", ["undefined", "blocked"]],
   );
+  // What the page reads through the web client: a query must arrive as one.
+  const read = (path: string, query: Record<string, string> = {}) =>
+    until(`the engine's answer to ${path}`, () =>
+      relayed.find((item) => {
+        const url = new URL(item.path, relayUrl);
+        return (
+          item.status === 200 &&
+          url.pathname === path &&
+          Object.entries(query).every(([name, value]) => url.searchParams.get(name) === value)
+        );
+      }),
+    );
+  await read("/spend", { minutes: "60" });
+  const search = (text: string) =>
+    until("the search field", () =>
+      village.evaluate(`(() => {
+        const field = document.querySelector("#q");
+        if (!field) return undefined;
+        const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+        set.call(field, ${JSON.stringify(text)});
+        return field.dispatchEvent(new Event("input", { bubbles: true }));
+      })()`),
+    );
+  await search("a+b & c?");
+  await read("/search", { q: "a+b & c?" });
+  await search("");
+  const accountsButton = `document.querySelector("[data-acct-trigger]")`;
+  await village.evaluate(`${accountsButton}.click()`);
+  // The menu shows this group once it has the engine's list, and a message until then.
+  await until("the account list", () =>
+    village.evaluate(
+      `document.querySelector("[data-acct-menu-pop] [data-provider=claude]") !== null || undefined`,
+    ),
+  );
+  await village.evaluate(`${accountsButton}.click()`);
   const nextTab = await attach(await target("webview", `${siteUrl}/next`));
   await until(
     "the second tab's page",

@@ -1,11 +1,9 @@
-import {
-  accountsApi,
-  agentsStore,
-  type AccountsApi,
-  type AccountsListResponse,
-  type AccountStatusResponse,
-  type AccountUsageEntry,
-  type ProviderAvailability,
+import type {
+  AccountsApi,
+  AccountsListResponse,
+  AccountStatusResponse,
+  AccountUsageEntry,
+  ProviderAvailability,
 } from "@t3tools/agentville-client";
 import { useGT, useMessages } from "gt-react";
 import { useRouter } from "@tanstack/react-router";
@@ -17,10 +15,12 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { ensureLocalApi } from "~/localApi";
 import { resolveThreadRouteRef } from "~/threadRoutes";
 import { OPEN_ACCOUNTS_MENU_EVENT } from "../registry/agentActions/act-accounts";
+import { villageStore } from "../village/store";
 import { useAccountNotice } from "./accountNotice";
 import { AccountsMenu, type AddProvider, type AddSteps, type AddStepState } from "./AccountsMenu";
 import type { RowEditState } from "./AccountRow";
 import { AccountSwitchDialog, type SwitchDialogState } from "./AccountSwitchDialog";
+import { accountsApi } from "./api";
 import {
   CLAUDE_USAGE_URL,
   formatApiError,
@@ -619,11 +619,11 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
   };
 
   const isSessionLive = (id: string): boolean => {
-    const agents = agentsStore.getState().snapshot?.agents ?? [];
+    const agents = villageStore.getState().snapshot?.agents ?? [];
     return Boolean(agents.find((agent) => agent.id === id)?.live);
   };
 
-  const termName = agentsStore.getState().snapshot?.open?.terminal ?? undefined;
+  const termName = villageStore.getState().snapshot?.open?.terminal ?? undefined;
 
   return (
     <>

@@ -387,18 +387,17 @@ describe("DesktopBackendPool", () => {
       }),
   );
 
-  it.effect("names the WSL distro's T3 home when a WSL primary finds it owned", () =>
+  /** What the app shows when the server refuses the home and exits, having printed `output`. */
+  const refusalMessage = (config: DesktopBackendStartConfig, output = "") =>
     Effect.gen(function* () {
       const errorBox = yield* Deferred.make<string>();
-      yield* Effect.gen(function* () {
+      return yield* Effect.gen(function* () {
         yield* (yield* (yield* DesktopBackendPool.DesktopBackendPool).primary).start;
-        const message = yield* Deferred.await(errorBox);
-        assert.include(message, '--base-dir "/home/me/.t3"');
-        assert.notInclude(message, "/test-home");
+        return yield* Deferred.await(errorBox);
       }).pipe(
         Effect.provide(
-          layerPool(Ref.makeUnsafe("WSL (Ubuntu)"), {
-            config: { ...runningConfig, runningDistro: "Ubuntu", wslT3Home: "/home/me/.t3" },
+          layerPool(Ref.makeUnsafe("Primary"), {
+            config: { ...config, captureOutput: true },
             fileSystem: {
               exists: () => Effect.succeed(true),
               readFileString: (path) => Effect.die(`read the desktop home's ${path}`),
@@ -407,7 +406,7 @@ describe("DesktopBackendPool", () => {
               Effect.succeed(
                 ChildProcessSpawner.makeHandle({
                   pid: ChildProcessSpawner.ProcessId(123),
-                  stdout: Stream.empty,
+                  stdout: Stream.make(new TextEncoder().encode(output)),
                   stderr: Stream.empty,
                   all: Stream.empty,
                   exitCode: Effect.succeed(
@@ -431,6 +430,26 @@ describe("DesktopBackendPool", () => {
           }),
         ),
       );
+    });
+  const wslConfig = { ...runningConfig, runningDistro: "Ubuntu", wslT3Home: "/home/me/.t3" };
+
+  it.effect("names the WSL distro's T3 home when a WSL primary finds it owned", () =>
+    Effect.gen(function* () {
+      const message = yield* refusalMessage(wslConfig);
+      assert.include(message, '--base-dir "/home/me/.t3"');
+      assert.notInclude(message, "/test-home");
+    }),
+  );
+
+  // `avcode service uninstall`, which the app's own text suggests, leaves T3 Code's service.
+  it.effect.each([
+    { home: "this machine's", config: runningConfig },
+    { home: "a WSL distro's", config: wslConfig },
+  ])("passes on why the server refused $home folder beside T3 Code's service", ({ config }) =>
+    Effect.gen(function* () {
+      const reason = `T3 Code's background service is set up for /srv/t3. To use this directory here, first run \`t3 service uninstall --base-dir "/srv/t3"\`.`;
+      const output = `[02:09:03.993] ERROR (#1): T3CodeBootServiceError: ${reason}\n    at checkBootService (serverOwnership.ts:270:11)\n`;
+      assert.equal(yield* refusalMessage(config, output), reason);
     }),
   );
 

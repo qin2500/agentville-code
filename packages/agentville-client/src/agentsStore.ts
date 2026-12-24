@@ -6,7 +6,7 @@
 // oxlint-disable effecttsgo/global-date, effecttsgo/global-timers -- plain browser code, no Effect runtime.
 import { AgentsSnapshot } from "@t3tools/agentville-contracts";
 
-import { createEngineClient, type EngineClient } from "./client.ts";
+import type { EngineClient } from "./client.ts";
 
 export const AGENTS_VISIBLE_POLL_MS = 2_000;
 export const AGENTS_HIDDEN_POLL_MS = 15_000;
@@ -132,8 +132,3 @@ export function createAgentsStore({
     },
   };
 }
-
-/** The app's shared store, reading through the Agentville Code server. */
-export const agentsStore: AgentsStore = createAgentsStore({
-  client: createEngineClient({ baseUrl: "/api/agentville" }),
-});

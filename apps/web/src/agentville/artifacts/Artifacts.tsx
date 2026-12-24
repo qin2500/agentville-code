@@ -1,5 +1,6 @@
 import { T, useGT } from "gt-react";
 import { useRef, useState } from "react";
+import { isElectron } from "../../env";
 import { client, localFetch } from "../browser/transport";
 import { ArtifactFrame } from "./ArtifactFrame";
 import { inlineSnapshot } from "./inline";
@@ -16,8 +17,17 @@ async function readSnapshot(path: string, signal: AbortSignal) {
   return inlineSnapshot(await response.text(), path, (file) => localFetch(file, { signal }));
 }
 
-export function Artifacts({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+export function Artifacts({
+  onOpenChange,
+  desktop = isElectron,
+}: {
+  onOpenChange: (open: boolean) => void;
+  desktop?: boolean;
+}) {
   const gt = useGT();
+  // claude.ai refuses to be framed, so a web page opens it in a new tab. The desktop app's Browser
+  // panel can show it, and leaves this window when it takes the click.
+  const external = desktop ? undefined : "";
   const dialog = useRef<HTMLDialogElement>(null);
   const [items, setItems] = useState<readonly Artifact[] | null>(null);
   const [query, search] = useState("");
@@ -84,7 +94,12 @@ export function Artifacts({ onOpenChange }: { onOpenChange: (open: boolean) => v
               {viewer ? viewer.item.title : <T>Artifacts</T>}
             </strong>
             {viewer && published(viewer.item) && (
-              <a data-external href={viewer.item.url} target="_blank" rel="noopener noreferrer">
+              <a
+                data-external={external}
+                href={viewer.item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 <T>Open on claude.ai</T>
               </a>
             )}
@@ -136,7 +151,7 @@ export function Artifacts({ onOpenChange }: { onOpenChange: (open: boolean) => v
                   </button>
                 ) : (
                   <a
-                    data-external
+                    data-external={external}
                     key={item.id}
                     className={style}
                     href={published(item) ? item.url : undefined}
