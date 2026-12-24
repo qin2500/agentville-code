@@ -6,14 +6,11 @@ import type {
   ProviderAvailability,
 } from "@t3tools/agentville-client";
 import { useGT, useMessages } from "gt-react";
-import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { useOpenLink } from "~/browser/useOpenLink";
 import { toastManager } from "~/components/ui/toast";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { ensureLocalApi } from "~/localApi";
-import { resolveThreadRouteRef } from "~/threadRoutes";
 import { OPEN_ACCOUNTS_MENU_EVENT } from "../registry/agentActions/act-accounts";
 import { villageStore } from "../village/store";
 import { useAccountNotice } from "./accountNotice";
@@ -79,8 +76,6 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
 
   const { notice, noticeUnread } = useAccountNotice(menuOpen);
   // Absent outside the app's router, where there is no thread to open a link beside.
-  const router = useRouter({ warn: false });
-  const openLink = useOpenLink(null);
 
   const menuOpenRef = useRef(menuOpen);
   const dialogOpenRef = useRef(dialog.open);
@@ -467,14 +462,11 @@ export function AccountsTopbarItem({ api = accountsApi, now }: AccountsTopbarIte
     // Opened first, inside the click, so it is not blocked as a pop-up.
     if (!window.desktopBridge) {
       window.open(CLAUDE_USAGE_URL, "_blank", "noopener");
-    } else {
-      // Desktop follows the person's link setting: beside the open thread, or their own browser.
-      const threadRef = resolveThreadRouteRef(router?.state.matches.at(-1)?.params ?? {});
-      const opened =
-        systemBrowser || !threadRef
-          ? ensureLocalApi().shell.openExternal(CLAUDE_USAGE_URL)
-          : openLink(CLAUDE_USAGE_URL, { threadRef });
-      void opened.catch(() => toastManager.add({ type: "error", title: gt`Unable to open link.` }));
+    } else if (systemBrowser || !window.vaBrowser?.open(CLAUDE_USAGE_URL, { from: "link" })) {
+      // As in Agentville: the Browser panel, unless the person asks for their own browser.
+      void ensureLocalApi()
+        .shell.openExternal(CLAUDE_USAGE_URL)
+        .catch(() => toastManager.add({ type: "error", title: gt`Unable to open link.` }));
     }
     setEdit(null);
     void runMenuAction("free-reset-web", id, async () => {

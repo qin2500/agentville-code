@@ -1020,25 +1020,38 @@ describe("claude.ai free reset and account notice", () => {
     opened.mockRestore();
   });
 
-  it.each(["Open claude.ai", "Open in my browser"])(
-    "in the desktop app, '%s' goes through the desktop bridge and starts the watch [parity:F16]",
-    async (button) => {
+  it.each([
+    ["Open claude.ai", true, "panel"],
+    ["Open claude.ai", false, "own browser"],
+    ["Open in my browser", true, "own browser"],
+  ] as const)(
+    "in the desktop app, '%s' (Browser panel: %s) opens in the %s and starts the watch [parity:F16]",
+    async (button, panelOpens, where) => {
       const openExternal = vi.fn(async () => true);
+      const panel = vi.fn(() => panelOpens);
       const opened = vi.spyOn(window, "open").mockReturnValue(null);
       const { state, api } = createMockBackend({ list, usage: usage(40) });
       await using _screen = await render(<AccountsTopbarItem api={api} now={FIXED_NOW} />);
       window.desktopBridge = { openExternal } as unknown as NonNullable<Window["desktopBridge"]>;
+      window.vaBrowser = { open: panel };
       try {
         const row = await openConfirm();
+        await expect
+          .element(row)
+          .toMatchTextContent(
+            "Opens in the Browser panel, which has its own sign-in. Sign in to claude.ai as Work, go to Settings → Usage",
+          );
         await row.getByRole("button", { name: button }).click();
-        // No thread is open here, so both go to the person's own browser.
-        await vi.waitFor(() =>
-          expect(openExternal).toHaveBeenCalledWith("https://claude.ai/settings/usage"),
-        );
         await vi.waitFor(() => expect(state.watches).toHaveLength(1));
+        const url = "https://claude.ai/settings/usage";
+        expect(openExternal.mock.calls).toEqual(where === "panel" ? [] : [[url]]);
+        expect(panel.mock.calls).toEqual(
+          button === "Open claude.ai" ? [[url, { from: "link" }]] : [],
+        );
         expect(opened).not.toHaveBeenCalled();
       } finally {
         delete window.desktopBridge;
+        delete window.vaBrowser;
         opened.mockRestore();
       }
     },

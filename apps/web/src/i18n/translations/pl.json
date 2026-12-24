@@ -14029,6 +14029,7 @@
   "c60e3613c1a7a072": ["Nowa nazwa dla ", { "i": 1, "v": "v" }],
   "327a2a1551c2de16": ["Zarezerwuj tygodniowe zużycie dla ", { "i": 1, "v": "v" }],
   "4ddb7be63b24f72f": "Procent tygodniowego limitu do zachowania",
+  "b34405250ef5ae6d": ["Otwiera się w panelu przeglądarki, który ma własne logowanie. Zaloguj się do claude.ai jako ", { "i": 1, "v": "v" }, ", przejdź do Settings → Usage i kliknij darmowy reset. Agentville sprawdzi, czy się udało."],
   "b0fbbe8c15f6b5bd": ["Otwórz claude.ai jako ", { "i": 1, "v": "v" }, ", przejdź do Settings → Usage i kliknij darmowy reset. Agentville sprawdzi, czy się udało."],
   "b3e70fd88c211015": "Otwórz claude.ai",
   "959bb25a922b78e4": "Otwórz w mojej przeglądarce",

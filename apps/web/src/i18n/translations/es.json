@@ -13250,6 +13250,7 @@
   "c60e3613c1a7a072": ["Nuevo nombre para ", { "i": 1, "v": "v" }],
   "327a2a1551c2de16": ["Reservar uso semanal para ", { "i": 1, "v": "v" }],
   "4ddb7be63b24f72f": "Porcentaje del límite semanal a conservar",
+  "b34405250ef5ae6d": ["Se abre en el panel del navegador, que tiene su propia sesión. Inicia sesión en claude.ai como ", { "i": 1, "v": "v" }, ", ve a Settings → Usage y haz clic en el restablecimiento gratuito. Agentville comprobará que se haya aplicado."],
   "b0fbbe8c15f6b5bd": ["Abre claude.ai con la sesión de ", { "i": 1, "v": "v" }, ", ve a Settings → Usage y haz clic en el restablecimiento gratuito. Agentville comprobará que se haya aplicado."],
   "b3e70fd88c211015": "Abrir claude.ai",
   "959bb25a922b78e4": "Abrir en mi navegador",

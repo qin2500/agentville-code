@@ -735,10 +735,18 @@ export function AccountRow({
       {editMode === "free-reset" && freeResetGrant && resetRoute(usage) === "web" ? (
         <div className="mt-1 flex flex-wrap items-center gap-2 pl-3.5 text-xs">
           <p className="basis-full text-muted-foreground">
-            <T>
-              Open claude.ai signed in as <Var>{name}</Var>, go to Settings → Usage, and click the
-              free reset. Agentville will check it went through.
-            </T>
+            {window.desktopBridge ? (
+              <T>
+                Opens in the Browser panel, which has its own sign-in. Sign in to claude.ai as{" "}
+                <Var>{name}</Var>, go to Settings → Usage, and click the free reset. Agentville will
+                check it went through.
+              </T>
+            ) : (
+              <T>
+                Open claude.ai signed in as <Var>{name}</Var>, go to Settings → Usage, and click the
+                free reset. Agentville will check it went through.
+              </T>
+            )}
           </p>
           <Button
             ref={confirmButtonRef}
