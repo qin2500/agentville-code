@@ -130,7 +130,8 @@ text left in English. For the owner to decide: change that rule to "translate in
   from the second on. The first three levels are as in Agentville from 320 px up.
 - **Every notice brings its agent into view** (C4, 2026-12-24). In Agentville a click on "needs a click" only selects the
   agent, while the other notices also take off a filter that hides it and scroll to it. Here all of them do, and so does
-  the command palette, which Agentville doesn't have.
+  the command palette, which Agentville doesn't have. And in the Tree a resting agent opens only the group it is in,
+  where Agentville opens the resting solo agents along with it.
 
 ## When a village counts as in view (2026-12-24)
 
