@@ -1,7 +1,10 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { setAgentvilleCodeReportRepoForTesting } from "@t3tools/shared/agentvilleCodeIdentity";
+import {
+  setAgentvilleCodeReleaseRepoForTesting,
+  setAgentvilleCodeReportRepoForTesting,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as NetService from "@t3tools/shared/Net";
 import * as Effect from "effect/Effect";
 import type { Command } from "effect/cli";
@@ -48,6 +51,24 @@ it.effect.each([
     );
     assert.include(names, "doctor");
   }).pipe(Effect.ensuring(Effect.sync(() => setAgentvilleCodeReportRepoForTesting(null)))),
+);
+
+it.effect.each([
+  { releaseRepo: null, names: [] },
+  { releaseRepo: "example/agentville-code", names: ["up", "service", "update"] },
+])("offers $names in the help with $releaseRepo as the release repository", (input) =>
+  Effect.gen(function* () {
+    setAgentvilleCodeReleaseRepoForTesting(input.releaseRepo);
+    yield* runCliWith(["--help"], { version: "0.0.0" });
+    const output = (yield* TestConsole.logLines).map(String).join("\n");
+    const listed = ["up", "service", "update", "serve"].filter((name) =>
+      new RegExp(`^ *${name}\\b`, "mu").test(output),
+    );
+    assert.deepEqual(listed, [...input.names, "serve"]);
+  }).pipe(
+    Effect.ensuring(Effect.sync(() => setAgentvilleCodeReleaseRepoForTesting(null))),
+    Effect.provide(Layer.merge(CliTestLayer, Layer.fresh(TestConsole.layer))),
+  ),
 );
 
 it.effect("makeCli eagerly loads real subcommands for --wizard=true", () =>

@@ -1,5 +1,7 @@
 // oxlint-disable effecttsgo/global-timers -- The bridge runs in the client, outside an Effect runtime.
+import { AGENTVILLE_CODE_URL_SCHEME_PREFIX } from "@t3tools/shared/agentvilleCodeIdentity";
 import { MCP_APP_PROTOCOL_VERSION, type McpAppReference } from "@t3tools/shared/mcpApp";
+import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import * as Base64 from "effect/encoding/Base64";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
@@ -9,6 +11,10 @@ const MAX_MESSAGE_BYTES = 256 * 1024;
 const MAX_PENDING_REQUESTS = 16;
 const TEARDOWN_TIMEOUT_MS = 2000;
 const encoder = new TextEncoder();
+
+/** A copied thread link, which names this app's own scheme. No other address on it may open. */
+const isAppThreadLink = (url: string) =>
+  url.startsWith(AGENTVILLE_CODE_URL_SCHEME_PREFIX) && parseThreadLinkHref(url) !== null;
 
 type JsonRpcId = string | number;
 
@@ -287,7 +293,7 @@ export function makeMcpAppHost(options: McpAppHostOptions): McpAppHost {
       }
       case "ui/open-link": {
         const url = params.url;
-        if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
+        if (typeof url !== "string" || !(/^https?:\/\//i.test(url) || isAppThreadLink(url))) {
           fail(id, -32602, "Only http(s) links can be opened.");
           return;
         }

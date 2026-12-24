@@ -183,12 +183,14 @@ export const layerMemory = Layer.provideMerge(
   NodeSqliteClient.layer({ filename: ":memory:" }),
 );
 
-const makeLayerConfig = <E, R>(
+const makeLayerConfig = <E, R, E2 = never, R2 = never>(
   fromPath: (dbPath: string) => Layer.Layer<SqlClient.SqlClient, E, R>,
+  beforeOpen: (serverRuntimeStatePath: string) => Effect.Effect<void, E2, R2> = () => Effect.void,
 ) =>
   Layer.unwrap(
     Effect.gen(function* () {
-      const { dbPath } = yield* ServerConfig.ServerConfig;
+      const { dbPath, serverRuntimeStatePath } = yield* ServerConfig.ServerConfig;
+      yield* beforeOpen(serverRuntimeStatePath);
       yield* initializeV2Database(dbPath);
       return fromPath(dbPath);
     }),
@@ -199,4 +201,5 @@ export const layerConfig = makeLayerConfig(layerFromPath);
 /** For CLI commands: pending migrations run only while no server owns the T3 home. */
 export const layerCliConfig = makeLayerConfig(
   makeLayerFromPath(() => makeLayerSetup(runMigrationsAsOwner())),
+  ServerOwnership.refuseT3CodeServiceHome,
 );

@@ -190,7 +190,7 @@ describe("McpAppFrame", () => {
   });
 
   it("opens a same-environment thread link in T3 instead of a browser tab", async () => {
-    const target = "https://app.t3.codes/threads/environment/other-thread";
+    const target = "agentville-code://threads/environment/other-thread";
     setup(
       injectMcpAppDocumentBootstrap(
         `<script>
@@ -234,8 +234,11 @@ parent.postMessage({ jsonrpc: "2.0", id: "init", method: "ui/initialize", params
     });
     try {
       frame.contentWindow!.postMessage("tap", "*");
-      await answered;
-      expect(open).not.toHaveBeenCalledWith(target, expect.anything(), expect.anything());
+      expect(await answered).toMatchObject({ id: "link", result: {} });
+      await vi.waitFor(() =>
+        expect(screen.router!.state.location.pathname).toBe("/environment/other-thread"),
+      );
+      expect(open).not.toHaveBeenCalled();
     } finally {
       Reflect.deleteProperty(navigator, "userActivation");
       open.mockRestore();

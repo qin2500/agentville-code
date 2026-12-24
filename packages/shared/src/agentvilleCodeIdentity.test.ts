@@ -19,6 +19,7 @@ import {
   AGENTVILLE_CODE_PRODUCT_NAME,
   AGENTVILLE_CODE_URL_SCHEME,
   AGENTVILLE_CODE_USER_DATA_DIR_NAME,
+  ignoredUpstreamHomeNotice,
 } from "./agentvilleCodeIdentity.ts";
 import { codexAuthHandoffUrl } from "./codexAuthHandoff.ts";
 import { DEFAULT_HOSTED_APP_URL } from "./connectAuth.ts";
@@ -47,6 +48,16 @@ describe("agentvilleCodeIdentity isolation", () => {
     assert.notInclude(AGENTVILLE_CODE_USER_DATA_DIR_NAME, "t3code");
     assert.notInclude(AGENTVILLE_CODE_DEV_USER_DATA_DIR_NAME, "t3code");
     assert.notInclude(AGENTVILLE_CODE_MANAGED_PREFERENCES_PATH, "com.t3tools");
+  });
+
+  it("names its own variable when only T3 Code's is set", () => {
+    const notice = ignoredUpstreamHomeNotice({ T3CODE_HOME: "/srv/t3" });
+    assert.include(notice ?? "", "ignores it. Set AGENTVILLE_CODE_HOME");
+    assert.isUndefined(ignoredUpstreamHomeNotice({}));
+    assert.isUndefined(ignoredUpstreamHomeNotice({ T3CODE_HOME: " " }));
+    assert.isUndefined(
+      ignoredUpstreamHomeNotice({ T3CODE_HOME: "/srv/t3", AGENTVILLE_CODE_HOME: "/srv/avcode" }),
+    );
   });
 
   it("never defaults any URL or return origin to *.t3.codes", () => {

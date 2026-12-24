@@ -16,7 +16,7 @@ import { CliError } from "effect/cli";
 import { HttpClient } from "effect/http";
 import * as Schema from "effect/Schema";
 
-import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
+import { CLI_RELEASE_BASE_URL_ENV, cliReleasesAvailable } from "@t3tools/shared/cliRelease";
 
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -61,6 +61,7 @@ import {
 } from "./serviceProtocol.ts";
 
 import {
+  AGENTVILLE_CODE_NO_SERVICE_MESSAGE,
   AGENTVILLE_CODE_BOOT_SERVICE_NAME,
   AGENTVILLE_CODE_LAUNCHD_SERVICE_LABEL,
 } from "@t3tools/shared/agentvilleCodeIdentity";
@@ -127,7 +128,7 @@ export function renderBootServiceUnit(plan: BootServicePlan): string {
     "[Service]",
     "Type=simple",
     "WorkingDirectory=%h",
-    `Environment=T3CODE_HOME=${quoteSystemdValue(plan.baseDir)}`,
+    `Environment=AGENTVILLE_CODE_HOME=${quoteSystemdValue(plan.baseDir)}`,
     ...(plan.installBinDir === undefined
       ? []
       : [`Environment=T3CODE_INSTALL_BIN_DIR=${quoteSystemdValue(plan.installBinDir)}`]),
@@ -217,7 +218,7 @@ export function renderBootServicePlist(
     program: plan.program,
     environment: {
       PATH: options.environmentPath,
-      T3CODE_HOME: plan.baseDir,
+      AGENTVILLE_CODE_HOME: plan.baseDir,
       T3CODE_INSTALL_BIN_DIR: plan.installBinDir,
       [SERVICE_UNIT_ENV]: BOOT_SERVICE_PLIST_FILE,
     },
@@ -668,9 +669,10 @@ const decodeSystemdUnitPaths = Schema.decodeUnknownEffect(
 
 // The manager may not share the installer's environment; JSON preserves spaces in its paths.
 const readSystemdUnitDirectory = Effect.fn("cloud.boot_service.read_systemd_unit_directory")(
-  function* (runner: ProcessRunner.ProcessRunner["Service"]) {
+  function* (runner: ProcessRunner.ProcessRunner["Service"], env?: NodeJS.ProcessEnv) {
     const result = yield* runner.run({
       command: "busctl",
+      ...(env === undefined ? {} : { env }),
       args: [
         "--user",
         "--json=short",
@@ -690,26 +692,44 @@ const readSystemdUnitDirectory = Effect.fn("cloud.boot_service.read_systemd_unit
 );
 
 /** Where this platform's service manager keeps the unit, whether or not one is installed. */
-export const bootServiceUnitPath = Effect.fn("cloud.boot_service.unit_path")(function* (
-  files: { readonly plistFile: string; readonly unitFile: string } = {
+export const bootServiceUnitPath = Effect.fn("cloud.boot_service.unit_path")(function* () {
+  return (yield* bootServiceUnitPaths({
     plistFile: BOOT_SERVICE_PLIST_FILE,
     unitFile: BOOT_SERVICE_UNIT_FILE,
-  },
-) {
+  }))[0];
+});
+
+/**
+ * Every place where the unit may be, the likeliest first. A systemd user manager that doesn't
+ * answer may have been started without this process's `XDG_CONFIG_HOME`.
+ */
+export const bootServiceUnitPaths = Effect.fn("cloud.boot_service.unit_paths")(function* (
+  files: { readonly plistFile: string; readonly unitFile: string },
+  userManagerEnv?: NodeJS.ProcessEnv,
+): Effect.fn.Return<ReadonlyArray<string>, never, Path.Path | ProcessRunner.ProcessRunner> {
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
   const homeDir = yield* HostProcess.HomeDirectory;
-  if (homeDir === "") return undefined;
-  if (platform === "darwin") return launchdPlistPath(path, homeDir, files.plistFile);
+  if (homeDir === "") return [];
+  if (platform === "darwin") return [launchdPlistPath(path, homeDir, files.plistFile)];
   if (platform === "win32") {
     const localAppData = (yield* HostProcess.Environment).LOCALAPPDATA ?? "";
-    return localAppData === "" ? undefined : scheduledTaskPath(path, localAppData);
+    return localAppData === "" ? [] : [scheduledTaskPath(path, localAppData)];
   }
-  if (platform !== "linux") return undefined;
-  const unitDir =
-    (yield* readSystemdUnitDirectory(yield* ProcessRunner.ProcessRunner)) ??
-    defaultSystemdUnitDir(path, homeDir, (yield* HostProcess.Environment).XDG_CONFIG_HOME ?? "");
-  return path.join(unitDir, files.unitFile);
+  if (platform !== "linux") return [];
+  const unitDir = yield* readSystemdUnitDirectory(
+    yield* ProcessRunner.ProcessRunner,
+    userManagerEnv,
+  );
+  if (unitDir !== undefined) return [path.join(unitDir, files.unitFile)];
+  const configHomes = [(yield* HostProcess.Environment).XDG_CONFIG_HOME ?? "", ""];
+  return [
+    ...new Set(
+      configHomes.map((configHome) =>
+        path.join(defaultSystemdUnitDir(path, homeDir, configHome), files.unitFile),
+      ),
+    ),
+  ];
 });
 
 export class BootServiceUnsupportedError extends Schema.TaggedError<BootServiceUnsupportedError>()(
@@ -846,6 +866,20 @@ export class BootServiceBaseDirUnsupportedError extends Schema.TaggedError<BootS
   }
 }
 
+/** Said before any question or write; the install would refuse only after both. */
+export class BootServiceNeedsReleaseError extends Schema.TaggedError<BootServiceNeedsReleaseError>()(
+  "BootServiceNeedsReleaseError",
+  {},
+) {
+  override get message(): string {
+    return AGENTVILLE_CODE_NO_SERVICE_MESSAGE;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
 export type BootServiceError =
   | BootServiceUnsupportedError
   | BootServiceBaseDirUnsupportedError
@@ -860,6 +894,8 @@ export type BootServiceError =
 export interface BootServiceStatus {
   readonly supported: boolean;
   readonly installed: boolean;
+  /** Set when a new service has no published release to run. */
+  readonly needsRelease?: true;
   readonly current: boolean;
   readonly installedVersion?: string;
   readonly installedBaseDir?: string;
@@ -1687,7 +1723,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
                       // PowerShell has no inline variable assignment; the launcher takes a flag.
                       recoveryCommand: windows
                         ? `& ${launcher(installedVersion)} __service-launcher --base-dir ${quote(input.baseDir)}`
-                        : `T3CODE_HOME=${quote(input.baseDir)} ${launcher(installedVersion)} __service-launcher`,
+                        : `AGENTVILLE_CODE_HOME=${quote(input.baseDir)} ${launcher(installedVersion)} __service-launcher`,
                     }
                   : {},
               );
@@ -1901,7 +1937,14 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       return { supported: false, installed: false, current: false, unitPath, logPath };
     }
     if (!(yield* fs.exists(unitPath))) {
-      return { supported: true, installed: false, current: false, unitPath, logPath };
+      return {
+        supported: true,
+        installed: false,
+        ...(cliReleasesAvailable() ? {} : { needsRelease: true as const }),
+        current: false,
+        unitPath,
+        logPath,
+      };
     }
     const runtimeCurrent = (paths: PinnedRuntimePaths) =>
       Effect.all([

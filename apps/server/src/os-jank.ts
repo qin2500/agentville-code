@@ -1,4 +1,8 @@
-import { AGENTVILLE_CODE_HOME_DIR_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
+import {
+  AGENTVILLE_CODE_HOME_DIR_NAME,
+  AGENTVILLE_CODE_HOME_ENV,
+  AGENTVILLE_CODE_PRODUCT_NAME,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   buildEnvironmentCaptureCommand,
@@ -360,4 +364,22 @@ export const resolveBaseDir = Effect.fn(function* (raw: string | undefined) {
     return join(yield* HostProcess.HomeDirectory, AGENTVILLE_CODE_HOME_DIR_NAME);
   }
   return resolve(yield* expandHomePath(raw.trim()));
+});
+
+/**
+ * Why a test or check run may not open `baseDir`: it is this account's own data folder, so the run
+ * forgot to name another. `HOME` does not matter, since such a run can keep the real one.
+ */
+export const testRunHomeRefusal = Effect.fn(function* (
+  baseDir: string,
+  accountHome = () => NodeOS.userInfo().homedir,
+) {
+  const { join } = yield* Path.Path;
+  const env = yield* HostProcess.Environment;
+  const marker = env.VITEST
+    ? "VITEST"
+    : ["AGENTVILLE_TEST", "AGENTVILLE_HEADLESS_TEST"].find((name) => env[name] === "1");
+  if (marker === undefined) return undefined;
+  if (baseDir !== join(accountHome(), AGENTVILLE_CODE_HOME_DIR_NAME)) return undefined;
+  return `This is a test run (${marker} is set), so ${AGENTVILLE_CODE_PRODUCT_NAME} does not open ${baseDir}. Set ${AGENTVILLE_CODE_HOME_ENV} to a temporary folder.`;
 });

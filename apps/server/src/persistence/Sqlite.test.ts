@@ -131,6 +131,36 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("layerCliConfig",
     }).pipe(Effect.scoped, Effect.provide(layerT3Home)),
   );
 
+  // `avcode environment` and `avcode auth` open the database without starting a server.
+  it.effect("leaves the database of a home that T3 Code's service serves as it is", () =>
+    Effect.gen(function* () {
+      const { baseDir, dbPath } = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      yield* migrateTo(BUILD_MIGRATION_HEAD - 1);
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-sqlite-service-" });
+      const agents = path.join(home, "Library", "LaunchAgents");
+      yield* fs.makeDirectory(agents, { recursive: true });
+      yield* fs.writeFileString(
+        path.join(agents, "com.t3tools.t3code.service.plist"),
+        `<dict><key>T3CODE_HOME</key><string>${baseDir}</string></dict>`,
+      );
+      const before = yield* fs.readFile(dbPath);
+
+      const failure = yield* Effect.void.pipe(
+        Effect.provide(SqlitePersistence.layerCliConfig),
+        Effect.provideService(HostProcess.HomeDirectory, home),
+        Effect.provideService(HostProcess.Platform, "darwin"),
+        // No such user, so launchd knows nothing about the service, which proves nothing.
+        Effect.provideService(HostProcess.UserId, 2_147_483_646),
+        Effect.flip,
+      );
+
+      assert.instanceOf(failure, ServerOwnership.T3CodeBootServiceError);
+      assert.deepEqual(yield* fs.readFile(dbPath), before);
+    }).pipe(Effect.scoped, Effect.provide(layerT3Home)),
+  );
+
   it.effect("rejects a newer schema before changing the journal mode or clearing statistics", () =>
     Effect.gen(function* () {
       const { dbPath } = yield* ServerConfig.ServerConfig;

@@ -42,29 +42,50 @@
   "1f0546c43b56fda7": "T3 Code verwendet für diesen Start das Windows-Backend und versucht es beim nächsten App-Start erneut mit WSL.",
   "1d2cdba7f33a334f": "Das WSL-Backend konnte nicht starten",
   "c3833e8fb4e7d79b": "Es wird auf das Windows-Backend ausgewichen, damit T3 Code sich öffnen kann. Aktiviere das WSL-Backend unter Einstellungen > Freigabe & Zugriff wieder, sobald die WSL-Distribution repariert ist.",
-  "e165e5cf897d5a44": "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server oder versuche `avcode update`. Wenn der ältere Launcher sich nicht aktualisieren kann, führe `avcode service uninstall` aus und installiere ihn optional mit `avcode service install` aus einer aktuellen CLI neu. Verwende `git pull`, wenn `avcode` fehlt oder veraltet ist, und übergib jedem Befehl `--base-dir` mit dem T3-Home des Dienstes. Öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln.",
-  "9c92956aee4cbdcf": [
-    "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server oder versuche `avcode update`. Wenn der ältere Launcher sich nicht aktualisieren kann, führe `avcode service uninstall` aus und installiere ihn optional mit `avcode service install` aus einer aktuellen CLI neu. Verwende `git pull`, wenn `avcode` fehlt oder veraltet ist, und übergib jedem Befehl `",
-    ["flag"],
-    "`. Öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
+  "1fb6e0169b250a16": "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server. Um den Dienst zu entfernen, führe `avcode service uninstall` aus und übergib `--base-dir` mit dem T3-Home des Dienstes. Öffne T3 Code dann erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln.",
+  "316c1448b0b0689a": [
+    "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server. Um den Dienst zu entfernen, führe `",
+    ["command"],
+    "` aus. Öffne T3 Code dann erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln."
   ],
-  "da633553704329ef": ["Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ", ["pid"], ", Port ", ["port"], ", Version ", ["version"], "). Stoppe ihn mit `", ["command"], "` und öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."],
-  "8d2a42527fff502b": ["Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ", ["pid"], ", Port ", ["port"], "). Stoppe ihn mit `", ["command"], "` und öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."],
-  "4289ab3504c07c26": [
+  "17fd82f12e03c8c4": [
+    "Der Hintergrunddienst von ",
+    ["upstream"],
+    " oder der eines älteren Builds von T3 Code verwendet dieses T3-Home (PID ",
+    ["pid"],
+    ", Port ",
+    ["port"],
+    "). Stoppe ihn mit dem Befehl der App, zu der er gehört, `",
+    ["upstreamCommand"],
+    "` oder `",
+    ["command"],
+    "`, und öffne T3 Code erneut. Wenn du beide Apps behalten willst, setze AGENTVILLE_CODE_HOME für diese App auf einen anderen Ordner."
+  ],
+  "af822707653302e9": ["Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ", ["pid"], ", Port ", ["port"], ", Version ", ["version"], "). Stoppe ihn mit `", ["command"], "` und öffne T3 Code dann erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln."],
+  "830df8cbf0a2a06c": ["Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ", ["pid"], ", Port ", ["port"], "). Stoppe ihn mit `", ["command"], "` und öffne T3 Code dann erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln."],
+  "28e9c16a95ddef98": [
+    ["upstream"],
+    " oder ein älterer Build von T3 Code verwendet dieses T3-Home (PID ",
+    ["pid"],
+    ", Port ",
+    ["port"],
+    "). Diese App beendet ihn nicht. Falls eine App auf einem anderen Rechner ihn über SSH gestartet hat, entferne oder trenne dort diese SSH-Umgebung. Beende dann die App oder stoppe den Server, der dazugehört, und öffne T3 Code erneut. Wenn du beide Apps behalten willst, setze AGENTVILLE_CODE_HOME für diese App auf einen anderen Ordner."
+  ],
+  "85d06925c0d681b4": [
     "Ein anderer T3-Code-Server (zum Beispiel `avcode serve` oder einer, der über SSH gestartet wurde) verwendet dieses T3-Home (PID ",
     ["pid"],
     ", Port ",
     ["port"],
     ", Version ",
     ["version"],
-    "). Wenn eine T3-Code-App auf einem anderen Rechner ihn über SSH gestartet hat, startet diese App ihn neu: Entferne oder trenne dort diese SSH-Umgebung oder beende diese App. Stoppe dann den Server und öffne T3 Code erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
+    "). Wenn eine T3-Code-App auf einem anderen Rechner ihn über SSH gestartet hat, startet diese App ihn neu: Entferne oder trenne dort diese SSH-Umgebung oder beende diese App. Stoppe dann den Server und öffne T3 Code erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln."
   ],
-  "daa8e21a4125697a": [
+  "ef935df517359c2e": [
     "Ein anderer T3-Code-Server (zum Beispiel `avcode serve` oder einer, der über SSH gestartet wurde) verwendet dieses T3-Home (PID ",
     ["pid"],
     ", Port ",
     ["port"],
-    "). Wenn eine T3-Code-App auf einem anderen Rechner ihn über SSH gestartet hat, startet diese App ihn neu: Entferne oder trenne dort diese SSH-Umgebung oder beende diese App. Stoppe dann den Server und öffne T3 Code erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
+    "). Wenn eine T3-Code-App auf einem anderen Rechner ihn über SSH gestartet hat, startet diese App ihn neu: Entferne oder trenne dort diese SSH-Umgebung oder beende diese App. Stoppe dann den Server und öffne T3 Code erneut. Du kannst auch ein separates AGENTVILLE_CODE_HOME setzen und mit dem laufenden Server koppeln."
   ],
   "8d0e24a49eef1cd1": "Prüfe den Entwicklungsserver und versuche es erneut.",
   "84da4a267b180590": "Baue die Web-App in diesen Ordner. Das Fenster lädt neu, sobald index.html erscheint.",

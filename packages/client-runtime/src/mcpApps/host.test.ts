@@ -1,3 +1,5 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeMcpAppHost, McpAppHostRefusal, type McpAppHostContext } from "./host.ts";
@@ -250,6 +252,37 @@ describe("makeMcpAppHost", () => {
     expect(sent.map((message) => (message.error as { code: number }).code)).toEqual([
       -32602, -32601, -32602, -32602,
     ]);
+  });
+
+  it("opens web pages and this app's own thread links, and nothing else", async () => {
+    const opened: string[] = [];
+    const { host, sent } = setup({ openLink: async (url) => void opened.push(url) });
+    initialize(host);
+    sent.length = 0;
+    const thread = hostedThreadLink({
+      environmentId: EnvironmentId.make("env-1"),
+      threadId: ThreadId.make("thread-1"),
+    });
+    const allowed = ["https://example.com/a", "http://localhost:3000", thread];
+    const refused = [
+      "agentville-code://pair?pairingUrl=https%3A%2F%2Fevil.test%2Fpair%23token%3Dt",
+      "agentville-code://new?prompt=hi",
+      "agentville-code://app/settings",
+      `${thread}?prompt=hi`,
+      `${thread}/more`,
+      "agentville-code-dev://threads/env-1/thread-1",
+      "t3code://threads/env-1/thread-1",
+      "t3-thread://v2/env-1/thread-1",
+      "file:///etc/passwd",
+      "vscode://file/tmp/a.ts",
+      ` ${thread}`,
+    ];
+    for (const url of [...allowed, ...refused]) {
+      host.receive({ jsonrpc: "2.0", id: url, method: "ui/open-link", params: { url } });
+    }
+    await flush();
+    expect(opened).toEqual(allowed);
+    expect(sent.flatMap((message) => (message.error ? [message.id] : []))).toEqual(refused);
   });
 
   it("switches display mode only to one both sides offer, and tells the app", async () => {

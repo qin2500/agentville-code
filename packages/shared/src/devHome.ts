@@ -1,4 +1,4 @@
-/** Worktrees use isolated .agentville-code state; ambient T3CODE_HOME could otherwise select the live userdata database. */
+/** Worktrees use isolated .agentville-code state; ambient AGENTVILLE_CODE_HOME could otherwise select the live userdata database. */
 
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

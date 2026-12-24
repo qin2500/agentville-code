@@ -1,5 +1,9 @@
 import * as NodeUtil from "node:util";
 
+import {
+  AGENTVILLE_CODE_NO_SERVICE_MESSAGE,
+  ignoredUpstreamHomeNotice,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -138,6 +142,9 @@ export const reconcileService = Effect.fn("cli.service.reconcile")(function* (op
   if (status.installed && status.current) {
     return { changed: false, status } satisfies ServiceReconcileResult;
   }
+  if (!status.installed && status.needsRelease === true) {
+    return yield* new BootService.BootServiceNeedsReleaseError();
+  }
   if (status.supported && !status.installed) {
     // A new service listens on this machine only, until `t3 up` opens the local network.
     const { entries } = yield* readServiceEnv(baseDir);
@@ -199,7 +206,7 @@ function formatServiceStatus(
     return "T3 Code service\n  Status: unavailable on this machine\n  Supported on: Linux with systemd, macOS with launchd, Windows with Task Scheduler";
   }
   if (!status.installed) {
-    return `T3 Code service\n  Status: not installed\n  Next: Run \`${commands.install}\`.`;
+    return `T3 Code service\n  Status: not installed\n  ${status.needsRelease === true ? AGENTVILLE_CODE_NO_SERVICE_MESSAGE : `Next: Run \`${commands.install}\`.`}`;
   }
   if (status.otherBaseDir !== undefined) {
     return [
@@ -264,6 +271,8 @@ const serviceInstallCommand = Command.make("install", serviceReconcileFlags).pip
     runServiceCommand(
       flags,
       Effect.gen(function* () {
+        const homeNotice = ignoredUpstreamHomeNotice(yield* HostProcess.Environment);
+        if (homeNotice !== undefined) yield* Effect.logWarning(homeNotice);
         const progress = createUpdateProgress();
         const result = yield* reconcileService({
           allowDowngrade: flags.allowDowngrade,

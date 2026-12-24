@@ -42,29 +42,50 @@
   "1f0546c43b56fda7": "O T3 Code vai usar o backend do Windows nesta execução e tentar o WSL de novo na próxima vez que o app iniciar.",
   "1d2cdba7f33a334f": "O backend do WSL não pôde iniciar",
   "c3833e8fb4e7d79b": "Usando o backend do Windows para que o T3 Code possa abrir. Reative o backend do WSL em Configurações > Compartilhamento e acesso quando a distro do WSL for corrigida.",
-  "e165e5cf897d5a44": "Outro servidor do T3 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `avcode update`. Se o inicializador mais antigo não conseguir atualizar, execute `avcode service uninstall` e, se quiser, reinstale com `avcode service install` a partir de uma CLI atual. Use `git pull` se o `avcode` estiver ausente ou desatualizado e passe `--base-dir` com o T3 home do serviço em cada comando. Depois, reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução.",
-  "9c92956aee4cbdcf": [
-    "Outro servidor do T3 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `avcode update`. Se o inicializador mais antigo não conseguir atualizar, execute `avcode service uninstall` e, se quiser, reinstale com `avcode service install` a partir de uma CLI atual. Use `git pull` se o `avcode` estiver ausente ou desatualizado e passe `",
-    ["flag"],
-    "` em cada comando. Depois, reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
+  "1fb6e0169b250a16": "Outro servidor do T3 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor. Para remover o serviço, execute `avcode service uninstall` e passe `--base-dir` com o T3 home do serviço. Depois, reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução.",
+  "316c1448b0b0689a": [
+    "Outro servidor do T3 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor. Para remover o serviço, execute `",
+    ["command"],
+    "`. Depois, reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução."
   ],
-  "da633553704329ef": ["O serviço em segundo plano do T3 Code está usando este T3 home (PID ", ["pid"], ", porta ", ["port"], ", versão ", ["version"], "). Pare-o com `", ["command"], "` e reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."],
-  "8d2a42527fff502b": ["O serviço em segundo plano do T3 Code está usando este T3 home (PID ", ["pid"], ", porta ", ["port"], "). Pare-o com `", ["command"], "` e reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."],
-  "4289ab3504c07c26": [
+  "17fd82f12e03c8c4": [
+    "O serviço em segundo plano do ",
+    ["upstream"],
+    ", ou o de uma versão mais antiga do T3 Code, está usando este diretório do T3 (PID ",
+    ["pid"],
+    ", porta ",
+    ["port"],
+    "). Pare-o com o comando do app a que ele pertence, `",
+    ["upstreamCommand"],
+    "` ou `",
+    ["command"],
+    "`, e abra o T3 Code novamente. Para manter os dois apps, defina AGENTVILLE_CODE_HOME com outra pasta para este."
+  ],
+  "af822707653302e9": ["O serviço em segundo plano do T3 Code está usando este T3 home (PID ", ["pid"], ", porta ", ["port"], ", versão ", ["version"], "). Pare-o com `", ["command"], "` e reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução."],
+  "830df8cbf0a2a06c": ["O serviço em segundo plano do T3 Code está usando este T3 home (PID ", ["pid"], ", porta ", ["port"], "). Pare-o com `", ["command"], "` e reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução."],
+  "28e9c16a95ddef98": [
+    ["upstream"],
+    ", ou uma versão mais antiga do T3 Code, está usando este diretório do T3 (PID ",
+    ["pid"],
+    ", porta ",
+    ["port"],
+    "). Este app não o encerra. Se um app em outra máquina o iniciou por SSH, remova ou desconecte esse ambiente SSH lá. Depois, feche o app ou pare o servidor correspondente e abra o T3 Code novamente. Para manter os dois apps, defina AGENTVILLE_CODE_HOME com outra pasta para este."
+  ],
+  "85d06925c0d681b4": [
     "Outro servidor do T3 Code (por exemplo, `avcode serve` ou um iniciado por SSH) está usando este T3 home (PID ",
     ["pid"],
     ", porta ",
     ["port"],
     ", versão ",
     ["version"],
-    "). Se um app do T3 Code em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
+    "). Se um app do T3 Code em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução."
   ],
-  "daa8e21a4125697a": [
+  "ef935df517359c2e": [
     "Outro servidor do T3 Code (por exemplo, `avcode serve` ou um iniciado por SSH) está usando este T3 home (PID ",
     ["pid"],
     ", porta ",
     ["port"],
-    "). Se um app do T3 Code em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
+    "). Se um app do T3 Code em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o T3 Code. Você também pode definir um AGENTVILLE_CODE_HOME separado e parear com o servidor em execução."
   ],
   "8d0e24a49eef1cd1": "Verifique o servidor de desenvolvimento e tente novamente.",
   "84da4a267b180590": "Compile o app web nesta pasta. A janela recarrega quando o index.html aparecer.",

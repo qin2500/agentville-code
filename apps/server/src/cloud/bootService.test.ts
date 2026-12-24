@@ -529,7 +529,16 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         "user",
         "agentville-code.service",
       );
-      expect(yield* service.status).toMatchObject({ installed: false, unitPath });
+      const uninstalled = yield* service.status;
+      expect(uninstalled).toMatchObject({ installed: false, unitPath });
+      expect(uninstalled.needsRelease).toBeUndefined();
+      setAgentvilleCodeReleaseRepoForTesting(null);
+      const unreleased = yield* service.status.pipe(
+        Effect.ensuring(
+          Effect.sync(() => setAgentvilleCodeReleaseRepoForTesting("example/agentville-code")),
+        ),
+      );
+      expect(unreleased.needsRelease).toBe(true);
       const plan = yield* service.install();
       expect(plan.unitPath).toBe(unitPath);
       if (setting === "manager-unavailable") {

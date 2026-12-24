@@ -1,3 +1,4 @@
+import { AGENTVILLE_CODE_USER_GUIDES_URL } from "@t3tools/shared/agentvilleCodeIdentity";
 import { getLocale, msg } from "gt-i18n";
 
 import type { CustomFrontendSource } from "../app/DesktopCustomFrontend.ts";
@@ -8,7 +9,7 @@ import pickerTemplate from "./frontendPicker.html?raw";
 import unavailableTemplate from "./frontendUnavailable.html?raw";
 
 export const PICKER_ORIGIN = "https://frontend-picker.invalid";
-export const GUIDE = "https://t3.codes/docs/custom-frontends";
+export const GUIDE = `${AGENTVILLE_CODE_USER_GUIDES_URL}/custom-frontends.md`;
 export const TERMS = "https://t3.codes/terms-of-service#liability";
 
 export function pickerHtml(source: string, error?: string) {

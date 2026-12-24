@@ -72,4 +72,18 @@ describe("DesktopEnvironment", () => {
       assert.equal(production.stateDir, "/Users/alice/.agentville-code/userdata");
     }),
   );
+
+  it.effect("keeps its data in its own folder when T3 Code's is set", () =>
+    Effect.gen(function* () {
+      const T3CODE_HOME = "/Users/alice/t3";
+      const byDefault = yield* makeEnvironment({}, { T3CODE_HOME });
+      const chosen = yield* makeEnvironment(
+        {},
+        { T3CODE_HOME, AGENTVILLE_CODE_HOME: "/Users/alice/avcode" },
+      );
+
+      assert.equal(byDefault.baseDir, "/Users/alice/.agentville-code");
+      assert.equal(chosen.baseDir, "/Users/alice/avcode");
+    }),
+  );
 });

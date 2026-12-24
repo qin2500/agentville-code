@@ -44,7 +44,10 @@ const withTempHome = <A, E>(
           runningUnderArm64Translation: false,
         }).pipe(
           Layer.provide(
-            Layer.mergeAll(NodeServices.layer, DesktopConfig.layerTest({ T3CODE_HOME: home })),
+            Layer.mergeAll(
+              NodeServices.layer,
+              DesktopConfig.layerTest({ AGENTVILLE_CODE_HOME: home }),
+            ),
           ),
         ),
       ),
@@ -106,10 +109,16 @@ describe("DesktopHomeOwner.reclaimHomeFromSshServer", () => {
         const fs = yield* FileSystem.FileSystem;
         const home = userdata.slice(0, -"/userdata".length);
         const owner = yield* spawnSshLaunchedOwner(userdata);
-        const writeRuntime = (serverVersion: string) =>
+        const writeRuntime = (serverVersion: string, app: string | null = "agentville-code") =>
           fs.writeFileString(
             `${userdata}/server-runtime.json`,
-            JSON.stringify({ version: 1, pid: owner.pid, port: 3999, serverVersion }),
+            JSON.stringify({
+              version: 1,
+              ...(app === null ? {} : { app }),
+              pid: owner.pid,
+              port: 3999,
+              serverVersion,
+            }),
           );
         yield* writeRuntime("0.0.0");
         assert.isFalse(yield* DesktopHomeOwner.reclaimHomeFromSshServer());
@@ -120,6 +129,15 @@ describe("DesktopHomeOwner.reclaimHomeFromSshServer", () => {
         yield* writeRuntime("0.0.1");
         assert.isFalse(yield* DesktopHomeOwner.reclaimHomeFromSshServer());
         assert.isNull(owner.exitCode ?? owner.signalCode);
+
+        // T3 Code launches its servers the same way, and its folder can be this one, or a link to
+        // it. Its record has no app name; another app's would have another.
+        for (const app of [null, "another-app"]) {
+          yield* writeRuntime("0.0.0", app);
+          assert.isFalse(yield* DesktopHomeOwner.reclaimHomeFromSshServer());
+          assert.isNull(owner.exitCode ?? owner.signalCode);
+          assert.isFalse(yield* fs.exists(`${home}/ssh-launch/.launch.lock`));
+        }
 
         yield* writeRuntime("0.0.0");
         const launchLock = `${home}/ssh-launch/.launch.lock`;
@@ -167,6 +185,7 @@ describe("DesktopHomeOwner.awaitHomeAvailable", () => {
         yield* fs.writeFileString(`${home}/ssh-launch/key/pid`, `${owner.pid}\n`);
         const runtime = JSON.stringify({
           version: 1,
+          app: "agentville-code",
           pid: owner.pid,
           port: 3999,
           serverVersion: "0.0.0",
@@ -199,17 +218,47 @@ describe("DesktopHomeOwner.awaitHomeAvailable", () => {
 describe("DesktopHomeOwner.homeOwnedMessage", () => {
   it("gives a background service owner a stop command that names the T3 home", () => {
     const message = DesktopHomeOwner.homeOwnedMessage(
-      Option.some({ pid: 24684, port: 3773, serviceManaged: true, serverVersion: "0.1.16" }),
+      Option.some({
+        app: "agentville-code",
+        pid: 24684,
+        port: 3773,
+        serviceManaged: true,
+        serverVersion: "0.1.16",
+      }),
       "C:\\Users\\me\\.t3",
     );
+    assert.notInclude(message, "`t3 ");
     assert.match(message, /avcode service uninstall --base-dir \S+/);
     assert.include(message, 'avcode service uninstall --base-dir "C:\\Users\\me\\.t3"');
+  });
+
+  // The record of T3 Code's service has no app name, like that of an older build of ours.
+  it("names both apps' stop commands when a service without an app name holds the folder", () => {
+    const message = DesktopHomeOwner.homeOwnedMessage(
+      Option.some({ pid: 24684, port: 3773, serviceManaged: true, serverVersion: "0.1.16" }),
+      "/srv/t3",
+    );
+    assert.match(message, /^T3 Code's background service, .*\(PID 24684, port 3773\)/u);
+    assert.include(message, '`t3 service uninstall --base-dir "/srv/t3"`');
+    assert.include(message, '`avcode service uninstall --base-dir "/srv/t3"`');
+    assert.include(message, "set AGENTVILLE_CODE_HOME to another folder");
+  });
+
+  it("doesn't call a server ours when its record has no app name", () => {
+    const message = DesktopHomeOwner.homeOwnedMessage(
+      Option.some({ pid: 24684, port: 3773, serverVersion: "0.1.16" }),
+      "/srv/t3",
+    );
+    assert.match(message, /^T3 Code, or an older build of .*\(PID 24684, port 3773\)/u);
+    assert.include(message, "This app doesn't stop it.");
+    assert.include(message, "set AGENTVILLE_CODE_HOME to another folder");
+    assert.notInclude(message, "Another ");
   });
 
   it("names a known home when no owner is recorded, and stays generic when the home is unknown", () => {
     assert.include(
       DesktopHomeOwner.unknownHomeOwnerMessage("/home/me/.t3"),
-      '`--base-dir "/home/me/.t3"`',
+      '`avcode service uninstall --base-dir "/home/me/.t3"`',
     );
     assert.notInclude(DesktopHomeOwner.unknownHomeOwnerMessage(null), '--base-dir "');
   });

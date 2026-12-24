@@ -333,10 +333,15 @@ const override = Effect.fn("checkChanged.override")(function* (
 });
 
 // Tests that read a doc; a changed doc has no test beside it to select them.
-export const docReaderTests = (files: ReadonlyArray<string>) =>
-  files.includes("docs/user/t3-connect-troubleshooting.md")
+export const docReaderTests = (files: ReadonlyArray<string>) => [
+  ...(files.includes("docs/user/t3-connect-troubleshooting.md")
     ? ["apps/server/src/cloud/ConnectReachability.test.ts"]
-    : [];
+    : []),
+  // Not a doc, but the same case: this test sends requests as the packaged app changes them.
+  ...(files.includes("apps/desktop/src/window/RemoteRequestHeaders.ts")
+    ? ["apps/server/src/agentville/AgentvilleProxy.test.ts"]
+    : []),
+];
 
 const checkChanged = Effect.fn("checkChanged")(function* (input: {
   readonly ref: Option.Option<string>;

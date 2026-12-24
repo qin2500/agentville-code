@@ -28,6 +28,10 @@ export const AGENTVILLE_BRAND_KEPT_LITERALS: ReadonlySet<string> = new Set([
   "T3 Code (Dev)",
 ]);
 
+/** For messages about an upstream install beside this app: the build rewrites the names elsewhere. */
+export const UPSTREAM_PRODUCT_NAME = "T3 Code";
+export const UPSTREAM_CLI_NAME = "t3";
+
 /** English rules, in order. The source the build compiles is English. */
 export const AGENTVILLE_BRAND_RULES: ReadonlyArray<AgentvilleBrandRule> = [
   {

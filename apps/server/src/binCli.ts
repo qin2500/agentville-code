@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   AGENTVILLE_CODE_CLI_NAME,
   AGENTVILLE_CODE_PRODUCT_NAME,
+  AGENTVILLE_CODE_RELEASE_REPO,
   AGENTVILLE_CODE_REPORT_REPO,
 } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -197,7 +198,7 @@ function makeSubcommandEntries(
       name: "serve",
       shortDescription: "Run T3 Code in this terminal, with no browser.",
       description:
-        "Run T3 Code in this terminal without opening a browser, and print pairing details. The background service runs this too, without printing them: pair with `avcode pair`. To set up access from your other devices, run `avcode up`.",
+        "Run T3 Code in this terminal without opening a browser, and print pairing details. The background service runs this too, without printing them: pair with `avcode pair`. Add `--lan` for your other devices.",
       load: () => import("./cli/serverCommand.ts").then((m) => m.serveCommand),
     },
     {
@@ -348,10 +349,20 @@ function makeSubcommandEntries(
         }
       : connectUnavailableCommand,
   ];
+  // The help offers nothing that has to install a release. The commands still work for a service
+  // that is already there, and say what is missing otherwise.
+  const offered =
+    AGENTVILLE_CODE_RELEASE_REPO === null
+      ? entries.map((entry) =>
+          isLazyDescriptor(entry) && ["up", "service", "update"].includes(entry.name)
+            ? { ...entry, unlisted: true }
+            : entry,
+        )
+      : entries;
   // Both send a problem report, which has no place to go yet.
   return AGENTVILLE_CODE_REPORT_REPO === null
-    ? entries.filter(({ name }) => name !== "feedback" && name !== "triage")
-    : entries;
+    ? offered.filter(({ name }) => name !== "feedback" && name !== "triage")
+    : offered;
 }
 
 function isLazyDescriptor(

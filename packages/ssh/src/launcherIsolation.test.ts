@@ -147,13 +147,90 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")(
         }),
     );
 
-    // One of them, T3CODE_TAILSCALE_SERVE, would publish our server on the tailnet.
-    it.effect("gives its programs none of the T3CODE_ variables of the login shell", () =>
+    it.effect("stops a server that never got ready, also over a cut connection", () =>
+      Effect.gen(function* () {
+        const script = yield* captureLauncher;
+        for (const outputClosed of [false, true]) {
+          const run = runLauncher(script, {
+            serverRecord: "none",
+            serverHangs: true,
+            outputClosed,
+            allowFailure: true,
+          });
+          assert.lengthOf(
+            run.events.filter((event) => event.startsWith("kill ")),
+            1,
+            `outputClosed: ${outputClosed}`,
+          );
+          assert.isFalse(run.startedServerLeft);
+          assert.isFalse(
+            run.ownTree.some((entry) => /test-target\/(pid|port|managed) /u.test(entry)),
+          );
+        }
+      }),
+    );
+
+    // Once the server is gone, its PID can be another program's.
+    it.effect("signals nothing when the server it started is gone", () =>
+      Effect.gen(function* () {
+        const run = runLauncher(yield* captureLauncher, {
+          serverRecord: "none",
+          allowFailure: true,
+        });
+        assert.include(run.stderr, "did not become ready on 127.0.0.1:5999");
+        assert.deepEqual(
+          run.events.filter((event) => event.startsWith("kill ")),
+          [],
+        );
+      }),
+    );
+
+    it.effect.each([
+      // T3 Code's record, and ours from before it had the app's name.
+      {
+        record: {},
+        says: "An older Agentville Code build or T3 Code is running here (PID @). Stop it, then connect again.",
+        within: 1_000,
+      },
+      // Our own server that has not answered yet, and a record that a crashed one left.
+      { record: { app: "agentville-code" }, says: "did not become ready", within: undefined },
+      { record: { pid: 99_999_999 }, says: "did not become ready", within: undefined },
+    ])("says who holds the folder when its record is $record", ({ record, says, within }) =>
+      Effect.gen(function* () {
+        for (const archive of [false, true]) {
+          const run = runLauncher(yield* archive ? captureLauncherFor(RUNNER) : captureLauncher, {
+            archive,
+            serverOwner: { machine: "unused.sqlite", held: false },
+            ownerRecord: {
+              version: 1,
+              pid: process.pid,
+              port: 4888,
+              origin: "http://0.0.0.0:4888",
+              ownerId: "other",
+              startedAt: "2026-12-23T00:00:00.000Z",
+              ...record,
+            },
+            // A minute's wait takes too long with real processes, so the clock skips most of it.
+            ...(within === undefined ? { clockJump: 59_500 } : {}),
+            allowFailure: true,
+          });
+          assert.equal(run.status, 1);
+          assert.include(run.stderr, says.replace("@", String(process.pid)));
+          if (within !== undefined) assert.isAtMost(run.now, within);
+          assert.isFalse(run.events.some((event) => /^(start|kill) /u.test(event)));
+        }
+      }),
+    );
+
+    // T3CODE_TAILSCALE_SERVE would publish our server on the tailnet. AGENTVILLE_CODE_HOME would
+    // send the `avcode` commands of agents there to another folder than the server's.
+    it.effect("gives its programs neither app's variables from the login shell", () =>
       Effect.gen(function* () {
         const env = {
           T3CODE_TAILSCALE_SERVE: "1",
           T3CODE_HOME: "/somewhere/else",
           T3CODE_LONG: "two\nlines",
+          AGENTVILLE_CODE_HOME: "/somewhere/else",
         };
         const host = { avcode: APP_VERSION };
         const launched = runLauncher(yield* captureLauncherFor(RUNNER), {

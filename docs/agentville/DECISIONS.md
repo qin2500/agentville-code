@@ -65,14 +65,24 @@ On a machine it reaches over SSH, Agentville Code uses `~/.agentville-code` and 
   can take it first. A launch without such a record fails.
 - **Known limit:** the app keeps using an open tunnel as long as anything answers through it. It doesn't yet
   check that the answer comes from the same environment, so if our server stops and another program takes its
-  port, the app talks to that program until the tunnel closes. Comparing the environment ID follows later.
+  port, the app talks to that program until the tunnel closes. Comparing the environment ID follows later. **It
+  has to be fixed before we support hosts that several people share**, where that program can be someone else's.
+- **Not tested:** SSH to a macOS host. The checks ran against Linux, and against the launch script on macOS.
 
 ## Port 4773, not T3 Code's 3773 (2026-12-23)
 
 The server, the desktop app and the SSH launcher prefer port **4773** and look upward from there
 (`AGENTVILLE_CODE_DEFAULT_PORT`). Upstream prefers 3773. With the same default, whichever app started second
-got another port than its saved addresses name, and could be mistaken for the other one. A port that a person
+got another port than its saved addresses name, and could be mistaken for the other one. Addresses saved with the
+old port, such as on paired phones, need the new one; the README's release notes say so. A port that a person
 sets (`--port`, `T3CODE_PORT`) still wins. The dev runner keeps 13773 and 5733.
+
+## Data folder: our own variable (2026-12-23)
+
+`AGENTVILLE_CODE_HOME` chooses where the app, server, CLI and background service keep data; without it, that is
+`~/.agentville-code`. `T3CODE_HOME` is T3 Code's and is never read. If only that one is set, the log says once that it is
+ignored. The exception is an installed background service's own file, where `T3CODE_HOME` names the folder that T3 Code's
+service, or an earlier build of ours, holds.
 
 ## Proposed: engine terminal renderer (TERM-A spike, 2026-12-22)
 
@@ -94,6 +104,12 @@ terminals; if not, `@xterm/xterm` with Agentville's key handling.
   or ⌘/Ctrl-click, as in legacy. Differences: on Windows and Linux, Ctrl+C with a selection
   copies (T3's rule) where legacy sent an interrupt; there is no "↓ Latest" button (the surface
   has its own scrollbar); and legacy's opt-in WebGL renderer has no counterpart (Canvas 2D only).
+
+## Proposed: translate Agentville's own texts (2026-12-24)
+
+AGENTS.md says to write them in English only and let the other languages fall back to it. In practice every branch
+since then translates its new texts into all 11 catalogs. `i18n:check` compares only the keys, so it does not notice a
+text left in English. For the owner to decide: change that rule to "translate into all 11 languages", or keep it.
 
 ## Deliberate differences from Agentville
 

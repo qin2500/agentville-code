@@ -22,7 +22,7 @@ import {
   BOOT_SERVICE_PLIST_FILE,
   BOOT_SERVICE_UNIT_FILE,
   bootServiceBaseDirOf,
-  bootServiceUnitPath,
+  bootServiceUnitPaths,
 } from "./cloud/bootService.ts";
 import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
 import {
@@ -66,7 +66,7 @@ export class OlderBootServiceError extends Schema.TaggedError<OlderBootServiceEr
   override readonly [Runtime.errorExitCode] = SERVER_EXIT_CODE_STATE_DIR_OWNED;
 
   override get message(): string {
-    return `A T3 Code background service set up for ${this.baseDir} may still run a release without the ownership lock. On that machine, try \`avcode update\` and let it restart (or run \`avcode service restart\` if the update is already installed). If the older launcher cannot update, run \`avcode service uninstall\`, then reinstall with \`avcode service install\` from a current CLI. You can also leave the service uninstalled. Pass \`--base-dir ${this.baseDir}\` to each command, and use \`git pull\` if \`avcode\` is not installed or is outdated. Then retry. No server was stopped.`;
+    return `A T3 Code background service set up for ${this.baseDir} may still run a release without the ownership lock. On that machine, remove it with \`avcode service uninstall --base-dir ${this.baseDir}\`, then retry. No server was stopped.`;
   }
 }
 
@@ -81,7 +81,7 @@ export class BootServiceUpdatingError extends Schema.TaggedError<BootServiceUpda
   }
 }
 
-/** T3 Code and Agentville Code both read `T3CODE_HOME`, so one can be pointed at the other's data. */
+/** `AGENTVILLE_CODE_HOME` and `--base-dir` can point at the data of a T3 Code installed beside this app. */
 export class T3CodeBootServiceError extends Schema.TaggedError<T3CodeBootServiceError>()(
   "T3CodeBootServiceError",
   { baseDir: Schema.String, unitPath: Schema.String, stopCommand: Schema.String },
@@ -89,7 +89,7 @@ export class T3CodeBootServiceError extends Schema.TaggedError<T3CodeBootService
   override readonly [Runtime.errorExitCode] = SERVER_EXIT_CODE_STATE_DIR_OWNED;
 
   override get message(): string {
-    return `T3 Code's background service is set up for ${this.baseDir}, and two servers on one data directory can lose threads. To keep both apps, start Agentville Code without T3CODE_HOME and \`--base-dir\`, or with a different directory. To use this directory here, first run \`t3 service uninstall --base-dir "${this.baseDir}"\`. If \`t3\` is no longer installed, run \`${this.stopCommand}\` and delete "${this.unitPath}". No server was stopped.`;
+    return `T3 Code's background service is set up for ${this.baseDir}, and two servers on one data directory can lose threads. To keep both apps, start Agentville Code without AGENTVILLE_CODE_HOME and \`--base-dir\`, or with a different directory. To use this directory here, first run \`t3 service uninstall --base-dir "${this.baseDir}"\`. If \`t3\` is no longer installed, run \`${this.stopCommand}\` and delete "${this.unitPath}". No server was stopped.`;
   }
 }
 
@@ -137,20 +137,18 @@ interface BootServiceNames {
   readonly unitFile: string;
 }
 
-const BOOT_SERVICES: ReadonlyArray<BootServiceNames> = [
-  {
-    ownApp: true,
-    plistFile: BOOT_SERVICE_PLIST_FILE,
-    launchdLabel: BOOT_SERVICE_LAUNCHD_LABEL,
-    unitFile: BOOT_SERVICE_UNIT_FILE,
-  },
-  {
-    ownApp: false,
-    plistFile: `${T3_CODE_LAUNCHD_SERVICE_LABEL}.plist`,
-    launchdLabel: T3_CODE_LAUNCHD_SERVICE_LABEL,
-    unitFile: `${T3_CODE_BOOT_SERVICE_NAME}.service`,
-  },
-];
+const OWN_BOOT_SERVICE: BootServiceNames = {
+  ownApp: true,
+  plistFile: BOOT_SERVICE_PLIST_FILE,
+  launchdLabel: BOOT_SERVICE_LAUNCHD_LABEL,
+  unitFile: BOOT_SERVICE_UNIT_FILE,
+};
+const T3_CODE_BOOT_SERVICE: BootServiceNames = {
+  ownApp: false,
+  plistFile: `${T3_CODE_LAUNCHD_SERVICE_LABEL}.plist`,
+  launchdLabel: T3_CODE_LAUNCHD_SERVICE_LABEL,
+  unitFile: `${T3_CODE_BOOT_SERVICE_NAME}.service`,
+};
 
 interface InstalledBootService {
   readonly ownApp: boolean;
@@ -178,23 +176,6 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
 
     const fs = yield* FileSystem.FileSystem;
     const runner = yield* ProcessRunner.ProcessRunner;
-    const unitPath = yield* bootServiceUnitPath(names);
-    if (unitPath === undefined) return undefined;
-    const baseDir = bootServiceBaseDirOf(yield* fs.readFileString(unitPath));
-    if (baseDir === undefined) return undefined;
-    const serviceDir = NodePath.join(baseDir, "userdata");
-    if (
-      serviceDir !== stateDir &&
-      (yield* fs.realPath(serviceDir)) !== (yield* fs.realPath(stateDir))
-    ) {
-      return undefined;
-    }
-    if (
-      names.ownApp &&
-      !(yield* fs.exists(NodePath.join(baseDir, "runtime", SERVICE_STATE_FILE)))
-    ) {
-      return undefined;
-    }
     // An SSH session without a login shell may not have the user bus in its environment.
     const userManagerEnv =
       platform === "linux" &&
@@ -203,6 +184,30 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
       !(uid === 0 && env.SUDO_USER)
         ? { XDG_RUNTIME_DIR: `/run/user/${uid}` }
         : undefined;
+    const servesStateDir = Effect.fnUntraced(
+      function* (unitPath: string) {
+        const baseDir = bootServiceBaseDirOf(yield* fs.readFileString(unitPath));
+        if (baseDir === undefined) return undefined;
+        const serviceDir = NodePath.join(baseDir, "userdata");
+        return serviceDir === stateDir ||
+          (yield* fs.realPath(serviceDir)) === (yield* fs.realPath(stateDir))
+          ? { baseDir, unitPath }
+          : undefined;
+      },
+      Effect.orElseSucceed(() => undefined),
+    );
+    let unit: { readonly baseDir: string; readonly unitPath: string } | undefined;
+    for (const unitPath of yield* bootServiceUnitPaths(names, userManagerEnv)) {
+      unit ??= yield* servesStateDir(unitPath);
+    }
+    if (unit === undefined) return undefined;
+    const { baseDir, unitPath } = unit;
+    if (
+      names.ownApp &&
+      !(yield* fs.exists(NodePath.join(baseDir, "runtime", SERVICE_STATE_FILE)))
+    ) {
+      return undefined;
+    }
     const run = (command: string, args: ReadonlyArray<string>) =>
       runner
         .run({
@@ -256,7 +261,7 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
 );
 
 const bootServicesForStateDir = Effect.fn("bootServicesForStateDir")(function* (stateDir: string) {
-  const services = yield* Effect.forEach(BOOT_SERVICES, (names) =>
+  const services = yield* Effect.forEach([OWN_BOOT_SERVICE, T3_CODE_BOOT_SERVICE], (names) =>
     bootServiceForStateDir(stateDir, names),
   );
   return services.filter((service) => service !== undefined);
@@ -353,6 +358,17 @@ export const isOtherServerOnBaseDir = (baseDir: string, stateDir: string): boole
     );
   });
 
+/**
+ * Fails for a home that T3 Code's background service serves, for a command that changes the
+ * database without `acquireServerOwnership`: that service's older servers hold no lock.
+ */
+export const refuseT3CodeServiceHome = Effect.fn("refuseT3CodeServiceHome")(function* (
+  statePath: string,
+) {
+  const service = yield* bootServiceForStateDir(NodePath.dirname(statePath), T3_CODE_BOOT_SERVICE);
+  if (service !== undefined) yield* checkBootService(service);
+}, Effect.provide(ProcessRunner.layer));
+
 /** Hold only the ownership lock until the scope closes, without claiming the runtime state. */
 export const holdServerOwnershipLock = Effect.fn("holdServerOwnershipLock")(function* (
   statePath: string,
@@ -410,6 +426,8 @@ export const acquireServerOwnership = Effect.fn("acquireServerOwnership")(functi
   }
   // Recheck under the lock. A launcher can mark an update pending while we wait for its child.
   yield* Effect.forEach(services, checkBootService, { discard: true });
+  // A crashed server's record, whose PID another process can have by now, is not this server's.
+  yield* clearPersistedServerRuntimeState(statePath);
 
   yield* Effect.gen(function* () {
     let lost = lock.replacedDuringAcquire;
