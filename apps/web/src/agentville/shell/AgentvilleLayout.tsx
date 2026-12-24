@@ -1,6 +1,8 @@
 import { T } from "gt-react";
 import type { ReactNode } from "react";
 import { SidebarInset } from "../../components/ui/sidebar";
+import { cn } from "../../lib/utils";
+import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../../workspaceTitlebar";
 import { topbar } from "../registry";
 
 export function AgentvilleLayout({
@@ -16,7 +18,12 @@ export function AgentvilleLayout({
 }) {
   return (
     <SidebarInset className="h-dvh min-w-0 overflow-hidden">
-      <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-1 text-sm">
+      <header
+        className={cn(
+          "flex min-h-11 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-1 text-sm",
+          COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+        )}
+      >
         <strong>
           <T>Village</T>
         </strong>
