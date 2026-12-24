@@ -166,3 +166,16 @@ text left in English. For the owner to decide: change that rule to "translate in
 - **Terms and liability.** The custom frontend window links to T3 Tools' terms of service and their limit of
   liability (`DesktopFrontendPages.ts`). Those terms don't cover this fork. We need our own text, or none,
   first.
+
+## Why the engine doesn't run (2026-12-24)
+
+- The village, the list, the notice on other pages and the desktop app name the reason with one next step: another
+  program has the port, another engine is running, or the data is from a newer version. The text comes from the engine's
+  reason code, never from its own words. A code we don't know shows the plain "Can't reach the Agentville engine".
+- An engine can't report that its port is taken, because it would report it on that port. The server's `_status` looks up
+  who listens there (`process/portHolder.ts`). It only reads: nothing in `agentville/` starts, stops or signals a process.
+- Someone without an engine may use that port for something else. On other pages this reason shows only after an engine has
+  answered once.
+- The desktop app tells each reason once, from the second probe on, and again only after the engine has run in between.
+- A test's engine that waits for its port fails at once, with the engine's words. Tests take ports from below the range
+  that the system hands out by itself.
