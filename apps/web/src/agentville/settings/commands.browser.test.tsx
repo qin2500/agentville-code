@@ -1,3 +1,5 @@
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -6,7 +8,11 @@ import { openCommandPalette } from "../../commandPaletteBus";
 import { useCommandPaletteStore } from "../../commandPaletteStore";
 import { CommandPalette } from "../../components/CommandPalette";
 import { SidebarProvider } from "../../components/ui/sidebar";
+import { installCommandPaletteCommands } from "../../shortcuts/commandPaletteCommands";
+import { DockSheet } from "../dock/DockSheet";
 import { useLaunch } from "../launch/actions";
+import { AgentMenu } from "../menu/AgentMenu";
+import { openAgentMenu, openAgentSheet } from "../menu/events";
 import { GatewayHost } from "../gateway/GatewayHost";
 import { AgentvillePanel } from "../panel/AgentvillePanel";
 import { usePanelStore } from "../panel/panelStore";
@@ -67,7 +73,8 @@ async function village() {
     <SidebarProvider>
       <CommandPalette>
         <AgentvilleLayout panel={<AgentvillePanel onOpenThread={() => {}} />}>
-          <div />
+          <Dock />
+          <AgentMenu />
         </AgentvilleLayout>
         <GatewayHost />
       </CommandPalette>
@@ -82,6 +89,32 @@ async function run(title: string) {
     .getByRole("option", { name: new RegExp(`^${title}`) })
     .first()
     .click();
+}
+
+const LEAD = snapshotFixture().agents[0]!.id;
+const PALETTE_KEYS = "{Control>}k{/Control}";
+function shortcuts(router: Parameters<typeof installCommandPaletteCommands>[0]) {
+  const stack = new DisposableStack();
+  stack.use(vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64"));
+  stack.defer(
+    installCommandPaletteCommands(router, { keybindings: () => DEFAULT_RESOLVED_KEYBINDINGS }),
+  );
+  return stack;
+}
+async function openOver(name: string) {
+  if (name === "the dock") await page.getByRole("button", { name: "The dock" }).click();
+  else openAgentMenu(LEAD, { x: 200, y: 200 });
+  await vi.waitFor(() => expect(document.querySelector("dialog:modal")).toBeTruthy());
+}
+/** The village draws the dock over itself. */
+function Dock() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>The dock</button>
+      {open && <DockSheet close={() => setOpen(false)} href={null} select={() => {}} />}
+    </>
+  );
 }
 
 const palette = () => page.getByTestId("command-palette");
@@ -195,6 +228,70 @@ describe("Agentville command palette commands", () => {
     await expect.element(artifacts).not.toBeInTheDocument();
     await expect.element(palette()).not.toBeInTheDocument();
     await vi.waitFor(() => expect(focusedSurface()).toBeTruthy());
+  });
+
+  // Both are native modal windows, as Artifacts is: what is outside them takes no keys.
+  it.each(["the dock", "an agent's menu"])("opens over %s and goes back to it", async (name) => {
+    using _engine = engine();
+    await page.viewport(1400, 900);
+    await using screen = await village();
+    using _shortcuts = shortcuts(screen.router!);
+    const under = () => document.querySelector("dialog:modal");
+    await openOver(name);
+
+    await userEvent.keyboard(PALETTE_KEYS);
+    await expect.element(page.getByRole("combobox")).toHaveFocus();
+    await userEvent.keyboard("fleet");
+    await expect.element(page.getByRole("combobox")).toHaveValue("fleet");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(palette()).not.toBeInTheDocument();
+    expect(under()?.contains(document.activeElement)).toBe(true);
+
+    await userEvent.keyboard(PALETTE_KEYS);
+    await userEvent.keyboard("fleet actions");
+    await expect
+      .element(page.getByRole("option", { name: /^Fleet actions/ }).first())
+      .toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(dialog("Fleet actions")).toBeVisible();
+    await expect.element(palette()).not.toBeInTheDocument();
+    expect(under()).toBeNull();
+    await vi.waitFor(() => expect(focusedSurface()).toBeTruthy());
+    // On top: a click in its middle is a click on it.
+    const { x, y, width, height } = focusedSurface()!.getBoundingClientRect();
+    expect(
+      focusedSurface()!.contains(document.elementFromPoint(x + width / 2, y + height / 2)),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["Edit", "New agent"],
+    ["Message agents", "Fleet actions"],
+  ])("keeps what was typed in %s when a command takes its place", async (name, command) => {
+    using _engine = engine();
+    await page.viewport(1400, 900);
+    await using _screen = await village();
+    const field = () =>
+      name === "Edit"
+        ? page.getByRole("textbox", { name: "Name" })
+        : page.getByRole("textbox", { name: "Message" });
+    const openIt = () => (name === "Edit" ? openAgentSheet(LEAD, true) : run(name));
+    await openIt();
+    await field().fill("Half a sentence");
+    await run(command);
+    await expect.element(dialog(command)).toBeVisible();
+    await expect.element(field()).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog(command)).not.toBeInTheDocument();
+
+    await openIt();
+    await expect.element(field()).toHaveValue("Half a sentence");
+    // Closed by hand, it is let go.
+    await field().click();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(field()).not.toBeInTheDocument();
+    await openIt();
+    await expect.element(field()).toHaveValue("");
   });
 
   it("says so when the surface is not there", async () => {

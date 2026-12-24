@@ -194,6 +194,7 @@ import {
   commandPaletteClosed,
   dispatchCommandPalette,
   getCommandPaletteReturnFocus,
+  runPaletteCommand,
   useCommandPaletteMount,
   useCommandPalettePopupMount,
   useCommandPaletteStore,
@@ -3449,11 +3450,10 @@ function OpenCommandPaletteDialog(props: {
 
     if (!item.keepOpen) {
       setOpen(false);
-      // What the command shows would be under the window the palette was opened from.
-      useCommandPaletteStore.getState().host?.requestClose();
     }
 
-    void item.run().catch((error: unknown) => {
+    const work = item.keepOpen ? item.run() : runPaletteCommand(item.run);
+    void work.catch((error: unknown) => {
       toastManager.add(
         stackedThreadToast({
           type: "error",

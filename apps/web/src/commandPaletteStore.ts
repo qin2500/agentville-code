@@ -62,6 +62,23 @@ export function getCommandPaletteOpener(): HTMLElement | null {
   return returnFocus.element;
 }
 
+let commandsRunning = 0;
+
+/** True while a command chosen in the palette is at work, so what closes now nobody closed by hand. */
+export const isPaletteCommandRunning = () => commandsRunning > 0;
+
+export async function runPaletteCommand(run: () => Promise<void>): Promise<void> {
+  commandsRunning += 1;
+  try {
+    // A window the palette was opened over would hide what the command shows.
+    useCommandPaletteStore.getState().host?.requestClose();
+    await run();
+  } finally {
+    // Once the page has drawn what the command changed last.
+    window.setTimeout(() => (commandsRunning -= 1));
+  }
+}
+
 let mountedPopups = 0;
 const awaitingClose = new Set<() => void>();
 

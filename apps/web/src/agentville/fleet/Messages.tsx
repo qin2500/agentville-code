@@ -5,6 +5,7 @@ import { DialogTitle } from "../../components/ui/dialog";
 import { Deliberate } from "../deliberate";
 import { api, broadcast, type Recipient, type Result, type Snapshot } from "./api";
 import { Outcome, toggle } from "./shared";
+import { useKept } from "../kept";
 
 type Preview = { confirm: string; text: string; sent: string; recipients: Recipient[] };
 const empty = { name: "", rank: [] as string[], status: [] as string[], project: [] as string[] };
@@ -15,7 +16,7 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
   const [filters, setFilters] = useState(empty);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [target, setTarget] = useState("");
-  const [text, setText] = useState("");
+  const [text, setText] = useKept("message", "");
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Record<string, Result>>();
@@ -118,6 +119,7 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
           { confirm, ids: preview.recipients.map((r) => r.id), text: preview.text },
           update,
         );
+      setText("");
     } catch (e) {
       setError(String(e));
       if (e instanceof EngineRequestError) {

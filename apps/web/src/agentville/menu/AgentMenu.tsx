@@ -13,6 +13,7 @@ import {
 } from "../panel/model";
 import { Deliberate } from "../deliberate";
 import { villageStore } from "../village/store";
+import { useKept } from "../kept";
 import { failureReason, openAgentMenu, patchAgent, type Offer } from "./events";
 import { PrChips } from "./PrChips";
 import "../panel/panel.css";
@@ -475,6 +476,10 @@ function EditAgent({
 }) {
   const messages = useMessages();
   const current = agent.overrides;
+  const kept = `edit:${agent.id}:`;
+  const [name, setName] = useKept(kept + "name", current?.name ?? "");
+  const [role, setRole] = useKept<string>(kept + "role", current?.role ?? "");
+  const [chosen, setChosen] = useKept(kept + "parent", current?.parentId ?? "__auto");
   const parents = new Map(agents.map((item) => [item.id, item.parentId]));
   const options = agents
     .filter((item) => {
@@ -512,12 +517,18 @@ function EditAgent({
           name="name"
           maxLength={120}
           placeholder={agent.name}
-          defaultValue={current?.name ?? ""}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
         />
       </label>
       <label>
         <T>Role</T>
-        <select className={field} name="role" defaultValue={current?.role ?? ""}>
+        <select
+          className={field}
+          name="role"
+          value={role}
+          onChange={(event) => setRole(event.target.value)}
+        >
           <option value="">
             <T>Auto (detected)</T>
           </option>
@@ -530,7 +541,12 @@ function EditAgent({
       </label>
       <label>
         <T>Parent</T>
-        <select className={field} name="parent" defaultValue={parent ?? "__auto"}>
+        <select
+          className={field}
+          name="parent"
+          value={chosen}
+          onChange={(event) => setChosen(event.target.value)}
+        >
           <option value="__auto">
             <T>Auto (detected)</T>
           </option>
