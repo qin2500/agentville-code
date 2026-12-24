@@ -290,10 +290,11 @@ describe("t3 pair", () => {
         assert.include(output, `Pairing with pair-test (${origin})`);
         assert.include(output, `Pairing URL: ${origin}/pair#token=`);
         assert.isTrue(output.includes("█") || output.includes("▀") || output.includes("▄"));
-        const { command: upCommand } = yield* resolveHostCliCommand("up", ["--base-dir", baseDir]);
+        // `up` needs the background service, which has no release to run yet.
+        const { command } = yield* resolveHostCliCommand("serve --lan", ["--base-dir", baseDir]);
         assert.include(
           output,
-          `only reachable from this machine. To reach it from your other devices, run \`${upCommand}\``,
+          `only reachable from this machine. To reach it from your other devices, start the server with \`${command}\``,
         );
 
         const token = /#token=([A-Z2-9]+)/.exec(output)?.[1];
@@ -428,7 +429,9 @@ describe("t3 pair", () => {
           runCli(["pair"]).pipe(
             Effect.provideService(HostProcess.WorkingDirectory, worktree),
             Effect.provide(
-              ConfigProvider.layer(ConfigProvider.fromEnv({ env: { T3CODE_HOME: sharedHome } })),
+              ConfigProvider.layer(
+                ConfigProvider.fromEnv({ env: { AGENTVILLE_CODE_HOME: sharedHome } }),
+              ),
             ),
             Effect.flip,
           ),
@@ -589,6 +592,12 @@ describe("auth session revoke", () => {
             runCli(["auth", "session", "issue", "--base-dir", baseDir, "--json"]),
           ),
         ) as { readonly sessionId: string };
+        // As a server does: taking the lock removes the record of one that crashed.
+        if (lockHeld) {
+          yield* ServerOwnership.acquireServerOwnership(statePath).pipe(
+            Effect.provide(ProcessRunner.layer),
+          );
+        }
         if (recorded) {
           // A port just released has no listener, so connecting to it is refused.
           const port = yield* (yield* NetService.NetService).reserveLoopbackPort("127.0.0.1");
@@ -603,11 +612,6 @@ describe("auth session revoke", () => {
               origin: `http://127.0.0.1:${port}`,
             },
           });
-        }
-        if (lockHeld) {
-          yield* ServerOwnership.acquireServerOwnership(statePath).pipe(
-            Effect.provide(ProcessRunner.layer),
-          );
         }
 
         const requests: Array<{ readonly path: string; readonly body: unknown }> = [];

@@ -8,7 +8,11 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { AGENTVILLE_CODE_DEFAULT_PORT } from "@t3tools/shared/agentvilleCodeIdentity";
+import {
+  AGENTVILLE_CODE_DEFAULT_PORT,
+  ignoredUpstreamHomeNotice,
+} from "@t3tools/shared/agentvilleCodeIdentity";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as ElectronApp from "../electron/ElectronApp.ts";
@@ -48,7 +52,6 @@ import * as DesktopWslBackend from "../wsl/DesktopWslBackend.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
 import * as AgentvilleDesktopEngine from "../agentville/AgentvilleDesktopEngine.ts";
 import * as AgentvilleDesktopUpdates from "../agentville/AgentvilleDesktopUpdates.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
 
@@ -211,6 +214,8 @@ const startLocalBackend = Effect.gen(function* () {
   const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
   const desktopWindow = yield* DesktopWindow.DesktopWindow;
   yield* logBootstrapInfo("bootstrap start");
+  const homeNotice = ignoredUpstreamHomeNotice(yield* HostProcess.Environment);
+  if (homeNotice !== undefined) yield* logBootstrapWarning(homeNotice);
 
   const settings = yield* desktopSettings.get;
   const electronProtocol = yield* ElectronProtocol.ElectronProtocol;
@@ -252,12 +257,15 @@ const startLocalBackend = Effect.gen(function* () {
     yield* logBootstrapWarning("bootstrap found another server owning the T3 home", {
       owner: Option.getOrNull(owner),
     });
-    yield* (yield* ElectronDialog.ElectronDialog).showErrorBox(
-      m(msg("This T3 home is unavailable")),
-      DesktopHomeOwner.homeOwnedMessage(owner, environment.baseDir),
-    );
-    yield* (yield* ElectronApp.ElectronApp).quit;
-    return false;
+    // Otherwise the backend starts, exits with code 78 and gives the message.
+    if (!DesktopHomeOwner.needsServerRefusal(owner)) {
+      yield* (yield* ElectronDialog.ElectronDialog).showErrorBox(
+        m(msg("This T3 home is unavailable")),
+        DesktopHomeOwner.homeOwnedMessage(owner, environment.baseDir),
+      );
+      yield* (yield* ElectronApp.ElectronApp).quit;
+      return false;
+    }
   }
 
   const backendPortSelection = yield* resolveDesktopBackendPort(environment.configuredBackendPort);

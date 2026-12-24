@@ -119,7 +119,8 @@ describe("DesktopPreReadyPlatform", () => {
               DesktopConfig.layerTest({
                 XDG_DATA_HOME: "/xdg",
                 APPIMAGE: "/Applications/current.AppImage",
-                T3CODE_HOME: " /home/alice/.t3-desktop ",
+                AGENTVILLE_CODE_HOME: " /home/alice/avcode ",
+                T3CODE_HOME: "/home/alice/.t3",
               }),
             ),
           ),
@@ -128,7 +129,8 @@ describe("DesktopPreReadyPlatform", () => {
         assert.equal(identity.desktopName, "dev.agentville.code.desktop");
         assert.include(identity.desktopEntry ?? "", "Exec=/xdg/dev.agentville.code/open-url %U");
         assert.include(identity.handler ?? "", "app='/Applications/current.AppImage'");
-        assert.include(identity.handler ?? "", "T3CODE_HOME='/home/alice/.t3-desktop'");
+        assert.include(identity.handler ?? "", "AGENTVILLE_CODE_HOME='/home/alice/avcode'");
+        assert.notInclude(identity.handler ?? "", "/home/alice/.t3");
         assert.include(identity.desktopEntry ?? "", "Name=Agentville Code (Beta)");
         assert.include(identity.desktopEntry ?? "", "MimeType=x-scheme-handler/agentville-code;");
         assert.include(

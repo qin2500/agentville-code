@@ -394,7 +394,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
         </div>
       )}
       {error && (
-        <p role="alert" className="break-words p-2 text-destructive">
+        <p role="alert" className="break-words p-2 text-destructive-foreground">
           {error}
         </p>
       )}

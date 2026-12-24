@@ -29,6 +29,8 @@ const EXTRA_OWNERS = [
   [/^native\/libghostty-vt\//, ["@t3tools/web", "@t3tools/mobile-nitro"]],
   // apps/server/src/cloud/ConnectReachability.test.ts checks the guide's headings.
   [/^docs\/user\/t3-connect-troubleshooting\.md$/, ["t3"]],
+  // apps/server/src/agentville/AgentvilleProxy.test.ts sends requests as the packaged app changes them.
+  [/^apps\/desktop\/src\/window\/RemoteRequestHeaders\.ts$/, ["t3"]],
   // apps/mobile-nitro imports/bundles/symlinks shared catalogs, assets, browser streams, and native sources from apps/mobile.
   [/^apps\/mobile\/gt\.config\.json$/, ["@t3tools/mobile-nitro"]],
   [/^apps\/mobile\/src\/i18n\/translations\//, ["@t3tools/mobile-nitro"]],

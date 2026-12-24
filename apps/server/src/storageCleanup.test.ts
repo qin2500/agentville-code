@@ -8,6 +8,7 @@ import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -2955,8 +2956,13 @@ describe("orphan worktree reports", () => {
     ),
   );
 
-  it.live.each(homes)("on $home home, git metadata is deleted only without copied data", (home) =>
-    runCleanupTest(
+  it.live.each(homes)("on $home home, git metadata is deleted only without copied data", (home) => {
+    const stoppedBy: unknown[] = [];
+    const logger = Logger.make(({ message }) => {
+      if (Array.isArray(message) && String(message[0]).includes("may hold copied data"))
+        stoppedBy.push(message[1]);
+    });
+    return runCleanupTest(
       Effect.gen(function* () {
         const config = yield* homeConfig(home);
         const { service, fs, repo, addThread, listRefs } = yield* checkpointCleanupFixture().pipe(
@@ -2984,11 +2990,17 @@ describe("orphan worktree reports", () => {
 
         yield* service.runNow;
 
+        // The worktree's own .git file, not that of a submodule or a clone in it.
+        expect(stoppedBy).toEqual(
+          home.mayHoldCopiedData
+            ? [{ path: expect.stringMatching(/cleanup-dev-checkout-[^/\\]+[/\\]\.git$/u) }]
+            : [],
+        );
         expect(yield* listRefs()).toEqual(home.mayHoldCopiedData ? refs.sort() : []);
         expect(yield* fs.exists(adminDir)).toBe(home.mayHoldCopiedData);
-      }).pipe(Effect.provide(Sqlite.layerMemory)),
-    ),
-  );
+      }).pipe(Effect.provide([Sqlite.layerMemory, Logger.layer([logger])])),
+    );
+  });
 
   it.live.each([["win32", "cwd"]] as const)(
     "matches a terminal at the worktree root with host casing rules (%s, %s)",

@@ -5,6 +5,8 @@ import { replaySnapshot } from "../village/replay.fixture";
 import { GatewaySettings } from "./Settings";
 import { Card } from "./Card";
 import type { Outgoing } from "./mail";
+import { expectReadable } from "../panel/contrast.fixture";
+import "../../index.css";
 
 const item: Outgoing = {
   id: "out-1",
@@ -55,6 +57,8 @@ it("[parity:H3] failed hold leaves reject available and preserves the request", 
   await using screen = await render(<Card item={item} agents={[]} active onDone={done} />);
   await screen.getByRole("button", { name: "Hold" }).click();
   await expect.element(screen.getByRole("alert")).toHaveTextContent("Already decided");
+  await expectReadable(screen.getByRole("alert").element());
+  await expectReadable(screen.getByRole("button", { name: "Reject" }).element());
   expect(done).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "Reject" }).click(LOOKED);
   expect(request).toHaveBeenLastCalledWith(

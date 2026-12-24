@@ -42,29 +42,50 @@
   "1f0546c43b56fda7": "T3 Code använder Windows-backend för den här starten och försöker med WSL igen nästa gång appen startar.",
   "1d2cdba7f33a334f": "WSL-backend kunde inte starta",
   "c3833e8fb4e7d79b": "Faller tillbaka på Windows-backend så att T3 Code kan öppnas. Aktivera WSL-backend igen i Inställningar > Delning och åtkomst när WSL-distributionen är åtgärdad.",
-  "e165e5cf897d5a44": "En annan T3 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `avcode update`. Om den äldre startaren inte kan uppdatera kör du `avcode service uninstall` och installerar eventuellt om med `avcode service install` från ett aktuellt CLI. Använd `git pull` om `avcode` saknas eller är inaktuellt, och skicka med `--base-dir` med tjänstens T3-hemkatalog till varje kommando. Öppna sedan T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs.",
-  "9c92956aee4cbdcf": [
-    "En annan T3 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `avcode update`. Om den äldre startaren inte kan uppdatera kör du `avcode service uninstall` och installerar eventuellt om med `avcode service install` från ett aktuellt CLI. Använd `git pull` om `avcode` saknas eller är inaktuellt, och skicka med `",
-    ["flag"],
-    "` till varje kommando. Öppna sedan T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
+  "1fb6e0169b250a16": "En annan T3 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern. Om du vill ta bort tjänsten kör du `avcode service uninstall` och skickar med `--base-dir` med tjänstens T3-hemkatalog. Öppna sedan T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs.",
+  "316c1448b0b0689a": [
+    "En annan T3 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern. Om du vill ta bort tjänsten kör du `",
+    ["command"],
+    "`. Öppna sedan T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."
   ],
-  "da633553704329ef": ["T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stoppa den med `", ["command"], "` och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."],
-  "8d2a42527fff502b": ["T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], "). Stoppa den med `", ["command"], "` och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."],
-  "4289ab3504c07c26": [
+  "17fd82f12e03c8c4": [
+    "Bakgrundstjänsten för ",
+    ["upstream"],
+    ", eller för ett äldre bygge av T3 Code, använder den här T3-hemkatalogen (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Stoppa den med kommandot för appen den hör till, `",
+    ["upstreamCommand"],
+    "` eller `",
+    ["command"],
+    "`, och öppna T3 Code igen. Om du vill behålla båda apparna anger du en annan mapp för den här i AGENTVILLE_CODE_HOME."
+  ],
+  "af822707653302e9": ["T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stoppa den med `", ["command"], "` och öppna T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."],
+  "830df8cbf0a2a06c": ["T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], "). Stoppa den med `", ["command"], "` och öppna T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."],
+  "28e9c16a95ddef98": [
+    ["upstream"],
+    ", eller ett äldre bygge av T3 Code, använder den här T3-hemkatalogen (PID ",
+    ["pid"],
+    ", port ",
+    ["port"],
+    "). Den här appen stoppar den inte. Om en app på en annan dator startade servern över SSH tar du bort eller kopplar från SSH-miljön där. Avsluta sedan appen eller stoppa servern som hör till den, och öppna T3 Code igen. Om du vill behålla båda apparna anger du en annan mapp för den här i AGENTVILLE_CODE_HOME."
+  ],
+  "85d06925c0d681b4": [
     "En annan T3 Code-server (till exempel `avcode serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). Om en T3 Code-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
+    "). Om en T3 Code-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."
   ],
-  "daa8e21a4125697a": [
+  "ef935df517359c2e": [
     "En annan T3 Code-server (till exempel `avcode serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Om en T3 Code-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
+    "). Om en T3 Code-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna T3 Code igen. Du kan också ange en separat AGENTVILLE_CODE_HOME och parkoppla med servern som körs."
   ],
   "8d0e24a49eef1cd1": "Kontrollera utvecklingsservern och försök igen.",
   "84da4a267b180590": "Bygg webbappen till den här mappen. Fönstret laddas om när index.html dyker upp.",

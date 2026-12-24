@@ -19,7 +19,7 @@ export function MenuError({ text }: { readonly text: string }) {
   return (
     <p
       ref={ref}
-      className="scroll-my-2 text-xs break-words text-destructive"
+      className="scroll-my-2 text-xs break-words text-destructive-foreground"
       data-acct-error=""
       role="alert"
     >

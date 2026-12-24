@@ -81,7 +81,8 @@ node scripts/agentville/install-desktop.ts --build
 ```
 
 `desktop-check.ts` runs a built app off screen, with an isolated engine and temporary homes, and checks its
-links, browser tabs and context menus:
+Team list, links, browser tabs, context menus and the decisions only a person may make. CI runs it on Linux
+(the `desktop-app` job), where the command needs `xvfb-run -a` in front:
 
 ```sh
 node scripts/agentville/desktop-check.ts "<dir>/Agentville Code.app/Contents/MacOS/Agentville Code"
@@ -125,6 +126,9 @@ nu; with another one, the app asks `sh`). Check from your own machine, the way t
 ssh <host> 'exec "$SHELL" -l -c "avcode --version"'
 ```
 
+Don't set `AGENTVILLE_CODE_HOME` in a profile on that machine. The app starts its server there without it, but an agent's
+own login shell would read it again, and `avcode` run from there would use the other folder.
+
 Without a match, the app says what is missing and leaves nothing on the host.
 
 The environment it opens there is new and empty. Threads that T3 Code has on the host stay in T3 Code. If the
@@ -160,6 +164,14 @@ Use the built-in `Replay (dev)` provider for zero-cost local iteration. Until th
 
 Internal workspace package names (`@t3tools/*`) and environment variable names (`T3CODE_*`) are kept intact to minimize upstream merge friction.
 
+The one exception is the data folder. `AGENTVILLE_CODE_HOME` chooses it, and the app never reads `T3CODE_HOME`: someone who set
+that for T3 Code would otherwise have both apps in one folder. Nor do its own processes pass `T3CODE_HOME` to each other, because
+an inherited value would look the same as one the app had set. After an upstream merge, `scripts/agentville/ownHome.test.ts` names
+every new line that uses it. Change those to `AGENTVILLE_CODE_HOME`.
+
+Under a test or check run (`VITEST`, `AGENTVILLE_TEST=1` or `AGENTVILLE_HEADLESS_TEST=1`) the server refuses to open your own
+`~/.agentville-code`. Give the run a temporary folder with `AGENTVILLE_CODE_HOME` or `--base-dir`.
+
 ## Verification
 
 Use focused checks during iteration rather than repo-wide test runs:
@@ -175,3 +187,38 @@ vp run check packages/shared/src/agentvilleCodeIdentity.ts
 # Branch-level fast gate before committing or opening a PR
 vp run check:changed
 ```
+
+### Changes that need a packaged build
+
+The packaged app's page has its own address, `agentville-code://app`. To its server that is another origin,
+while web dev and the browser tests have one origin for both, so they can't show what breaks there.
+
+A change to how the desktop page reaches the server, to headers, cookies, origins or the app's address lands only
+after it has run in a packaged build: `install-desktop.ts --build --install-dir <dir>`, then `desktop-check.ts` on
+that copy, and by hand, with `AGENTVILLE_HEADLESS_TEST=1` and a temporary home:
+
+- The village says Live and the Team list fills.
+- Renaming an agent (`PATCH`), syncing the town layout (`PUT`) and Stop in a terminal (`DELETE`) work, and the new
+  name is still there after a restart.
+- An artifact opens with its own pictures, styles and scripts.
+
+### By hand: a Linux desktop (not tested yet)
+
+No machine of ours runs a Linux desktop, so the names below are checked only by unit tests. Try each on a computer
+that also has T3 Code installed, and check afterwards that T3 Code still does the same.
+
+- **GNOME 45 or newer, Wayland.** Settings → SnapShots → turn on active-window capture, sign out and in. `gnome-extensions
+  list` must show `snap-shot@code.agentville.dev`, and T3 Code's own extension if it was there. Press the shortcut over
+  another window: the picture must arrive in the draft. (Before 2026-12-23 it couldn't: the extension answered only T3
+  Code.)
+- **KDE Plasma 6.** The same, with the helper `dev.agentville.code.KdeCapture`. Then remove it under Manage capture →
+  Access → Advanced; T3 Code's helper must stay.
+- **Hyprland.** The same. The helper and the config backup go under `~/.local/share/agentville-code`, and a config binding
+  of T3 Code's must stay.
+- **systemd.** This one has to wait for our first release: `avcode service install` refuses without one, because the
+  service runs a published build. Then run `avcode service install` beside T3 Code's service. `systemctl --user status agentville-code t3code` must
+  show both. Start an agent: `systemd-cgls --user` must show it under `app-agentvillecode-agents…`, not under T3 Code's
+  slice. After `avcode service protect` and its undo, `90-t3code-protect.conf` must still be there. After `avcode service
+  uninstall`, T3 Code's service must still run.
+- **The deb package.** Install it beside T3 Code's: no file conflict, one entry each in the menu, and
+  `/usr/share/doc/agentville-code/copyright` has T3 Tools' licence text.

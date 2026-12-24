@@ -1483,10 +1483,9 @@ const make = Effect.gen(function* () {
       );
   });
 
-  // Looks past the nearest repository, which can be a submodule of a worktree or a clone inside one.
-  const isUnderGitWorktree = Effect.fn("StorageCleanup.isUnderGitWorktree")(function* (
-    start: string,
-  ) {
+  // The `.git` file of the git worktree that `start` is in. Looks past the nearest repository, which
+  // can be a submodule of a worktree or a clone inside one.
+  const gitWorktreeAbove = Effect.fn("StorageCleanup.gitWorktreeAbove")(function* (start: string) {
     for (let directory = path.resolve(start); ; directory = path.dirname(directory)) {
       const gitPath = path.join(directory, ".git");
       const isWorktree = yield* fs.stat(gitPath).pipe(
@@ -1503,16 +1502,18 @@ const make = Effect.gen(function* () {
         // One that can't be read, or names no folder, may still be a worktree's.
         Effect.orElseSucceed(() => undefined),
       );
-      if (isWorktree !== false) return true;
-      if (path.dirname(directory) === directory) return false;
+      if (isWorktree !== false) return gitPath;
+      if (path.dirname(directory) === directory) return undefined;
     }
   });
   // A home inside a git worktree can hold copied data, so its threads, settings and records can
   // point at the developer's real worktrees and repositories. Its folder's name proves nothing.
-  const homeMayHoldCopiedData = Effect.fn("StorageCleanup.homeMayHoldCopiedData")(function* () {
-    if (yield* isUnderGitWorktree(config.baseDir)) return true;
+  // The path that shows it, or undefined.
+  const signOfCopiedData = Effect.fn("StorageCleanup.signOfCopiedData")(function* () {
+    const above = yield* gitWorktreeAbove(config.baseDir);
+    if (above !== undefined) return above;
     const realBaseDir = yield* fs.realPath(config.baseDir).pipe(Effect.option);
-    return Option.isNone(realBaseDir) || (yield* isUnderGitWorktree(realBaseDir.value));
+    return Option.isNone(realBaseDir) ? config.baseDir : yield* gitWorktreeAbove(realBaseDir.value);
   });
 
   const cleanWorktrees = Effect.fn("StorageCleanup.cleanWorktrees")(function* (
@@ -1541,8 +1542,16 @@ const make = Effect.gen(function* () {
       );
       if (root === null || isFilesystemRoot(root, path)) continue;
       // The home's own folder can be a link to the real one.
-      if (mayHoldCopiedData && !root.startsWith(`${yield* fs.realPath(config.baseDir)}${path.sep}`))
+      if (
+        mayHoldCopiedData &&
+        !root.startsWith(`${yield* fs.realPath(config.baseDir)}${path.sep}`)
+      ) {
+        yield* Effect.logWarning(
+          "storage cleanup keeps the worktrees behind a link out of this data folder",
+          { path: root },
+        );
         continue;
+      }
       roots.push(root);
     }
     const scratchRoot = yield* fs
@@ -2953,7 +2962,14 @@ const make = Effect.gen(function* () {
     const serverSettings = yield* settingsService.getSettings;
     const settings = serverSettings.storageCleanup;
     const entries: StorageCleanupReportEntry[] = [];
-    const mayHoldCopiedData = yield* homeMayHoldCopiedData();
+    const copiedDataSign = yield* signOfCopiedData();
+    const mayHoldCopiedData = copiedDataSign !== undefined;
+    // On every sweep: without it, nothing would show why this data folder keeps growing.
+    if (mayHoldCopiedData)
+      yield* Effect.logWarning(
+        "storage cleanup keeps checkpoint refs, leftover git metadata and custom worktree folders, because this data folder is in a git worktree and may hold copied data",
+        { path: copiedDataSign },
+      );
     yield* (mayHoldCopiedData ? Effect.void : cleanCheckpointRefs()).pipe(
       Effect.catch((cause) => Effect.logWarning("checkpoint ref cleanup failed", { cause })),
     );

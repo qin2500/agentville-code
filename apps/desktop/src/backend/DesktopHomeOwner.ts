@@ -3,6 +3,8 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 
+import { AGENTVILLE_CODE_RUNTIME_RECORD_APP } from "@t3tools/shared/agentvilleCodeIdentity";
+import { UPSTREAM_CLI_NAME, UPSTREAM_PRODUCT_NAME } from "@t3tools/shared/agentvilleBrand";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -20,12 +22,16 @@ import { BACKEND_QUIT_STOP_TIMEOUT } from "./DesktopBackendManager.ts";
 
 // The fields of the server's `server-runtime.json` that identify the owner of a T3 home.
 const HomeOwnerRuntimeState = Schema.Struct({
+  // Absent from T3 Code's servers and from older builds of ours.
+  app: Schema.optional(Schema.String),
   pid: Schema.Int,
   port: Schema.Int,
   serviceManaged: Schema.optional(Schema.Boolean),
   serverVersion: Schema.optional(Schema.String),
 });
 export type HomeOwner = typeof HomeOwnerRuntimeState.Type;
+
+const isOwnRecord = (owner: HomeOwner) => owner.app === AGENTVILLE_CODE_RUNTIME_RECORD_APP;
 
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 
@@ -114,8 +120,9 @@ const isSshLaunchedServe = (pid: number) =>
   );
 
 /**
- * A server that a T3 Code app on another machine launched over SSH, recorded as `managed`
- * under `<home>/ssh-launch/<key>/`. A newer one may have migrated the database past this app.
+ * A server that this app, on another machine, launched over SSH, recorded as `managed` under
+ * `<home>/ssh-launch/<key>/`. A newer one may have migrated the database past this app. Upstream
+ * launches servers the same way and its folder can be this one, so the record has to name us.
  */
 const isYieldingSshServer = Effect.fn("DesktopHomeOwner.isYieldingSshServer")(function* (
   owner: HomeOwner,
@@ -124,6 +131,7 @@ const isYieldingSshServer = Effect.fn("DesktopHomeOwner.isYieldingSshServer")(fu
   const path = yield* Path.Path;
   const { baseDir, appVersion } = yield* DesktopEnvironment.DesktopEnvironment;
   if (
+    !isOwnRecord(owner) ||
     owner.serviceManaged === true ||
     owner.serverVersion === undefined ||
     compareSemverVersions(owner.serverVersion, appVersion) > 0
@@ -222,17 +230,17 @@ export const awaitHomeAvailable = Effect.fn("DesktopHomeOwner.awaitHomeAvailable
 
 /**
  * For a home whose owner is unknown. `baseDir` is the T3 home itself (not its `userdata`), or null
- * when the backend's home is not known here, as for a WSL distro without an absolute T3CODE_HOME.
+ * when the backend's home is not known here, as for a WSL distro without an absolute AGENTVILLE_CODE_HOME.
  */
 export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
   baseDir === null
     ? m(
         msg(
-          "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `avcode update`. If the older launcher cannot update, run `avcode service uninstall` and optionally reinstall with `avcode service install` from a current CLI. Use `git pull` if `avcode` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.",
+          "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server. To remove the service, run `avcode service uninstall`, and pass `--base-dir` with the service's T3 home. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.",
         ),
       )
     : m(
-        msg`Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try \`avcode update\`. If the older launcher cannot update, run \`avcode service uninstall\` and optionally reinstall with \`avcode service install\` from a current CLI. Use \`git pull\` if \`avcode\` is missing or outdated, and pass \`${{ flag: `--base-dir "${baseDir}"` }}\` to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+        msg`Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server. To remove the service, run \`${{ command: `avcode service uninstall --base-dir "${baseDir}"` }}\`. Then reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.`,
       );
 
 /**
@@ -241,6 +249,15 @@ export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
  */
 export const upstreamServiceRefusal = (output: string): string | undefined =>
   /\bT3CodeBootServiceError: (.+)/u.exec(output)?.[1]?.trim();
+
+/**
+ * Whether the server has to say who holds the home. It can read which background services are
+ * installed, and exits with the reason. The record names only our own servers.
+ */
+export const needsServerRefusal = Option.match({
+  onNone: () => true,
+  onSome: (owner: HomeOwner) => owner.serviceManaged === true && !isOwnRecord(owner),
+});
 
 /** `baseDir` is the T3 home itself, not its `userdata` state directory. */
 export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: string): string => {
@@ -253,21 +270,32 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: strin
         port: String(owner.port),
         version: owner.serverVersion ?? "",
       };
+      if (owner.serviceManaged && !isOwnRecord(owner)) {
+        const upstreamCommand = `${UPSTREAM_CLI_NAME} service uninstall --base-dir "${baseDir}"`;
+        return m(
+          msg`${{ upstream: UPSTREAM_PRODUCT_NAME }}'s background service, or one from an older build of T3 Code, is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with the command of the app it belongs to, \`${{ upstreamCommand }}\` or \`${{ command: uninstallCommand }}\`, and reopen T3 Code. To keep both apps, set AGENTVILLE_CODE_HOME to another folder for this one.`,
+        );
+      }
       if (owner.serviceManaged) {
         return owner.serverVersion
           ? m(
-              msg`The T3 Code background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+              msg`The T3 Code background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.`,
             )
           : m(
-              msg`The T3 Code background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+              msg`The T3 Code background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.`,
             );
+      }
+      if (!isOwnRecord(owner)) {
+        return m(
+          msg`${{ upstream: UPSTREAM_PRODUCT_NAME }}, or an older build of T3 Code, is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). This app doesn't stop it. If an app on another machine started it over SSH, remove or disconnect that SSH environment there. Then quit the app or stop the server it belongs to, and reopen T3 Code. To keep both apps, set AGENTVILLE_CODE_HOME to another folder for this one.`,
+        );
       }
       return owner.serverVersion
         ? m(
-            msg`Another T3 Code server (for example \`avcode serve\`, or one started over SSH) is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+            msg`Another T3 Code server (for example \`avcode serve\`, or one started over SSH) is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.`,
           )
         : m(
-            msg`Another T3 Code server (for example \`avcode serve\`, or one started over SSH) is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+            msg`Another T3 Code server (for example \`avcode serve\`, or one started over SSH) is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate AGENTVILLE_CODE_HOME and pair with the running server.`,
           );
     },
   });

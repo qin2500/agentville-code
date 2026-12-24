@@ -1,4 +1,4 @@
-import { AGENTVILLE_CODE_PRODUCT_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
+import { AGENTVILLE_CODE_GIT_IDENTITY } from "@t3tools/shared/agentvilleCodeIdentity";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Redacted from "effect/Redacted";
@@ -72,10 +72,9 @@ export const cascadeRebaseStack = Effect.fn("cascadeRebaseStack")(function* (inp
     GIT_CONFIG_KEY_0: `http.${remote}.extraheader`,
     GIT_CONFIG_VALUE_0: authorization,
     GIT_CONFIG_KEY_1: "user.name",
-    GIT_CONFIG_VALUE_1: AGENTVILLE_CODE_PRODUCT_NAME,
+    GIT_CONFIG_VALUE_1: AGENTVILLE_CODE_GIT_IDENTITY.GIT_COMMITTER_NAME,
     GIT_CONFIG_KEY_2: "user.email",
-    // `.invalid` belongs to nobody, so GitHub links these public commits to no account.
-    GIT_CONFIG_VALUE_2: "agentville-code@noreply.invalid",
+    GIT_CONFIG_VALUE_2: AGENTVILLE_CODE_GIT_IDENTITY.GIT_COMMITTER_EMAIL,
     // Commits are made as T3 Code, which the user's signing key cannot sign for.
     GIT_CONFIG_KEY_3: "commit.gpgsign",
     GIT_CONFIG_VALUE_3: "false",

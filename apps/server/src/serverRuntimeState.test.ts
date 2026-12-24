@@ -67,7 +67,11 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   readonly pendingUpdateProtocol?: SupportedLauncherProtocol;
   readonly activeVersion?: string;
   readonly environment?: NodeJS.ProcessEnv;
-  readonly xdgConfigHome?: boolean;
+  /**
+   * The unit is in an XDG_CONFIG_HOME that this process and the user manager have, or only the
+   * manager; or this process has one that the manager, which keeps the unit elsewhere, does not.
+   */
+  readonly xdgConfigHome?: "both" | "manager" | "this process";
   readonly connected?: boolean;
 }) {
   const fs = yield* FileSystem.FileSystem;
@@ -107,7 +111,14 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   const unitPath =
     input.platform === "darwin"
       ? path.join(root, "Library", "LaunchAgents", names.plist)
-      : path.join(input.xdgConfigHome ? xdg : `${root}/.config`, "systemd", "user", names.unit);
+      : path.join(
+          input.xdgConfigHome === "both" || input.xdgConfigHome === "manager"
+            ? xdg
+            : `${root}/.config`,
+          "systemd",
+          "user",
+          names.unit,
+        );
   const unit = input.t3CodeService
     ? T3_CODE_UNITS[input.platform].replace("@@HOME@@", serviceHome)
     : input.platform === "darwin"
@@ -121,9 +132,19 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
     run: (run) =>
       Effect.gen(function* () {
         const probe = `${path.basename(run.command)} ${run.args.find((arg) => !arg.startsWith("--"))}`;
-        // Asks where units are kept. Unanswered, that is the config folder.
-        if (probe !== "busctl get-property") probes.push(probe);
-        const output = input.outputs[probe];
+        // Asks where units are kept. A session without the user bus gets no answer.
+        const asksForUnits = probe === "busctl get-property";
+        if (!asksForUnits) probes.push(probe);
+        const output = !asksForUnits
+          ? input.outputs[probe]
+          : input.xdgConfigHome === "manager" && run.env?.XDG_RUNTIME_DIR === "/run/user/501"
+            ? {
+                code: 0,
+                stdout: JSON.stringify({
+                  data: [`${path.dirname(unitPath)}.control`, path.dirname(unitPath)],
+                }),
+              }
+            : undefined;
         return yield* output === undefined
           ? Effect.fail(
               new ProcessRunner.ProcessSpawnError({
@@ -153,7 +174,9 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
     Effect.provideService(HostProcess.HomeDirectory, root),
     Effect.provideService(HostProcess.Environment, {
       ...input.environment,
-      ...(input.xdgConfigHome ? { XDG_CONFIG_HOME: xdg } : {}),
+      ...(input.xdgConfigHome === "both" || input.xdgConfigHome === "this process"
+        ? { XDG_CONFIG_HOME: xdg }
+        : {}),
     }),
     Effect.provideService(ServiceLauncherHostProcess, {
       connected: input.connected ?? false,
@@ -284,6 +307,32 @@ describe("server ownership", () => {
     }).pipe(Effect.provide(layerOwnership)),
   );
 
+  // Until the new server publishes its own, the old one would name a dead server's PID under a lock
+  // that is held, and another process can have that PID by now.
+  it.effect("removes the record of a crashed server when it takes the lock", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-owner-crashed-" });
+      const statePath = path.join(root, "server-runtime.json");
+      const state = yield* makeState;
+      for (const left of [{ ownerId: "crashed" }, { app: undefined, pid: 0 }]) {
+        yield* ServerRuntimeState.persistServerRuntimeState({
+          path: statePath,
+          state: { ...state, ...left },
+        });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const owner = yield* ServerOwnership.acquireServerOwnership(statePath);
+            assert.isFalse(yield* fs.exists(statePath));
+            yield* owner.publish(state);
+            assert.isTrue(yield* fs.exists(statePath));
+          }),
+        );
+      }
+    }).pipe(Effect.provide(layerOwnership)),
+  );
+
   describe("beside an installed boot service", () => {
     it.effect.each([3, SERVICE_LAUNCHER_PROTOCOL] as const)(
       "reserves the home between children during a protocol %i update",
@@ -346,8 +395,9 @@ describe("server ownership", () => {
           assert.equal(result.failure._tag, "OlderBootServiceError");
           assert.equal(Runtime.getErrorExitCode(result.failure), 78);
           assert.include(result.failure.message, t3Home);
-          assert.include(result.failure.message, "avcode update");
-          assert.include(result.failure.message, "avcode service restart");
+          assert.include(result.failure.message, "avcode service uninstall --base-dir");
+          // Nothing installs or updates a service until there is a release.
+          assert.notMatch(result.failure.message, /avcode (?:update|service (?:install|restart))/u);
           assert.include(result.failure.message, "No server was stopped");
         }
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
@@ -419,7 +469,7 @@ describe("server ownership", () => {
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
     );
 
-    // Both apps read T3CODE_HOME, so a value set for T3 Code points this server at its data.
+    // Reached only when someone points this app at T3 Code's folder, by variable or by flag.
     it.effect.each([
       { platform: "darwin", outputs: { "launchctl print": { code: 0 } } },
       {
@@ -439,8 +489,10 @@ describe("server ownership", () => {
           "systemctl is-active": { code: 3, stdout: "inactive\n" },
           "systemctl is-enabled": { code: 0, stdout: "enabled\n" },
         },
-        xdgConfigHome: true,
+        xdgConfigHome: "both",
       },
+      { platform: "linux", outputs: {}, xdgConfigHome: "manager" },
+      { platform: "linux", outputs: {}, xdgConfigHome: "this process" },
       // A manager that does not answer proves nothing, and neither does a missing state file.
       { platform: "darwin", outputs: {} },
       { platform: "linux", outputs: {}, withoutServiceState: true },
@@ -465,7 +517,7 @@ describe("server ownership", () => {
           assert.equal(result.failure._tag, "T3CodeBootServiceError");
           assert.equal(Runtime.getErrorExitCode(result.failure), 78);
           assert.include(result.failure.message, t3Home);
-          assert.include(result.failure.message, "without T3CODE_HOME");
+          assert.include(result.failure.message, "without AGENTVILLE_CODE_HOME");
           assert.include(result.failure.message, `t3 service uninstall --base-dir "${t3Home}"`);
           assert.include(
             result.failure.message,

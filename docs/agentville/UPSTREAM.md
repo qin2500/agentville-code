@@ -1,5 +1,10 @@
 # Maintaining the Agentville fork
 
+## A new checkout
+
+Run `gh repo set-default qin2500/agentville-code` once. Without it, `gh` and the app send pull requests from this
+checkout to T3 Code's repository, because this one is a fork of it.
+
 ## Weekly release merge
 
 Start with a clean checkout. Verify that `upstream` points to `pingdotgg/t3code` and `origin` to the fork. Keep `main` an exact mirror of `upstream/main` through a separate fast-forward mirror sync. Stop on divergence and investigate. Never commit fork work or merge commits to `main`.
@@ -49,8 +54,24 @@ Keep the upstream files tracked. After review disable these workflows in the for
 - `release.yml`, `release-desktop.yml`, `publish-aur.yml`, `web-preview.yml`, `desktop-macos-preview*.yml`
 - `pr-*.yml`, `issue-*.yml`, `stale-needs-more-info.yml` and `thread-transfer-report.yml` (upstream CI comment bot)
 
-`agentville.yml` runs the tests beside changed files, the whole desktop suite and the engine's tests. No workflow runs
-the other packages' full suites, so run those by hand after an upstream merge.
+`agentville.yml` runs on every push to `agentville` and on pull requests to it:
+
+- `check`: formatting, lint and types of the changed files, the tests beside them, and the engine's tests.
+- `e2e-1` to `e2e-3`: the end-to-end tests in `apps/web/test/agentville/e2e`, with a real engine and server.
+- `server-1` to `server-5`, `web-unit`, `web-browser`, `desktop`, `packages`: every test in the repository, whatever
+  changed. `packages` finds the packages by their `test` script, so an upstream merge that adds one needs no change here.
+  If a job gets close to 15 minutes, add a shard.
+- `desktop-app`: builds the unpacked Linux app and runs `desktop-check.ts` against it, with the app's own server and a
+  test engine. It covers what only the packaged app does, such as removing its own `Origin` header.
+- `rust`: the native helpers in `native/`, which are otherwise only compiled for a release.
+- `windows` and `windows-package`: the Windows paths and the installer.
+
+What no workflow runs:
+
+- `apps/server/src/environment/DirectEndpoints.test.ts`. The server asks the cloud metadata address (169.254.169.254)
+  whether it is on a cloud machine. GitHub's runners are, so the test's expectations don't hold there. Run it on your own
+  computer after an upstream merge: `cd apps/server && vp test run src/environment/DirectEndpoints.test.ts`.
+- The mobile apps' tests. This fork doesn't build them.
 
 ## Parity evidence
 

@@ -335,7 +335,7 @@ export function AccountsMenu({
         }
       >
         {trouble.text ? (
-          <TriangleAlertIcon aria-hidden="true" className="size-3.5 text-destructive" />
+          <TriangleAlertIcon aria-hidden="true" className="size-3.5 text-destructive-foreground" />
         ) : null}
         <span className="hidden text-muted-foreground sm:inline">
           <T>Account:</T>

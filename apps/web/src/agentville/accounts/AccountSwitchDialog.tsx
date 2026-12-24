@@ -210,7 +210,7 @@ function SessionsSection({
                 </T>
               </Button>
               {err ? (
-                <p className="col-span-full text-xs text-destructive" role="alert">
+                <p className="col-span-full text-xs text-destructive-foreground" role="alert">
                   {err}
                 </p>
               ) : null}
@@ -265,7 +265,10 @@ function JobResults({
                   {entry.status === "respawned" ? (
                     <CheckIcon aria-hidden="true" className="size-3.5 text-success-foreground" />
                   ) : entry.status === "failed" ? (
-                    <CircleAlertIcon aria-hidden="true" className="size-3.5 text-destructive" />
+                    <CircleAlertIcon
+                      aria-hidden="true"
+                      className="size-3.5 text-destructive-foreground"
+                    />
                   ) : (
                     <MinusIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
                   )}
@@ -276,7 +279,9 @@ function JobResults({
                 <code
                   className={cn(
                     "font-mono text-2xs break-words",
-                    entry.status === "failed" ? "text-destructive" : "text-muted-foreground",
+                    entry.status === "failed"
+                      ? "text-destructive-foreground"
+                      : "text-muted-foreground",
                   )}
                   dir="ltr"
                 >
@@ -609,7 +614,11 @@ export function AccountSwitchDialog({
 
           <DialogFooter>
             {state.switchError ? (
-              <p className="mr-auto text-xs text-destructive" data-acct-err="" role="alert">
+              <p
+                className="mr-auto text-xs text-destructive-foreground"
+                data-acct-err=""
+                role="alert"
+              >
                 {state.switchError}
               </p>
             ) : null}
@@ -768,7 +777,7 @@ export function AccountSwitchDialog({
           ) : null}
 
           {failedCount > 0 && !failed && !state.undone ? (
-            <p className="text-xs text-destructive" role="alert">
+            <p className="text-xs text-destructive-foreground" role="alert">
               <T>
                 <Plural
                   n={failedCount}
@@ -803,7 +812,7 @@ export function AccountSwitchDialog({
 
         <DialogFooter>
           {state.undoError ? (
-            <p className="mr-auto text-xs text-destructive" role="alert">
+            <p className="mr-auto text-xs text-destructive-foreground" role="alert">
               {state.undoError}
             </p>
           ) : null}

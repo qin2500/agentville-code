@@ -1,5 +1,7 @@
 # Mobile notifications
 
+> Agentville Code has no phone app, so this page doesn't apply to it. It describes T3 Code's phone app and T3 Connect.
+
 Get push alerts, Live Activities, and home-screen widgets on iOS and Android when agents finish, fail, or need your approval or input.
 
 ## Prerequisites

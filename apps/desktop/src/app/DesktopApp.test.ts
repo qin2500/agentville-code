@@ -1,3 +1,5 @@
+import * as NodeSqlite from "node:sqlite";
+
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -9,6 +11,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as HttpClient from "effect/http/HttpClient";
 import { ChildProcessSpawner } from "effect/process";
+import * as TestClock from "effect/testing/TestClock";
 import * as NetService from "@t3tools/shared/Net";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
@@ -95,6 +98,8 @@ interface StubbedDesktop {
   readonly tokenRequested?: Deferred.Deferred<void>;
   readonly activationStarted?: Deferred.Deferred<void>;
   readonly backendPort?: Deferred.Deferred<number>;
+  /** What the app shows before it quits; without it, a message is a failure. */
+  readonly errorBox?: Deferred.Deferred<string>;
 }
 
 const runStubbedDesktop = (stub: StubbedDesktop) =>
@@ -110,9 +115,13 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
         Effect.provideService(ElectronApp.ElectronApp, {
           setPath: () => Effect.void,
           whenReady: stub.record("ready"),
+          quit: stub.record("quit"),
         } as unknown as ElectronApp.ElectronApp["Service"]),
         Effect.provideService(ElectronDialog.ElectronDialog, {
-          showErrorBox: () => Effect.die("unexpected fatal startup error"),
+          showErrorBox: (_title: string, content: string) =>
+            stub.errorBox
+              ? Deferred.succeed(stub.errorBox, content)
+              : Effect.die("unexpected fatal startup error"),
         } as unknown as ElectronDialog.ElectronDialog["Service"]),
         Effect.provideService(DesktopEnvironment.DesktopEnvironment, {
           platform: "linux",
@@ -292,6 +301,54 @@ it.effect("looks for a backend port from this app's own default upward", () =>
     yield* (yield* DesktopShutdown.DesktopShutdown).request;
     yield* Fiber.join(app);
   }).pipe(Effect.provide(Layer.mergeAll(DesktopShutdown.layer, NodeServices.layer))),
+);
+
+// Only the server can tell T3 Code's service from ours, and its exit gives the right command. The
+// app's own text comes too early for that, and names `avcode service uninstall`.
+it.effect.each([
+  { owner: "T3 Code's service", record: { serviceManaged: true }, says: undefined },
+  { owner: "a server without a record", record: undefined, says: undefined },
+  {
+    owner: "this app's service",
+    record: { serviceManaged: true, app: "agentville-code" },
+    says: "avcode service uninstall",
+  },
+  { owner: "another server", record: { app: "agentville-code" }, says: "`avcode serve`" },
+])("leaves the message to the server when $owner holds the folder: $says", ({ record, says }) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "av-desktop-owned-" });
+    const stateDir = `${baseDir}/userdata`;
+    yield* fs.makeDirectory(stateDir);
+    if (record) {
+      yield* fs.writeFileString(
+        `${stateDir}/server-runtime.json`,
+        JSON.stringify({ version: 1, pid: process.pid, port: 4773, ...record }),
+      );
+    }
+    using lock = new NodeSqlite.DatabaseSync(`${stateDir}/server-owner.sqlite`);
+    lock.exec("BEGIN EXCLUSIVE;");
+    const started = yield* Deferred.make<string>();
+    const app = yield* runStubbedDesktop({
+      localEnvironmentEnabled: true,
+      environment: { baseDir, stateDir, appVersion: "0.0.0" },
+      fileSystem: Layer.succeed(FileSystem.FileSystem, fs),
+      record: (event) =>
+        event === "backend" ? Deferred.succeed(started, "backend started") : Effect.void,
+      windowStarted: yield* Deferred.make<void>(),
+      registerLinuxUrlHandler: Effect.void,
+      errorBox: started,
+    });
+    // The app waits some seconds for the lock, in case its last run is still quitting.
+    const passTime = TestClock.adjust("1 second").pipe(
+      Effect.andThen(TestClock.withLive(Effect.sleep("1 millis"))),
+      Effect.forever,
+    );
+    const outcome = yield* Effect.raceFirst(Deferred.await(started), passTime);
+    assert.include(outcome, says ?? "backend started");
+    yield* (yield* DesktopShutdown.DesktopShutdown).request;
+    yield* Fiber.await(app);
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(DesktopShutdown.layer, NodeServices.layer))),
 );
 
 it.effect.each([false])(

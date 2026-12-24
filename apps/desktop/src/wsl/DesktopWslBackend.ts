@@ -130,7 +130,7 @@ export const layer = Layer.effect(
           onStateDirOwned: (_run, output) =>
             recordRefusal(
               DesktopHomeOwner.upstreamServiceRefusal(output) ??
-                "Another T3 Code server is using this distro's T3 home, or an older background service is set up for it. Stop that server or pair with it, or try `avcode update` in the distro. If the older launcher cannot update, run `avcode service uninstall` and optionally reinstall with `avcode service install` from a current CLI in the distro. Use `git pull` if `avcode` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command.",
+                "Another T3 Code server is using this distro's T3 home, or an older background service is set up for it. Stop that server or pair with it. To remove the service, run `avcode service uninstall` in the distro, and pass `--base-dir` with the service's T3 home.",
             ),
           onReady: () =>
             Ref.set(refusedInstanceRef, Option.none()).pipe(

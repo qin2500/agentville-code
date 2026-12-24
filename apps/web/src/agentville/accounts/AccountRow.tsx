@@ -542,7 +542,7 @@ export function AccountRow({
             <>
               <SharedTooltipTrigger
                 label={usage.error}
-                render={<span className="text-destructive" />}
+                render={<span className="text-destructive-foreground" />}
               >
                 {usage.error.length > 60 ? `${usage.error.slice(0, 57)}…` : usage.error}
               </SharedTooltipTrigger>
@@ -654,7 +654,11 @@ export function AccountRow({
             <T>Cancel</T>
           </Button>
           {renameEmpty ? (
-            <p className="basis-full text-destructive" id="acct-rename-error" role="alert">
+            <p
+              className="basis-full text-destructive-foreground"
+              id="acct-rename-error"
+              role="alert"
+            >
               {gt`Enter a name.`}
             </p>
           ) : null}
