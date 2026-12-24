@@ -1,8 +1,10 @@
 /** An agent picked in the village comes into view in the list beside it, as in Agentville. */
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
+import type { Offer } from "../menu/events";
 import { usePanelStore } from "../panel/panelStore";
 import { paritySnapshot } from "./parity.fixture";
-import { type Canvas, mount, settled, setup, slow } from "./testing/mountVillage";
+import { type Canvas, mount, settled, setup, slow, zoomIn } from "./testing/mountVillage";
 
 const state = () => usePanelStore.getState();
 
@@ -91,3 +93,69 @@ it.each([
     expect(state().query).toBe("quiet");
   },
 );
+
+it.each([
+  [1440, "opens beside the village", "docked"],
+  [800, "stays put away, as it would cover the village", "collapsed"],
+] as const)(
+  "[parity:C4] at %i px a list that was put away %s when an agent is picked there",
+  async (width, _, mode) => {
+    setup();
+    state().hydrateFromStorage();
+    await using page = await mount({ panel: "collapsed", width });
+    const canvas = await page.canvas();
+    await settled(canvas);
+    pick(canvas, "errored");
+    expect(state().panelMode).toBe(mode);
+    if (mode === "collapsed") return;
+    const row = () => page.screen.container.querySelector('#list [data-agent-id="errored"]');
+    await vi.waitFor(() => expect(row()?.getAttribute("aria-current")).toBe("true"));
+    expect(document.activeElement).toBe(canvas);
+  },
+);
+
+it("a browser panel that leaves no room for the list stays when an agent is picked", async () => {
+  setup();
+  state().hydrateFromStorage();
+  await using page = await mount({ panel: "collapsed" });
+  const canvas = await page.canvas();
+  await settled(canvas);
+  const makeRoom = vi.fn();
+  usePanelStore.setState({ makeRoom });
+  pick(canvas, "errored");
+  usePanelStore.setState({ makeRoom: null });
+  expect(makeRoom).not.toHaveBeenCalled();
+  expect(state().panelMode).toBe("collapsed");
+});
+
+it("[parity:C4] a double click opens the agent under its first click when the list opens under the pointer", async () => {
+  setup();
+  state().hydrateFromStorage();
+  state().setPanelWidth(1000);
+  await using page = await mount({ panel: "collapsed" });
+  const canvas = await page.canvas();
+  await settled(canvas);
+  await zoomIn(canvas);
+  const { left, top, height } = canvas.getBoundingClientRect();
+  const position = canvas
+    .describe()
+    .agents.flatMap(({ rect }) =>
+      rect ? [{ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }] : [],
+    )
+    .filter(({ x, y }) => x > 20 && x < 900 && y > 60 && y < height - 60)
+    .find(({ x, y }) => document.elementFromPoint(left + x, top + y) === canvas)!;
+  const offered: string[] = [];
+  const listeners = new AbortController();
+  window.addEventListener(
+    "agentville:menu",
+    (event) => offered.push((event as CustomEvent<Offer>).detail.id),
+    { signal: listeners.signal },
+  );
+  await userEvent.dblClick(canvas, { position });
+  const under = document.elementFromPoint(left + position.x, top + position.y);
+  listeners.abort();
+  expect(under?.closest("[data-av-panel], dialog")).toBeTruthy();
+  expect(state().panelMode).toBe("docked");
+  expect(state().selectedId).toBeTruthy();
+  expect(offered).toEqual([state().selectedId]);
+});

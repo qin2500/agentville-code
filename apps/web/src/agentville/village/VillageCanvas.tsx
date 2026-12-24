@@ -27,6 +27,8 @@ import "./village.css";
 // PANEL-A is optional in builds with only the village route.
 type PanelState = {
   selectedId: string | null;
+  panelMode: string;
+  makeRoom: (() => void) | null;
   filters: { showHidden: boolean };
   selectAgent(id: string | null): void;
   revealAgent(id: string, agents: ReadonlyArray<Agent>): void;
@@ -136,6 +138,14 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       const agent = agents.find((item) => item.id === id);
       if (agent) switchOpenTerminal(agent);
     }
+    /** A list that was put away opens for it, except where it would cover the village. */
+    function pick(id: string | null, options?: { pan?: boolean }) {
+      select(id, options);
+      const list = panel?.getState();
+      if (!id || peek || list?.panelMode !== "collapsed" || window.innerWidth <= 900) return;
+      // A browser panel that leaves no room for the list was opened by hand, so it stays.
+      if (!list.makeRoom) list.setPanelMode("docked");
+    }
     function activate(id: string, at: { x: number; y: number }) {
       const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
       if (!agent) return;
@@ -148,7 +158,7 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
     const listeners = new AbortController();
     const village = createVillage(
       {
-        ...keepFirstClick(canvas, { select, activate }, listeners.signal),
+        ...keepFirstClick(canvas, { select: pick, activate }, listeners.signal),
         visible,
         menu: openAgentMenu,
         openPanel: (href = null) => setDock(href),

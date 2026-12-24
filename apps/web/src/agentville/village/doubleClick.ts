@@ -7,6 +7,8 @@ interface Clicks {
  * A double click in the village acts on the agent under its first click, as one in the list does.
  * The village would open whoever is there at the second: agents walk, and a poll can move them.
  * `detail` is the browser's count: a click that comes too late for a double click is a new one.
+ *
+ * It listens on the whole page: the first click can open the list, which then lies under the pointer.
  */
 export function keepFirstClick(canvas: HTMLElement, clicks: Clicks, signal: AbortSignal): Clicks {
   let count = 0;
@@ -14,8 +16,8 @@ export function keepFirstClick(canvas: HTMLElement, clicks: Clicks, signal: Abor
   let first: string | null = null;
   const on = <K extends "pointerdown" | "mousedown" | "mouseup" | "click" | "dblclick">(
     type: K,
-    listener: (event: HTMLElementEventMap[K]) => void,
-  ) => canvas.addEventListener(type, listener, { capture: true, signal });
+    listener: (event: DocumentEventMap[K]) => void,
+  ) => document.addEventListener(type, listener, { capture: true, signal });
   on("pointerdown", () => {
     picked = null;
   });
@@ -28,7 +30,9 @@ export function keepFirstClick(canvas: HTMLElement, clicks: Clicks, signal: Abor
     count = 0;
   });
   on("click", (event) => {
-    if (event.detail === 1) first = picked;
+    if (event.detail === 1) first = event.target === canvas ? picked : null;
+    else if (event.detail > 1 && first !== null && event.target !== canvas)
+      event.stopImmediatePropagation();
   });
   on("dblclick", (event) => {
     if (first === null) return;
