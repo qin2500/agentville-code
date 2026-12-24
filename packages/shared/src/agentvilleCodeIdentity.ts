@@ -48,6 +48,18 @@ export function setAgentvilleCodeReportRepoForTesting(repo: string | null): void
 }
 
 /**
+ * Author and committer of the commits this app makes by itself, such as checkpoints. They stay in
+ * the person's repository. The address can't belong to anyone: GitHub links a commit to the account
+ * whose address it has, and `<name>@users.noreply.github.com` is that account's.
+ */
+export const AGENTVILLE_CODE_GIT_IDENTITY = {
+  GIT_AUTHOR_NAME: AGENTVILLE_CODE_PRODUCT_NAME,
+  GIT_AUTHOR_EMAIL: "noreply@agentville-code.invalid",
+  GIT_COMMITTER_NAME: AGENTVILLE_CODE_PRODUCT_NAME,
+  GIT_COMMITTER_EMAIL: "noreply@agentville-code.invalid",
+} as const;
+
+/**
  * The names providers get for this app. They are still upstream's: a provider may treat a name it
  * doesn't know differently, so each one changes only after the owner decides (DECISIONS.md).
  */

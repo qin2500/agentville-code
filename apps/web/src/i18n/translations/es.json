@@ -7013,7 +7013,7 @@
   "9d83a31eea8780ee": [["count", "plural", { "one": [["count"], " carpeta"], "other": [["count"], " carpetas"] }]],
   "e91952ce5869d80c": "ahora",
   "216ab7514aea1d61": "Empezar sin agente",
-  "60393792506c70f2": ["T3 Code no envía datos de uso a menos que lo actives en Ajustes. Para más detalles, consulta las", " ", { "t": "a", "i": 1, "c": "notas de privacidad" }, "."],
+  "6c3401f888c7e647": ["T3 Code no envía datos de uso a menos que indiques una dirección para ello. Para más detalles, consulta las", " ", { "t": "a", "i": 1, "c": "notas de privacidad" }, "."],
   "80ca81d7ac9ff5ad": ["Consulta las", " ", { "t": "a", "i": 1, "c": "notas de privacidad" }, "."],
   "3ea437f214bc0c1d": "Volver",
   "f77d000c0710f066": "Activar",

@@ -236,7 +236,10 @@ export const make = Effect.gen(function* () {
       ),
   });
   const resolveStatus = (configuredTier: TelemetryTier | undefined): ServerTelemetryStatus => {
-    const status = resolveTelemetryStatus({ env: hostEnvironment, configuredTier, deniedByPolicy });
+    const status = {
+      ...resolveTelemetryStatus({ env: hostEnvironment, configuredTier, deniedByPolicy }),
+      ...(ingestHost === "" ? {} : { hasAddress: true }),
+    };
     // A cached PATH does not establish consent from the current login shell.
     return hostEnvironment.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING === "1" &&
       status.effectiveTier !== "off"

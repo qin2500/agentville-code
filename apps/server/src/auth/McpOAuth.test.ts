@@ -196,6 +196,7 @@ it.effect("derives discovery metadata from the origin the client reached", () =>
       const resource = yield* handler(at("/.well-known/oauth-protected-resource/mcp"));
       expect(yield* json<unknown>(resource)).toMatchObject({
         resource: `${ORIGIN}/mcp`,
+        resource_name: "Agentville Code",
         authorization_servers: [ORIGIN],
       });
       const server = yield* json<unknown>(

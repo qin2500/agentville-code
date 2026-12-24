@@ -4,6 +4,10 @@ import {
   VcsProcessTimeoutError,
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
+import {
+  AGENTVILLE_CODE_GIT_IDENTITY,
+  AGENTVILLE_CODE_PRODUCT_NAME,
+} from "@t3tools/shared/agentvilleCodeIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectFileBackedSetting } from "@t3tools/shared/projectSettings";
@@ -204,13 +208,6 @@ export class HandoffGit extends Context.Service<
     >;
   }
 >()("t3/peer/handoff/HandoffGit") {}
-
-const IDENTITY = {
-  GIT_AUTHOR_NAME: "T3 Code",
-  GIT_AUTHOR_EMAIL: "t3code@users.noreply.github.com",
-  GIT_COMMITTER_NAME: "T3 Code",
-  GIT_COMMITTER_EMAIL: "t3code@users.noreply.github.com",
-};
 
 interface SubmoduleDeclaration {
   readonly name: string;
@@ -1108,7 +1105,7 @@ const make = Effect.gen(function* () {
     const { topLevel, tip, indexPath } = input;
     const forceAddedPathsFile = `${indexPath}-force-added`;
     return yield* Effect.gen(function* () {
-      const env = { ...input.env, GIT_INDEX_FILE: indexPath, ...IDENTITY };
+      const env = { ...input.env, GIT_INDEX_FILE: indexPath, ...AGENTVILLE_CODE_GIT_IDENTITY };
       const tipTree = yield* out(topLevel, ["rev-parse", `${tip}^{tree}`]);
       const userIndex = yield* outPath(topLevel, [
         "rev-parse",
@@ -1249,7 +1246,7 @@ const make = Effect.gen(function* () {
       const staged =
         indexTree === tipTree || (input.extra && indexTree === tree)
           ? null
-          : yield* commitTree(indexTree, tip, "T3 Code handoff index");
+          : yield* commitTree(indexTree, tip, `${AGENTVILLE_CODE_PRODUCT_NAME} handoff index`);
       const uncommitted = tree !== tipTree || staged !== null;
       const snapshot =
         input.extra && !uncommitted
@@ -1367,7 +1364,7 @@ const make = Effect.gen(function* () {
       topLevel,
       tip,
       indexPath,
-      message: `T3 Code handoff ${input.handoffId}`,
+      message: `${AGENTVILLE_CODE_PRODUCT_NAME} handoff ${input.handoffId}`,
       env: packNoHooksEnv,
     });
     // `origin` first: the peer most likely has it. The branch's own remote covers a clone without one.
@@ -1432,9 +1429,9 @@ const make = Effect.gen(function* () {
             tree,
             ...[...parents].flatMap((id) => ["-p", id]),
             "-m",
-            `T3 Code handoff branches ${input.handoffId}`,
+            `${AGENTVILLE_CODE_PRODUCT_NAME} handoff branches ${input.handoffId}`,
           ],
-          { env: { ...packNoHooksEnv, ...IDENTITY } },
+          { env: { ...packNoHooksEnv, ...AGENTVILLE_CODE_GIT_IDENTITY } },
         );
         refs.push({ ref: handoffRef(input.handoffId, "branches"), commit: held.stdout.trim() });
       }

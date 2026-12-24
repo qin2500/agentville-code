@@ -19,6 +19,7 @@ import {
   parseMcpApprovalCode,
   type RuntimeMode,
 } from "@t3tools/contracts";
+import { AGENTVILLE_CODE_PRODUCT_NAME } from "@t3tools/shared/agentvilleCodeIdentity";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
 import * as Clock from "effect/Clock";
@@ -90,7 +91,7 @@ export const protectedResourceMetadata = (
   authorization_servers: [urls.issuer],
   scopes_supported: MCP_OAUTH_SCOPES,
   bearer_methods_supported: ["header"],
-  resource_name: "T3 Code",
+  resource_name: AGENTVILLE_CODE_PRODUCT_NAME,
 });
 
 export const authorizationServerMetadata = (

@@ -972,9 +972,10 @@ it.effect("answers 2026-07-28 discovery and keeps 2025-06-18 as the initialize f
       });
       expect(initializeResponse.status).toBe(200);
       const initialized = (yield* initializeResponse.json) as {
-        result: { protocolVersion: string };
+        result: { protocolVersion: string; serverInfo: { name: string } };
       };
       expect(initialized.result.protocolVersion).toBe("2025-06-18");
+      expect(initialized.result.serverInfo.name).toBe("Agentville Code");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

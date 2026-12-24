@@ -6973,7 +6973,7 @@
   "9d83a31eea8780ee": [["count", "plural", { "one": [["count"], " pasta"], "other": [["count"], " pastas"] }]],
   "e91952ce5869d80c": "agora",
   "216ab7514aea1d61": "Começar sem agente",
-  "60393792506c70f2": ["O T3 Code não envia dados de uso, a menos que você ative isso nos Ajustes. Para mais detalhes, consulte as", " ", { "t": "a", "i": 1, "c": "notas de privacidade" }, "."],
+  "6c3401f888c7e647": ["O T3 Code não envia dados de uso, a menos que você defina um endereço para isso. Para mais detalhes, consulte as", " ", { "t": "a", "i": 1, "c": "notas de privacidade" }, "."],
   "80ca81d7ac9ff5ad": ["Consulte as", " ", { "t": "a", "i": 1, "c": "notas de privacidade" }, "."],
   "3ea437f214bc0c1d": "Voltar",
   "f77d000c0710f066": "Ativar",
