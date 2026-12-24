@@ -272,6 +272,8 @@ it("gives a narrow screen an indented outline that the arrows walk", async () =>
 it.each([390, 960])(
   "a click on a node cut off at an edge leaves the tree where it is, at %i px; the keys still scroll",
   async (width) => {
+    // A click lands only on what the window shows.
+    await page.viewport(1280, 800);
     await using t = await open(width);
     const lead = () => t.card("API Lead")!;
     const top = Number.parseFloat(lead().style.top);
@@ -298,11 +300,12 @@ it.each([390, 960])(
       }
       expect(t.focused()).toBe(lead());
     }
-    // The next key goes on from there, to a node above the edge, and brings it into view.
-    const above = t.card("Big Boss")!;
+    // The next key goes on from there, to a node above the edge (its boss in the chart, the row
+    // before it in the outline), and brings it into view.
     key(t.tree, "ArrowUp");
-    await vi.waitFor(() => expect(t.focused()).toBe(above));
-    const [box, port] = [above.getBoundingClientRect(), t.tree.getBoundingClientRect()];
+    const above = () => Number.parseFloat(t.focused().style.top);
+    await vi.waitFor(() => expect(above()).toBeLessThan(top));
+    const [box, port] = [t.focused().getBoundingClientRect(), t.tree.getBoundingClientRect()];
     expect(box.top).toBeGreaterThanOrEqual(port.top);
     expect(box.bottom).toBeLessThanOrEqual(port.bottom);
   },
