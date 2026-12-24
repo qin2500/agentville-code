@@ -1,5 +1,8 @@
+import type { Agent } from "@t3tools/agentville-client";
 import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
+import { buildTree } from "../../../../../packages/agentville-engine/upstream/web/src/tree-model.js";
+import { keepOpenNotice } from "../notify/notice";
 import { FIXTURE_NOW, makeAgent, MIN_MS } from "./fixtures";
 import { ago, agoLong, changesLabel, instructionChipInfo, stoppedWhy } from "./model";
 import { createOrderTracker, mergeHeldOrder, type StorageLike } from "./order";
@@ -270,6 +273,55 @@ describe("team grouping and classification [parity:D1] [parity:A8] [parity:A9] [
     // Selecting the resting solo reveals Solo without touching persisted teamOpen.
     const revealedOnSelect = computeRevealed(sets, index.byId, EMPTY_FILTERS, "", "solo-r");
     expect(revealedOnSelect.has(SOLO_OPEN_KEY)).toBe(true);
+  });
+
+  it("keeps a resting agent with an unread notice in view, and while the notice is being read", () => {
+    const notice = { title: "Agents stopped", message: "All accounts are out", at: 1, count: 1 };
+    const lead = makeAgent({ id: "lead", role: "lead", bucket: "building" });
+    const told = makeAgent({ id: "told", parentId: "lead", bucket: "resting", notice });
+    const solo = makeAgent({ id: "solo", bucket: "resting", notice });
+    /** The rows of the docked list: pins under the folded lead, its open reports, and Solo. */
+    const rows = (agents: ReadonlyArray<Agent>, showHidden = false) => {
+      const index = buildAgentIndex(agents, showHidden);
+      const sets = computeTeamSets(index.visible, index.byId, EMPTY_FILTERS, "");
+      const team = (teamOpen: ReadonlyArray<string>) =>
+        buildDockedTeamModel({
+          agents: index.visible,
+          byId: index.byId,
+          kids: index.kids,
+          sets,
+          teamOpen: new Set(teamOpen),
+          revealed: new Set(),
+          unrevealed: new Set(),
+          restExpanded: new Set(),
+          rankOf: () => 0,
+          query: "",
+        });
+      return [
+        team([]).heads[0]!.pins.map((p) => p.agent.id),
+        team(["lead"]).heads[0]!.children.map((c) => c.agent.id),
+        team([]).solos.map((s) => s.agent.id),
+      ];
+    };
+    const read = [lead, { ...told, notice: null }, { ...solo, notice: null }];
+    expect(rows([lead, told, solo])).toEqual([["told"], ["told"], ["solo"]]);
+    expect(rows(read)).toEqual([[], [], []]);
+    // The open agent's row stays under the pointer until another agent is opened.
+    expect(rows(keepOpenNotice(read, { id: "told" }, "told"))).toEqual([[], ["told"], []]);
+    expect(rows(keepOpenNotice(read, { id: "solo" }, "solo"))).toEqual([[], [], ["solo"]]);
+    expect(rows(keepOpenNotice(read, { id: "solo" }, "lead"))).toEqual([[], [], []]);
+    // One the person hid folds away, also while the list shows the hidden ones.
+    const hid = [lead, { ...told, hidden: true }, { ...solo, hidden: true }];
+    expect(rows(hid, true)).toEqual([[], [], []]);
+
+    // The vendored tree goes by the same mark.
+    const cards = (agents: ReadonlyArray<Agent>) =>
+      buildTree(agents, {}).groups.flatMap(({ roots }) =>
+        roots.flatMap(({ a, kids }) => [a.id, ...kids.map((kid) => kid.a.id)]),
+      );
+    expect(cards([lead, told, solo])).toEqual(["lead", "told", "solo"]);
+    expect(cards(read)).toEqual(["lead"]);
+    expect(cards(keepOpenNotice(read, { id: "told" }, "told"))).toEqual(["lead", "told"]);
   });
 
   it("matches search across name, title, project, PR id and session id, and formats chips", () => {

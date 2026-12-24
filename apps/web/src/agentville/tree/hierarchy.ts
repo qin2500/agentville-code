@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Agent, AgentsStore } from "@t3tools/agentville-client";
+import { keepOpenNotice } from "../notify/notice";
+import { useNoticeStore } from "../notify/noticeStore";
 import { ancestorsOf } from "../panel/teamLayout";
 import { villageStore } from "../village/store";
 import { buildTree } from "../../../../../packages/agentville-engine/upstream/web/src/tree-model.js";
@@ -24,9 +26,11 @@ export interface PanelProps {
   onRevealed?: () => void;
 }
 
-export function useFleet(store = villageStore) {
+export function useFleet(store = villageStore, openId?: string) {
   const { snapshot, error } = useSyncExternalStore(store.subscribe, store.getState);
-  const agents = snapshot?.agents.filter((a) => !a.hidden) ?? [];
+  const held = useNoticeStore((s) => s.held);
+  const shown = snapshot?.agents.filter((a) => !a.hidden) ?? [];
+  const agents = keepOpenNotice(shown, held, openId);
   const rank = observe(agents);
   return { agents, rank, snapshot, error };
 }

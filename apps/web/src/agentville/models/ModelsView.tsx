@@ -5,6 +5,7 @@ import type { Agent } from "@t3tools/agentville-client";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { activateAgent } from "../menu/activate";
+import { folds } from "../panel/model";
 import { ago, toggle, useFleet, type PanelProps } from "../tree/hierarchy";
 import { client, Models } from "./models";
 
@@ -30,7 +31,7 @@ export function ModelsView({
   onMenu,
 }: PanelProps) {
   const gt = useGT();
-  const { agents, rank, snapshot, error } = useFleet(store);
+  const { agents, rank, snapshot, error } = useFleet(store, selectedId);
   const [data, setData] = useState<typeof Models.Type>();
   const [failed, setFailed] = useState(false);
   const [saved, setSaved] = useLocalStorage(
@@ -69,7 +70,6 @@ export function ModelsView({
   const card = data.models.find((c) => c.key === saved.model);
   const onModel = (a: Agent) =>
     (!matches || matches(a)) && (!card || byId.get(a.id)?.card === card.key);
-  const folds = (a: Agent) => a.bucket === "resting" && !a.important;
   const restingCount = agents.filter((a) => folds(a) && onModel(a)).length;
   const match = new Set(
     agents.filter((a) => onModel(a) && (saved.resting || !folds(a))).map((a) => a.id),

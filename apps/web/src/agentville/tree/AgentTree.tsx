@@ -50,7 +50,7 @@ export function AgentTree({
   const statusOf = useAgentStatus();
   const terminalOpen = useMux((s) => s.open);
   const prefix = useId();
-  const { agents, rank, snapshot, error } = useFleet(store);
+  const { agents, rank, snapshot, error } = useFleet(store, selectedId);
   const [open, setOpen] = useState(new Set<string>());
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [focus, setFocus] = useState("");

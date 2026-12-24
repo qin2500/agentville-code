@@ -1,6 +1,7 @@
 import type { Agent, AgentsState } from "@t3tools/agentville-client";
 import { mSource, msg, part, plural, type Msg } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
+import type { NoticeOpen } from "../notify/notice";
 
 export type AgentsSnapshot = NonNullable<AgentsState["snapshot"]>;
 export type AgentChanges = NonNullable<NonNullable<Agent["changes"]>>;
@@ -51,7 +52,12 @@ export const bucketIcon = (a: Agent): PixelIconName =>
 export const pinned = (a: Agent | null | undefined): boolean =>
   Boolean(a && a.important && !a.hidden);
 
-export const folds = (a: Agent): boolean => a.bucket === "resting" && !pinned(a);
+/**
+ * Resting and not pinned: what the default folds take. Not one with a notice nobody has read, nor
+ * the one being read (`keepOpenNotice`): its row would go from under the pointer.
+ */
+export const folds = (a: Agent & NoticeOpen): boolean =>
+  a.bucket === "resting" && !pinned(a) && (Boolean(a.hidden) || !(a.notice || a.noticeOpen));
 
 export const isCrowned = (a: Agent): boolean => a.role === "boss";
 

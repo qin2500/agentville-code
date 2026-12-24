@@ -13,7 +13,7 @@ import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { observeResize } from "~/lib/observeResize";
 import { searchConversations, type ConversationSearchResult } from "./api";
 import { BUCKET_LABEL, clock, HARNESS_LABEL, ROLE_LABEL, VIEWS, type Bucket } from "./model";
-import { maskClearedNotices } from "../notify/notice";
+import { keepOpenNotice, maskClearedNotices } from "../notify/notice";
 import { activateAgent, openInTerminalApp, switchOpenTerminal } from "../menu/activate";
 import { selectAgent as writeSelected } from "../address";
 import { openAgentMenu } from "../menu/events";
@@ -183,7 +183,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
 
   const rawAgents = snapshot?.agents ?? [];
   const agentsWithNotices: ReadonlyArray<Agent> = snapshot
-    ? maskClearedNotices(snapshot, new Map(cleared)).agents
+    ? keepOpenNotice(maskClearedNotices(snapshot, new Map(cleared)).agents, held, selectedId)
     : rawAgents;
 
   if (agentsWithNotices.length > 0) {

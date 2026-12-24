@@ -48,6 +48,21 @@ export function maskClearedNotices(
   return changed ? { ...snapshot, agents } : snapshot;
 }
 
+/** Set on the agent whose notice is being read, for the vendored tree too. */
+export interface NoticeOpen {
+  readonly noticeOpen?: boolean;
+}
+
+/** Marks the agent whose notice is being read (`held`), as long as that agent is the open one. */
+export const keepOpenNotice = (
+  agents: ReadonlyArray<Agent>,
+  held: { readonly id: string } | null,
+  openId: string | null | undefined,
+): ReadonlyArray<Agent & NoticeOpen> =>
+  held && held.id === openId
+    ? agents.map((agent) => (agent.id === openId ? { ...agent, noticeOpen: true } : agent))
+    : agents;
+
 /**
  * @public How a panel row shows a notice, in legacy's teal, which beats every status colour (hence
  * the `!`). Unread: the tinted row and one line. Just read and still open (`held`): the message in
