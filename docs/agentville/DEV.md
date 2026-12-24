@@ -198,7 +198,8 @@ that also has T3 Code installed, and check afterwards that T3 Code still does th
   Access → Advanced; T3 Code's helper must stay.
 - **Hyprland.** The same. The helper and the config backup go under `~/.local/share/agentville-code`, and a config binding
   of T3 Code's must stay.
-- **systemd.** Run `avcode service install` beside T3 Code's service. `systemctl --user status agentville-code t3code` must
+- **systemd.** This one has to wait for our first release: `avcode service install` refuses without one, because the
+  service runs a published build. Then run `avcode service install` beside T3 Code's service. `systemctl --user status agentville-code t3code` must
   show both. Start an agent: `systemd-cgls --user` must show it under `app-agentvillecode-agents…`, not under T3 Code's
   slice. After `avcode service protect` and its undo, `90-t3code-protect.conf` must still be there. After `avcode service
   uninstall`, T3 Code's service must still run.

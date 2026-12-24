@@ -16,6 +16,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import {
+  AGENTVILLE_CODE_NO_RELEASES_MESSAGE,
   AGENTVILLE_CODE_CLI_NAME,
   AGENTVILLE_CODE_CLI_WINDOWS_NAME,
   setAgentvilleCodeReleaseRepoForTesting,
@@ -397,6 +398,36 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
           total: archive.length,
         },
       );
+    }),
+  );
+
+  // Our own builds have no repository, so `avcode service install` stops here. The guides say so.
+  it.effect("installs nothing and asks nobody while we publish no releases", () =>
+    Effect.gen(function* () {
+      setAgentvilleCodeReleaseRepoForTesting(null);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => setAgentvilleCodeReleaseRepoForTesting("example/agentville-code")),
+      );
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-unreleased-" });
+      const requests: string[] = [];
+      const error = yield* ensurePinnedRuntimeInstalled({
+        baseDir,
+        version,
+        fs,
+        path,
+        platform: "linux",
+        arch: "x64",
+        httpClient: releaseHttpClient(yield* validChecksums, requests),
+        runner: extractingRunner(fs, path),
+        validate: () => Effect.void,
+      }).pipe(Effect.flip);
+      assert.equal(error._tag, "PinnedRuntimePreflightBlockedError");
+      assert.include(error.message, AGENTVILLE_CODE_NO_RELEASES_MESSAGE);
+      assert.deepEqual(requests, []);
+      const paths = pinnedRuntimePaths(path, baseDir, version, "linux");
+      assert.isFalse(yield* fs.exists(paths.versionDir));
     }),
   );
 

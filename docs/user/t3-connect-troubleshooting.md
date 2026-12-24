@@ -1,5 +1,7 @@
 # T3 Connect troubleshooting
 
+> T3 Connect is T3 Code's own service. Agentville Code doesn't use it, so this page doesn't apply to it. See [Remote access](./remote-access.md) for the ways that work here.
+
 A T3 Connect connection passes through four stages:
 
 1. **This device** reaches T3 Connect over the internet.

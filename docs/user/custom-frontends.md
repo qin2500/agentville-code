@@ -23,13 +23,13 @@ running while you work.
 Open **View → Use Custom Frontend…** in the desktop app. On Windows and Linux, tap **Alt** to show the menu. Paste a development server URL or a build folder path, then choose **Trust and Use**. T3 Code remembers this choice on this device.
 
 - **Live edits** — In a compatible T3 Code checkout, run `vp run dev:web` and paste the **Local** URL. React and CSS changes usually appear without a page reload. Changes outside a component can reload the whole window.
-- **Built files** — Paste the full path to the folder containing `index.html`, such as `~/projects/t3code/apps/web/dist`, or choose **Browse…**. T3 Code watches the folder and reloads when the build changes.
+- **Built files** — Paste the full path to the folder containing `index.html`, such as `~/projects/agentville-code/apps/web/dist`, or choose **Browse…**. T3 Code watches the folder and reloads when the build changes.
 
 Use a checkout compatible with your desktop app and servers. The URL option requires T3 Code’s Vite plugin. For other build tools, use a build folder.
 
 ## Run your own fork
 
-Check **About T3 Code** for your installed version. If there’s a matching release tag, start your branch from that tag. The installed app supplies the desktop bridge and local server, so a newer frontend can expect features they don’t have yet. When the app updates, [bring your fork up to date](#keep-your-fork-up-to-date).
+Check **About T3 Code** for your installed version. Start your branch from the commit that your app was built from. The installed app supplies the desktop bridge and local server, so a newer frontend can expect features they don’t have yet. When the app updates, [bring your fork up to date](#keep-your-fork-up-to-date).
 
 Follow the [development guide](../operations/00_development.md) to set up Vite+. Start the build from the root of your checkout.
 
@@ -43,7 +43,7 @@ After the first build, choose **View → Use Custom Frontend…** and browse to 
 
 Keep these parts of the web app intact when customizing it.
 
-- Put `index.html` at the root of the build folder and keep asset URLs relative to the origin, such as `/assets/app.js`. Desktop serves the files at its own `t3code://app` address.
+- Put `index.html` at the root of the build folder and keep asset URLs relative to the origin, such as `/assets/app.js`. Desktop serves the files at its own `agentville-code://app` address.
 - Keep desktop hash routing so reloading a thread returns you to that thread.
 - Let the desktop bridge supply the backend address. Leave `VITE_HTTP_URL` and `VITE_WS_URL` unset. Check that the installed app supports any new bridge methods before calling them.
 
@@ -60,12 +60,12 @@ conflicts you resolved before I reload.
 
 **If you’re an agent following this guide**, work in the fork’s checkout.
 
-1. Add `https://github.com/pingdotgg/t3code.git` as the `upstream` remote if it’s missing, then run `git fetch upstream --tags`.
-2. The release tag is `v` followed by the installed version, such as `v0.1.16-nightly.20261208.5905`. If no such tag exists, stop and tell the user. Their app may be a local or preview build.
-3. Commit or set aside uncommitted work, then rebase the fork’s branch onto the tag with `git rebase <tag>`. Resolve conflicts by keeping the fork’s intent while adopting upstream’s new APIs. Never push to `upstream`.
+1. Add `https://github.com/qin2500/agentville-code.git` as the `upstream` remote if it’s missing, then run `git fetch upstream`. Don’t use T3 Code’s repository: its versions don’t match this app.
+2. Agentville Code has no release tags yet. Ask the user which commit their app was built from. If they don’t know, use `upstream/agentville` and tell them that the app may need a rebuild from it too.
+3. Commit or set aside uncommitted work, then rebase the fork’s branch onto that commit with `git rebase <commit>`. Resolve conflicts by keeping the fork’s intent while adopting upstream’s new APIs. Never push to `upstream`.
 4. Run `vp i`, then `vp run check`, and fix any errors the rebase introduced.
 5. Rebuild the way the user runs their fork. For a build folder, run `vp build` in `apps/web`, or restart `vp build --watch`. The window reloads when the new `index.html` lands. For `vp run dev:web`, restart Vite. The window reconnects on its own.
-6. Report the new tag, the conflicts you resolved and anything left for the user to check.
+6. Report the new commit, the conflicts you resolved and anything left for the user to check.
 
 ## Use your existing T3 Connect sign-in
 
