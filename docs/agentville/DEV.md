@@ -181,3 +181,23 @@ vp run check packages/shared/src/agentvilleCodeIdentity.ts
 # Branch-level fast gate before committing or opening a PR
 vp run check:changed
 ```
+
+### By hand: a Linux desktop (not tested yet)
+
+No machine of ours runs a Linux desktop, so the names below are checked only by unit tests. Try each on a computer
+that also has T3 Code installed, and check afterwards that T3 Code still does the same.
+
+- **GNOME 45 or newer, Wayland.** Settings → SnapShots → turn on active-window capture, sign out and in. `gnome-extensions
+  list` must show `snap-shot@code.agentville.dev`, and T3 Code's own extension if it was there. Press the shortcut over
+  another window: the picture must arrive in the draft. (Before 2026-12-23 it couldn't: the extension answered only T3
+  Code.)
+- **KDE Plasma 6.** The same, with the helper `dev.agentville.code.KdeCapture`. Then remove it under Manage capture →
+  Access → Advanced; T3 Code's helper must stay.
+- **Hyprland.** The same. The helper and the config backup go under `~/.local/share/agentville-code`, and a config binding
+  of T3 Code's must stay.
+- **systemd.** Run `avcode service install` beside T3 Code's service. `systemctl --user status agentville-code t3code` must
+  show both. Start an agent: `systemd-cgls --user` must show it under `app-agentvillecode-agents…`, not under T3 Code's
+  slice. After `avcode service protect` and its undo, `90-t3code-protect.conf` must still be there. After `avcode service
+  uninstall`, T3 Code's service must still run.
+- **The deb package.** Install it beside T3 Code's: no file conflict, one entry each in the menu, and
+  `/usr/share/doc/agentville-code/copyright` has T3 Tools' licence text.
