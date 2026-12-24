@@ -11,6 +11,7 @@ import type { Page } from "playwright/test";
 
 import type { SandboxEngine } from "../../../../../packages/agentville-engine/testing/sandbox.ts";
 import { expect, openVillage, test, upstreamModule } from "./fixtures.ts";
+import { signInFile } from "./ports.ts";
 
 const SECONDS = 25;
 const { prepareHome } = await upstreamModule<{
@@ -279,4 +280,48 @@ test("[parity:H4] finding D24: moving between pages keeps the card and its time,
   await expect.poll(async () => (await outbox(engine))[0]?.held).toBe(true);
   expect(await told(page)).toEqual(["Lead wants to send"]);
   expect(sent(engine)).toEqual([]);
+});
+
+test("[parity:H4] a Hold the engine never got is not shown as held, and works once the engine is back", async ({
+  page,
+  engine,
+}) => {
+  await page.goto("/settings/general");
+  await waiting(engine);
+  await expect(card(page)).toContainText("Sends by itself in", { timeout: 15_000 });
+  await engine.stop();
+  await card(page).getByRole("button", { name: "Hold" }).click();
+  await expect(card(page).getByRole("alert")).toContainText("engine is not running");
+  await expect(card(page)).not.toContainText("Held");
+  await engine.start();
+  await card(page).getByRole("button", { name: "Hold" }).click();
+  await expect(card(page)).toContainText("Held: waits for you");
+  await expect.poll(async () => (await outbox(engine))[0]?.held).toBe(true);
+  expect(sent(engine)).toEqual([]);
+});
+
+test.describe("signed out", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test("[parity:H4] finding D24: a message that came before the sign-in shows right after it, with the time really left", async ({
+    page,
+    engine,
+  }) => {
+    await page.goto("/settings/general");
+    const code = page.getByRole("textbox");
+    await expect(code).toBeVisible({ timeout: 90_000 });
+    await waiting(engine);
+    const { createdAt } = (await outbox(engine))[0]!;
+    await expect(card(page)).toHaveCount(0);
+    const file = NodeFS.readFileSync(signInFile(process.env.AVC_E2E_WEB_PORT!), "utf8");
+    await code.fill(NodeFS.readFileSync(file, "utf8").trim());
+    await code.press("Enter");
+    await expect(card(page)).toContainText("Sends by itself in", { timeout: 20_000 });
+    const text = await card(page).textContent();
+    const left = Number(/Sends by itself in (\d+) s/.exec(text!)?.[1]);
+    const really = (createdAt + SECONDS * 1000 - Date.now()) / 1000;
+    expect(Math.abs(left - really)).toBeLessThan(2.5);
+    await card(page).getByRole("button", { name: "Hold" }).click();
+    await expect(card(page)).toContainText("Held: waits for you");
+    expect(sent(engine)).toEqual([]);
+  });
 });
