@@ -1953,6 +1953,38 @@ describe("pullCurrentBranch", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("branch refresh keeps the replaced commit under our own ref, not T3 Code's", () =>
+    Effect.gen(function* () {
+      const driver = yield* GitVcsDriver.GitVcsDriver;
+      const { cwd, initialBranch, remoteHead } = yield* cloneBehindRemote;
+      yield* git(cwd, ["fetch", "origin", initialBranch]);
+      // T3 Code keeps the commit it replaced in the same repository.
+      const upstreamKept = yield* git(cwd, ["rev-parse", "HEAD"]);
+      yield* git(cwd, ["update-ref", "refs/t3code/pre-refresh", upstreamKept]);
+      // A commit the target does not contain is reset away, so it needs a ref.
+      const replaced = yield* git(cwd, [
+        "commit-tree",
+        "HEAD^{tree}",
+        "-p",
+        "HEAD",
+        "-m",
+        "rewritten later",
+      ]);
+      yield* git(cwd, ["reset", "--hard", replaced]);
+
+      const result = yield* driver.refreshCheckedOutBranch({
+        cwd,
+        targetCommit: remoteHead,
+        resetWhenHeadCommit: replaced,
+      });
+
+      assert.isTrue(result.moved);
+      assert.equal(yield* git(cwd, ["rev-parse", "HEAD"]), remoteHead);
+      assert.equal(yield* git(cwd, ["rev-parse", "refs/agentville-code/pre-refresh"]), replaced);
+      assert.equal(yield* git(cwd, ["rev-parse", "refs/t3code/pre-refresh"]), upstreamKept);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("branch refresh leaves hidden work in a nested submodule in place", () =>
     Effect.gen(function* () {
       const driver = yield* GitVcsDriver.GitVcsDriver;
