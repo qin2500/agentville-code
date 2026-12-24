@@ -139,7 +139,7 @@ export function computeTeamSets(
   return { match, keep };
 }
 
-function ancestorsOf(id: string, byId: ReadonlyMap<string, Agent>): string[] {
+export function ancestorsOf(id: string, byId: ReadonlyMap<string, Agent>): string[] {
   const out: string[] = [];
   let parentId = byId.get(id)?.parentId ?? null;
   let guard = 0;

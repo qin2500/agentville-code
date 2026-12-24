@@ -98,6 +98,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   const query = usePanelStore((s) => s.query);
   const filters = usePanelStore((s) => s.filters);
   const selectedId = usePanelStore((s) => s.selectedId);
+  const revealId = usePanelStore((s) => s.revealId);
   const teamOpen = usePanelStore((s) => s.teamOpen);
   const unrevealed = usePanelStore((s) => s.unrevealed);
   const storedRevealKey = usePanelStore((s) => s.revealKey);
@@ -120,6 +121,8 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   const clearAllFilters = usePanelStore((s) => s.clearAllFilters);
   const setShowHidden = usePanelStore((s) => s.setShowHidden);
   const selectAgent = usePanelStore((s) => s.selectAgent);
+  const revealAgent = usePanelStore((s) => s.revealAgent);
+  const endReveal = usePanelStore((s) => s.endReveal);
   const toggleTeamOpen = usePanelStore((s) => s.toggleTeamOpen);
   const expandAllTeams = usePanelStore((s) => s.expandAllTeams);
   const collapseAllTeams = usePanelStore((s) => s.collapseAllTeams);
@@ -366,19 +369,20 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
   };
 
   const handleGoToAgent = (id: string, open = true) => {
-    const agent = index.byId.get(id);
-    if (!agent) return;
-    if (filters.bucket && filters.bucket !== agent.bucket) {
-      clearFilter("bucket");
-    }
-    if (!matchesFilters(agent, { ...filters, bucket: null }, query)) {
-      setQuery("");
-    }
-    if (agent.bucket === "resting" && agent.parentId && index.byId.has(agent.parentId)) {
-      expandResting(agent.parentId);
-    }
+    if (!index.byId.has(id)) return;
     select(id, open);
+    revealAgent(id, index.visible);
   };
+
+  // Once its row is drawn. The tree scrolls by itself, after opening the way to it.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Scrolls the list to an agent selected elsewhere.
+  useLayoutEffect(() => {
+    if (!revealId || view === "tree" || panelMode === "collapsed") return;
+    listRef.current
+      ?.querySelector(`[data-agent-id="${CSS.escape(revealId)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+    endReveal();
+  }, [revealId, view, panelMode, endReveal]);
 
   const handleConversationSelect = (id: string) => {
     if (index.byId.has(id)) {
@@ -452,8 +456,7 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     const row = listRef.current?.querySelector<HTMLElement>(
       `[data-av-row][data-id="${CSS.escape(next)}"]`,
     );
-    row?.scrollIntoView({ block: "nearest" });
-    row?.focus();
+    row?.focus({ preventScroll: true });
   };
 
   // The list gives way to the browser panel: a focused row leaves the page, so the button that
@@ -485,11 +488,6 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
     }
     // Reloading the page selects the agent again but doesn't count as reading its notice.
     handleGoToAgent(id, changed);
-    requestAnimationFrame(() =>
-      listRef.current
-        ?.querySelector(`[data-id="${CSS.escape(id)}"], [data-agent-id="${CSS.escape(id)}"]`)
-        ?.scrollIntoView({ block: "nearest" }),
-    );
   });
 
   // O: the focused row's agent, else the selected one, in the machine's terminal app.
@@ -1201,6 +1199,8 @@ export function AgentvillePanel({ onOpenThread, onRetry }: AgentvillePanelProps)
             <Tab
               store={agentsStore}
               {...(selectedId ? { selectedId } : {})}
+              revealId={revealId}
+              onRevealed={endReveal}
               {...(filteringNow
                 ? { matches: (agent: Agent) => matchesFilters(agent, filters, query) }
                 : {})}

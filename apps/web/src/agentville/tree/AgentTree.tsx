@@ -2,7 +2,14 @@ import { activateAgent } from "../menu/activate";
 import { setAgentDragData } from "../mux/drag";
 import { useMux } from "../mux/store";
 import { useGT, useMessages } from "gt-react";
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { observeResize } from "../../lib/observeResize";
 import { agentColor, bucketIcon, isError, isPrompt, ROLE_LABEL } from "../panel/model";
@@ -20,6 +27,7 @@ import {
   outline,
   toggle,
   useFleet,
+  wayTo,
   type PanelProps,
 } from "./hierarchy";
 
@@ -34,6 +42,8 @@ export function AgentTree({
   onSelect,
   onActivate = activateAgent,
   onMenu,
+  revealId,
+  onRevealed,
 }: PanelProps) {
   const gt = useGT();
   const m = useMessages();
@@ -46,6 +56,18 @@ export function AgentTree({
   const [focus, setFocus] = useState("");
   const [selected, setSelected] = useState("");
   const [zoom, setZoom] = useState(1);
+  const [revealed, setRevealed] = useState<string | null>(null);
+  // An agent selected elsewhere, as legacy `tree.reveal`: the way to it opens and it becomes the
+  // active node. The keyboard stays where it is.
+  if (revealed !== (revealId ?? null)) {
+    setRevealed(revealId ?? null);
+    if (revealId) {
+      const { above, pills } = wayTo(agents, revealId);
+      setCollapsed(new Set([...collapsed].filter((id) => !above.includes(id))));
+      setOpen(new Set([...open, ...pills]));
+      setFocus(revealId);
+    }
+  }
   const port = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const [view, setView] = useState({ w: 0, h: 0, x: 0, y: 0 });
@@ -122,6 +144,21 @@ export function AgentTree({
       el.scrollLeft = left - view.w / 2 + (box.w * scale) / 2;
     setActive(id);
   }
+  // Once the opened branch is in the page: legacy puts the agent a third from the top.
+  const showRevealed = useEffectEvent((id: string) => {
+    onRevealed?.();
+    const index = rows.findIndex((r) => r.id === id);
+    if (index < 0) return;
+    const { x, y, w, h } = chart?.items.get(id) ?? { x: 0, y: index * 54, w: 0, h: 0 };
+    const el = port.current!;
+    el.scrollTop = (y + h / 2) * scale - el.clientHeight / 3;
+    el.scrollLeft = (x + w / 2) * scale - el.clientWidth / 2;
+  });
+  const measured = view.w > 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Scrolls to an agent selected outside the tree.
+  useLayoutEffect(() => {
+    if (revealId && measured) showRevealed(revealId);
+  }, [revealId, measured]);
   // Down or Right into the reports: a folded team unfolds and a closed resting pill opens.
   function into(row: (typeof rows)[number]) {
     const kid = family(tree, row.id)?.kids[0];

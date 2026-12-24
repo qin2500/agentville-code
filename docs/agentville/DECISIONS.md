@@ -128,6 +128,9 @@ text left in English. For the owner to decide: change that rule to "translate in
   folded team. Here they go to a second line. Its indents also grow with every level, so four levels down a list of
   320 px has no room left for one count. Here each level from the fourth on goes in only 9 px, and below 320 px each one
   from the second on. The first three levels are as in Agentville from 320 px up.
+- **Every notice brings its agent into view** (C4, 2026-12-24). In Agentville a click on "needs a click" only selects the
+  agent, while the other notices also take off a filter that hides it and scroll to it. Here all of them do, and so does
+  the command palette, which Agentville doesn't have.
 
 ## When a village counts as in view (2026-12-24)
 

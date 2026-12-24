@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import type { Agent, AgentsStore } from "@t3tools/agentville-client";
+import { ancestorsOf } from "../panel/teamLayout";
 import { villageStore } from "../village/store";
+import { buildTree } from "../../../../../packages/agentville-engine/upstream/web/src/tree-model.js";
 import { observe } from "./order";
 
 export {
@@ -17,6 +19,9 @@ export interface PanelProps {
   onActivate?: (agent: Agent, at: { x: number; y: number }) => void;
   onMenu?: (agent: Agent, point: { x: number; y: number }) => void;
   matches?: (agent: Agent) => boolean;
+  /** An agent selected elsewhere, for the tree to open the way to and scroll to. */
+  revealId?: string | null;
+  onRevealed?: () => void;
 }
 
 export function useFleet(store = villageStore) {
@@ -34,6 +39,18 @@ interface TreeNode {
 /** Everyone in these branches of the tree who isn't resting. */
 export const awake = (nodes: ReadonlyArray<TreeNode>): Agent[] =>
   nodes.flatMap(({ a, kids }) => [...(a.bucket === "resting" ? [] : [a]), ...awake(kids)]);
+
+/** The nodes above an agent, and the "+N resting" pills it can sit behind. */
+export function wayTo(agents: ReadonlyArray<Agent>, id: string) {
+  const byId = new Map(agents.map((a) => [a.id, a]));
+  const above = ancestorsOf(id, byId);
+  // Someone awake keeps the whole branch awake, so only a resting agent sits behind pills.
+  if (byId.get(id)?.bucket !== "resting") return { above, pills: [] };
+  const top = above.at(-1) ?? id;
+  const { groups } = buildTree(agents, { allOpen: true });
+  const group = groups.find(({ roots }) => roots.some(({ a }) => a.id === top));
+  return { above, pills: group ? [...above, group.key] : above };
+}
 
 export function toggle(ids: Set<string>, id: string) {
   const next = new Set(ids);

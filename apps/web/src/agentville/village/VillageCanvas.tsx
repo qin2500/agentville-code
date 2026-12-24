@@ -1,3 +1,4 @@
+import type { Agent } from "@t3tools/agentville-client";
 import { createVillage, webStore } from "@matthxie/switchboard-city";
 import { toSnapshot } from "@matthxie/switchboard-city/adapters/agentville";
 import { useNavigate } from "@tanstack/react-router";
@@ -28,6 +29,7 @@ type PanelState = {
   selectedId: string | null;
   filters: { showHidden: boolean };
   selectAgent(id: string | null): void;
+  revealAgent(id: string, agents: ReadonlyArray<Agent>): void;
   setPanelMode(mode: "docked" | "collapsed"): void;
 };
 const [panel] = Object.values(
@@ -129,7 +131,9 @@ export function VillageCanvas({ covered = false, peek = false }: Props) {
       panel?.getState().selectAgent(id);
       if (!id) return;
       openAgentNotice(id);
-      const agent = villageStore.getState().snapshot?.agents.find((item) => item.id === id);
+      const agents = villageStore.getState().snapshot?.agents ?? [];
+      panel?.getState().revealAgent(id, agents);
+      const agent = agents.find((item) => item.id === id);
       if (agent) switchOpenTerminal(agent);
     }
     function activate(id: string, at: { x: number; y: number }) {

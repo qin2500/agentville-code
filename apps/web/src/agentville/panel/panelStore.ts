@@ -1,4 +1,4 @@
-import type { AgentsState, AgentsStore } from "@t3tools/agentville-client";
+import type { Agent, AgentsState, AgentsStore } from "@t3tools/agentville-client";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { villageStore } from "../village/store";
@@ -9,7 +9,7 @@ import {
   type PanelView,
   type PanelViews,
 } from "./model";
-import { SOLO_OPEN_KEY, type PanelFilters } from "./teamLayout";
+import { matchesFilters, SOLO_OPEN_KEY, type PanelFilters } from "./teamLayout";
 
 const PANEL_KEY = "va.panel";
 const PANEL_W_KEY = "va.panelW";
@@ -70,6 +70,8 @@ export interface PanelStoreState {
   selectedId: string | null;
   /** The agent selected when the app was last open, until this page selects or lets go of one. */
   lastAgentId: string | null;
+  /** The selected agent, until the list on screen has scrolled to it: see `revealAgent`. */
+  revealId: string | null;
   teamOpen: ReadonlyArray<string>;
   unrevealed: ReadonlyArray<string>;
   revealKey: string;
@@ -100,6 +102,9 @@ export interface PanelStoreState {
   clearAllFilters: () => void;
   setShowHidden: (showHidden: boolean) => void;
   selectAgent: (id: string | null) => void;
+  /** For an agent selected outside the list: puts aside what hides it there, and scrolls to it. */
+  revealAgent: (id: string, agents: ReadonlyArray<Agent>) => void;
+  endReveal: () => void;
   toggleTeamOpen: (id: string, isCurrentlyOpen: boolean, isRevealed: boolean) => void;
   expandAllTeams: (teamIds: ReadonlyArray<string>) => void;
   collapseAllTeams: (revealedIds: ReadonlyArray<string>, isFilteringNow: boolean) => void;
@@ -130,6 +135,7 @@ function makeInitialData() {
     filters: { ...EMPTY_FILTERS },
     selectedId: null as string | null,
     lastAgentId: readLastAgent(),
+    revealId: null as string | null,
     teamOpen: readInitialTeamOpen(),
     unrevealed: [] as string[],
     revealKey: "",
@@ -248,7 +254,24 @@ export const usePanelStore = create<PanelStoreState>((set, get) => ({
 
   selectAgent(selectedId) {
     writeStorage(AGENT_KEY, selectedId);
-    set({ selectedId, lastAgentId: null });
+    const revealId = get().revealId === selectedId ? selectedId : null;
+    set({ selectedId, lastAgentId: null, revealId });
+  },
+
+  // As legacy `panel.reveal`.
+  revealAgent(id, agents) {
+    const agent = agents.find((a) => a.id === id);
+    if (!agent) return;
+    const { query, ...state } = get();
+    const filters =
+      state.filters.bucket === agent.bucket ? state.filters : { ...state.filters, bucket: null };
+    set({ filters, query: matchesFilters(agent, filters, query) ? query : "", revealId: id });
+    const parent = agent.bucket === "resting" && agents.find((a) => a.id === agent.parentId);
+    if (parent) state.expandResting(parent.id);
+  },
+
+  endReveal() {
+    set({ revealId: null });
   },
 
   toggleTeamOpen(id, isCurrentlyOpen, isRevealed) {
