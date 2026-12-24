@@ -6,6 +6,7 @@ import { Deliberate } from "../deliberate";
 import { api, broadcast, type Recipient, type Result, type Snapshot } from "./api";
 import { Outcome, toggle } from "./shared";
 import { useKept } from "../kept";
+import { failureReason } from "../menu/events";
 
 type Preview = { confirm: string; text: string; sent: string; recipients: Recipient[] };
 const empty = { name: "", rank: [] as string[], status: [] as string[], project: [] as string[] };
@@ -95,7 +96,7 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
         setPreview({ ...p, recipients: [{ id: p.id, name: p.name }] });
       } else setPreview(await api<Preview>("broadcast/preview", { ids, text }));
     } catch (e) {
-      setError(String(e));
+      setError(failureReason(e));
     }
     setBusy(false);
   }
@@ -127,7 +128,7 @@ export function Messages({ snapshot, single }: { snapshot: Snapshot; single: boo
       setExcluded([]);
       setTarget("");
     } catch (e) {
-      setError(String(e));
+      setError(failureReason(e));
       if (e instanceof EngineRequestError) {
         setResults(undefined);
         if (e.status === 409) setPreview(undefined);

@@ -1,4 +1,4 @@
-import { T, mSource, msg } from "gt-react";
+import { T, mSource, msg, useGT } from "gt-react";
 import { UsagePause } from "@t3tools/agentville-client";
 import * as S from "effect/Schema";
 import { engine, useReading } from "../../usage/engine";
@@ -13,6 +13,7 @@ function Option({
   label: string;
   reading: ReturnType<typeof useReading<typeof toggle.Type>>;
 }) {
+  const gt = useGT();
   return (
     <div>
       {reading.data && (
@@ -23,15 +24,18 @@ function Option({
             disabled={reading.saving}
             onChange={(e) => {
               const enabled = e.currentTarget.checked;
-              void reading.save(() => engine.post(path, { enabled }, toggle));
+              void reading.save(
+                () => engine.post(path, { enabled }, toggle),
+                (reason) => gt`Couldn't save this: ${{ reason }}`,
+              );
             }}
           />{" "}
           {label}
         </label>
       )}
-      {reading.error && (
+      {reading.unsaved && (
         <p role="alert" className="text-destructive-foreground">
-          {reading.error}
+          {reading.unsaved}
         </p>
       )}
     </div>
@@ -44,11 +48,18 @@ export default function Pause({
 }) {
   const sub = useReading("sub-limit", toggle);
   const compact = useReading("switch-compact", toggle);
+  // Three requests, one section: the same trouble is told once.
+  const errors = new Set([reading.error, sub.error, compact.error].filter(Boolean));
   return (
     <section className="space-y-1">
       <h3 className="font-medium">
         <T>Usage limits</T>
       </h3>
+      {[...errors].map((error) => (
+        <p key={error} role="alert" className="text-destructive-foreground">
+          {error}
+        </p>
+      ))}
       <Option
         reading={reading}
         path="usage-pause"

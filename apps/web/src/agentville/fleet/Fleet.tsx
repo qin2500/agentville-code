@@ -6,6 +6,7 @@ import { Messages } from "./Messages";
 import { useFleetNudge } from "./nudge";
 import { Prep, type Action } from "./Prep";
 import { Restore } from "./Restore";
+import { failureReason } from "../menu/events";
 import "./fleet.css";
 
 type View = "menu" | "one" | "many" | "restore" | Action;
@@ -53,7 +54,7 @@ export default function Fleet() {
           <button onClick={() => open(nudge.kind)}>
             {nudge.kind === "resume" ? titles.resume : gt`Restore`}
           </button>
-          <button onClick={() => void nudge.dismiss().catch((e) => setError(String(e)))}>
+          <button onClick={() => void nudge.dismiss().catch((e) => setError(failureReason(e)))}>
             {nudge.kind === "resume" ? gt`Not now` : gt`Dismiss`}
           </button>
           {error && <span role="alert">{error}</span>}

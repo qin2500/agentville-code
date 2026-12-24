@@ -166,7 +166,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
   const { at } = offer;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Load registry chunks on demand, including later action packages.
   useEffect(() => {
-    if (!offer.edit) void loadActions().then(setActions, (err) => setError(String(err)));
+    if (!offer.edit) void loadActions().then(setActions, (err) => setError(failureReason(err)));
   }, [offer.edit]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Native modal focus, dismissal and viewport placement.
   useEffect(() => {
@@ -209,7 +209,7 @@ function AgentPanel({ offer, close }: { offer: Offer; close: () => void }) {
       await pending;
       close();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(failureReason(err));
       setBusy(false);
     }
   }

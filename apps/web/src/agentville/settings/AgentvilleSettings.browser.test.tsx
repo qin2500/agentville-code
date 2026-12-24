@@ -48,9 +48,16 @@ function engine() {
   };
   const writes: [string, unknown][] = [];
   const failing = new Set<string>();
+  const power = { off: false };
   const snapshot = snapshotFixture();
   const fetch = vi.spyOn(window, "fetch").mockImplementation(async (url, init) => {
     const path = String(url).split("/api/agentville/")[1] ?? "";
+    // What the server answers for the engine then.
+    if (power.off)
+      return Response.json(
+        { error: "The Agentville engine is not running or did not answer.", health: "down" },
+        { status: 503 },
+      );
     if (path === "agents") return Response.json(snapshot);
     const write = init?.method && init.method !== "GET";
     const body = write ? JSON.parse(String(init.body)) : undefined;
@@ -137,6 +144,7 @@ function engine() {
     state,
     writes,
     failing,
+    power,
     [Symbol.dispose]() {
       fetch.mockRestore();
     },
@@ -146,10 +154,10 @@ function engine() {
 const box = (name: string | RegExp) => page.getByRole("checkbox", { name });
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
-/** A failure stands out from the quiet notes around it. */
-async function failureShown() {
+/** A failure says what went wrong in words, and stands out from the quiet notes around it. */
+async function failureShown(text: string) {
   const alert = page.getByRole("alert").first();
-  await expect.element(alert).toBeVisible();
+  await expect.element(alert).toHaveTextContent(text);
   const red = document.createElement("i");
   red.className = "text-destructive-foreground";
   document.body.append(red);
@@ -184,7 +192,9 @@ describe("Agentville settings page", () => {
         expect((box(name).element() as HTMLInputElement).checked).toBe(before);
         fake.failing.add(path);
         await box(name).click();
-        await failureShown();
+        await failureShown(
+          `Couldn't save ${path === "helper" ? "the helper" : "this"}: Disk is full`,
+        );
         expect((box(name).element() as HTMLInputElement).checked).toBe(before);
         fake.failing.clear();
         await box(name).click();
@@ -199,6 +209,61 @@ describe("Agentville settings page", () => {
     },
   );
 
+  it("says once in each section that the engine is off, and fills them in when it is back", async () => {
+    using fake = engine();
+    fake.power.off = true;
+    await using screen = await render(settings());
+    const text = (id: string) => screen.container.querySelector("#" + id)!.textContent!;
+    const alerts = (id: string) =>
+      [...screen.container.querySelectorAll(`#${id} [role="alert"]`)].map((alert) => [
+        alert.closest("section section, section")!.querySelector("h3, label")?.textContent?.trim(),
+        alert.textContent,
+      ]);
+    const away = "Couldn't reach the Agentville engine.";
+    await vi.waitFor(() => {
+      expect(alerts("agentville-helper")).toEqual([["Helper (Haiku)", away]]);
+      expect(alerts("agentville-usage")).toEqual(
+        ["Auto-switch", "Work Wi-Fi", "Pool and account limits", "Usage limits", "NordVPN"].map(
+          (name) => [name, away],
+        ),
+      );
+    });
+    await expect.element(box("Helper (Haiku)")).toBeDisabled();
+
+    fake.power.off = false;
+    // Looking at the page again asks at once; otherwise it is asked every 15 seconds.
+    document.dispatchEvent(new Event("visibilitychange"));
+    await expect.element(box("Helper (Haiku)")).toBeEnabled();
+    await expect.element(button("Turn on")).toBeVisible();
+    await vi.waitFor(() => {
+      expect(alerts("agentville-helper")).toEqual([]);
+      expect(alerts("agentville-usage")).toEqual([]);
+    });
+    expect(text("agentville-helper")).toContain("Calls today: 2");
+  });
+
+  it("asks for the gateway again after the engine was off", async () => {
+    using fake = engine();
+    using timers = vi.spyOn(window, "setTimeout");
+    {
+      // The snapshot outlives the page, so the gateway is asked for as soon as it is opened again.
+      await using _screen = await render(settings());
+      await expect.element(button("Remove")).toBeVisible();
+    }
+    fake.power.off = true;
+    await using screen = await render(settings());
+    const section = () => screen.container.querySelector("#agentville-gateway")!;
+    await vi.waitFor(() =>
+      expect(section().querySelector('[role="alert"]')?.textContent).toBe(
+        "Couldn't reach the Agentville engine.",
+      ),
+    );
+    fake.power.off = false;
+    for (const [again, ms] of timers.mock.calls) if (ms === 15_000) (again as () => void)();
+    await expect.element(button("Remove")).toBeVisible();
+    expect(section().querySelector('[role="alert"]')).toBeNull();
+  });
+
   it("[parity:F27] saves auto-switch, VPN and the work network, and shows why a save failed", async () => {
     using fake = engine();
     {
@@ -207,7 +272,7 @@ describe("Agentville settings page", () => {
       await expect.element(auto).toBeChecked();
       fake.failing.add("autoswitch");
       await auto.click();
-      await failureShown();
+      await failureShown("Couldn't save auto-switch: Disk is full");
       await expect.element(auto).toBeChecked();
       fake.failing.clear();
       await auto.click();
@@ -216,7 +281,7 @@ describe("Agentville settings page", () => {
       await expect.element(button("Unmark this network")).toBeVisible();
       fake.failing.add("vpn/enabled");
       await button("Turn on").click();
-      await failureShown();
+      await failureShown("Couldn't save NordVPN: Disk is full");
       fake.failing.clear();
       await button("Turn on").click();
       await expect.element(button("Turn off")).toBeVisible();
@@ -234,7 +299,10 @@ describe("Agentville settings page", () => {
       await using _screen = await render(settings());
       fake.failing.add(path);
       await box("Low priority").click();
-      await failureShown();
+      await failureShown("Couldn't save low priority: Disk is full");
+      // With the account it is about: there can be many of them.
+      const account = page.getByRole("group", { name: "Fixture" });
+      await expect.element(account.getByRole("alert")).toBeVisible();
       await expect.element(box("Low priority")).not.toBeChecked();
       fake.failing.clear();
       await box("Low priority").click();
@@ -243,6 +311,12 @@ describe("Agentville settings page", () => {
       await expect.element(box("Quarantine")).toBeChecked();
       const reserve = page.getByRole("spinbutton", { name: "Weekly reserve (%)" });
       await reserve.fill("25");
+      fake.failing.add(path);
+      await reserve.element().closest("form")!.querySelector("button")!.click();
+      // What was typed stays for another try, so the message says what counts.
+      await failureShown("Couldn't save the weekly reserve, it is still 0%: Disk is full");
+      await expect.element(reserve).toHaveValue(25);
+      fake.failing.clear();
       await reserve.element().closest("form")!.querySelector("button")!.click();
       await vi.waitFor(() => expect(fake.state.account.weeklyReserve).toBe(25));
     }
@@ -264,8 +338,8 @@ describe("Agentville settings page", () => {
       fake.failing.add("gateway/route/settings");
       await seconds().fill("60");
       seconds().element().closest("form")!.querySelector("button")!.click();
-      await expect.element(page.getByRole("alert").first()).toHaveTextContent("Disk is full");
-      await failureShown();
+      await failureShown("Couldn't save the seconds, still 15: Disk is full");
+      expect(seconds().element().closest("form")!.querySelector('[role="alert"]')).toBeTruthy();
       await expectReadable(page.getByRole("alert").first().element());
       fake.failing.clear();
       seconds().element().closest("form")!.querySelector("button")!.click();

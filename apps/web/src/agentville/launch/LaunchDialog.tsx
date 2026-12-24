@@ -109,7 +109,7 @@ function LaunchForm({ request }: { request: Request }) {
         );
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(String(e));
+        if (!controller.signal.aborted) setError(failureReason(e));
       });
     return () => controller.abort();
   }, [request]);
@@ -122,7 +122,7 @@ function LaunchForm({ request }: { request: Request }) {
       await action();
     } catch (e) {
       setPreview(undefined);
-      setError(e instanceof Error ? e.message : String(e));
+      setError(failureReason(e));
     }
     setBusy(false);
   }
