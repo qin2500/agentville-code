@@ -135,31 +135,21 @@ export async function mount(options: Mount = {}) {
   };
 }
 
-const complete = (canvas: Canvas) => {
-  expect(canvas.describe().loop.art).toBe("ready");
-  expect(canvas.debug().sprites).toMatchObject({ pending: 0, groundPending: 0 });
-};
-/** A still town has every sprite in and has stopped drawing: no zoom or late frame is under way. */
-export async function atRest(canvas: Canvas) {
-  let last = -1;
+/** Waits until every sprite is in, asks for a picture (a still town draws only then) and waits for it. */
+async function drawn(canvas: Canvas) {
   await vi.waitFor(() => {
-    complete(canvas);
-    const { frames } = canvas.describe().loop;
-    expect(frames).toBeGreaterThan(0);
-    const before = last;
-    last = frames;
-    expect(frames).toBe(before);
+    expect(canvas.describe().loop.art).toBe("ready");
+    expect(canvas.debug().sprites).toMatchObject({ pending: 0, queued: 0, groundPending: 0 });
   }, slow);
+  const { frames } = canvas.describe().loop;
+  document.dispatchEvent(new Event("visibilitychange"));
+  await vi.waitFor(() => expect(canvas.describe().loop.frames).toBeGreaterThan(frames), slow);
 }
-/** The town is drawn, every sprite is in, and a moving town has painted again since. */
+/** The canvas shows the whole town as its camera now has it. */
 export async function settled(canvas: Canvas) {
-  await vi.waitFor(() => expect(canvas.describe().loop.art).toBe("ready"), slow);
-  const { fps, frames } = canvas.describe().loop;
-  if (fps === 0) return atRest(canvas);
-  await vi.waitFor(() => {
-    complete(canvas);
-    expect(canvas.describe().loop.frames).toBeGreaterThan(frames + 2);
-  }, slow);
+  // A camera moves before its picture does. The first one tells the town what it still lacks there.
+  await drawn(canvas);
+  await drawn(canvas);
 }
 
 export const pointer = (canvas: Canvas, type: string, x: number, y: number) => {

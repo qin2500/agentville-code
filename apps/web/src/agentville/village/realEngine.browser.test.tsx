@@ -6,7 +6,6 @@ import { usePanelStore } from "../panel/panelStore";
 import { paritySnapshot } from "./parity.fixture";
 import {
   type Canvas,
-  atRest,
   centre,
   labels,
   mount,
@@ -45,9 +44,9 @@ async function engineVillage(fleet: ReturnType<typeof paritySnapshot>, ours: Can
   history.replaceState(history.state, "", url);
   village.update();
   const canvas = Object.assign(page.querySelector("canvas")!, village) as unknown as Canvas;
-  await atRest(canvas);
+  await settled(canvas);
   while (canvas.describe().camera.z < ours.describe().camera.z) village.key("+");
-  await atRest(canvas);
+  await settled(canvas);
   expect(canvas.describe().camera).toEqual(ours.describe().camera);
   return {
     canvas,
