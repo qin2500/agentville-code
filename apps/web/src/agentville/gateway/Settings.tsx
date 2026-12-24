@@ -1,6 +1,7 @@
 import * as S from "effect/Schema";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { T, useGT, useMessages } from "gt-react";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { Deliberate } from "../deliberate";
 import { villageClient as client } from "../village/store";
 import { Picker } from "./Picker";
@@ -44,7 +45,28 @@ async function load(signal: AbortSignal) {
 }
 type State = Awaited<ReturnType<typeof load>>;
 type SavePath = "terminal" | "routes" | "route/settings";
-type Minutes = "autoMinutes" | "autoSendSeconds";
+const NUMBERS = ["autoMinutes", "autoSendSeconds"] as const;
+type Minutes = (typeof NUMBERS)[number];
+
+/** As in Agentville. The gateway is another program, which comes and goes. */
+const ASK_AGAIN_MS = 5_000;
+
+/** Whether any of it is in view, in whichever window it is. Before it is drawn, its page counts. */
+function onScreen(section: Element | null) {
+  const { visibilityState, defaultView } = section?.ownerDocument ?? document;
+  if (visibilityState === "hidden") return false;
+  if (!section) return true;
+  const { top, bottom } = section.getBoundingClientRect();
+  return section.checkVisibility() && bottom > 0 && top < defaultView!.innerHeight;
+}
+
+/** Whether somebody is changing this number, or has changed it and not saved it yet. */
+function inHand(section: Element | null, field: Minutes) {
+  const input = section?.querySelector<HTMLInputElement>(`input[name=${field}]`);
+  return (
+    !!input && (input === input.ownerDocument.activeElement || input.value !== input.defaultValue)
+  );
+}
 async function apply(path: SavePath, body: unknown, unavailable: string) {
   if (path === "routes") return client.post("gateway/routes", body, Routes);
   if (path === "route/settings")
@@ -80,31 +102,47 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
   const name = mail?.name;
   const waiting = mail?.outbox.length ?? 0;
   const requests = mail?.outbox.map((item) => item.id).join(" ");
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the engine's gateway state when the panel opens, and again when a message arrives or is decided
+  const section = useRef<HTMLElement>(null);
+  /** Counts up as something is saved, and again as that is done. */
+  const saves = useRef(0);
+  const read = useStableCallback((signal: AbortSignal) => {
+    const before = saves.current;
+    return load(signal).then(
+      (data) => {
+        // An answer from before a save would bring back what was there.
+        if (signal.aborted || saves.current !== before) return;
+        const kept = NUMBERS.filter((field) => inHand(section.current, field));
+        setState((old) => {
+          const next = { ...data };
+          if (old) for (const field of kept) next[field] = old[field];
+          return next;
+        });
+        setUnread("");
+      },
+      (cause: unknown) => {
+        if (!signal.aborted) setUnread(whyUnread(cause, m));
+      },
+    );
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the engine about the gateway while this is on screen, and at once when a message arrives or is decided
   useEffect(() => {
     if (requests === undefined) return;
     const controller = new AbortController();
     let again: number | undefined;
-    function read() {
-      void load(controller.signal).then(
-        (data) => {
-          if (controller.signal.aborted) return;
-          setState(data);
-          setUnread("");
-        },
-        (cause: unknown) => {
-          if (controller.signal.aborted) return;
-          setUnread(whyUnread(cause, m));
-          again = window.setTimeout(read, 15_000);
-        },
-      );
+    const ask = () =>
+      void read(controller.signal).then(() => {
+        if (!controller.signal.aborted) again = window.setTimeout(look, ASK_AGAIN_MS);
+      });
+    function look() {
+      if (onScreen(section.current)) ask();
+      else again = window.setTimeout(look, ASK_AGAIN_MS);
     }
-    read();
+    ask();
     return () => {
       controller.abort();
       window.clearTimeout(again);
     };
-  }, [requests, m]);
+  }, [requests, read]);
   if (!mail) return null;
   if (!state)
     return unread ? (
@@ -118,11 +156,6 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
     );
   const agent = mail.agents.find((a) => a.id === chosen);
   const unavailable = gt`The terminal panel is unavailable.`;
-  function refresh() {
-    void load(new AbortController().signal).then(setState, (cause) =>
-      setUnread(whyUnread(cause, m)),
-    );
-  }
   function save(
     path: SavePath,
     body: unknown,
@@ -131,6 +164,7 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
   ) {
     setBusy(true);
     setError(undefined);
+    saves.current++;
     void apply(path, body, unavailable).then(
       (patch) => {
         setState((old) => old && { ...old, ...patch });
@@ -139,9 +173,11 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
           choose("");
         }
         setBusy(false);
-        refresh();
+        saves.current++;
+        void read(new AbortController().signal);
       },
       (cause: unknown) => {
+        saves.current++;
         setError({ at, text: failed(failureReason(cause, m)) });
         setBusy(false);
       },
@@ -155,7 +191,7 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
       </p>
     );
   return (
-    <section className="grid gap-3 p-3 text-sm">
+    <section ref={section} className="grid gap-3 p-3 text-sm">
       {heading && (
         <h4 className="font-semibold">
           <T>Gateway</T>
@@ -267,7 +303,7 @@ export function GatewaySettings({ heading = true }: { heading?: boolean }) {
           <T>Add</T>
         </button>
         {failure("routes")}
-        {(["autoMinutes", "autoSendSeconds"] as const).map((field) => (
+        {NUMBERS.map((field) => (
           <form
             key={field}
             onSubmit={(e) => {
