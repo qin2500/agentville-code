@@ -651,7 +651,7 @@
       "apps/web/src/agentville/artifacts/inline.browser.test.ts",
       "apps/web/src/agentville/artifacts/Artifacts.browser.test.tsx"
     ],
-    "note": "In the desktop app, Open on claude.ai opens the page in the Browser panel and leaves the Artifacts window; Agentville keeps its viewer on top of the page. Checked in the packaged macOS app, off screen, with claude.ai led to the same Mac, so its own page was not loaded."
+    "note": "In the desktop app, Open on claude.ai opens the page in the Browser panel and leaves the Artifacts window; Agentville keeps its viewer on top of the page. Checked in the packaged macOS app, off screen, with claude.ai led to the same Mac, so its own page was not loaded. The engine's own address for an artifact, with a key in it, opens nothing here without a sign-in, also not from inside another artifact. Checked in the packaged macOS app."
   },
   "E11": {
     "status": "done",
@@ -823,7 +823,7 @@
       "apps/server/src/agentville/scenarios/accounts.limits.test.ts",
       "packages/agentville-engine/upstream/test/limit-resume.test.mjs"
     ],
-    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. When every account is out and the one in use resets first, the pause ends there and its agents go on, also one still stopped on that limit. One whose refusal names a later reset keeps the pause until then, or until another account has room."
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. When every account is out and the one in use resets first, the pause ends there and its agents go on, also one still stopped on that limit. The window that its refusal names must be the one that was reset: after a weekly limit, a new 5 hours alone changes nothing."
   },
   "F19": {
     "status": "done",
@@ -833,7 +833,7 @@
       "apps/web/src/agentville/usage/usage.browser.test.tsx",
       "apps/web/src/agentville/notices/EngineNotices.browser.test.tsx"
     ],
-    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. When every account is out and the one in use resets first, the pause ends there and its agents go on, also one still stopped on that limit. One whose refusal names a later reset keeps the pause until then, or until another account has room. On the other pages a notice says that agents are paused, until they resume."
+    "note": "Real vendored engine behind the real proxy; the Anthropic API, Claude home, network tools and clock are fakes. When every account is out and the one in use resets first, the pause ends there and its agents go on, also one still stopped on that limit. The window that its refusal names must be the one that was reset: after a weekly limit, a new 5 hours alone changes nothing. On the other pages a notice says that agents are paused, until they resume."
   },
   "F20": {
     "status": "done",
@@ -1057,7 +1057,7 @@
       "apps/web/src/agentville/gateway/Corners.browser.test.tsx",
       "apps/web/src/agentville/gateway/Mailbox.browser.test.tsx"
     ],
-    "note": "A waiting message shows its card, its time and one notification on every page, not only the village. Two windows share the notification and the decision. Whether the time should start only once the card is seen is the owner's open decision (DECISIONS.md). A click counts once the message has been under the pointer for half a second; Hold works at once. A window that opens onto a waiting message leaves the notification to one that was there before. It does not move while the pointer is on it, and after a move its buttons count as new. A message nobody decided on says once whether it was sent, rejected or kept by itself, and why, or that it failed."
+    "note": "A waiting message shows its card, its time and one notification on every page, not only the village. Two windows share the notification and the decision. Whether the time should start only once the card is seen is the owner's open decision (DECISIONS.md). A click counts once the message has been under the pointer for half a second; Hold works at once. A window that opens onto a waiting message leaves the notification to one that was there before. It does not move while the pointer is on it, and after a move its buttons count as new. A message nobody decided on says once whether it was sent, rejected or kept by itself, and why, or that it failed. When the countdown is turned on or the engine restarts, every waiting message has its full time again; one that was older by then than the countdown and ten minutes waits for the owner. Checked in the packaged macOS app with messages up to 18 minutes old."
   },
   "H5": {
     "status": "done",
